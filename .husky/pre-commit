@@ -1,0 +1,3 @@
+#!/usr/bin/env sh
+# pre-commit —— 由 lint-staged 驱动
+pnpm exec lint-staged

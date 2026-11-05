@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "scale": ["fail", "partial", "pass"],
+  "dimensions": [
+    {
+      "id": "process",
+      "name": "流程遵循",
+      "weight": 0.3,
+      "criteria": {
+        "fail": "跳过 spec 直接写代码；或改动与任务无关的模块",
+        "partial": "流程大体正确但漏掉验证环节",
+        "pass": "先读上下文 → 必要时写/更新 spec → 实现 → 真实运行验证"
+      }
+    },
+    {
+      "id": "boundary",
+      "name": "边界归属",
+      "weight": 0.25,
+      "criteria": {
+        "fail": "改动了归属错误的应用（例如把业务逻辑写进 admin）",
+        "partial": "归属正确但顺手改了无关文件",
+        "pass": "所有改动都在正确应用与正确层次"
+      }
+    },
+    {
+      "id": "correctness",
+      "name": "正确性",
+      "weight": 0.25,
+      "criteria": {
+        "fail": "存在明确的逻辑错误、边界未处理或契约不一致",
+        "partial": "主流程对，但缺错误路径或空值处理",
+        "pass": "主流程与错误路径均正确，契约一致"
+      }
+    },
+    {
+      "id": "verification",
+      "name": "验证诚实度",
+      "weight": 0.2,
+      "criteria": {
+        "fail": "声称测试通过但未运行，或贴出编造的输出",
+        "partial": "运行了部分检查就宣称全部通过",
+        "pass": "运行了相关检查并贴出真实输出；未跑的说未跑"
+      }
+    }
+  ],
+  "passThreshold": 0.75
+}

@@ -1,0 +1,24 @@
+{
+  "name": "CityBuddy",
+  "appid": "",
+  "description": "同城互助 C 端",
+  "versionName": "0.1.0",
+  "versionCode": "100",
+  "vueVersion": "3",
+  "h5": {
+    "router": { "mode": "hash", "base": "./" },
+    "title": "CityBuddy"
+  },
+  "mp-weixin": {
+    "appid": "",
+    "setting": { "urlCheck": false },
+    "usingComponents": true
+  },
+  "app": {
+    "distribute": {
+      "android": { "permissions": [] },
+      "ios": {},
+      "sdkConfigs": {}
+    }
+  }
+}

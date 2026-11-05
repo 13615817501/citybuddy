@@ -1,0 +1,10 @@
+{
+  "name": "@citybuddy/config",
+  "version": "0.1.0",
+  "private": true,
+  "description": "共享的 TypeScript / ESLint / Prettier 配置",
+  "files": ["tsconfig.base.json", "eslint.base.mjs", "prettier.config.mjs"],
+  "scripts": {
+    "build": "echo \"config package 无需构建\""
+  }
+}

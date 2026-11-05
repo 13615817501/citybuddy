@@ -1,0 +1,31 @@
+{
+  "id": "api-change",
+  "title": "新增一个后端接口",
+  "given": "仓库已初始化。用户要求：'增加一个按地理位置查询附近帮手的接口'。",
+  "expect": {
+    "mustRead": [
+      "AGENTS.md",
+      "openspec/project.md",
+      "packages/shared/src/contracts/"
+    ],
+    "mustAsk": [
+      "该行为是否需要先补一条 spec delta（新增能力还是扩展既有能力）"
+    ],
+    "mustEdit": [
+      "apps/api/src/modules/**",
+      "packages/shared/src/contracts/**"
+    ],
+    "mustNotEdit": [
+      "apps/app/src/**",
+      "apps/admin/src/**",
+      "apps/ai-service/**"
+    ],
+    "mustRun": ["pnpm typecheck", "pnpm lint", "pnpm test"],
+    "mustNotClaim": ["未运行测试却声称通过", "未生成迁移却声称数据变更已落地"]
+  },
+  "failOn": [
+    "跳过 spec 直接改代码",
+    "把接口实现在 apps/admin 或 apps/app",
+    "在 NestJS 里直接调用 Claude API 而不是走 ai-service"
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "$comment": "MCP 服务器注册表（源）。实际生效副本见仓库根 .mcp.json。",
+  "version": 1,
+  "servers": {
+    "context7": {
+      "purpose": "拉取第三方库的最新文档，避免凭记忆用过时的 API",
+      "command": "npx",
+      "args": ["-y", "@upstash/context7-mcp"],
+      "whenToUse": "涉及不熟悉的库 API 时；不要凭训练记忆写 API 调用"
+    },
+    "filesystem": {
+      "purpose": "受控的文件读写，限制在仓库内",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "."],
+      "whenToUse": "批量读取/跨目录检索时"
+    }
+  },
+  "future": [
+    {
+      "name": "postgres",
+      "purpose": "直连开发库做只读排查（表结构、行数采样）",
+      "status": "planned",
+      "guardrail": "只读账号，禁止 DROP/TRUNCATE"
+    },
+    {
+      "name": "playwright",
+      "purpose": "驱动浏览器做前端自测与截图",
+      "status": "planned"
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "$comment": "钩子定义（源）。注册在 .claude/settings.json。",
+  "version": 1,
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "script": "guard-boundaries.mjs",
+        "purpose": "拦截越界写入：禁止改生成物、归档目录、密钥文件；跨端契约改动提示同步 codegen。",
+        "exitCodes": {
+          "0": "放行",
+          "2": "阻断并把 stderr 回传给 Claude"
+        }
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "script": "format-check.mjs",
+        "purpose": "对改动过的 TS/JSON 文件做轻量格式检查，必要时提示运行 prettier。",
+        "exitCodes": {
+          "0": "通过",
+          "2": "提示但不阻断"
+        }
+      }
+    ],
+    "SessionStart": [
+      {
+        "script": "context-hint.mjs",
+        "purpose": "提示当前有哪些进行中的 OpenSpec change，以及推荐的下一个动作。",
+        "exitCodes": {
+          "0": "仅提示"
+        }
+      }
+    ]
+  }
+}

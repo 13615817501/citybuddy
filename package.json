@@ -1,0 +1,47 @@
+{
+  "name": "citybuddy",
+  "version": "0.1.0",
+  "private": true,
+  "description": "CityBuddy — 同城互助全栈应用（AI coding 全栈工程骨架）",
+  "packageManager": "pnpm@12.11.2",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=10.0.0"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter \"./apps/*\" --filter \"./packages/*\" dev",
+    "dev:api": "pnpm --filter @citybuddy/api dev",
+    "dev:admin": "pnpm --filter @citybuddy/admin dev",
+    "dev:app": "pnpm --filter @citybuddy/app dev:h5",
+    "dev:ai": "pnpm --filter @citybuddy/ai-service dev",
+    "build": "pnpm -r build",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "test:e2e": "playwright test -c tests/e2e/playwright.config.ts",
+    "codegen": "pnpm --filter @citybuddy/api codegen && pnpm --filter @citybuddy/api-client build",
+    "db:generate": "pnpm --filter @citybuddy/api prisma:generate",
+    "db:migrate": "pnpm --filter @citybuddy/api prisma:migrate",
+    "db:studio": "pnpm --filter @citybuddy/api prisma:studio",
+    "spec:validate": "node scripts/spec-validate.mjs",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.1",
+    "@types/node": "^22.10.5",
+    "eslint": "^9.18.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^15.3.0",
+    "prettier": "^3.4.2",
+    "typescript": "^5.7.3"
+  },
+  "lint-staged": {
+    "*.{ts,tsx,vue}": [
+      "eslint --fix",
+      "prettier --write"
+    ],
+    "*.{json,md,yaml,yml}": [
+      "prettier --write"
+    ]
+  }
+}

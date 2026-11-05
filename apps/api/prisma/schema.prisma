@@ -1,0 +1,198 @@
+// CityBuddy 数据模型
+// 约定：表名复数 snake_case(@@map)，字段 camelCase(@map -> snake_case)，主键 uuid。
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------- 枚举
+
+enum UserRole {
+  USER
+  HELPER
+  ADMIN
+  OPERATOR
+}
+
+enum HelperStatus {
+  AVAILABLE
+  BUSY
+  OFFLINE
+}
+
+enum RequestStatus {
+  OPEN
+  MATCHED
+  CLOSED
+  CANCELLED
+}
+
+enum OrderStatus {
+  PENDING
+  MATCHED
+  ACCEPTED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum OrderEventType {
+  CREATED
+  MATCHED
+  ACCEPTED
+  STARTED
+  COMPLETED
+  CANCELLED
+}
+
+// ---------------------------------------------------------------- 模型
+
+model User {
+  id        String   @id @default(uuid()) @db.Uuid
+  phone     String   @unique @db.VarChar(20)
+  email     String?  @unique @db.VarChar(120)
+  nickname  String   @db.VarChar(50)
+  avatarUrl String?  @map("avatar_url") @db.VarChar(500)
+  roles     UserRole[] @default([USER])
+  status    HelperStatus @default(OFFLINE)
+
+  helperProfile HelperProfile?
+  requests      ServiceRequest[]  @relation("RequestOwner")
+  orders        Order[]           @relation("OrderRequester")
+  helperOrders  Order[]           @relation("OrderHelper")
+  reviewsGiven  Review[]          @relation("ReviewAuthor")
+  reviewsGot    Review[]          @relation("ReviewSubject")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("users")
+}
+
+model HelperProfile {
+  id       String @id @default(uuid()) @db.Uuid
+  userId   String @unique @map("user_id") @db.Uuid
+  skills   String[] @default([])
+  bio      String? @db.VarChar(500)
+  rating   Decimal @default(0) @db.Decimal(3, 2)
+  ratingCount Int @default(0) @map("rating_count")
+  radiusM  Int @default(5000) @map("radius_m")
+  latitude  Decimal? @db.Decimal(10, 7)
+  longitude Decimal? @db.Decimal(10, 7)
+  activeOrderCount Int @default(0) @map("active_order_count")
+  maxActiveOrders  Int @default(5) @map("max_active_orders")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([status])
+  @@map("helper_profiles")
+}
+
+model ServiceRequest {
+  id          String        @id @default(uuid()) @db.Uuid
+  requesterId String        @map("requester_id") @db.Uuid
+  category    String        @db.VarChar(50)
+  title       String        @db.VarChar(120)
+  description String        @db.Text
+  budgetCents Int?         @map("budget_cents")
+  latitude    Decimal       @db.Decimal(10, 7)
+  longitude   Decimal       @db.Decimal(10, 7)
+  address     String?       @db.VarChar(200)
+  scheduledAt DateTime?     @map("scheduled_at")
+  status      RequestStatus @default(OPEN)
+  aiSummary   String?       @map("ai_summary") @db.Text
+
+  requester User @relation("RequestOwner", fields: [requesterId], references: [id], onDelete: Cascade)
+  orders    Order[]
+  matches   Match[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([status])
+  @@index([requesterId])
+  @@index([category])
+  @@map("service_requests")
+}
+
+model Match {
+  id        String @id @default(uuid()) @db.Uuid
+  requestId String @map("request_id") @db.Uuid
+  helperId  String @map("helper_id") @db.Uuid
+  score     Int
+  reason    String? @db.VarChar(500)
+  engine    String @default("ai") @db.VarChar(20)
+
+  request ServiceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([requestId, helperId])
+  @@index([requestId])
+  @@map("matches")
+}
+
+model Order {
+  id         String      @id @default(uuid()) @db.Uuid
+  requestId  String      @map("request_id") @db.Uuid
+  requesterId String     @map("requester_id") @db.Uuid
+  helperId   String      @map("helper_id") @db.Uuid
+  status     OrderStatus @default(PENDING)
+  amountCents Int?      @map("amount_cents")
+  cancelReason String?  @map("cancel_reason") @db.VarChar(200)
+
+  request  ServiceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  requester User @relation("OrderRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  helper    User @relation("OrderHelper", fields: [helperId], references: [id], onDelete: Cascade)
+  events    OrderEvent[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // 不变量：同一需求至多一个进行中的订单（PENDING/MATCHED/ACCEPTED/IN_PROGRESS）
+  @@index([requestId, status])
+  @@index([helperId, status])
+  @@map("orders")
+}
+
+model OrderEvent {
+  id      String        @id @default(uuid()) @db.Uuid
+  orderId String        @map("order_id") @db.Uuid
+  type    OrderEventType
+  from    OrderStatus?
+  to      OrderStatus
+  note    String?       @db.VarChar(300)
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([orderId, createdAt])
+  @@map("order_events")
+}
+
+model Review {
+  id         String  @id @default(uuid()) @db.Uuid
+  orderId    String  @map("order_id") @db.Uuid
+  authorId   String  @map("author_id") @db.Uuid
+  subjectId  String  @map("subject_id") @db.Uuid
+  rating     Int
+  content    String? @db.VarChar(500)
+
+  author  User @relation("ReviewAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  subject User @relation("ReviewSubject", fields: [subjectId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([orderId, authorId])
+  @@index([subjectId])
+  @@map("reviews")
+}

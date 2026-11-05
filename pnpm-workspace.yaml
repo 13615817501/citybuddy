@@ -1,0 +1,7 @@
+packages:
+  - 'apps/api'
+  - 'apps/admin'
+  - 'apps/app'
+  - 'packages/*'
+
+# apps/ai-service 是 Python 服务，不参与 pnpm workspace，由 uv 管理。

@@ -1,0 +1,48 @@
+{
+  "$comment": "路径边界：定义代理可以写哪里、读哪里、绝对不能碰哪里。",
+  "version": 1,
+  "writable": [
+    "apps/**/src/**",
+    "apps/**/test/**",
+    "apps/**/tests/**",
+    "apps/api/prisma/**",
+    "packages/*/src/**",
+    "openspec/changes/**",
+    "openspec/specs/**",
+    "docs/**",
+    "scripts/**",
+    "tests/**",
+    ".claude/skills/**"
+  ],
+  "readable": [
+    "**"
+  ],
+  "readOnly": [
+    "openspec/archive/**",
+    "node_modules/**",
+    "**/dist/**",
+    "**/.next/**",
+    "**/__pycache__/**",
+    "**/.venv/**"
+  ],
+  "forbidden": [
+    ".env",
+    ".env.local",
+    ".env.*.local",
+    "**/*.pem",
+    "**/*.key",
+    "**/secrets/**",
+    ".git/**"
+  ],
+  "generated": {
+    "comment": "生成物：可被 codegen 覆盖，不要手工编辑",
+    "paths": [
+      "packages/api-client/src/generated/**",
+      "apps/api/prisma/migrations/**"
+    ],
+    "regenerateWith": [
+      "pnpm codegen",
+      "pnpm db:migrate"
+    ]
+  }
+}

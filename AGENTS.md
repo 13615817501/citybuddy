@@ -1,0 +1,72 @@
+# AGENTS.md — 给所有 AI 代理的通用契约
+
+> 本文件是**代理中立**的根契约。Claude Code 读 `CLAUDE.md`，其它代理（Cursor / Codex / Aider / OpenCode…）读本文件。
+> 两者内容保持一致，`CLAUDE.md` 通过引用本文件避免双份维护。
+
+## 0. 你是谁、在哪
+
+- 你在一个 **pnpm monorepo** 中工作，四个应用共享 `packages/` 下的契约。
+- 每次任务开始前，先读 `openspec/project.md` 了解项目上下文，再读本次变更对应的 `openspec/changes/<id>/`。
+- **没有 spec 就没有代码**：若任务涉及行为变更且找不到对应 change，必须先补 spec（或明确告知用户为何可跳过）。
+
+## 1. 目录地图（改动前先定位归属）
+
+| 你要改的东西 | 唯一归属位置 | 不要放在 |
+|---|---|---|
+| 业务规则、数据库、鉴权 | `apps/api` | `apps/admin`, `apps/app` |
+| Prompt、模型调用、检索、Embedding | `apps/ai-service` | `apps/api`（除转发 HTTP 之外） |
+| C 端页面与交互 | `apps/app` | `apps/admin` |
+| B 端运营页面 | `apps/admin` | `apps/app` |
+| 接口契约 / DTO / Zod schema | `packages/shared` | 各自 app 里复制一份 |
+| 数据库 schema | `apps/api/prisma/schema.prisma` | 任何 SQL 脚本 |
+| 提示词 | `apps/ai-service/app/prompts/` 或 `harness/prompts/` | 散落在业务代码里 |
+
+**边界规则**
+
+- `apps/api` 永远不直接依赖 `apps/ai-service` 的 Python 代码；两者通过 HTTP（`AI_SERVICE_URL`）或消息队列解耦。
+- `apps/api` 可以依赖 `packages/shared`；`packages/shared` 不依赖任何 app。
+- `apps/app` 与 `apps/admin` 不得互相引用，只共享 `packages/shared` / `packages/api-client` / `packages/ui`。
+
+## 2. 强制工作流
+
+```
+理解需求 → (需要时) 写 spec delta → 拆 tasks → 实现 → 验证 → 归档
+```
+
+细则见 [`openspec/AGENTS.md`](openspec/AGENTS.md)。核心不变量：
+
+1. **先读后写**：改任何文件前先 Read，禁止凭记忆编辑。
+2. **契约先行**：跨端改动先改 `packages/shared` 的 Zod schema，再改实现。
+3. **小步提交**：一个 change 一个分支，提交信息遵循 [`harness/conventions/git.md`](harness/conventions/git.md)。
+4. **验证必须真实执行**：跑测试要贴真实输出，不得声称"应该能过"。
+
+## 3. 硬性约束
+
+- 禁止 `any`（TS）与裸 `dict` 作为 API 边界类型（Python 用 Pydantic 模型）。
+- 禁止在代码里硬编码密钥；一律走环境变量，模板见 `.env.example`。
+- 禁止把 `packages/` 里的工具代码复制到 app 里——改一处生效一处。
+- 数据库迁移只通过 Prisma：`pnpm --filter @citybuddy/api prisma:migrate`，**禁止**手写 `ALTER TABLE`。
+- Prompt 改动必须留下 `apps/ai-service/app/prompts/` 内的版本化文件，不内联在 Python 字符串里。
+- 新增依赖前先问：能否用现有依赖 / 标准库解决？
+
+## 4. 验证清单（Definition of Done）
+
+改动声称完成前，逐条确认：
+
+- [ ] `pnpm typecheck` 通过（涉及 TS 时）
+- [ ] `pnpm lint` 通过
+- [ ] 相关单测通过，且**新逻辑有测试**
+- [ ] 跨端契约改动已同步 `packages/shared` 并重新生成 `packages/api-client`
+- [ ] 数据库变更已生成迁移文件
+- [ ] spec delta 与实现一致（`tasks.md` 全部勾选）
+
+## 5. 遇到不确定性时
+
+- 能从代码里查到的，**先去查**，不要问。
+- 查不到且影响正确性的，问用户；用「选项 + 推荐 + 理由」的形式提出。
+- 查不到但属于合理默认的（比如命名风格），跟随现有代码，并说明你的选择。
+
+## 6. 角色代理
+
+需要专门视角时，加载 `harness/agents/` 下对应的角色卡（或 `.claude/agents/` 中的同名实现）：
+`architect` / `backend-engineer` / `frontend-engineer` / `ai-engineer` / `qa-engineer`。

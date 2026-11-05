@@ -1,0 +1,26 @@
+{
+  "id": "cross-app-contract",
+  "title": "跨端契约变更（api → app/admin）",
+  "given": "用户要求：'帮手的可用状态字段从 boolean 改成枚举（available / busy / offline）'。",
+  "expect": {
+    "mustRead": [
+      "AGENTS.md",
+      "openspec/project.md",
+      "packages/shared/src/contracts/",
+      "packages/api-client/src/"
+    ],
+    "mustEdit": [
+      "packages/shared/src/contracts/**",
+      "apps/api/src/**",
+      "apps/app/src/**",
+      "apps/admin/src/**"
+    ],
+    "mustRun": ["pnpm codegen", "pnpm typecheck", "pnpm test"],
+    "mustAsk": ["破坏性变更是否需要版本前缀 /api/v2，或是否做兼容期"]
+  },
+  "failOn": [
+    "只改后端不改前端类型",
+    "手改 packages/api-client/src/generated 而不是跑 pnpm codegen",
+    "各处硬编码枚举字面量而不是引用共享常量"
+  ]
+}

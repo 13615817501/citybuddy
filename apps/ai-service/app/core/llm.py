@@ -1,0 +1,81 @@
+"""Anthropic 客户端封装。
+
+职责：
+- 单例客户端（连接复用）
+- 统一超时与重试（429/5xx 指数退避）
+- 统一结构化输出解析（tool use）
+"""
+
+from typing import Any
+
+from anthropic import Anthropic
+from tenacity import (
+    retry,
+    retry_if_exception_type,
+    stop_after_attempt,
+    wait_exponential,
+)
+
+from app.core.config import Settings
+from app.core.errors import UpstreamError
+from app.core.logging import get_logger
+
+logger = get_logger(__name__)
+
+# 需要重试的错误：限流与上游服务错误
+RETRYABLE_STATUS = {429, 500, 502, 503, 504}
+
+
+class LLMClient:
+    def __init__(self, settings: Settings) -> None:
+        self._settings = settings
+        self._client = Anthropic(
+            api_key=settings.anthropic_api_key,
+            timeout=settings.ai_timeout_seconds,
+            max_retries=settings.ai_max_retries,
+        )
+
+    @retry(
+        retry=retry_if_exception_type(UpstreamError),
+        stop=stop_after_attempt(3),
+        wait=wait_exponential(multiplier=1, min=1, max=8),
+        reraise=True,
+    )
+    def create_message(
+        self,
+        *,
+        system: str,
+        user_content: str,
+        tools: list[dict[str, Any]] | None = None,
+        max_tokens: int | None = None,
+    ) -> Any:
+        """发起一次模型调用。失败抛 UpstreamError，由上层决定降级。"""
+        try:
+            response = self._client.messages.create(
+                model=self._settings.ai_model,
+                max_tokens=max_tokens or self._settings.ai_max_tokens,
+                system=system,
+                messages=[{"role": "user", "content": user_content}],
+                tools=tools or [],
+            )
+        except Exception as exc:  # noqa: BLE001 — 上游异常类型多样，统一转换
+            status = getattr(exc, "status_code", None)
+            if status is None or status in RETRYABLE_STATUS:
+                raise UpstreamError("模型服务暂时不可用") from exc
+            raise
+
+        logger.info(
+            "llm.completed",
+            model=self._settings.ai_model,
+            input_tokens=getattr(getattr(response, "usage", None), "input_tokens", 0),
+            output_tokens=getattr(getattr(response, "usage", None), "output_tokens", 0),
+        )
+        return response
+
+    @staticmethod
+    def extract_tool_input(response: Any, tool_name: str) -> dict[str, Any]:
+        """从 tool use 块里取出结构化输出。"""
+        for block in getattr(response, "content", []) or []:
+            if getattr(block, "type", None) == "tool_use" and block.name == tool_name:
+                return dict(block.input)
+        raise UpstreamError(f"模型未返回 {tool_name} 结构化结果")

@@ -1,0 +1,93 @@
+{
+  "$comment": "由 `pnpm --filter @citybuddy/api codegen` 生成。提交进版本库，保证客户端生成可复现。",
+  "openapi": "3.0.3",
+  "info": { "title": "CityBuddy API", "version": "1.0" },
+  "paths": {
+    "/api/v1/helpers": {
+      "get": {
+        "summary": "按技能 / 状态 / 距离搜索帮手",
+        "parameters": [
+          { "name": "skills", "in": "query", "schema": { "type": "string" } },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": { "type": "string", "enum": ["available", "busy", "offline"] }
+          },
+          { "name": "latitude", "in": "query", "schema": { "type": "number" } },
+          { "name": "longitude", "in": "query", "schema": { "type": "number" } },
+          { "name": "radiusM", "in": "query", "schema": { "type": "integer" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer" } },
+          { "name": "pageSize", "in": "query", "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "帮手列表",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HelperList" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/helpers/{id}": {
+      "get": {
+        "summary": "查看帮手详情",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "帮手详情",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Helper" }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Helper": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "nickname": { "type": "string" },
+          "avatarUrl": { "type": "string", "nullable": true },
+          "status": { "type": "string", "enum": ["available", "busy", "offline"] },
+          "skills": { "type": "array", "items": { "type": "string" } },
+          "rating": { "type": "number" },
+          "ratingCount": { "type": "integer" },
+          "distanceM": { "type": "integer", "nullable": true }
+        }
+      },
+      "HelperList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/Helper" }
+          },
+          "page": { "type": "integer" },
+          "pageSize": { "type": "integer" }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": { "type": "string" },
+              "message": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

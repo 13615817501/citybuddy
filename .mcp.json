@@ -1,0 +1,15 @@
+{
+  "$comment": "MCP 服务器注册表。源定义在 harness/mcp/servers.json，两者需保持一致。",
+  "mcpServers": {
+    "context7": {
+      "command": "npx",
+      "args": ["-y", "@upstash/context7-mcp"],
+      "env": {}
+    },
+    "filesystem": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "."],
+      "env": {}
+    }
+  }
+}
