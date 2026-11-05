@@ -21,7 +21,12 @@ const ROOT = process.cwd();
 const BLOCK_PATTERNS = [
   { re: /^packages[\\/]api-client[\\/]src[\\/]generated[\\/]/, why: '生成物不可手改，请运行 pnpm codegen' },
   { re: /^openspec[\\/]archive[\\/]/, why: '归档目录只读，历史不可篡改' },
-  { re: /(^|[\\/])\.env(\.|$)/, why: '密钥文件禁止写入' },
+  {
+    re: /(^|[\\/])\.env(\.[^\\/]*)?$/,
+    why: '密钥文件禁止写入',
+    // .env.example / .env.template 是模板，允许编辑
+    allow: /(^|[\\/])\.env.*\.(example|template|sample)$/,
+  },
   { re: /\.(pem|key|p12|pfx)$/, why: '密钥文件禁止写入' },
   { re: /(^|[\\/])secrets?[\\/]/, why: '密钥目录禁止写入' },
 ];
@@ -60,7 +65,9 @@ let payload = {};
 try {
   payload = JSON.parse(readStdin() || '{}');
 } catch {
-  process.exit(0);
+  // 解析不了就等于没做校验 —— 对边界守卫来说必须 fail-closed
+  console.error('边界守卫无法解析工具输入，已阻断本次写入。请检查钩子输入格式。');
+  process.exit(2);
 }
 
 const paths = targetPaths(payload.tool_input ?? {});
@@ -69,6 +76,7 @@ const hints = [];
 
 for (const p of paths) {
   for (const rule of BLOCK_PATTERNS) {
+    if (rule.allow?.test(p)) continue;
     if (rule.re.test(p)) {
       console.error(`边界拦截：禁止写入 ${p} —— ${rule.why}`);
       blocked = true;

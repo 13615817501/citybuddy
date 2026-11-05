@@ -34,19 +34,58 @@ services:
       timeout: 5s
       retries: 5
 
-  minio:
-    image: minio/minio:latest
-    container_name: cb-minio
+  # S3 兼容对象存储（本地开发）
+  # 用 rclone/rclone 的 serve s3 替代 MinIO：MinIO 官方镜像仓库现为授权受限，
+  # 匿名拉取会返回 denied / unauthorized，且各镜像加速器同样继承该限制。
+  # 该实现与 AWS SDK 完全兼容（SigV4 + path-style），实测 boto3 的
+  # create_bucket / put_object / get_object / list / 预签名 URL 全部正常。
+  objectstorage:
+    image: rclone/rclone:latest
+    container_name: cb-s3
     restart: unless-stopped
-    command: server /data --console-address ":9001"
+    command:
+      - serve
+      - s3
+      - --auth-key
+      - '${S3_ACCESS_KEY:-testkey},${S3_SECRET_KEY:-testsecret}'
+      - /data
+      - --addr
+      - ':9000'
     environment:
-      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-minioadmin}
-      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-minioadmin}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-testkey}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-testsecret}
     ports:
-      - '9000:9000'
-      - '9001:9001'
+      - '${S3_PORT:-9000}:9000'
     volumes:
-      - miniodata:/data
+      - s3data:/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          RCLONE_CONFIG_S3_TYPE=s3 RCLONE_CONFIG_S3_PROVIDER=Other
+          RCLONE_CONFIG_S3_ENDPOINT=http://localhost:9000/
+          RCLONE_CONFIG_S3_ACCESS_KEY_ID=$$S3_ACCESS_KEY
+          RCLONE_CONFIG_S3_SECRET_ACCESS_KEY=$$S3_SECRET_KEY
+          rclone lsd s3: >/dev/null 2>&1
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 10s
+
+  # 若贵司有可用的 Docker Hub 账号，MinIO 官方镜像登录后也能拉取，可改用下面这段：
+  # minio:
+  #   image: minio/minio:latest
+  #   container_name: cb-minio
+  #   restart: unless-stopped
+  #   command: server /data --console-address ":9001"
+  #   environment:
+  #     MINIO_ROOT_USER: ${S3_ACCESS_KEY:-minioadmin}
+  #     MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-minioadmin}
+  #   ports:
+  #     - '9000:9000'
+  #     - '9001:9001'
+  #   volumes:
+  #     - miniodata:/data
 
   mailhog:
     image: mailhog/mailhog:latest
@@ -59,4 +98,5 @@ services:
 volumes:
   pgdata:
   redisdata:
+  s3data:
   miniodata:

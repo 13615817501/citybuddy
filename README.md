@@ -26,7 +26,7 @@
 ```bash
 pnpm install          # 安装 Node 侧依赖
 cp .env.example .env  # 填写环境变量
-docker compose up -d  # 启动 Postgres / Redis / MinIO
+docker compose up -d  # 启动 Postgres / Redis / S3 对象存储
 pnpm dev              # 并行启动所有 Node 服务
 ```
 

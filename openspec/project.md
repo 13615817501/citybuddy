@@ -15,7 +15,7 @@ CityBuddy 是一个**同城互助**平台：用户（求助者）发布需要帮
 | C 端 | uni-app + Vue 3 + Vite + Pinia | 微信/支付宝/H5/App |
 | B 端后台 | Next.js 15 (App Router) + React 19 + Tailwind | 运营、风控、数据看板 |
 | 共享 | pnpm workspaces + `packages/shared`(Zod) + `packages/api-client`(生成) | 跨端契约单一来源 |
-| 基础设施 | Redis（缓存/队列）、MinIO（对象存储）、Docker Compose（本地）、Terraform（IaC） | |
+| 基础设施 | Redis（缓存/队列）、S3 对象存储（本地用 rclone serve s3）、Docker Compose（本地）、Terraform（IaC） | |
 
 ## Project Conventions
 

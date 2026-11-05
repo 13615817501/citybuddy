@@ -18,7 +18,7 @@ flowchart LR
   subgraph Data["数据层"]
     PG[(PostgreSQL 16)]
     REDIS[(Redis 7)]
-    S3[(MinIO / 对象存储)]
+    S3[(S3 对象存储)]
   end
 
   C -->|HTTPS /api/v1| API

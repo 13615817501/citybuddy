@@ -45,7 +45,7 @@ pnpm dev:ai       # Python 侧另开一个终端
 | AI 文档 | http://localhost:8000/docs |
 | C 端 (H5) | http://localhost:5173 |
 | B 端后台 | http://localhost:3001 |
-| MinIO 控制台 | http://localhost:9001 |
+| S3 对象存储 | http://localhost:9000 （凭证 testkey / testsecret，见 `.env`） |
 | MailHog | http://localhost:8025 |
 
 ## 常见问题
