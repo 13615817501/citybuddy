@@ -48,7 +48,7 @@
       "Read(//.env.local)",
       "Read(//**/*.pem)",
       "Read(//**/*.key)",
-      "Edit(//openspec/archive/**)",
+      "Edit(//openspec/changes/archive/**)",
       "Edit(//packages/api-client/src/generated/**)",
       "Bash(git push --force*)",
       "Bash(git reset --hard*)",

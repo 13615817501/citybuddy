@@ -5,14 +5,15 @@
 
 ## 目录
 
-| 路径 | 类型 | 对应 harness 源 |
-|---|---|---|
-| `settings.json` | 权限与钩子注册 | `harness/sandbox/tool-policy.json` |
-| `hooks/hooks.json` | 钩子实现 | `harness/sandbox/` |
-| `agents/*.md` | 子代理（角色） | `harness/agents/*.md` |
-| `skills/*/SKILL.md` | 技能（渐进式披露的流程） | `harness/prompts/task/*` |
-| `commands/*.md` | 斜杠命令 | `harness/prompts/` |
-| `CLAUDE.md` | 本目录作用域的补充指令 | — |
+| 路径                 | 类型                          | 对应 harness 源                    |
+| -------------------- | ----------------------------- | ---------------------------------- |
+| `settings.json`      | 权限与钩子注册                | `harness/sandbox/tool-policy.json` |
+| `hooks/hooks.json`   | 钩子实现                      | `harness/sandbox/`                 |
+| `agents/*.md`        | 子代理（角色）                | `harness/agents/*.md`              |
+| `skills/*/SKILL.md`  | 技能（渐进式披露的流程）      | `harness/prompts/task/*`           |
+| `commands/*.md`      | 斜杠命令                      | `harness/prompts/`                 |
+| `commands/opsx/*.md` | **OpenSpec CLI 生成，勿手改** | —                                  |
+| `skills/openspec-*/` | **OpenSpec CLI 生成，勿手改** | —                                  |
 
 ## 技能（Skills）是什么
 
@@ -26,10 +27,22 @@
 
 ## 当前技能
 
-| 技能 | 何时触发 |
-|---|---|
-| `spec-driven` | 用户提出新需求/新功能/行为变更 |
-| `fullstack-change` | 改动跨越 2 个以上应用（api / ai / app / admin） |
-| `verify-change` | 实现完成、准备交付 |
-| `db-migration` | 涉及数据库结构变更 |
-| `ai-prompt-change` | 修改 prompt、模型参数或检索逻辑 |
+| 技能                      | 何时触发                                                |
+| ------------------------- | ------------------------------------------------------- |
+| `openspec-propose`        | 用户提出新需求 —— 由 OpenSpec CLI 生成，生成完整 change |
+| `openspec-apply-change`   | 开始实现某个 change 的 tasks                            |
+| `openspec-archive-change` | 实现完成，准备归档                                      |
+| `openspec-explore`        | 需求含糊，需要先讨论澄清                                |
+| `openspec-sync-specs`     | 只把 delta 同步进主 spec，不归档                        |
+| `fullstack-change`        | 改动跨越 2 个以上应用                                   |
+| `verify-change`           | 实现完成、准备交付                                      |
+| `db-migration`            | 涉及数据库结构变更                                      |
+| `ai-prompt-change`        | 修改 prompt、模型参数或检索逻辑                         |
+
+## 命令
+
+| 命令                                                                       | 用途                                     |
+| -------------------------------------------------------------------------- | ---------------------------------------- |
+| `/opsx:propose` `/opsx:apply` `/opsx:archive` `/opsx:explore` `/opsx:sync` | OpenSpec CLI 生成的标准流程              |
+| `/ship`                                                                    | 发布前把关：跑完整验证清单并汇报真实结果 |
+| `/scaffold`                                                                | 按约定生成新模块骨架                     |

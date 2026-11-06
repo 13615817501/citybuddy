@@ -14,11 +14,9 @@
     "tests/**",
     ".claude/skills/**"
   ],
-  "readable": [
-    "**"
-  ],
+  "readable": ["**"],
   "readOnly": [
-    "openspec/archive/**",
+    "openspec/changes/archive/**",
     "node_modules/**",
     "**/dist/**",
     "**/.next/**",
@@ -40,9 +38,6 @@
       "packages/api-client/src/generated/**",
       "apps/api/prisma/migrations/**"
     ],
-    "regenerateWith": [
-      "pnpm codegen",
-      "pnpm db:migrate"
-    ]
+    "regenerateWith": ["pnpm codegen", "pnpm db:migrate"]
   }
 }

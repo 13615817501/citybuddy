@@ -7,25 +7,25 @@
 ```
 1. 任务描述（用户输入）
 2. AGENTS.md                      ← 永远：硬约束、目录地图
-3. openspec/project.md            ← 永远：项目事实、技术栈、术语表
+3. openspec/config.yaml          ← 永远：项目上下文、技术栈、写作规则
 4. 任务关联的 open spec delta     ← 存在时：openspec/changes/<id>/
 5. 角色卡                        ← 按任务类型选 1 个（见下表）
 6. 相关源码                       ← 只读会被修改的那几个文件 + 直接依赖
 7. 相关契约                       ← 跨端时读 packages/shared/src/contracts/
 ```
 
-**不加载**的东西：与任务无关的应用目录、历史归档（`openspec/archive/`）、生成物（`dist/`、`.next/`）、lockfile。
+**不加载**的东西：与任务无关的应用目录、历史归档（`openspec/changes/archive/`）、生成物（`dist/`、`.next/`）、lockfile。
 
 ## 按任务类型
 
-| 任务类型 | 角色卡 | 额外加载 | 明确不加载 |
-|---|---|---|---|
-| 需求不清、跨端设计 | architect | `openspec/specs/**`、现有 `docs/adr/` | 具体实现细节 |
-| 接口 / 业务逻辑 | backend-engineer | `apps/api/src/modules/<domain>/**`、`packages/shared/src/contracts/` | 前端与 AI 服务代码 |
-| Prompt / 模型 / 检索 | ai-engineer | `apps/ai-service/app/prompts/**`、`harness/evals/` | 前端代码 |
-| 页面 / 交互 | frontend-engineer | 目标页面、共享 UI、api-client | 后端实现 |
-| 「这改动安全吗」 | qa-engineer | 变更 diff、相关测试、`openspec/changes/<id>/tasks.md` | 无关模块 |
-| 纯咨询 | 无角色卡 | 仅第 1–3 步 | 全部源码 |
+| 任务类型             | 角色卡            | 额外加载                                                             | 明确不加载         |
+| -------------------- | ----------------- | -------------------------------------------------------------------- | ------------------ |
+| 需求不清、跨端设计   | architect         | `openspec/specs/**`、现有 `docs/adr/`                                | 具体实现细节       |
+| 接口 / 业务逻辑      | backend-engineer  | `apps/api/src/modules/<domain>/**`、`packages/shared/src/contracts/` | 前端与 AI 服务代码 |
+| Prompt / 模型 / 检索 | ai-engineer       | `apps/ai-service/app/prompts/**`、`harness/evals/`                   | 前端代码           |
+| 页面 / 交互          | frontend-engineer | 目标页面、共享 UI、api-client                                        | 后端实现           |
+| 「这改动安全吗」     | qa-engineer       | 变更 diff、相关测试、`openspec/changes/<id>/tasks.md`                | 无关模块           |
+| 纯咨询               | 无角色卡          | 仅第 1–3 步                                                          | 全部源码           |
 
 ## 上下文预算
 

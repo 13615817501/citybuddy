@@ -5,15 +5,15 @@
 
 ## 组成
 
-| 目录 | 作用 | 对应 Claude Code |
-|---|---|---|
-| `agents/` | 角色卡：职责、边界、产出物、禁止事项 | `.claude/agents/*.md`（子代理） |
-| `prompts/` | 稳定提示词：系统级（角色/风格）+ 任务级（流程） | 技能正文 / 命令模板 |
-| `context/` | 上下文装配：每个任务要加载什么、按什么顺序 | CLAUDE.md 的阅读顺序 |
-| `sandbox/` | 工具权限策略与路径边界 | `.claude/settings.json` 的 `permissions` |
-| `mcp/` | MCP 服务器注册表 | `.mcp.json` |
-| `evals/` | 代理行为评测集与评分标准 | 无直接对应，CI 可跑 |
-| `conventions/` | 团队约定：Git、命名、代码风格 | `CLAUDE.md` / ESLint 配置 |
+| 目录           | 作用                                            | 对应 Claude Code                         |
+| -------------- | ----------------------------------------------- | ---------------------------------------- |
+| `agents/`      | 角色卡：职责、边界、产出物、禁止事项            | `.claude/agents/*.md`（子代理）          |
+| `prompts/`     | 稳定提示词：系统级（角色/风格）+ 任务级（流程） | 技能正文 / 命令模板                      |
+| `context/`     | 上下文装配：每个任务要加载什么、按什么顺序      | CLAUDE.md 的阅读顺序                     |
+| `sandbox/`     | 工具权限策略与路径边界                          | `.claude/settings.json` 的 `permissions` |
+| `mcp/`         | MCP 服务器注册表                                | `.mcp.json`                              |
+| `evals/`       | 代理行为评测集与评分标准                        | 无直接对应，CI 可跑                      |
+| `conventions/` | 团队约定：Git、命名、代码风格                   | `CLAUDE.md` / ESLint 配置                |
 
 ## 核心设计原则
 
@@ -24,7 +24,7 @@
 任务描述
   → context/assembly.md 决定加载什么
     → AGENTS.md（硬约束，永远加载）
-    → openspec/project.md（项目事实，永远加载）
+    → openspec/config.yaml（项目上下文与规则，永远加载）
     → openspec/changes/<id>/（本次变更相关）
     → packages/shared/src/contracts/（仅当跨端）
     → 具体源文件（仅当相关）

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * OpenSpec 校验器。
+ * OpenSpec 校验器（与 openspec CLI 的 spec-driven schema 对齐）。
  *
  * 用法：
  *   node scripts/spec-validate.mjs              # 校验全部
@@ -9,12 +9,14 @@
  * 校验内容：
  *   1. change id 格式：<四位序号>-<kebab-case>
  *   2. 必备文件：proposal.md / tasks.md
- *   3. proposal.md 必备段落：## Why / ## What Changes / ## Impact
+ *   3. proposal.md 必备段落：## Why / ## What Changes / ## Capabilities / ## Impact
  *   4. tasks.md 至少有一条任务
  *   5. 增量 spec 必须含 ADDED/MODIFIED/REMOVED 段落
- *   6. 每条 Requirement 必须是 SHALL 句式，且至少有一个 Scenario
- *   7. 每个 Scenario 必须含 GIVEN / WHEN / THEN
+ *   6. 每条 Requirement 的**正文首行**必须含 SHALL / MUST（标题只写短名）
+ *   7. 每条 Requirement 至少一个 Scenario，Scenario 含 GIVEN / WHEN / THEN
+ *   8. spec 文件必须含 ## Purpose 与 ## Requirements 两个章节
  *
+ * 与 `openspec validate --all` 互补：CLI 管格式，本脚本管项目自己的附加约定。
  * 退出码：0 = 通过，1 = 有错误。
  */
 import { readdirSync, readFileSync, existsSync, statSync } from 'node:fs';
@@ -24,6 +26,7 @@ const ROOT = process.cwd();
 const OPENSPEC = join(ROOT, 'openspec');
 const CHANGES = join(OPENSPEC, 'changes');
 const SPECS = join(OPENSPEC, 'specs');
+const ARCHIVE = join(CHANGES, 'archive');
 
 const errors = [];
 const warnings = [];
@@ -57,6 +60,17 @@ function walkFiles(dir, exts) {
   return out;
 }
 
+/** 取某个 Requirement 标题之后、Scenario 之前的正文首行 */
+function requirementBody(block) {
+  const beforeFirstScenario = block.split(/^####\s+Scenario:/m)[0];
+  const lines = beforeFirstScenario
+    .split('\n')
+    .slice(1) // 跳过标题行
+    .map((l) => l.trim())
+    .filter(Boolean);
+  return lines[0] ?? '';
+}
+
 // --------------------------------------------------------------- Requirement 校验
 
 function checkRequirements(file, content, { requireDeltaHeader }) {
@@ -72,7 +86,6 @@ function checkRequirements(file, content, { requireDeltaHeader }) {
     }
   }
 
-  // 拆成 Requirement 块
   const blocks = text.split(/^###\s+Requirement:/m).slice(1);
   if (blocks.length === 0) {
     fail(file, '没有任何 "### Requirement:" 段落');
@@ -81,15 +94,18 @@ function checkRequirements(file, content, { requireDeltaHeader }) {
 
   for (const block of blocks) {
     const heading = block.split('\n')[0].trim();
-    const body = block;
+    const body = requirementBody(block);
 
-    // 1) SHALL 句式
-    if (!/\bSHALL\b/i.test(heading) && !/应当|应该|必须/.test(heading)) {
-      fail(file, `Requirement "${heading}" 缺少 SHALL 句式`);
+    // 1) SHALL/MUST 必须在正文首行，不能只写在标题里
+    if (!/\b(SHALL|MUST)\b/i.test(body)) {
+      fail(
+        file,
+        `Requirement "${heading}" 的正文首行缺少 SHALL/MUST（标题只写短名，陈述放正文）`,
+      );
     }
 
     // 2) Scenario
-    const scenarios = body.split(/^####\s+Scenario:/m).slice(1);
+    const scenarios = block.split(/^####\s+Scenario:/m).slice(1);
     if (scenarios.length === 0) {
       fail(file, `Requirement "${heading}" 没有任何 "#### Scenario:"`);
       continue;
@@ -121,13 +137,16 @@ function validateChange(dir) {
     fail(dir, '缺少 proposal.md');
   } else {
     const text = readFileSync(proposalPath, 'utf8');
-    for (const section of ['## Why', '## What Changes', '## Impact']) {
+    for (const section of ['## Why', '## What Changes', '## Capabilities', '## Impact']) {
       if (!text.includes(section)) {
         fail(proposalPath, `缺少必备段落 "${section}"`);
       }
     }
     if (!/##\s+What\s+Changes/i.test(text) && /Out of Scope/i.test(text)) {
       warn(proposalPath, '建议在 What Changes 之后明确写出 Out of Scope');
+    }
+    if (!/New Capabilities/i.test(text) || !/Modified Capabilities/i.test(text)) {
+      fail(proposalPath, '## Capabilities 下需同时包含 New Capabilities 与 Modified Capabilities');
     }
   }
 
@@ -144,8 +163,7 @@ function validateChange(dir) {
   }
 
   // 增量 spec
-  const specDir = join(dir, 'specs');
-  const specFiles = walkFiles(specDir, ['.md']);
+  const specFiles = walkFiles(join(dir, 'specs'), ['.md']);
   if (specFiles.length === 0) {
     fail(dir, '缺少增量 spec（specs/<capability>/spec.md）');
   }
@@ -158,6 +176,13 @@ function validateChange(dir) {
 
 function validateCurrentSpec(file) {
   const text = readFileSync(file, 'utf8');
+
+  for (const section of ['## Purpose', '## Requirements']) {
+    if (!text.includes(section)) {
+      fail(file, `缺少必备章节 "${section}"`);
+    }
+  }
+
   checkRequirements(file, text, { requireDeltaHeader: false });
 }
 
@@ -170,7 +195,7 @@ function main() {
   }
 
   const changeDirs = listDirs(CHANGES).filter(
-    (d) => !d.endsWith('_template'),
+    (d) => !d.startsWith(ARCHIVE) && !d.split(/[\\/]/).pop().startsWith('_'),
   );
   for (const dir of changeDirs) validateChange(dir);
 

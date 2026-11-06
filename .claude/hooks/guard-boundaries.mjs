@@ -4,7 +4,7 @@
  *
  * 阻断规则（exit 2）：
  *  - 写入生成物（packages/api-client/src/generated/**）
- *  - 写入归档目录（openspec/archive/**）
+ *  - 写入归档目录（openspec/changes/archive/**）
  *  - 写入密钥类文件（.env / *.pem / *.key）
  *
  * 提示规则（exit 0，仅向 Claude 传递提醒）：
@@ -20,7 +20,12 @@ const ROOT = process.cwd();
 
 const BLOCK_PATTERNS = [
   { re: /^packages[\\/]api-client[\\/]src[\\/]generated[\\/]/, why: '生成物不可手改，请运行 pnpm codegen' },
-  { re: /^openspec[\\/]archive[\\/]/, why: '归档目录只读，历史不可篡改' },
+  {
+    re: /^openspec[\\/]changes[\\/]archive[\\/]/,
+    why: '归档目录只读，历史不可篡改',
+    // archive/README.md 是目录说明文档，允许维护
+    allow: /^openspec[\\/]changes[\\/]archive[\\/]README\.md$/,
+  },
   {
     re: /(^|[\\/])\.env(\.[^\\/]*)?$/,
     why: '密钥文件禁止写入',

@@ -34,4 +34,4 @@
 
 - [ ] 6.1 <README / 运行手册 / API 文档更新>
 - [ ] 6.2 `pnpm lint && pnpm typecheck && pnpm test` 全绿
-- [ ] 6.3 归档到 `openspec/archive/`
+- [ ] 6.3 归档到 `openspec/changes/archive/`
