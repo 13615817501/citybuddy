@@ -17,24 +17,29 @@ description: 修改 Prompt、模型参数、检索或 AI 服务逻辑时的规�
 `apps/ai-service/app/prompts/<name>.md`：
 
 ```markdown
-<!-- id: match-helper-v3 | version: 3 | updated: 2026-11-05 | owner: ai-team -->
-<!-- 变更说明：收紧"忙碌"帮手的判定，避免把 busy 帮手排在前面 -->
+<!-- id: find-activity-v3 | version: 3 | updated: 2026-11-05 | owner: ai-team -->
+<!-- 变更说明：收紧"已满"活动的判定，避免把 full 活动排在前面 -->
 
 # 角色
-你是 CityBuddy 的撮合排序器。
+
+你是 CityBuddy 的找局排序器。
 
 # 输入
-- 需求：{{request}}
-- 候选帮手：{{candidates}}
+
+- 需求：{{query}}
+- 候选活动：{{candidates}}
 
 # 约束
-1. 只从候选中挑选，不臆造帮手。
-2. 不可接单（offline / 满负荷）的帮手必须排除。
+
+1. 只从候选中挑选，不臆造活动。
+2. 已开始 / 已取消 / 已下架的活动必须排除。
 3. 每个候选给出 1–2 句理由。
 
 # 输出
+
 使用 match_result 工具返回，字段：
-- helperId: string
+
+- activityId: string
 - score: number (0-100)
 - reason: string
 ```
@@ -45,7 +50,7 @@ Frontmatter 注释是**变更日志**，不是装饰。
 
 ```bash
 # 改的是新版本，不要覆盖旧文件
-cp apps/ai-service/app/prompts/match-helper.md apps/ai-service/app/prompts/match-helper-v3.md
+cp apps/ai-service/app/prompts/find-activity.md apps/ai-service/app/prompts/find-activity-v3.md
 # version 递增，id 更新
 ```
 
@@ -53,14 +58,14 @@ cp apps/ai-service/app/prompts/match-helper.md apps/ai-service/app/prompts/match
 
 改动前后各跑一次，**对比**而非只看新的：
 
-| 维度 | 怎么看 |
-|---|---|
+| 维度       | 怎么看                         |
+| ---------- | ------------------------------ |
 | 结构正确性 | 输出能通过 schema 校验（必测） |
-| 事实正确 | 引用的帮手/字段真实存在 |
-| 分布 | 排序位置是否合理；别只看 top-1 |
-| 成本 | token 用量（P50/P95） |
-| 延迟 | P50/P95 |
-| 稳定性 | 同一输入多次运行，输出是否一致 |
+| 事实正确   | 引用的活动/字段真实存在        |
+| 分布       | 排序位置是否合理；别只看 top-1 |
+| 成本       | token 用量（P50/P95）          |
+| 延迟       | P50/P95                        |
+| 稳定性     | 同一输入多次运行，输出是否一致 |
 
 评测用例放 `apps/ai-service/tests/` 或 `harness/evals/`。**固定数据集 + 固定断言**（断言结构与范围，不断言具体措辞）。
 
@@ -78,13 +83,13 @@ response = client.messages.create(
 )
 ```
 
-| 关注点 | 要求 |
-|---|---|
-| 超时 | 显式设置，默认 60s |
-| 重试 | 429/5xx 指数退避，最多 2 次 |
-| 缓存 | 缓存键包含 prompt version，否则改了 prompt 命中旧缓存 |
-| 降级 | 模型不可用 → 规则召回 + 规则解释，**不要**直接 500 |
-| 日志 | 记 token 与延迟；**不记**用户 PII 与完整 prompt 里的敏感字段 |
+| 关注点 | 要求                                                         |
+| ------ | ------------------------------------------------------------ |
+| 超时   | 显式设置，默认 60s                                           |
+| 重试   | 429/5xx 指数退避，最多 2 次                                  |
+| 缓存   | 缓存键包含 prompt version，否则改了 prompt 命中旧缓存        |
+| 降级   | 模型不可用 → 规则召回 + 规则解释，**不要**直接 500           |
+| 日志   | 记 token 与延迟；**不记**用户 PII 与完整 prompt 里的敏感字段 |
 
 ## 与 spec 的关系
 
@@ -96,11 +101,11 @@ AI 行为是**可观察行为**，必须有 spec：
 
 ## 常见错误
 
-| 错误 | 修法 |
-|---|---|
-| prompt 写在 Python 字符串里 | 移到 `prompts/*.md` |
-| 改了 prompt 不升 version | 递增并写变更说明 |
-| 用正则从自然语言里抠 JSON | 用 tool use / JSON schema |
-| 只看 top-1 样例 | 看分布 + 固定数据集全量跑 |
-| 缓存键不含 prompt version | 加上 |
-| 模型失败直接 500 | 加降级路径 |
+| 错误                        | 修法                      |
+| --------------------------- | ------------------------- |
+| prompt 写在 Python 字符串里 | 移到 `prompts/*.md`       |
+| 改了 prompt 不升 version    | 递增并写变更说明          |
+| 用正则从自然语言里抠 JSON   | 用 tool use / JSON schema |
+| 只看 top-1 样例             | 看分布 + 固定数据集全量跑 |
+| 缓存键不含 prompt version   | 加上                      |
+| 模型失败直接 500            | 加降级路径                |

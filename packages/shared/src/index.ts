@@ -7,7 +7,8 @@
  * 3. JSON 层字段用 camelCase；数据库层 snake_case，转换只在后端 Repository 边界发生。
  */
 
-export * from './contracts/common';
-export * from './contracts/helper';
-export * from './contracts/order';
-export * from './contracts/request';
+export * from "./contracts/common";
+export * from "./contracts/user";
+export * from "./contracts/activity";
+export * from "./contracts/enrollment";
+export * from "./contracts/trust";

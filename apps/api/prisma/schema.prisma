@@ -1,5 +1,6 @@
-// CityBuddy 数据模型
+// CityBuddy 数据模型 —— 同城搭子（活动组局）
 // 约定：表名复数 snake_case(@@map)，字段 camelCase(@map -> snake_case)，主键 uuid。
+// 领域依据：docs/product/prd.md V2.0
 
 generator client {
   provider = "prisma-client-js"
@@ -8,191 +9,231 @@ generator client {
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+  // 迁移用直连（DDL + advisory lock 需要），运行时用连接池
+  directUrl = env("DIRECT_URL")
 }
 
 // ---------------------------------------------------------------- 枚举
 
-enum UserRole {
-  USER
-  HELPER
-  ADMIN
-  OPERATOR
+enum UserStatus {
+  ACTIVE
+  BANNED
+  INACTIVE
 }
 
-enum HelperStatus {
-  AVAILABLE
-  BUSY
+enum ActivityCategory {
+  SPORTS
+  FOOD
+  OUTDOOR
+  CULTURE
+  BOARDGAME
+  STUDY
+  OTHER
+}
+
+enum ActivityStatus {
+  DRAFT
+  OPEN
+  FULL
+  ONGOING
+  COMPLETED
+  CANCELLED
   OFFLINE
 }
 
-enum RequestStatus {
-  OPEN
-  MATCHED
-  CLOSED
-  CANCELLED
+enum FeeMode {
+  FREE
+  AA
+  FIXED
 }
 
-enum OrderStatus {
+enum EnrollmentStatus {
   PENDING
-  MATCHED
-  ACCEPTED
-  IN_PROGRESS
-  COMPLETED
+  CONFIRMED
   CANCELLED
+  ATTENDED
 }
 
-enum OrderEventType {
-  CREATED
-  MATCHED
-  ACCEPTED
-  STARTED
-  COMPLETED
-  CANCELLED
+enum SecretCodeKind {
+  OUTFIT
+  ITEM
+  ACTION
+}
+
+enum ReportTargetType {
+  ACTIVITY
+  USER
+}
+
+enum ReportStatus {
+  PENDING
+  PROCESSING
+  RESOLVED
+  REJECTED
+}
+
+enum SensitiveWordCategory {
+  PORN
+  GAMBLE
+  DRUG
+  TRAFFIC
+  OTHER
+}
+
+enum MatchEngine {
+  AI
+  FALLBACK
 }
 
 // ---------------------------------------------------------------- 模型
 
 model User {
-  id        String   @id @default(uuid()) @db.Uuid
-  phone     String   @unique @db.VarChar(20)
-  email     String?  @unique @db.VarChar(120)
-  nickname  String   @db.VarChar(50)
-  avatarUrl String?  @map("avatar_url") @db.VarChar(500)
-  roles     UserRole[] @default([USER])
-  status    HelperStatus @default(OFFLINE)
+  id       String     @id @default(uuid()) @db.Uuid
+  openid   String     @unique @map("openid") @db.VarChar(64)
+  phone    String?    @unique @map("phone") @db.VarChar(20)
+  nickname String     @db.VarChar(50)
+  avatarUrl String?   @map("avatar_url") @db.VarChar(500)
+  /// 信用分（展示用），0-100
+  creditScore Int     @default(60) @map("credit_score")
+  status   UserStatus @default(ACTIVE)
+  /// 文本数组（PostgreSQL 支持 text[]；枚举数组不受支持）
+  roles    String[]   @default(["member"])
+  /// 偏好标签，用于生成 AI 初始画像
+  preferenceTags String[] @default([]) @map("preference_tags")
+  city     String?    @db.VarChar(50)
+  bannedUntil DateTime? @map("banned_until")
 
-  helperProfile HelperProfile?
-  requests      ServiceRequest[]  @relation("RequestOwner")
-  orders        Order[]           @relation("OrderRequester")
-  helperOrders  Order[]           @relation("OrderHelper")
-  reviewsGiven  Review[]          @relation("ReviewAuthor")
-  reviewsGot    Review[]          @relation("ReviewSubject")
+  hostedActivities Activity[]   @relation("ActivityHost")
+  enrollments      Enrollment[]
+  reports          Report[]     @relation("ReportAuthor")
+  matchLogs        MatchLog[]
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
+  @@index([status])
   @@map("users")
 }
 
-model HelperProfile {
-  id       String @id @default(uuid()) @db.Uuid
-  userId   String @unique @map("user_id") @db.Uuid
-  skills   String[] @default([])
-  bio      String? @db.VarChar(500)
-  rating   Decimal @default(0) @db.Decimal(3, 2)
-  ratingCount Int @default(0) @map("rating_count")
-  radiusM  Int @default(5000) @map("radius_m")
-  latitude  Decimal? @db.Decimal(10, 7)
-  longitude Decimal? @db.Decimal(10, 7)
-  activeOrderCount Int @default(0) @map("active_order_count")
-  maxActiveOrders  Int @default(5) @map("max_active_orders")
+model Activity {
+  id       String     @id @default(uuid()) @db.Uuid
+  hostId   String     @map("host_id") @db.Uuid
+  title    String     @db.VarChar(60)
+  coverUrl String?    @map("cover_url") @db.VarChar(500)
+  description String  @db.Text
+  category ActivityCategory
+  tags     String[]   @default([])
+  city     String     @db.VarChar(50)
+  district String?    @db.VarChar(50)
+  address  String?    @db.VarChar(200)
+  latitude Decimal    @db.Decimal(10, 7)
+  longitude Decimal   @db.Decimal(10, 7)
+  scheduledAt DateTime @map("scheduled_at")
+  durationMinutes Int  @default(120) @map("duration_minutes")
+  capacity  Int
+  enrolledCount Int   @default(0) @map("enrolled_count")
+  feeMode   FeeMode   @default(FREE) @map("fee_mode")
+  feeCents  Int?      @map("fee_cents")
+  status    ActivityStatus @default(OPEN)
+  /// 官方种子活动：冷启动期由 B 端发布
+  isOfficial Boolean  @default(false) @map("is_official")
+  /// AI 帮写生成的摘要文案
+  aiSummary  String?  @map("ai_summary") @db.VarChar(500)
+  /// 下架原因（风控强制下架时记录）
+  offlineReason String? @map("offline_reason") @db.VarChar(200)
+  /// 取消原因（发起人取消活动时记录）
+  cancelReason String? @map("cancel_reason") @db.VarChar(200)
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  host User @relation("ActivityHost", fields: [hostId], references: [id], onDelete: Cascade)
+
+  enrollments Enrollment[]
+  reports      Report[]      @relation("ReportActivity")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([status, scheduledAt])
+  @@index([city, category])
+  @@index([hostId])
+  @@map("activities")
+}
+
+model Enrollment {
+  id        String     @id @default(uuid()) @db.Uuid
+  activityId String    @map("activity_id") @db.Uuid
+  userId    String     @map("user_id") @db.Uuid
+  status    EnrollmentStatus @default(PENDING)
+  /// 紧急联系人
+  emergencyContactName  String @map("emergency_contact_name") @db.VarChar(30)
+  /// 加密存储，不回传明文
+  emergencyContactPhone String @map("emergency_contact_phone") @db.VarChar(200)
+  /// 勾选《线下活动安全免责协议》的时间
+  agreementAcceptedAt DateTime @map("agreement_accepted_at")
+  /// 入场暗号：平台不索取微信号，线下靠暗号相认
+  secretCode      String?         @map("secret_code") @db.VarChar(30)
+  secretCodeKind  SecretCodeKind? @map("secret_code_kind")
+
+  activity Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  /// 同一活动同一用户只能报名一次
+  @@unique([activityId, userId])
+  @@index([userId])
+  @@map("enrollments")
+}
+
+model Report {
+  id         String           @id @default(uuid()) @db.Uuid
+  reporterId String           @map("reporter_id") @db.Uuid
+  targetType ReportTargetType @map("target_type")
+  targetId   String           @map("target_id") @db.Uuid
+  reason     String           @db.VarChar(500)
+  status     ReportStatus     @default(PENDING)
+  /// 处理备注
+  resolution String?          @db.VarChar(500)
+
+  reporter User      @relation("ReportAuthor", fields: [reporterId], references: [id], onDelete: Cascade)
+  activity Activity? @relation("ReportActivity", fields: [targetId], references: [id], onDelete: Cascade)
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@index([status])
-  @@map("helper_profiles")
+  @@index([targetType, targetId])
+  @@map("reports")
 }
 
-model ServiceRequest {
-  id          String        @id @default(uuid()) @db.Uuid
-  requesterId String        @map("requester_id") @db.Uuid
-  category    String        @db.VarChar(50)
-  title       String        @db.VarChar(120)
-  description String        @db.Text
-  budgetCents Int?         @map("budget_cents")
-  latitude    Decimal       @db.Decimal(10, 7)
-  longitude   Decimal       @db.Decimal(10, 7)
-  address     String?       @db.VarChar(200)
-  scheduledAt DateTime?     @map("scheduled_at")
-  status      RequestStatus @default(OPEN)
-  aiSummary   String?       @map("ai_summary") @db.Text
-
-  requester User @relation("RequestOwner", fields: [requesterId], references: [id], onDelete: Cascade)
-  orders    Order[]
-  matches   Match[]
-
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-
-  @@index([status])
-  @@index([requesterId])
-  @@index([category])
-  @@map("service_requests")
-}
-
-model Match {
-  id        String @id @default(uuid()) @db.Uuid
-  requestId String @map("request_id") @db.Uuid
-  helperId  String @map("helper_id") @db.Uuid
-  score     Int
-  reason    String? @db.VarChar(500)
-  engine    String @default("ai") @db.VarChar(20)
-
-  request ServiceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+model SensitiveWord {
+  id       String                @id @default(uuid()) @db.Uuid
+  word     String                @unique @db.VarChar(50)
+  category SensitiveWordCategory @default(OTHER)
+  enabled  Boolean               @default(true)
 
   createdAt DateTime @default(now()) @map("created_at")
 
-  @@unique([requestId, helperId])
-  @@index([requestId])
-  @@map("matches")
+  @@map("sensitive_words")
 }
 
-model Order {
-  id         String      @id @default(uuid()) @db.Uuid
-  requestId  String      @map("request_id") @db.Uuid
-  requesterId String     @map("requester_id") @db.Uuid
-  helperId   String      @map("helper_id") @db.Uuid
-  status     OrderStatus @default(PENDING)
-  amountCents Int?      @map("amount_cents")
-  cancelReason String?  @map("cancel_reason") @db.VarChar(200)
+model MatchLog {
+  id       String      @id @default(uuid()) @db.Uuid
+  userId   String?     @map("user_id") @db.Uuid
+  query    String      @db.VarChar(500)
+  /// 意图提取结果（JSON）
+  intent   Json        @default("{}")
+  /// 三路召回打分（JSON）：semantic / tag / heat
+  recalls  Json        @default("{}")
+  engine   MatchEngine @default(AI)
+  degraded Boolean     @default(false)
+  latencyMs Int        @default(0) @map("latency_ms")
 
-  request  ServiceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
-  requester User @relation("OrderRequester", fields: [requesterId], references: [id], onDelete: Cascade)
-  helper    User @relation("OrderHelper", fields: [helperId], references: [id], onDelete: Cascade)
-  events    OrderEvent[]
-
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-
-  // 不变量：同一需求至多一个进行中的订单（PENDING/MATCHED/ACCEPTED/IN_PROGRESS）
-  @@index([requestId, status])
-  @@index([helperId, status])
-  @@map("orders")
-}
-
-model OrderEvent {
-  id      String        @id @default(uuid()) @db.Uuid
-  orderId String        @map("order_id") @db.Uuid
-  type    OrderEventType
-  from    OrderStatus?
-  to      OrderStatus
-  note    String?       @db.VarChar(300)
-
-  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   createdAt DateTime @default(now()) @map("created_at")
 
-  @@index([orderId, createdAt])
-  @@map("order_events")
-}
-
-model Review {
-  id         String  @id @default(uuid()) @db.Uuid
-  orderId    String  @map("order_id") @db.Uuid
-  authorId   String  @map("author_id") @db.Uuid
-  subjectId  String  @map("subject_id") @db.Uuid
-  rating     Int
-  content    String? @db.VarChar(500)
-
-  author  User @relation("ReviewAuthor", fields: [authorId], references: [id], onDelete: Cascade)
-  subject User @relation("ReviewSubject", fields: [subjectId], references: [id], onDelete: Cascade)
-
-  createdAt DateTime @default(now()) @map("created_at")
-
-  @@unique([orderId, authorId])
-  @@index([subjectId])
-  @@map("reviews")
+  @@index([createdAt])
+  @@index([userId])
+  @@map("match_logs")
 }

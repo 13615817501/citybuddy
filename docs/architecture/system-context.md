@@ -5,14 +5,13 @@
 ```mermaid
 flowchart LR
   subgraph Clients["客户端"]
-    C[微信 / 支付宝 / H5<br/>apps/app]
+    C[微信 / 支付宝 / H5 / App<br/>apps/app]
     A[B 端后台<br/>apps/admin]
   end
 
   subgraph Services["服务"]
     API[业务后端<br/>apps/api<br/>NestJS]
     AI[AI 微服务<br/>apps/ai-service<br/>FastAPI]
-    WORKER[异步任务<br/>BullMQ]
   end
 
   subgraph Data["数据层"]
@@ -27,13 +26,31 @@ flowchart LR
   API --> PG
   API --> REDIS
   API --> S3
-  API --> WORKER
-  WORKER --> AI
-  WORKER --> PG
   AI --> LLM[Anthropic API]
 ```
 
-## 数据流：发布需求 → 派单
+## 核心实体
+
+```mermaid
+erDiagram
+  User ||--o{ Activity : "发起"
+  User ||--o{ Enrollment : "报名"
+  Activity ||--o{ Enrollment : "包含"
+  User ||--o{ Report : "举报人"
+  Activity ||--o{ Report : "被举报"
+  User ||--o{ MatchLog : "匹配日志"
+```
+
+| 实体            | 说明                                                       |
+| --------------- | ---------------------------------------------------------- |
+| `User`          | 用户。既是局长也是搭子；带信用分、偏好标签、封禁状态       |
+| `Activity`      | 活动（局）：时间、地点、人数上限、费用模式、状态、是否官方 |
+| `Enrollment`    | 报名：紧急联系人、免责协议时间、入场暗号                   |
+| `Report`        | 举报：针对活动或用户                                       |
+| `SensitiveWord` | 敏感词库                                                   |
+| `MatchLog`      | AI 匹配日志：意图提取、三路召回打分、降级标记              |
+
+## 数据流：找局 → 报名 → 线下相认
 
 ```mermaid
 sequenceDiagram
@@ -42,39 +59,39 @@ sequenceDiagram
   participant AI as AI 微服务
   participant DB as PostgreSQL
 
-  U->>API: POST /service-requests
-  API->>DB: 写入需求 (status=open)
-  API-->>U: 201 { requestId }
-
-  Note over API,AI: 异步（队列）
-  API->>AI: POST /api/v1/match (需求 + 候选帮手)
-  alt AI 可用
-    AI-->>API: matches[] + reason + summary
-  else AI 不可用
-    AI-->>API: 降级：规则排序 + degraded=true
+  U->>API: POST /api/v1/discovery（自然语言）
+  API->>DB: 取候选活动
+  alt AI 可用（5s 内）
+    API->>AI: POST /api/v1/discovery
+    AI-->>API: 活动 + 分数 + 理由 + 三路打分
+  else AI 超时或不可用
+    API->>API: 降级：按时间/距离条件筛选
+    API-->>U: 降级结果（degraded=true）
   end
-  API->>DB: 写入 matches
+  API->>DB: 写 MatchLog
+  API-->>U: 活动列表 + 匹配理由
 
-  U->>API: POST /orders (helperId)
-  API->>DB: 事务：校验帮手可接单 + 建订单 + 占名额
-  API-->>U: 201 { orderId, status=matched }
+  U->>API: POST /enrollments/activities/{id}
+  Note over API: 事务：校验名额 → 建报名 → 占名额 → 活动转 full
+  API-->>U: 报名成功 + 入场暗号
 ```
 
 ## 关键约束
 
-| 约束 | 落地位置 |
-|---|---|
-| 订单状态只能前进或取消 | `packages/shared/contracts/order.ts` 的 `ORDER_TRANSITIONS` |
-| 同一需求至多一个进行中订单 | 数据库唯一约束 + 事务 |
-| 派单原子性 | 单事务内完成校验与写入 |
-| AI 不可用必须能降级 | `apps/ai-service/app/services/matching.py` 的 `_match_with_rules` |
-| 契约单一来源 | `packages/shared` |
+| 约束                              | 落地位置                                                  |
+| --------------------------------- | --------------------------------------------------------- |
+| 不展示微信号/二维码、不做站内聊天 | `packages/shared/src/contracts/enrollment.ts`（暗号模型） |
+| 报名必须勾选免责协议              | `apps/api/src/modules/enrollment/enrollment.service.ts`   |
+| 名额校验与占用必须原子            | `EnrollmentRepository.enrollWithQuota`                    |
+| AI 匹配 5s 超时必须降级           | `apps/api/src/modules/discovery/discovery.service.ts`     |
+| 发布前必须过合规检测              | `apps/api/src/modules/activity/activity.service.ts`       |
+| 契约单一来源                      | `packages/shared`                                         |
 
 ## 一致性策略
 
-| 数据 | 策略 |
-|---|---|
-| 订单、账户余额、评价 | 强一致（事务） |
-| 撮合候选、推荐排序 | 最终一致（异步队列） |
-| 帮手档案、地理位置 | 最终一致（允许秒级延迟） |
-| 热点查询结果 | 缓存 + 显式失效策略 |
+| 数据           | 策略                                     |
+| -------------- | ---------------------------------------- |
+| 报名与名额     | 强一致（单事务）                         |
+| 活动发布与下架 | 强一致                                   |
+| 信用分         | 最终一致（异步累计，看板可容忍延迟）     |
+| 匹配结果与日志 | 最终一致（异步写日志，失败不影响主流程） |

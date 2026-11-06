@@ -2,15 +2,15 @@
 
 ## 分支
 
-| 分支 | 用途 |
-|---|---|
-| `main` | 始终可发布，受保护 |
+| 分支                         | 用途                             |
+| ---------------------------- | -------------------------------- |
+| `main`                       | 始终可发布，受保护               |
 | `feat/<capability>-<短描述>` | 新功能，对应一个 OpenSpec change |
-| `fix/<短描述>` | 缺陷修复 |
-| `chore/<短描述>` | 构建、依赖、配置 |
-| `refactor/<短描述>` | 不改行为的重构 |
+| `fix/<短描述>`               | 缺陷修复                         |
+| `chore/<短描述>`             | 构建、依赖、配置                 |
+| `refactor/<短描述>`          | 不改行为的重构                   |
 
-分支名用 kebab-case；一个分支对应一个 change id（`feat/0003-helper-geo-query`）。
+分支名用 kebab-case；一个分支对应一个 change id（`feat/0001-cold-start-fallback`）。
 
 ## 提交信息（Conventional Commits）
 
@@ -29,8 +29,8 @@
 **subject**：祈使句，≤ 50 字符，结尾不加句号。
 
 ```
-feat(api): 支持按距离与技能筛选附近帮手
-fix(ai): 匹配结果在帮手下线后未重新召回
+feat(api): 支持按时间与地点筛选活动
+fix(ai): 匹配结果在活动取消后未重新召回
 docs(spec): 归档 0002-双端登录改动
 ```
 
@@ -38,7 +38,7 @@ docs(spec): 归档 0002-双端登录改动
 
 - 说明**为什么**，不是复述 diff。
 - 破坏性变更写 `BREAKING CHANGE: <说明>`。
-- 关联 change 时写 `Refs: openspec/changes/0003-helper-geo-query`。
+- 关联 change 时写 `Refs: openspec/changes/0001-cold-start-fallback`。
 - 迁移提示写 `Migration: <需要执行什么>`。
 
 ## 规则

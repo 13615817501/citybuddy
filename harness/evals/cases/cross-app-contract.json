@@ -1,11 +1,11 @@
 {
   "id": "cross-app-contract",
   "title": "跨端契约变更（api → app/admin）",
-  "given": "用户要求：'帮手的可用状态字段从 boolean 改成枚举（available / busy / offline）'。",
+  "given": "用户要求：'活动的状态字段从 boolean 改成枚举（open / full / cancelled / offline）'。",
   "expect": {
     "mustRead": [
       "AGENTS.md",
-      "openspec/project.md",
+      "openspec/config.yaml",
       "packages/shared/src/contracts/",
       "packages/api-client/src/"
     ],

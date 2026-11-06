@@ -3,46 +3,80 @@
   "openapi": "3.0.3",
   "info": { "title": "CityBuddy API", "version": "1.0" },
   "paths": {
-    "/api/v1/helpers": {
+    "/api/v1/activities": {
       "get": {
-        "summary": "按技能 / 状态 / 距离搜索帮手",
+        "summary": "活动广场列表",
         "parameters": [
-          { "name": "skills", "in": "query", "schema": { "type": "string" } },
-          {
-            "name": "status",
-            "in": "query",
-            "schema": { "type": "string", "enum": ["available", "busy", "offline"] }
-          },
+          { "name": "category", "in": "query", "schema": { "type": "string" } },
+          { "name": "city", "in": "query", "schema": { "type": "string" } },
+          { "name": "date", "in": "query", "schema": { "type": "string" } },
+          { "name": "keyword", "in": "query", "schema": { "type": "string" } },
           { "name": "latitude", "in": "query", "schema": { "type": "number" } },
-          { "name": "longitude", "in": "query", "schema": { "type": "number" } },
-          { "name": "radiusM", "in": "query", "schema": { "type": "integer" } },
+          {
+            "name": "longitude",
+            "in": "query",
+            "schema": { "type": "number" }
+          },
           { "name": "page", "in": "query", "schema": { "type": "integer" } },
           { "name": "pageSize", "in": "query", "schema": { "type": "integer" } }
         ],
         "responses": {
           "200": {
-            "description": "帮手列表",
+            "description": "活动列表",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/HelperList" }
+                "schema": { "$ref": "#/components/schemas/ActivityList" }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "发起活动",
+        "responses": {
+          "201": {
+            "description": "已创建的活动",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Activity" }
               }
             }
           }
         }
       }
     },
-    "/api/v1/helpers/{id}": {
+    "/api/v1/activities/{id}": {
       "get": {
-        "summary": "查看帮手详情",
+        "summary": "活动详情",
         "parameters": [
-          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          }
         ],
         "responses": {
           "200": {
-            "description": "帮手详情",
+            "description": "活动详情",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/Helper" }
+                "schema": { "$ref": "#/components/schemas/Activity" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/discovery": {
+      "post": {
+        "summary": "AI 找局",
+        "responses": {
+          "200": {
+            "description": "匹配结果",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ActivityList" }
               }
             }
           }
@@ -52,28 +86,67 @@
   },
   "components": {
     "schemas": {
-      "Helper": {
+      "Activity": {
         "type": "object",
         "properties": {
           "id": { "type": "string" },
-          "nickname": { "type": "string" },
-          "avatarUrl": { "type": "string", "nullable": true },
-          "status": { "type": "string", "enum": ["available", "busy", "offline"] },
-          "skills": { "type": "array", "items": { "type": "string" } },
-          "rating": { "type": "number" },
-          "ratingCount": { "type": "integer" },
-          "distanceM": { "type": "integer", "nullable": true }
+          "hostId": { "type": "string" },
+          "hostNickname": { "type": "string" },
+          "hostCreditScore": { "type": "number" },
+          "isOfficial": { "type": "boolean" },
+          "title": { "type": "string" },
+          "coverUrl": { "type": "string", "nullable": true },
+          "description": { "type": "string" },
+          "category": {
+            "type": "string",
+            "enum": [
+              "sports",
+              "food",
+              "outdoor",
+              "culture",
+              "boardgame",
+              "study",
+              "other"
+            ]
+          },
+          "tags": { "type": "array", "items": { "type": "string" } },
+          "city": { "type": "string" },
+          "district": { "type": "string", "nullable": true },
+          "address": { "type": "string", "nullable": true },
+          "latitude": { "type": "number" },
+          "longitude": { "type": "number" },
+          "scheduledAt": { "type": "string" },
+          "durationMinutes": { "type": "integer" },
+          "capacity": { "type": "integer" },
+          "enrolledCount": { "type": "integer" },
+          "feeMode": { "type": "string", "enum": ["free", "aa", "fixed"] },
+          "feeCents": { "type": "integer", "nullable": true },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "open",
+              "full",
+              "ongoing",
+              "completed",
+              "cancelled",
+              "offline"
+            ]
+          },
+          "aiSummary": { "type": "string", "nullable": true },
+          "createdAt": { "type": "string" }
         }
       },
-      "HelperList": {
+      "ActivityList": {
         "type": "object",
         "properties": {
           "items": {
             "type": "array",
-            "items": { "$ref": "#/components/schemas/Helper" }
+            "items": { "$ref": "#/components/schemas/Activity" }
           },
           "page": { "type": "integer" },
-          "pageSize": { "type": "integer" }
+          "pageSize": { "type": "integer" },
+          "total": { "type": "integer" }
         }
       },
       "Error": {

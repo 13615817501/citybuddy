@@ -20,14 +20,17 @@ description: 数据库结构变更的规范流程。当需要修改 Prisma schem
 编辑 `apps/api/prisma/schema.prisma`：
 
 ```prisma
-model HelperProfile {
-  id        String   @id @default(uuid()) @db.Uuid
-  status    HelperStatus @default(OFFLINE)
-  radiusM   Int      @default(5000)
-  createdAt DateTime @default(now()) @map("created_at")
+model Activity {
+  id            String   @id @default(uuid()) @db.Uuid
+  hostId        String   @map("host_id") @db.Uuid
+  status        ActivityStatus @default(OPEN)
+  capacity      Int
+  enrolledCount Int      @default(0) @map("enrolled_count")
+  createdAt     DateTime @default(now()) @map("created_at")
 
   @@index([status])
-  @@map("helper_profiles")
+  @@index([hostId])
+  @@map("activities")
 }
 ```
 
@@ -36,6 +39,8 @@ model HelperProfile {
 - 表名复数 snake_case（用 `@@map`）。
 - 字段名 camelCase（用 `@map` 转 snake_case）。
 - 主键用 `uuid`。
+- 外键必须建索引。
+- 枚举字段给默认值。
 - 时间字段 `createdAt` / `updatedAt`。
 - 外键**必须**显式建索引。
 - 枚举字段给默认值。
@@ -43,14 +48,14 @@ model HelperProfile {
 ### 2. 生成并检查迁移
 
 ```bash
-pnpm --filter @citybuddy/api prisma:migrate --name add_helper_status
+pnpm --filter @citybuddy/api prisma:migrate --name add_activity_is_official
 ```
 
 **人工检查生成的 SQL**：字段类型、默认值、非空约束、索引、外键行为（`onDelete`）。
 
 ### 3. 大表变更
 
-数据量大的表（用户、订单、日志）：
+数据量大的表（用户、活动、报名、日志）：
 
 - 加索引用 `CREATE INDEX CONCURRENTLY`（Prisma 需手写迁移 SQL）。
 - 改列类型用「新列 + 双写 + 回填 + 切读 + 删旧列」四步。
@@ -61,7 +66,7 @@ pnpm --filter @citybuddy/api prisma:migrate --name add_helper_status
 写一次性脚本（`scripts/`）执行回填，**不要**把回填逻辑混进迁移（迁移只管结构）。
 
 ```
-scripts/backfill/2026-11-helper-status.sql
+scripts/backfill/2026-11-activity-is-official.sql
 ```
 
 ### 5. 验证
@@ -83,14 +88,14 @@ pnpm --filter @citybuddy/api test    # 相关测试仍通过
 
 - `proposal.md` 的 Impact 里写明「受影响端：数据」
 - `tasks.md` 里包含「生成 Prisma 迁移」这一条
-- 涉及不变量（如"同一需求至多一个进行中订单"）的，在 spec 里补 Scenario
+- 涉及不变量（如"同一活动至多一个名额占用上限"）的，在 spec 里补 Scenario
 
 ## 常见错误
 
-| 错误 | 后果 | 正确做法 |
-|---|---|---|
+| 错误             | 后果               | 正确做法          |
+| ---------------- | ------------------ | ----------------- |
 | 手写 ALTER TABLE | 与 Prisma 状态漂移 | 用 prisma migrate |
-| 改已合并的迁移 | 新环境建库失败 | 新建迁移 |
-| 迁移不进版本库 | 团队环境不一致 | 提交 |
-| 大表直接加索引 | 锁表 | CONCURRENTLY |
-| 回填写进迁移 | 迁移超时、不可重放 | 单独脚本 |
+| 改已合并的迁移   | 新环境建库失败     | 新建迁移          |
+| 迁移不进版本库   | 团队环境不一致     | 提交              |
+| 大表直接加索引   | 锁表               | CONCURRENTLY      |
+| 回填写进迁移     | 迁移超时、不可重放 | 单独脚本          |

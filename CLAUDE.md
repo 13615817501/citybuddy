@@ -5,21 +5,22 @@
 ## 阅读顺序（每次会话）
 
 1. [`AGENTS.md`](AGENTS.md) — 硬性约束与目录地图（**必读**）
-2. [`openspec/project.md`](openspec/project.md) — 项目上下文与技术栈事实
-3. 本次任务的 `openspec/changes/<change-id>/proposal.md` + `tasks.md`（若存在）
-4. 涉及跨端契约 → [`packages/shared/src/contracts/`](packages/shared/src/contracts/)
+2. [`openspec/config.yaml`](openspec/config.yaml) — 项目上下文与写作规则
+3. [`docs/product/prd.md`](docs/product/prd.md) — 产品意图（PRD V3.1）
+4. 本次任务的 `openspec/changes/<change-id>/proposal.md` + `tasks.md`（若存在）
+5. 涉及跨端契约 → [`packages/shared/src/contracts/`](packages/shared/src/contracts/)
 
 ## Claude Code 专属映射
 
-| harness 概念 | Claude Code 落点 |
-|---|---|
-| 角色卡 | `.claude/agents/*.md`（子代理） |
-| 提示词库 | `harness/prompts/`（源）→ `.claude/commands/`、技能正文 |
-| 技能 | `.claude/skills/*/SKILL.md`（渐进式披露） |
-| 工具策略 | `.claude/settings.json` 的 `permissions` |
-| MCP 注册表 | `harness/mcp/servers.json`（源）→ `.mcp.json` |
-| 钩子 | `.claude/hooks/hooks.json` |
-| 评测集 | `harness/evals/` |
+| harness 概念 | Claude Code 落点                                        |
+| ------------ | ------------------------------------------------------- |
+| 角色卡       | `.claude/agents/*.md`（子代理）                         |
+| 提示词库     | `harness/prompts/`（源）→ `.claude/commands/`、技能正文 |
+| 技能         | `.claude/skills/*/SKILL.md`（渐进式披露）               |
+| 工具策略     | `.claude/settings.json` 的 `permissions`                |
+| MCP 注册表   | `harness/mcp/servers.json`（源）→ `.mcp.json`           |
+| 钩子         | `.claude/hooks/hooks.json`                              |
+| 评测集       | `harness/evals/`                                        |
 
 ## 会话内可用的命令
 

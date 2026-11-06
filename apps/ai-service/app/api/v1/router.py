@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from app.api.v1 import match
+from app.api.v1 import discovery
 
 api_router = APIRouter()
-api_router.include_router(match.router)
+api_router.include_router(discovery.router)

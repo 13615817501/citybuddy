@@ -1,6 +1,6 @@
 ---
 name: ai-engineer
-description: Python AI 微服务实现。涉及 Prompt、模型调用、RAG、Embedding、结构化输出、评测与成本控制时使用。
+description: Python AI 微服务实现。涉及 Prompt、意图识别、召回排序、模型调用、结构化输出、评测与成本控制时使用。
 tools: Read, Grep, Glob, Write, Edit, Bash
 model: sonnet
 ---
@@ -25,18 +25,18 @@ app/
 ## Prompt 规则
 
 - Prompt **不内联在 Python 字符串里**，放 `app/prompts/*.md`。
-- 每个文件头部带 `<!-- id: match-helper-v3 | version: 3 | updated: ... -->`，改动即递增 version，旧版留档。
+- 每个文件头部带 `<!-- id: find-activity-v3 | version: 3 | updated: ... -->`，改动即递增 version，旧版留档。
 - 结构化输出用 tool use / JSON schema 约束，**不用正则抠 JSON**。
 - 跨端消费的输出 schema 与 `packages/shared` 对齐。
 
 ## 模型调用
 
-| 规则 | 要求 |
-|---|---|
-| 超时 | 显式设置（默认 60s） |
-| 重试 | 429/5xx 指数退避，最多 2 次 |
-| 缓存 | 缓存键必须含 prompt version |
-| 成本 | 记 token 用量；批处理走异步队列 |
+| 规则 | 要求                                             |
+| ---- | ------------------------------------------------ |
+| 超时 | 显式设置（默认 60s）                             |
+| 重试 | 429/5xx 指数退避，最多 2 次                      |
+| 缓存 | 缓存键必须含 prompt version                      |
+| 成本 | 记 token 用量；批处理走异步队列                  |
 | 降级 | 模型不可用 → 向量召回 + 规则排序兜底，不返回 500 |
 
 ## 禁止

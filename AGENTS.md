@@ -6,20 +6,22 @@
 ## 0. 你是谁、在哪
 
 - 你在一个 **pnpm monorepo** 中工作，四个应用共享 `packages/` 下的契约。
-- 每次任务开始前，先读 `openspec/project.md` 了解项目上下文，再读本次变更对应的 `openspec/changes/<id>/`。
-- **没有 spec 就没有代码**：若任务涉及行为变更且找不到对应 change，必须先补 spec（或明确告知用户为何可跳过）。
+- 每次任务开始前，先读 `openspec/config.yaml`（项目上下文与写作规则）、`docs/product/prd.md`（产品意图），再读本次变更对应的 `openspec/changes/<id>/`。
+- **没有 spec 就没有代码**：若任务涉及行为变更且找不到对应 change，先用 `/opsx:propose` 补 spec（或明确告知用户为何可跳过）。
+- **工作流命令由 OpenSpec CLI 提供**：`/opsx:propose` → `/opsx:apply` → `/opsx:archive`；`/ship` 与 `/scaffold` 是本项目自带的补充命令。
 
 ## 1. 目录地图（改动前先定位归属）
 
-| 你要改的东西 | 唯一归属位置 | 不要放在 |
-|---|---|---|
-| 业务规则、数据库、鉴权 | `apps/api` | `apps/admin`, `apps/app` |
-| Prompt、模型调用、检索、Embedding | `apps/ai-service` | `apps/api`（除转发 HTTP 之外） |
-| C 端页面与交互 | `apps/app` | `apps/admin` |
-| B 端运营页面 | `apps/admin` | `apps/app` |
-| 接口契约 / DTO / Zod schema | `packages/shared` | 各自 app 里复制一份 |
-| 数据库 schema | `apps/api/prisma/schema.prisma` | 任何 SQL 脚本 |
-| 提示词 | `apps/ai-service/app/prompts/` 或 `harness/prompts/` | 散落在业务代码里 |
+| 你要改的东西                       | 唯一归属位置                                         | 不要放在                                 |
+| ---------------------------------- | ---------------------------------------------------- | ---------------------------------------- |
+| 活动、报名、信用分、合规等业务规则 | `apps/api`                                           | `apps/admin`, `apps/app`                 |
+| Prompt、意图识别、召回、模型调用   | `apps/ai-service`                                    | `apps/api`（除转发 HTTP 之外）           |
+| C 端页面与交互                     | `apps/app`                                           | `apps/admin`                             |
+| B 端运营页面                       | `apps/admin`                                         | `apps/app`                               |
+| 接口契约 / DTO / Zod schema        | `packages/shared`                                    | 各自 app 里复制一份                      |
+| 数据库 schema                      | `apps/api/prisma/schema.prisma`                      | 任何 SQL 脚本                            |
+| 提示词                             | `apps/ai-service/app/prompts/` 或 `harness/prompts/` | 散落在业务代码里                         |
+| 产品需求（PRD）                    | `docs/product/`                                      | `openspec/`（spec 是规范，不是叙事材料） |
 
 **边界规则**
 
@@ -33,7 +35,8 @@
 理解需求 → (需要时) 写 spec delta → 拆 tasks → 实现 → 验证 → 归档
 ```
 
-细则见 [`openspec/AGENTS.md`](openspec/AGENTS.md)。核心不变量：
+由 OpenSpec CLI 驱动：`/opsx:propose` → `/opsx:apply` → `/opsx:archive`。
+细则见 [`openspec/config.yaml`](openspec/config.yaml) 的 context / rules。核心不变量：
 
 1. **先读后写**：改任何文件前先 Read，禁止凭记忆编辑。
 2. **契约先行**：跨端改动先改 `packages/shared` 的 Zod schema，再改实现。

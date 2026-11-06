@@ -1,13 +1,17 @@
-import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
-import { APP_GUARD } from '@nestjs/core';
-import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
-import { RolesGuard } from './common/guards/roles.guard';
-import { appConfig } from './config/app.config';
-import { databaseConfig } from './config/database.config';
-import { HealthModule } from './modules/health/health.module';
-import { HelperModule } from './modules/helper/helper.module';
-import { AuthModule } from './modules/auth/auth.module';
+import { Module } from "@nestjs/common";
+import { ConfigModule } from "@nestjs/config";
+import { APP_GUARD } from "@nestjs/core";
+import { JwtAuthGuard } from "./common/guards/jwt-auth.guard";
+import { RolesGuard } from "./common/guards/roles.guard";
+import { appConfig } from "./config/app.config";
+import { databaseConfig } from "./config/database.config";
+import { PrismaModule } from "./prisma/prisma.module";
+import { ActivityModule } from "./modules/activity/activity.module";
+import { AdminModule } from "./modules/admin/admin.module";
+import { AuthModule } from "./modules/auth/auth.module";
+import { DiscoveryModule } from "./modules/discovery/discovery.module";
+import { EnrollmentModule } from "./modules/enrollment/enrollment.module";
+import { HealthModule } from "./modules/health/health.module";
 
 @Module({
   imports: [
@@ -15,11 +19,15 @@ import { AuthModule } from './modules/auth/auth.module';
       isGlobal: true,
       cache: true,
       load: [appConfig, databaseConfig],
-      envFilePath: ['.env', '../../.env'],
+      envFilePath: [".env", "../../.env"],
       validationSchema: appConfig.validationSchema,
     }),
+    PrismaModule,
     AuthModule,
-    HelperModule,
+    ActivityModule,
+    EnrollmentModule,
+    DiscoveryModule,
+    AdminModule,
     HealthModule,
   ],
   providers: [

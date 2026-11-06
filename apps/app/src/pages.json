@@ -6,35 +6,14 @@
         "navigationBarTitleText": "CityBuddy",
         "enablePullDownRefresh": true
       }
-    },
-    {
-      "path": "pages/requests/list",
-      "style": {
-        "navigationBarTitleText": "我的需求"
-      }
-    },
-    {
-      "path": "pages/requests/create",
-      "style": {
-        "navigationBarTitleText": "发布需求"
-      }
-    },
-    {
-      "path": "pages/requests/detail",
-      "style": {
-        "navigationBarTitleText": "需求详情"
-      }
     }
   ],
   "tabBar": {
     "color": "#8a8f99",
-    "selectedColor": "#2f6fed",
+    "selectedColor": "#4f46e5",
     "backgroundColor": "#ffffff",
     "borderStyle": "black",
-    "list": [
-      { "pagePath": "pages/index/index", "text": "首页" },
-      { "pagePath": "pages/requests/list", "text": "我的" }
-    ]
+    "list": [{ "pagePath": "pages/index/index", "text": "首页" }]
   },
   "globalStyle": {
     "navigationBarTextStyle": "black",

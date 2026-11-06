@@ -1,6 +1,6 @@
 # @citybuddy/api — 业务后端
 
-NestJS + Prisma + PostgreSQL。**权威数据源、事务、鉴权、订单状态机**都在这里。
+NestJS + Prisma + PostgreSQL。**权威数据源、事务、鉴权、活动与报名的状态控制**都在这里。
 
 ## 分层
 
@@ -22,8 +22,11 @@ src/
 ├─ config/            配置 schema（zod）
 ├─ prisma/            PrismaService / PrismaModule
 └─ modules/
+   ├─ activity/       活动广场、详情、发局、取消
+   ├─ enrollment/     报名、名额原子校验、入场暗号
+   ├─ discovery/      AI 找局（5s 超时 → 降级为条件筛选）
+   ├─ admin/          B 端：看板、审核、用户、举报、敏感词、AI 调试台
    ├─ auth/           登录与令牌
-   ├─ helper/         帮手搜索（示例模块）
    └─ health/         健康检查
 ```
 
@@ -43,3 +46,5 @@ pnpm --filter @citybuddy/api codegen        # 生成 openapi.json
 - 出参显式映射成 DTO，不直接返回 Prisma model。
 - 默认所有接口需要鉴权，公开接口显式 `@Public()`。
 - 资源归属（是否本人）必须在 Service 查库判断，不能只看 JWT 角色。
+- **报名占名额必须单事务**：`EnrollmentRepository.enrollWithQuota`。
+- **AI 调用不得在本服务内发生**，统一走 `apps/ai-service`（HTTP）。

@@ -4,10 +4,10 @@
 
 ```
 specs/
-├─ helper-matching/     # 需求理解与帮手撮合
-├─ order-lifecycle/     # 订单状态机
-├─ user-auth/           # 注册登录与鉴权
-└─ review/              # 双向评价与评分
+├─ activity-discovery/   # AI 找局：意图识别、三路召回、匹配理由、降级、冷启动兜底
+├─ activity-publishing/  # 发局：表单校验、AI 帮写文案、合规检测、取消
+├─ enrollment/           # 报名：免责协议、紧急联系人、名额原子性、入场暗号
+└─ trust-safety/         # 信用分、敏感词库、举报、下架与封禁
 ```
 
 ## 每份 spec 的结构
@@ -15,17 +15,24 @@ specs/
 ```markdown
 # <能力名>
 
+## Purpose
+
 <一段话：这个能力解决什么问题，边界在哪。>
 
 ## Requirements
 
-### Requirement: <能力> SHALL <可观察行为>
+### Requirement: <短标题>
+
+系统应当 <可观察行为>。
 
 #### Scenario: <场景名>
+
 - **GIVEN** <前置条件>
 - **WHEN** <触发动作>
 - **THEN** <可观察结果>
 ```
+
+> 注意：`Requirement` 的**标题只写短名**，`SHALL` 句式放在**正文首行** —— 这是 OpenSpec CLI 的校验要求。
 
 ## 维护规则
 
@@ -37,4 +44,4 @@ specs/
 
 ## 读法
 
-代理在处理某类任务时，只需读**相关能力**的 spec，不必读全部。例如改撮合逻辑只读 `helper-matching/spec.md`。
+代理在处理某类任务时，只需读**相关能力**的 spec，不必读全部。例如改撮合逻辑只读 `activity-discovery/spec.md`。

@@ -12,18 +12,18 @@
 
 ```
 fixtures/
-├─ users.json       测试账号
-├─ helpers.json     帮手档案
-├─ requests.json    服务需求
+├─ users.json       测试账号（成员 / 局长 / 运营）
+├─ activities.json  活动（局）
+├─ enrollments.json 报名记录
 └─ ai/              AI 评测数据集（含期望的输出结构）
 ```
 
 ## 使用
 
 ```ts
-import helpers from '../fixtures/helpers.json';
+import activities from "../fixtures/activities.json";
 
-const h = helpers.find((x) => x.skills.includes('moving'));
+const a = activities.find((x) => x.category === "sports");
 ```
 
-数据由 `apps/api/prisma/seed.ts` 写入开发库，与本目录保持一致。
+开发库种子数据见 `apps/api/prisma/seed.ts`，与本目录保持一致。

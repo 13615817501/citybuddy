@@ -14,19 +14,22 @@
 
 ```
 src/contracts/
-├─ common.ts   分页、错误响应、错误码
-├─ helper.ts   帮手档案与搜索
-├─ order.ts    订单状态机与迁移规则
-└─ request.ts  服务需求
+├─ common.ts     分页、错误响应、错误码
+├─ user.ts       用户、信用分、偏好标签
+├─ activity.ts   活动（局）：类别、状态、费用模式、列表与创建
+├─ enrollment.ts 报名、紧急联系人、入场暗号、名额
+└─ trust.ts      举报、敏感词、合规检测结果、匹配日志
 ```
 
 ## 使用
 
 ```ts
-import { HelperSchema, type Helper, ErrorCode } from '@citybuddy/shared';
+import { ActivitySchema, type Activity, ErrorCode } from "@citybuddy/shared";
 
-const helper = HelperSchema.parse(raw); // 外部数据先校验再用
-if (err.code === ErrorCode.HELPER_UNAVAILABLE) { /* ... */ }
+const activity = ActivitySchema.parse(raw); // 外部数据先校验再用
+if (err.code === ErrorCode.ACTIVITY_FULL) {
+  /* ... */
+}
 ```
 
 后端可以直接 import 同一份类型；前端与服务端共用，保证不漂移。

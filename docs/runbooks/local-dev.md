@@ -2,13 +2,13 @@
 
 ## 前置
 
-| 工具 | 版本 | 检查 |
-|---|---|---|
-| Node.js | ≥ 22 | `node -v` |
-| pnpm | ≥ 10 | `pnpm -v` |
-| Python | 3.12 | `python --version` |
-| uv | 最新 | `uv --version` |
-| Docker | 任意近期版本 | `docker --version` |
+| 工具    | 版本         | 检查               |
+| ------- | ------------ | ------------------ |
+| Node.js | ≥ 22         | `node -v`          |
+| pnpm    | ≥ 10         | `pnpm -v`          |
+| Python  | 3.12         | `python --version` |
+| uv      | 最新         | `uv --version`     |
+| Docker  | 任意近期版本 | `docker --version` |
 
 ## 首次启动
 
@@ -19,7 +19,7 @@ cd apps/ai-service && uv sync --all-extras && cd ../..
 
 # 2. 环境变量
 cp .env.example .env
-# 编辑 .env：至少填 DATABASE_URL / JWT_SECRET / AI_SERVICE_API_KEY
+# 编辑 .env：至少填 DATABASE_URL / DIRECT_URL / JWT_SECRET / AI_SERVICE_API_KEY
 
 # 3. 基础设施
 docker compose up -d
@@ -37,24 +37,27 @@ pnpm dev:ai       # Python 侧另开一个终端
 
 ## 服务地址
 
-| 服务 | 地址 |
-|---|---|
-| 业务后端 | http://localhost:3000/api/v1 |
-| Swagger | http://localhost:3000/api/docs |
-| AI 微服务 | http://localhost:8000 |
-| AI 文档 | http://localhost:8000/docs |
-| C 端 (H5) | http://localhost:5173 |
-| B 端后台 | http://localhost:3001 |
+| 服务        | 地址                                                           |
+| ----------- | -------------------------------------------------------------- |
+| 业务后端    | http://localhost:3000/api/v1                                   |
+| Swagger     | http://localhost:3000/api/docs                                 |
+| AI 微服务   | http://localhost:8000                                          |
+| AI 文档     | http://localhost:8000/docs                                     |
+| C 端 (H5)   | http://localhost:5173                                          |
+| B 端后台    | http://localhost:3001                                          |
 | S3 对象存储 | http://localhost:9000 （凭证 testkey / testsecret，见 `.env`） |
-| MailHog | http://localhost:8025 |
+| MailHog     | http://localhost:8025                                          |
 
 ## 常见问题
 
 **`pnpm install` 报 peer dependency 错误**
 仓库的 `.npmrc` 已设 `strict-peer-dependencies=false`。若仍失败，先 `pnpm install --no-frozen-lockfile`。
 
-**Prisma 报 `DATABASE_URL` 未定义**
-`.env` 在仓库根目录，而命令在 `apps/api` 下执行。根 `.env` 已通过 `envFilePath` 支持；若仍失败，显式 `DATABASE_URL=... pnpm db:migrate`。
+**Prisma 报 `DATABASE_URL` / `DIRECT_URL` 未定义**
+`.env` 在仓库根目录，而命令在 `apps/api` 下执行。根 `.env` 已通过 `envFilePath` 支持；若仍失败，显式 `DATABASE_URL=... DIRECT_URL=... pnpm db:migrate`。
+
+**托管 PG（Neon）连接串怎么填**
+`DATABASE_URL` 用**连接池**地址（主机名带 `-pooler`），`DIRECT_URL` 用**直连**地址 —— Prisma 迁移需要直连，因为 DDL 与 advisory lock 不支持走 PgBouncer。密码含 `@` `?` `#` 等特殊字符时必须做 URL 编码，否则表现为「连不上但配置看着没错」。
 
 **AI 服务启动即退出**
 检查 `apps/ai-service/.venv` 是否存在：`uv sync --all-extras`。若 `ANTHROPIC_API_KEY` 为空，服务仍能启动，但模型调用会走降级路径。

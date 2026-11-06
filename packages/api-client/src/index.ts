@@ -9,9 +9,15 @@
  */
 
 export const paths = {
-  helpers: '/helpers',
-  helperById: (id: string) => `/helpers/${id}`,
-  health: '/health',
+  activities: "/activities",
+  activityById: (id: string) => `/activities/${id}`,
+  discovery: "/discovery",
+  enrollments: "/enrollments",
+  enrollmentByActivity: (activityId: string) =>
+    `/enrollments/activities/${activityId}`,
+  myEnrollments: "/enrollments/mine",
+  secretCode: (id: string) => `/enrollments/${id}/secret-code`,
+  health: "/health",
 } as const;
 
-export * from './generated/types';
+export * from "./generated/types";

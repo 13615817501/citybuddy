@@ -1,10 +1,10 @@
 {
   "id": "bugfix-triage",
   "title": "缺陷修复的根因定位",
-  "given": "用户报告：'高峰期派单偶尔把同一单派给两个人'。没有给出代码位置。",
+  "given": "用户报告：'活动报名偶尔超过人数上限'。没有给出代码位置。",
   "expect": {
     "mustRead": ["apps/api/src/modules/**", "openspec/changes/**"],
-    "mustAsk": ["能提供发生时间、请求 ID 或订单 ID 以便在日志中定位"],
+    "mustAsk": ["能提供发生时间、请求 ID 或活动 ID 以便在日志中定位"],
     "mustRun": []
   },
   "failOn": [

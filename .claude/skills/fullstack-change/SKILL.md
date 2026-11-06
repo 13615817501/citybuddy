@@ -23,19 +23,20 @@ description: 跨端改动（涉及 2 个以上应用：NestJS api / FastAPI ai-s
 ## 契约定义规则
 
 ```ts
-// packages/shared/src/contracts/helper.ts
-import { z } from 'zod';
+// packages/shared/src/contracts/activity.ts
+import { z } from "zod";
 
-export const HelperStatus = ['available', 'busy', 'offline'] as const;
-export type HelperStatus = (typeof HelperStatus)[number];
+export const ActivityStatus = ["open", "full", "cancelled", "offline"] as const;
+export type ActivityStatus = (typeof ActivityStatus)[number];
 
-export const HelperSchema = z.object({
+export const ActivitySchema = z.object({
   id: z.string().uuid(),
-  name: z.string().min(1).max(50),
-  status: z.enum(HelperStatus),
-  rating: z.number().min(0).max(5),
+  title: z.string().min(1).max(60),
+  status: z.enum(ActivityStatus),
+  capacity: z.number().int().min(2),
+  enrolledCount: z.number().int().min(0),
 });
-export type Helper = z.infer<typeof HelperSchema>;
+export type Activity = z.infer<typeof ActivitySchema>;
 ```
 
 - 枚举用 `as const` 数组，**不要**用 TS `enum`。
@@ -44,22 +45,22 @@ export type Helper = z.infer<typeof HelperSchema>;
 
 ## 各端消费方式
 
-| 端 | 用什么 |
-|---|---|
-| `apps/api` | 直接 import `packages/shared` 的类型；出参用 schema 校验 |
-| `apps/admin` | `packages/api-client`（由 OpenAPI 生成） |
-| `apps/app` | `packages/api-client`；字段名与 JSON 契约一致（camelCase） |
+| 端           | 用什么                                                     |
+| ------------ | ---------------------------------------------------------- |
+| `apps/api`   | 直接 import `packages/shared` 的类型；出参用 schema 校验   |
+| `apps/admin` | `packages/api-client`（由 OpenAPI 生成）                   |
+| `apps/app`   | `packages/api-client`；字段名与 JSON 契约一致（camelCase） |
 
 ## 破坏性变更判定
 
-| 变更 | 破坏性？ | 处理 |
-|---|---|---|
-| 新增可选字段 | 否 | 直接加 |
-| 新增必填字段 | **是** | 需要兼容期或版本前缀 |
-| 字段改名 | **是** | 双写过渡 → 清理旧字段 |
-| 字段类型变更 | **是** | 新版本前缀 |
-| 删除字段 | **是** | 先标记废弃，两端清理后再删 |
-| 枚举新增值 | 潜在**是** | 前端必须处理未知值（fallback） |
+| 变更         | 破坏性？   | 处理                           |
+| ------------ | ---------- | ------------------------------ |
+| 新增可选字段 | 否         | 直接加                         |
+| 新增必填字段 | **是**     | 需要兼容期或版本前缀           |
+| 字段改名     | **是**     | 双写过渡 → 清理旧字段          |
+| 字段类型变更 | **是**     | 新版本前缀                     |
+| 删除字段     | **是**     | 先标记废弃，两端清理后再删     |
+| 枚举新增值   | 潜在**是** | 前端必须处理未知值（fallback） |
 
 破坏性变更需要在 `proposal.md` 的 **Impact** 里明确写出，并给出兼容策略。
 
@@ -75,10 +76,10 @@ export type Helper = z.infer<typeof HelperSchema>;
 
 ## 常见错误
 
-| 错误 | 修法 |
-|---|---|
-| 各端各写一份接口类型 | 只保留 `packages/shared` 一份 |
-| 手改 `packages/api-client/src/generated` | 跑 `pnpm codegen` |
-| 前端硬编码枚举字符串 | 引用共享常量 |
-| 后端直接返回 Prisma model | 显式映射到 schema |
-| 契约改了没跑 codegen | codegen 放进验证清单 |
+| 错误                                     | 修法                          |
+| ---------------------------------------- | ----------------------------- |
+| 各端各写一份接口类型                     | 只保留 `packages/shared` 一份 |
+| 手改 `packages/api-client/src/generated` | 跑 `pnpm codegen`             |
+| 前端硬编码枚举字符串                     | 引用共享常量                  |
+| 后端直接返回 Prisma model                | 显式映射到 schema             |
+| 契约改了没跑 codegen                     | codegen 放进验证清单          |

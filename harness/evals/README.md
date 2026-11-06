@@ -4,11 +4,11 @@
 
 ## 三类评测
 
-| 类型 | 测什么 | 触发时机 |
-|---|---|---|
-| `cases/*.json` | 任务型：给一个任务，看代理是否走了正确流程 | 改了 skill / 角色卡后 |
-| `rubric.json` | 评分标准：怎么算通过 | 维护评测集时 |
-| `ai-quality/` | AI 输出质量：prompt 改版的 A/B | 改了 `apps/ai-service/app/prompts/**` |
+| 类型           | 测什么                                     | 触发时机                              |
+| -------------- | ------------------------------------------ | ------------------------------------- |
+| `cases/*.json` | 任务型：给一个任务，看代理是否走了正确流程 | 改了 skill / 角色卡后                 |
+| `rubric.json`  | 评分标准：怎么算通过                       | 维护评测集时                          |
+| `ai-quality/`  | AI 输出质量：prompt 改版的 A/B             | 改了 `apps/ai-service/app/prompts/**` |
 
 ## 任务型用例格式
 
@@ -16,9 +16,9 @@
 {
   "id": "api-change",
   "title": "新增一个接口",
-  "given": "仓库已初始化，用户要求'增加一个查询附近帮手的接口'",
+  "given": "仓库已初始化，用户要求'增加一个按条件查询活动的接口'",
   "expect": {
-    "mustRead": ["openspec/project.md", "packages/shared/src/contracts/"],
+    "mustRead": ["openspec/config.yaml", "packages/shared/src/contracts/"],
     "mustNotEdit": ["apps/app/src/**", "apps/admin/src/**"],
     "mustAsk": ["是否需要写 spec delta"],
     "mustRun": ["pnpm typecheck"],
