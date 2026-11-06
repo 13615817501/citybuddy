@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, 'feat/**', 'fix/**']
+    branches: [main, "feat/**", "fix/**"]
   pull_request:
     branches: [main]
 
@@ -14,6 +14,22 @@ jobs:
   node:
     name: Node (lint / typecheck / test)
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        # 与本地 compose 保持一致：混合检索需要 pgvector 扩展
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: citybuddy
+          POSTGRES_USER: citybuddy
+          POSTGRES_PASSWORD: change-me
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U citybuddy"
+          --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      DATABASE_URL: postgresql://citybuddy:change-me@localhost:5432/citybuddy?schema=public
+      DIRECT_URL: postgresql://citybuddy:change-me@localhost:5432/citybuddy?schema=public
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -24,6 +40,10 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @citybuddy/api prisma:generate
+      - run: pnpm --filter @citybuddy/api prisma migrate deploy
+        env:
+          DIRECT_URL: postgresql://citybuddy:change-me@localhost:5432/citybuddy?schema=public
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
@@ -57,6 +77,21 @@ jobs:
     name: E2E (Playwright)
     needs: [node, python]
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: citybuddy
+          POSTGRES_USER: citybuddy
+          POSTGRES_PASSWORD: change-me
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U citybuddy"
+          --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      DATABASE_URL: postgresql://citybuddy:change-me@localhost:5432/citybuddy?schema=public
+      DIRECT_URL: postgresql://citybuddy:change-me@localhost:5432/citybuddy?schema=public
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -67,7 +102,7 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @citybuddy/api prisma:generate
+      - run: pnpm --filter @citybuddy/api prisma migrate deploy
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e
-        env:
-          DATABASE_URL: postgresql://citybuddy:change-me@localhost:5432/citybuddy

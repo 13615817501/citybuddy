@@ -1,7 +1,23 @@
 packages:
-  - 'apps/api'
-  - 'apps/admin'
-  - 'apps/app'
-  - 'packages/*'
+  - "apps/api"
+  - "apps/admin"
+  - "apps/app"
+  - "packages/*"
 
 # apps/ai-service 是 Python 服务，不参与 pnpm workspace，由 uv 管理。
+
+# pnpm 10+ 默认拦截依赖的 postinstall 构建脚本（安全策略）。
+# 以下包没有 postinstall 就完全无法工作，必须显式放行：
+#   prisma / @prisma/engines —— 需下载查询引擎二进制，否则 prisma generate 失败
+#   esbuild                  —— 需安装平台二进制，否则 vite / vitest 启动即崩
+#   @parcel/watcher          —— uni-app 的文件监听需要原生模块
+# 不放行的后果：任何人 clone 仓库后都跑不起来。
+allowBuilds:
+  "@parcel/watcher": true
+  "@prisma/client": true
+  "@prisma/engines": true
+  "@scarf/scarf": true
+  core-js: true
+  esbuild: true
+  prisma: true
+  vue-demi: true
