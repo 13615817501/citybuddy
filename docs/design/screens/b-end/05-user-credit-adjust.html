@@ -1,0 +1,547 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta content="width=device-width, initial-scale=1.0" name="viewport"><meta content="web_dashboard" name="shell-type"><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "surface-dim": "#d2d9f4", "on-secondary-fixed-variant": "#5a00c6", "surface-container-highest": "#dae2fd", "surface-container-low": "#f2f3ff", "on-primary-container": "#dad7ff", "on-tertiary-fixed-variant": "#005236", "surface-variant": "#dae2fd", "error": "#ba1a1a", "tertiary-fixed-dim": "#4edea3", "surface-bright": "#faf8ff", "inverse-surface": "#283044", "on-primary-fixed": "#0f0069", "on-error": "#ffffff", "surface-container-high": "#e2e7ff", "on-secondary": "#ffffff", "on-secondary-fixed": "#25005a", "primary": "#3525cd", "error-container": "#ffdad6", "primary-fixed-dim": "#c3c0ff", "on-surface": "#131b2e", "primary-fixed": "#e2dfff", "on-primary-fixed-variant": "#3323cc", "surface-tint": "#4d44e3", "tertiary-fixed": "#6ffbbe", "on-primary": "#ffffff", "secondary-container": "#8a4cfc", "on-surface-variant": "#464555", "outline": "#777587", "secondary-fixed-dim": "#d2bbff", "outline-variant": "#c7c4d8", "inverse-on-surface": "#eef0ff", "surface": "#faf8ff", "on-tertiary-fixed": "#002113", "primary-container": "#4f46e5", "secondary": "#712ae2", "surface-container": "#eaedff", "inverse-primary": "#c3c0ff", "on-tertiary-container": "#67f4b7", "tertiary": "#005338", "on-background": "#131b2e", "on-tertiary": "#ffffff", "on-error-container": "#93000a", "secondary-fixed": "#eaddff", "background": "#faf8ff", "tertiary-container": "#006e4b", "on-secondary-container": "#fffbff", "surface-container-lowest": "#ffffff" }, "borderRadius": { "DEFAULT": "1rem", "lg": "2rem", "xl": "3rem", "full": "9999px" }, "spacing": { "space-xl": "1.5rem", "margin": "1rem", "space-lg": "1rem", "gutter": "0.75rem", "space-sm": "0.5rem", "space-xs": "0.25rem", "space-md": "0.75rem" }, "fontFamily": { "headline-md": ["Plus Jakarta Sans"], "body-md": ["Plus Jakarta Sans"], "headline-xl": ["Plus Jakarta Sans"], "display-stat": ["Plus Jakarta Sans"], "body-sm": ["Plus Jakarta Sans"], "headline-lg": ["Plus Jakarta Sans"], "body-lg": ["Plus Jakarta Sans"], "label-sm": ["Plus Jakarta Sans"], "label-md": ["Plus Jakarta Sans"], "headline-sm": ["Plus Jakarta Sans"], "label-lg": ["Plus Jakarta Sans"] }, "fontSize": { "headline-md": ["20px", {"lineHeight": "28px", "letterSpacing": "-0.01em", "fontWeight": "600"}], "body-md": ["14px", {"lineHeight": "20px", "fontWeight": "400"}], "headline-xl": ["32px", {"lineHeight": "40px", "letterSpacing": "-0.02em", "fontWeight": "700"}], "display-stat": ["28px", {"lineHeight": "32px", "letterSpacing": "-0.03em", "fontWeight": "800"}], "body-sm": ["12px", {"lineHeight": "16px", "fontWeight": "400"}], "headline-lg": ["24px", {"lineHeight": "32px", "letterSpacing": "-0.015em", "fontWeight": "700"}], "body-lg": ["16px", {"lineHeight": "24px", "fontWeight": "400"}], "label-sm": ["10px", {"lineHeight": "14px", "letterSpacing": "0.02em", "fontWeight": "600"}], "label-md": ["12px", {"lineHeight": "16px", "fontWeight": "600"}], "headline-sm": ["18px", {"lineHeight": "24px", "letterSpacing": "-0.005em", "fontWeight": "600"}], "label-lg": ["14px", {"lineHeight": "20px", "fontWeight": "600"}] } } } };</script></head><body class="bg-background font-body-md text-body-md text-on-surface antialiased"><aside class="fixed left-0 top-0 h-full w-72 bg-surface-container-low shadow-[0_1px_8px_rgba(0,0,0,0.04)] z-50 flex flex-col justify-between p-space-lg"><div class="flex flex-col gap-space-lg"><div class="flex items-center justify-between px-space-xs"><div class="flex items-center gap-space-sm"><div class="w-10 h-10 rounded-DEFAULT bg-gradient-to-tr from-primary to-secondary flex items-center justify-center text-on-primary shadow-sm"><span class="material-symbols-outlined text-[22px]">diversity_3</span></div><div><div class="font-headline-sm text-headline-sm text-on-surface tracking-tight">CityBuddy</div><div class="font-label-sm text-label-sm text-on-surface-variant">运营中台 · Admin</div></div></div><span class="px-space-xs py-0.5 rounded-full bg-primary-fixed text-on-primary-fixed font-label-sm text-label-sm">v3.1</span></div><nav class="flex flex-col gap-space-xs" data-active-classes="bg-primary-container text-on-primary-container font-headline-sm shadow-sm"><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-DEFAULT text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all duration-200" data-path="overview" href="#"><span class="material-symbols-outlined text-[20px]">dashboard</span><span class="font-label-lg text-label-lg">运营与数据看板</span></a><a class="flex items-center justify-between px-space-md py-space-sm rounded-DEFAULT text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all duration-200" data-path="activity-auditing" href="#"><div class="flex items-center gap-space-md"><span class="material-symbols-outlined text-[20px]">verified_user</span><span class="font-label-lg text-label-lg">活动审核与风控</span></div><span class="px-space-xs py-0.5 rounded-full bg-error-container text-on-error-container font-label-sm text-label-sm">18</span></a><a aria-current="page" class="flex items-center justify-between px-space-md py-space-sm rounded-DEFAULT transition-all duration-200 bg-primary-container text-on-primary-container font-headline-sm shadow-sm" data-path="user-credit-management" href="#"><div class="flex items-center gap-space-md"><span class="material-symbols-outlined text-[20px]">group</span><span class="font-label-lg text-label-lg">用户管理与信用纠偏</span></div><span class="px-space-xs py-0.5 rounded-full bg-surface-container-highest text-on-surface-variant font-label-sm text-label-sm">4</span></a><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-DEFAULT text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all duration-200" data-path="seed-activities" href="#"><span class="material-symbols-outlined text-[20px]">add_circle</span><span class="font-label-lg text-label-lg">官方种子活动发布</span></a><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-DEFAULT text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all duration-200" data-path="ai-retrieval-workbench" href="#"><span class="material-symbols-outlined text-[20px]">neurology</span><span class="font-label-lg text-label-lg">AI 意图检索调试台</span></a></nav></div><div class="flex flex-col gap-space-md pt-space-md"><div class="p-space-sm rounded-DEFAULT bg-surface-container-high/60 flex items-center justify-between"><div class="flex items-center gap-space-xs"><div class="w-2 h-2 rounded-full bg-tertiary-fixed-dim animate-pulse"></div><span class="font-label-sm text-label-sm text-on-surface-variant">pgvector: Ready</span></div><span class="font-label-sm text-label-sm text-on-surface-variant bg-surface-container px-space-xs py-0.5 rounded-full">Prod-Cluster</span></div><div class="flex items-center justify-between px-space-xs"><div class="flex items-center gap-space-sm"><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div><div class="flex flex-col"><span class="font-label-md text-label-md text-on-surface font-semibold">林浩 (Haolin)</span><span class="font-label-sm text-label-sm text-on-surface-variant">平台风控专家</span></div></div><a class="w-8 h-8 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface transition-colors" data-path="login" href="#" title="退出登录"><span class="material-symbols-outlined text-[18px]">logout</span></a></div></div></aside><div class="pl-72"><header class="fixed top-0 left-72 right-0 h-16 bg-surface/80 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)] z-40 flex items-center justify-between px-space-xl"><div class="flex items-center gap-space-md"><div class="flex items-center gap-space-xs text-on-surface-variant font-label-md text-label-md"><span class="">控制台</span><span class="material-symbols-outlined text-[14px]">chevron_right</span><span class="text-on-surface font-semibold">运营全景</span></div><div class="flex items-center gap-space-xs px-space-sm py-0.5 rounded-full bg-surface-container-high text-on-surface font-label-sm text-label-sm"><span class="w-1.5 h-1.5 rounded-full bg-primary"></span><span class="">实时流处理中</span></div></div><div class="flex items-center gap-space-md"><div class="relative flex items-center"><span class="material-symbols-outlined absolute left-3 text-on-surface-variant text-[18px]">search</span><input class="w-72 h-9 pl-9 pr-space-md bg-surface-container-low rounded-full font-body-sm text-body-sm text-on-surface placeholder-on-surface-variant outline-none focus:bg-surface-container-lowest transition-colors" placeholder="搜索活动ID、搭子昵称或违规特征词..." type="text"></div><div class="h-4 w-px bg-outline-variant"></div><div class="flex items-center gap-space-xs"><button class="relative p-space-xs rounded-full text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors"><span class="material-symbols-outlined text-[20px]">notifications</span><span class="absolute top-1 right-1 w-2 h-2 rounded-full bg-error"></span></button><button class="p-space-xs rounded-full text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors"><span class="material-symbols-outlined text-[20px]">tune</span></button></div><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></header><main class="relative pt-16 bg-surface w-full px-space-xl py-space-xl"><div class="flex flex-col w-full gap-space-xl">
+<!-- Top Stat Cards (Section 1) -->
+<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-space-md">
+<!-- Stat 1: Total Users -->
+<div class="p-space-lg rounded-DEFAULT bg-surface-container-lowest shadow-sm flex flex-col justify-between relative overflow-hidden group">
+<div class="absolute -right-6 -bottom-6 w-28 h-28 rounded-full bg-primary/5 group-hover:bg-primary/10 transition-colors pointer-events-none"></div>
+<div class="flex items-center justify-between z-10">
+<span class="font-label-md text-label-md text-on-surface-variant">平台注册用户总数</span>
+<div class="w-8 h-8 rounded-full bg-primary-fixed flex items-center justify-center text-on-primary-fixed">
+<span class="material-symbols-outlined text-[18px]">group</span>
+</div>
+</div>
+<div class="mt-space-md z-10">
+<div class="flex items-baseline gap-space-xs">
+<span class="font-display-stat text-display-stat text-on-surface">28,540</span>
+<span class="font-label-sm text-label-sm text-tertiary-container font-semibold">+8.4% 较上周</span>
+</div>
+<div class="flex items-center gap-space-xs mt-space-xs">
+<span class="w-2 h-2 rounded-full bg-tertiary-fixed-dim"></span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">活跃组队搭子占比 64.2%</span>
+</div>
+</div>
+</div>
+<!-- Stat 2: Average Credit Score -->
+<div class="p-space-lg rounded-DEFAULT bg-surface-container-lowest shadow-sm flex flex-col justify-between relative overflow-hidden group">
+<div class="absolute -right-6 -bottom-6 w-28 h-28 rounded-full bg-secondary/5 group-hover:bg-secondary/10 transition-colors pointer-events-none"></div>
+<div class="flex items-center justify-between z-10">
+<span class="font-label-md text-label-md text-on-surface-variant">平均履约信用分</span>
+<div class="w-8 h-8 rounded-full bg-secondary-fixed flex items-center justify-center text-on-secondary-fixed">
+<span class="material-symbols-outlined text-[18px]">workspace_premium</span>
+</div>
+</div>
+<div class="mt-space-md z-10">
+<div class="flex items-baseline gap-space-xs">
+<span class="font-display-stat text-display-stat text-on-surface">76.4</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">分 / 满分100</span>
+</div>
+<div class="flex items-center justify-between mt-space-xs">
+<span class="font-body-sm text-body-sm text-on-surface-variant">基准分 60 分占比 22%</span>
+<span class="font-label-sm text-label-sm px-space-xs py-0.5 rounded-full bg-surface-container text-on-surface-variant">生态良性</span>
+</div>
+</div>
+</div>
+<!-- Stat 3: Credit Disputes -->
+<div class="p-space-lg rounded-DEFAULT bg-surface-container-lowest shadow-sm flex flex-col justify-between relative overflow-hidden group">
+<div class="absolute -right-6 -bottom-6 w-28 h-28 rounded-full bg-error/5 group-hover:bg-error/10 transition-colors pointer-events-none"></div>
+<div class="flex items-center justify-between z-10">
+<span class="font-label-md text-label-md text-on-surface-variant">近 7 天争议申诉待处理</span>
+<div class="w-8 h-8 rounded-full bg-error-container flex items-center justify-center text-on-error-container">
+<span class="material-symbols-outlined text-[18px]">gavel</span>
+</div>
+</div>
+<div class="mt-space-md z-10">
+<div class="flex items-baseline gap-space-xs">
+<span class="font-display-stat text-display-stat text-error">7</span>
+<span class="font-label-sm text-label-sm text-error font-semibold whitespace-nowrap">单需人工复核</span>
+</div>
+<div class="flex items-center gap-space-xs mt-space-xs">
+<span class="font-body-sm text-body-sm text-on-surface-variant">爽约异议 5 单 · 迟到纠偏 2 单</span>
+</div>
+</div>
+</div>
+<!-- Stat 4: Blocked / Restricted Users -->
+<div class="p-space-lg rounded-DEFAULT bg-surface-container-lowest shadow-sm flex flex-col justify-between relative overflow-hidden group">
+<div class="absolute -right-6 -bottom-6 w-28 h-28 rounded-full bg-surface-dim/30 pointer-events-none"></div>
+<div class="flex items-center justify-between z-10">
+<span class="font-label-md text-label-md text-on-surface-variant">限制报名 / 封禁名单</span>
+<div class="w-8 h-8 rounded-full bg-surface-container-highest flex items-center justify-center text-on-surface-variant">
+<span class="material-symbols-outlined text-[18px]">block</span>
+</div>
+</div>
+<div class="mt-space-md z-10">
+<div class="flex items-baseline gap-space-xs">
+<span class="font-display-stat text-display-stat text-on-surface">12</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant whitespace-nowrap">人风险处置中</span>
+</div>
+<div class="flex items-center gap-space-xs mt-space-xs">
+<span class="font-body-sm text-body-sm text-on-surface-variant">多次恶性爽约或多次违规</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Main Content Layout (Table & Right Drawer Grid) -->
+<div class="flex flex-col gap-space-lg w-full">
+<!-- Main User Table Zone (Full width) -->
+<div class="w-full flex flex-col gap-space-md">
+<!-- Filter Toolbar -->
+<div class="p-space-md bg-surface-container-lowest rounded-DEFAULT shadow-sm flex flex-col md:flex-row items-center justify-between gap-space-md">
+<div class="flex flex-wrap items-center gap-space-sm w-full md:w-auto">
+<!-- User Search Box -->
+<div class="relative flex-1 md:w-64">
+<span class="material-symbols-outlined absolute left-3 top-2.5 text-on-surface-variant text-[18px]">search</span>
+<input class="w-full h-10 pl-9 pr-space-md bg-surface-container-low rounded-full font-body-sm text-body-sm text-on-surface placeholder-on-surface-variant outline-none focus:bg-surface-container-highest transition-colors" id="user-search-input" placeholder="输入用户ID、昵称或手机号..." type="text">
+</div>
+<!-- Credit Range Filter Dropdown -->
+<div class="relative">
+<select class="h-10 pl-space-md pr-8 bg-surface-container-low rounded-full font-label-md text-label-md text-on-surface outline-none cursor-pointer appearance-none">
+<option value="all">信用等级：全部分数段</option>
+<option value="90">90-100分 (信用优秀·优先匹配)</option>
+<option value="70">70-89分 (信用良好·正常履约)</option>
+<option value="60">60分基准 (新加入搭子)</option>
+<option value="below60">&lt;60分 (信用预警·限制报名)</option>
+</select>
+<span class="material-symbols-outlined absolute right-2.5 top-2.5 text-on-surface-variant pointer-events-none text-[18px]">expand_more</span>
+</div>
+<!-- Account Status Filter -->
+<div class="relative">
+<select class="h-10 pl-space-md pr-8 bg-surface-container-low rounded-full font-label-md text-label-md text-on-surface outline-none cursor-pointer appearance-none">
+<option value="all">账号状态：全部</option>
+<option value="active">正常履约</option>
+<option value="restricted">限制名单</option>
+<option value="banned">已封禁</option>
+</select>
+<span class="material-symbols-outlined absolute right-2.5 top-2.5 text-on-surface-variant pointer-events-none text-[18px]">expand_more</span>
+</div>
+</div>
+<!-- Export Action Button -->
+<button class="flex items-center gap-space-xs px-space-md h-10 rounded-full bg-surface-container hover:bg-surface-container-high text-on-surface transition-colors whitespace-nowrap self-stretch md:self-auto justify-center">
+<span class="material-symbols-outlined text-[18px]">download</span>
+<span class="font-label-md text-label-md">导出信用审计报告</span>
+</button>
+</div>
+
+<!-- Main User Management Table -->
+<div class="bg-surface-container-lowest rounded-DEFAULT shadow-sm overflow-hidden flex flex-col w-full border border-surface-container-low">
+<div class="overflow-x-auto w-full">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="bg-surface-container-low text-on-surface-variant font-label-sm text-label-sm whitespace-nowrap border-b border-surface-container-low">
+<th class="py-3 px-4 font-semibold text-left">用户基础信息</th>
+<th class="py-3 px-4 font-semibold text-left">信用分与资产评级</th>
+<th class="py-3 px-4 font-semibold text-left">纠偏与风控状态</th>
+<th class="py-3 px-4 font-semibold text-left">履约与互评留痕</th>
+<th class="py-3 px-4 font-semibold text-center">账号状态</th>
+<th class="py-3 px-4 text-right font-semibold">管理操作</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-surface-container-low text-body-sm text-on-surface">
+<!-- Row 1 -->
+<tr class="hover:bg-surface-container/60 transition-colors bg-surface-container-high/30">
+<td class="py-3 px-4">
+<div class="flex items-center gap-3">
+<div class="relative w-9 h-9 rounded-full overflow-hidden bg-primary-fixed flex-shrink-0">
+<img class="w-full h-full object-cover" data-alt="Alex profile photo" src="https://lh3.googleusercontent.com/aida-public/AB6AXuC6ryMOSJyj_NaCa9C6dFwdsoQB2OdSBOVbtFKv7CAGADa24pH1kt5RU43dI0PaVkJMhkPHXMIbfo1HDuYEfhaliUOyzGpBWDAFhFfZuPFGVh2FaeG2W2MQJyKzw5IPqLvIWjPT-h89-t2cCkAJyb1GaKhiZnIuGy9alT2KIsN83q9IleQrmPRaSiNBQITpUQN7xkDKCsorvIJ3ngzbJVcPpRERBc-Ekt-zq2kUQ62T">
+</div>
+<div class="flex flex-col whitespace-nowrap leading-tight">
+<div class="flex items-center gap-1.5">
+<span class="font-label-md text-label-md text-on-surface font-semibold">Alex 陈</span>
+<span class="px-1.5 py-0.5 rounded bg-primary-fixed text-on-primary-fixed text-[10px] font-semibold">局长</span>
+</div>
+<span class="text-[11px] text-on-surface-variant mt-0.5">ID: CB-884209</span>
+</div>
+</div>
+</td>
+<td class="py-3 px-4">
+<div class="flex flex-col gap-0.5 whitespace-nowrap leading-tight">
+<div class="flex items-center gap-1.5">
+<span class="px-2 py-0.5 rounded-full bg-tertiary text-on-tertiary text-label-sm font-bold">85.0 分</span>
+<span class="text-[11px] text-tertiary font-semibold">极佳</span>
+</div>
+<span class="text-[11px] text-on-surface-variant mt-0.5">4.8星 · 履约率 98% (15次出局)</span>
+</div>
+</td>
+<td class="py-3 px-4">
+<div class="flex flex-col gap-0.5 whitespace-nowrap leading-tight">
+<span class="inline-flex items-center gap-1 text-[11px] text-secondary font-semibold">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>人工纠偏生效中
+</span>
+<span class="text-[10px] text-on-surface-variant mt-0.5">至 2025-06-10 · 经办: Admin_01</span>
+</div>
+</td>
+<td class="py-3 px-4">
+<div class="flex flex-col gap-0.5 whitespace-nowrap leading-tight">
+<span class="text-[12px] text-on-surface font-medium">15 场 / 爽约 0 · 互评 14 条</span>
+<div class="flex items-center text-primary text-[12px] mt-0.5">
+<span class="material-symbols-outlined text-[13px]" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="material-symbols-outlined text-[13px]" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="material-symbols-outlined text-[13px]" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="material-symbols-outlined text-[13px]" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="material-symbols-outlined text-[13px]" style="font-variation-settings: 'FILL' 1;">star_half</span>
+<span class="ml-1.5 text-[11px] font-semibold text-on-surface">4.8</span>
+</div>
+</div>
+</td>
+<td class="py-3 px-4 text-center whitespace-nowrap">
+<span class="px-2.5 py-1 rounded-full bg-tertiary-fixed text-on-tertiary-fixed text-[11px] font-semibold inline-block">正常履约</span>
+</td>
+<td class="py-3 px-4 text-right whitespace-nowrap"><div class="flex items-center justify-end gap-2"><button class="px-3 py-1 rounded bg-primary-container text-on-primary-container hover:opacity-90 text-[12px] font-medium transition-opacity inline-flex items-center" onclick="selectUserDrawer('Alex 陈', 'CB-884209', 85.0)"><span class="">纠偏留痕</span></button></div></td>
+</tr>
+
+<!-- Row 2 -->
+<tr class="hover:bg-surface-container/60 transition-colors">
+<td class="py-3 px-4">
+<div class="flex items-center gap-3">
+<div class="relative w-9 h-9 rounded-full overflow-hidden bg-secondary-fixed flex-shrink-0">
+<img class="w-full h-full object-cover" data-alt="Deer profile photo" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAfyNfUeZTf-6AvlqQ2Xe8oj5wM2xD5wPKBNvKWzmIWSdchqsuzcCrrJcMEV0s5vkzMI3X6mlnuMBJFMkKCnIy2H5D1WuXbANMJPV1j33LhJXXb1MeGUzi7LbQCCbu30Y8wk8NhZllPjhCsODWxgOhIoXTZps4ED-F6b3SSJFxjx-GYWtLDXIIydAaZEEuQG1Ed2s-mxDdH83IElYkfJ-xvzgpD5cPVHuctxjJlqzGn">
+</div>
+<div class="flex flex-col whitespace-nowrap leading-tight">
+<div class="flex items-center gap-1.5">
+<span class="font-label-md text-label-md text-on-surface font-semibold">林小鹿</span>
+<span class="px-1.5 py-0.5 rounded bg-secondary-fixed text-on-secondary-fixed text-[10px] font-semibold">徒步达人</span>
+</div>
+<span class="text-[11px] text-on-surface-variant mt-0.5">ID: CB-902144</span>
+</div>
+</div>
+</td>
+<td class="py-3 px-4">
+<div class="flex flex-col gap-0.5 whitespace-nowrap leading-tight">
+<div class="flex items-center gap-1.5">
+<span class="px-2 py-0.5 rounded-full bg-primary text-on-primary text-label-sm font-bold">92.4 分</span>
+<span class="text-[11px] text-primary font-semibold">卓越</span>
+</div>
+<span class="text-[11px] text-on-surface-variant mt-0.5">5.0星 · 履约率 100% (28次出局)</span>
+</div>
+</td>
+<td class="py-3 px-4">
+<div class="flex flex-col gap-0.5 whitespace-nowrap leading-tight">
+<span class="text-[11px] text-on-surface-variant font-medium">自动算法闭环</span>
+<span class="text-[10px] text-on-surface-variant/70 mt-0.5">系统稳定无人工介入</span>
+</div>
+</td>
+<td class="py-3 px-4">
+<div class="flex flex-col gap-0.5 whitespace-nowrap leading-tight">
+<span class="text-[12px] text-on-surface font-medium">28 场 / 爽约 0 · 互评 26 条</span>
+<div class="flex items-center text-primary text-[12px] mt-0.5">
+<span class="material-symbols-outlined text-[13px]" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="material-symbols-outlined text-[13px]" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="material-symbols-outlined text-[13px]" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="material-symbols-outlined text-[13px]" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="material-symbols-outlined text-[13px]" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="ml-1.5 text-[11px] font-semibold text-on-surface">5.0</span>
+</div>
+</div>
+</td>
+<td class="py-3 px-4 text-center whitespace-nowrap">
+<span class="px-2.5 py-1 rounded-full bg-tertiary-fixed text-on-tertiary-fixed text-[11px] font-semibold inline-block">正常履约</span>
+</td>
+<td class="py-3 px-4 text-right whitespace-nowrap"><div class="flex items-center justify-end gap-2"><button class="px-3 py-1 rounded bg-surface-container hover:bg-surface-container-high text-on-surface text-[12px] font-medium transition-colors inline-flex items-center" onclick="selectUserDrawer('林小鹿', 'CB-902144', 92.4)"><span class="">查看留痕</span></button></div></td>
+</tr>
+
+<!-- Row 3 -->
+<tr class="hover:bg-surface-container/60 transition-colors bg-error/5">
+<td class="py-3 px-4">
+<div class="flex items-center gap-3">
+<div class="relative w-9 h-9 rounded-full overflow-hidden bg-error-container flex-shrink-0">
+<img class="w-full h-full object-cover" data-alt="Kevin profile photo" src="https://lh3.googleusercontent.com/aida-public/AB6AXuD2nJQPihPAsZwbsDPBGBxtQlpUuZP9xM-xvcxXuoEFCdN4fveYl5YvLJSd5adFY-7uEWrVhcIt-qmM9bNKht_B8zf1ZidG0zJLYEApKy0Xq7bf17CgGv04IGY3879oHdKold-N1rOcMSCYMTXLH-hcqW_IYk0FfJbVHp5ruDXDVvJLf5hW_Xbg5zCJEW5sIIfwoTVRkPYWAUezXedoyy9TD17c3_1YjX6OGQMDXdrT">
+</div>
+<div class="flex flex-col whitespace-nowrap leading-tight">
+<div class="flex items-center gap-1.5">
+<span class="font-label-md text-label-md text-on-surface font-semibold">Kevin_周</span>
+</div>
+<span class="text-[11px] text-on-surface-variant mt-0.5">ID: CB-719302</span>
+</div>
+</div>
+</td>
+<td class="py-3 px-4">
+<div class="flex flex-col gap-0.5 whitespace-nowrap leading-tight">
+<div class="flex items-center gap-1.5">
+<span class="px-2 py-0.5 rounded-full bg-error text-on-error text-label-sm font-bold">54.0 分</span>
+<span class="text-[11px] text-error font-semibold">预警拦截</span>
+</div>
+<span class="text-[11px] text-on-surface-variant mt-0.5">3.1星 · 履约率 66% (爽约2次)</span>
+</div>
+</td>
+<td class="py-3 px-4">
+<div class="flex flex-col gap-0.5 whitespace-nowrap leading-tight">
+<span class="text-[11px] text-error font-semibold inline-flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">warning</span>扣减触发拦截
+</span>
+<span class="text-[10px] text-on-surface-variant mt-0.5">申诉待审中 (1单争议待核)</span>
+</div>
+</td>
+<td class="py-3 px-4">
+<div class="flex flex-col gap-0.5 whitespace-nowrap leading-tight">
+<span class="text-[12px] text-error font-medium">6 场 / 爽约 2 次 · 4 条互评</span>
+<span class="text-[11px] text-error font-semibold mt-0.5">收到 2 条放鸽子差评举报</span>
+</div>
+</td>
+<td class="py-3 px-4 text-center whitespace-nowrap">
+<span class="px-2.5 py-1 rounded-full bg-error-container text-on-error-container text-[11px] font-semibold inline-block">限制名单</span>
+</td>
+<td class="py-3 px-4 text-right whitespace-nowrap"><div class="flex items-center justify-end gap-2"><button class="px-3 py-1 rounded bg-error text-on-error hover:opacity-90 text-[12px] font-medium transition-opacity inline-flex items-center" onclick="selectUserDrawer('Kevin_周', 'CB-719302', 54.0)"><span class="">处理申诉</span></button></div></td>
+</tr>
+
+<!-- Row 4 -->
+<tr class="hover:bg-surface-container/60 transition-colors">
+<td class="py-3 px-4">
+<div class="flex items-center gap-3">
+<div class="relative w-9 h-9 rounded-full overflow-hidden bg-surface-container-highest flex-shrink-0">
+<img class="w-full h-full object-cover" data-alt="Vicky profile photo" src="https://lh3.googleusercontent.com/aida-public/AB6AXuB8kECnULnpiEcw3d6Kxb8MUh8E-0iPJuTDZxFAG6kwSiWHBsGhcuVd5QMiaYpuy_1b1zGWJdYif77hIalxIndzXNfNT0r9dkWzVsJjs8xl-jIJrF2YQ7-gtyum7vQ8tds7wONVlS3QmpE09HcI1u6muIem5EQ3HNZJJzHNsZXe2QovTuYq0vUiUPT5CV4mfxEW2RiNRgGzhydQnzK11vNcnXw_JHCtvTD0-by-3_Zg">
+</div>
+<div class="flex flex-col whitespace-nowrap leading-tight">
+<div class="flex items-center gap-1.5">
+<span class="font-label-md text-label-md text-on-surface font-semibold">小橙子</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-highest text-on-surface-variant text-[10px] font-semibold">桌游新人</span>
+</div>
+<span class="text-[11px] text-on-surface-variant mt-0.5">ID: CB-980011</span>
+</div>
+</div>
+</td>
+<td class="py-3 px-4">
+<div class="flex flex-col gap-0.5 whitespace-nowrap leading-tight">
+<div class="flex items-center gap-1.5">
+<span class="px-2 py-0.5 rounded-full bg-surface-container-highest text-on-surface-variant text-label-sm font-bold">65.0 分</span>
+<span class="text-[11px] text-on-surface-variant">良好起步</span>
+</div>
+<span class="text-[11px] text-on-surface-variant mt-0.5">5.0星 · 履约率 100% (2次出局)</span>
+</div>
+</td>
+<td class="py-3 px-4">
+<div class="flex flex-col gap-0.5 whitespace-nowrap leading-tight">
+<span class="text-[11px] text-on-surface-variant font-medium">自然成长中</span>
+<span class="text-[10px] text-on-surface-variant/70 mt-0.5">新晋成员无纠偏需求</span>
+</div>
+</td>
+<td class="py-3 px-4">
+<div class="flex flex-col gap-0.5 whitespace-nowrap leading-tight">
+<span class="text-[12px] text-on-surface font-medium">2 场 / 爽约 0 · 互评 2 条</span>
+<span class="text-[11px] text-tertiary font-semibold mt-0.5">评价极佳：守时友好热心</span>
+</div>
+</td>
+<td class="py-3 px-4 text-center whitespace-nowrap">
+<span class="px-2.5 py-1 rounded-full bg-tertiary-fixed text-on-tertiary-fixed text-[11px] font-semibold inline-block">正常履约</span>
+</td>
+<td class="py-3 px-4 text-right whitespace-nowrap"><div class="flex items-center justify-end gap-2"><button class="px-3 py-1 rounded bg-surface-container hover:bg-surface-container-high text-on-surface text-[12px] font-medium transition-colors inline-flex items-center" onclick="selectUserDrawer('小橙子', 'CB-980011', 65.0)"><span class="">查看留痕</span></button></div></td>
+</tr>
+</tbody>
+</table>
+</div>
+
+<!-- Table Footer / Pagination -->
+<div class="p-space-md bg-surface-container-lowest flex flex-col sm:flex-row items-center justify-between border-t border-surface-container-low gap-3">
+<span class="font-label-sm text-label-sm text-on-surface-variant">显示 1 至 4 项，共 28,540 位注册搭子</span>
+<div class="flex items-center gap-space-xs">
+<button class="px-space-sm py-1 rounded-DEFAULT bg-surface-container-low text-on-surface-variant font-label-sm text-label-sm disabled:opacity-50" disabled="">上一页</button>
+<button class="w-7 h-7 rounded-full bg-primary text-on-primary font-label-sm text-label-sm flex items-center justify-center font-medium">1</button>
+<button class="w-7 h-7 rounded-full bg-surface-container-low text-on-surface-variant font-label-sm text-label-sm flex items-center justify-center font-medium">2</button>
+<button class="w-7 h-7 rounded-full bg-surface-container-low text-on-surface-variant font-label-sm text-label-sm flex items-center justify-center font-medium">3</button>
+<span class="text-on-surface-variant px-1">...</span>
+<button class="w-7 h-7 rounded-full bg-surface-container-low text-on-surface-variant font-label-sm text-label-sm flex items-center justify-center font-medium">714</button>
+<button class="px-space-sm py-1 rounded-DEFAULT bg-surface-container-low text-on-surface-variant font-label-sm text-label-sm hover:bg-surface-container font-medium">下一页</button>
+</div>
+</div>
+</div>
+</div>
+
+<!-- Bottom Section: Selected User Credit Audit Trail & Adjustment Panel (Grid layout) -->
+<div class="w-full grid grid-cols-1 md:grid-cols-2 gap-space-md mt-space-xs">
+<!-- Audit & Action Box -->
+<div class="p-space-md rounded-DEFAULT bg-surface-container-lowest shadow-sm flex flex-col gap-space-md border border-surface-container-low">
+<div class="flex items-center justify-between pb-space-xs border-b border-surface-container-low">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-primary text-[20px]">manage_history</span>
+<span class="font-headline-sm text-[16px] text-on-surface font-bold">选定用户信用纠偏与审计留痕</span>
+</div>
+<span class="font-label-sm text-label-sm px-space-xs py-0.5 rounded-full bg-primary-fixed text-on-primary-fixed font-semibold">风控标准 §4.3</span>
+</div>
+<div class="p-space-sm rounded-DEFAULT bg-surface-container-low flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<div class="w-10 h-10 rounded-full bg-primary flex items-center justify-center text-on-primary font-bold text-label-md">AC</div>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface font-semibold" id="drawer-user-name">Alex 陈</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant" id="drawer-user-id">ID: CB-884209</span>
+</div>
+</div>
+<div class="text-right">
+<span class="font-label-sm text-[11px] text-on-surface-variant block">当前有效分值</span>
+<span class="font-headline-lg text-[22px] text-primary font-bold" id="drawer-user-score">85.0</span>
+</div>
+</div>
+<div class="p-space-sm rounded-DEFAULT bg-surface-container-high/40 flex flex-col gap-space-sm">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-secondary text-[18px]">edit_note</span>
+<span class="font-label-md text-label-md text-on-surface font-semibold">执行人工信用纠偏</span>
+</div>
+<div class="flex flex-col gap-1">
+<label class="font-label-sm text-[11px] text-on-surface-variant">调整分值增减 (快速增减或输入具体值)</label>
+<div class="grid grid-cols-3 gap-2">
+<button class="h-8 rounded bg-surface-container-lowest hover:bg-surface-container text-on-surface text-[12px] font-semibold transition-colors border border-surface-container-low" onclick="adjustInput(2.0)" type="button">+2.0</button>
+<button class="h-8 rounded bg-surface-container-lowest hover:bg-surface-container text-on-surface text-[12px] font-semibold transition-colors border border-surface-container-low" onclick="adjustInput(5.0)" type="button">+5.0</button>
+<button class="h-8 rounded bg-surface-container-lowest hover:bg-error-container text-error text-[12px] font-semibold transition-colors border border-surface-container-low" onclick="adjustInput(-10.0)" type="button">-10.0</button>
+</div>
+<input class="w-full h-9 px-space-sm bg-surface-container-lowest rounded font-label-md text-label-md text-on-surface outline-none focus:ring-1 focus:ring-primary border border-surface-container-low mt-1" id="override-score-delta" placeholder="+5.0 或 -5.0" type="number" value="5.0">
+</div>
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+<div class="flex flex-col gap-1">
+<label class="font-label-sm text-[11px] text-on-surface-variant">纠偏生效有效期</label>
+<select class="w-full h-9 px-space-sm bg-surface-container-lowest rounded font-body-sm text-body-sm text-on-surface outline-none border border-surface-container-low">
+<option value="30">30 天 (标准申诉期)</option>
+<option value="60">60 天 (宽限期)</option>
+<option value="permanent">永久性修复</option>
+</select>
+</div>
+<div class="flex flex-col gap-1">
+<label class="font-label-sm text-[11px] text-on-surface-variant">审核流经办专员</label>
+<div class="h-9 px-space-sm bg-surface-container-lowest rounded font-body-sm text-body-sm text-on-surface flex items-center border border-surface-container-low">林浩 (Haolin) · 風控</div>
+</div>
+</div>
+<div class="flex flex-col gap-1">
+<div class="flex items-center justify-between">
+<label class="font-label-sm text-[11px] text-on-surface-variant">留痕原因 (必填入链留存)</label>
+<span class="text-[10px] text-error font-semibold">*留痕审计不可删除</span>
+</div>
+<textarea class="w-full p-space-xs bg-surface-container-lowest rounded font-body-sm text-[12px] text-on-surface outline-none resize-none border border-surface-container-low" id="override-reason" rows="2">球馆临时维修经核实属实，予以解除爽约扣分并恢复基准分。</textarea>
+</div>
+<button class="w-full h-10 rounded-full bg-gradient-to-r from-primary to-secondary text-on-primary font-label-md text-label-md font-semibold hover:opacity-95 active:scale-98 transition-all flex items-center justify-center gap-space-xs shadow-sm mt-1" onclick="handleConfirmOverride()" type="button">
+<span class="material-symbols-outlined text-[18px]">verified</span>
+<span class="">提交信用纠偏并入库留痕</span>
+</button>
+</div>
+</div>
+
+<!-- History & Reviews Box -->
+<div class="flex flex-col gap-space-md">
+<div class="p-space-md rounded-DEFAULT bg-surface-container-lowest shadow-sm flex flex-col gap-space-sm border border-surface-container-low">
+<div class="flex items-center justify-between pb-space-xs border-b border-surface-container-low">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-secondary text-[20px]">timeline</span>
+<span class="font-headline-sm text-[16px] text-on-surface font-bold">信用分变动历史明细</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant bg-surface-container-low px-2 py-0.5 rounded-full">共 2 次变动</span>
+</div>
+<div class="flex flex-col gap-space-xs">
+<div class="p-space-sm rounded-DEFAULT bg-surface-container-low/70 flex flex-col gap-1">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-[11px] text-on-surface-variant font-medium">2025-05-18 21:30</span>
+<span class="px-1.5 py-0.2 rounded-full bg-tertiary-fixed text-on-tertiary-fixed text-[11px] font-semibold">自动结算 +2.5</span>
+</div>
+<div class="font-label-sm text-label-sm text-on-surface font-semibold">线下羽毛球局 · 团长5星好评</div>
+<div class="font-body-sm text-[11px] text-on-surface-variant leading-relaxed">完成活动且无投诉迟到记录，计入正向资产池 (变动后分值: 85.0)。</div>
+</div>
+<div class="p-space-sm rounded-DEFAULT bg-secondary-fixed/30 flex flex-col gap-1">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-[11px] text-on-surface-variant font-medium">2025-05-10 14:12</span>
+<span class="px-1.5 py-0.2 rounded-full bg-secondary text-on-secondary text-[11px] font-semibold">人工审核 +5.0</span>
+</div>
+<div class="font-label-sm text-label-sm text-on-surface font-semibold">申诉处理：误判迟到澄清</div>
+<div class="p-2 rounded bg-surface-container-lowest/80 text-[11px] text-on-surface leading-relaxed">
+<span class="font-semibold text-on-surface-variant">留痕记录：</span>球馆停电致活动顺延取消，非主观爽约。由 Admin_01 执行纠偏生效。
+</div>
+</div>
+</div>
+</div>
+
+<div class="p-space-md rounded-DEFAULT bg-surface-container-lowest shadow-sm flex flex-col gap-space-sm border border-surface-container-low">
+<div class="flex items-center justify-between pb-space-xs border-b border-surface-container-low">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-tertiary-container text-[20px]">rate_review</span>
+<span class="font-headline-sm text-[16px] font-bold text-on-surface">历史互评留存精选</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant bg-surface-container-low px-2 py-0.5 rounded-full">共 14 条互评</span>
+</div>
+<div class="flex flex-col gap-space-xs divide-y divide-surface-container-low">
+<div class="pt-space-xs flex flex-col gap-1">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm font-semibold text-on-surface">滨江夜骑破风局</span>
+<div class="flex items-center text-primary text-[12px]">
+<span class="material-symbols-outlined text-[13px]" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="material-symbols-outlined text-[13px]" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="material-symbols-outlined text-[13px]" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="material-symbols-outlined text-[13px]" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="material-symbols-outlined text-[13px]" style="font-variation-settings: 'FILL' 1;">star</span>
+</div>
+</div>
+<p class="font-body-sm text-[12px] text-on-surface leading-relaxed">“Alex 非常准时，还带了便携打气筒借给大家用，氛围特别好！”</p>
+<div class="flex items-center justify-between text-on-surface-variant font-label-sm text-[10px]">
+<span class="">@骑行老王</span>
+<span class="">2025-05-15 22:10</span>
+</div>
+</div>
+<div class="pt-space-xs flex flex-col gap-1">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm font-semibold text-on-surface">周末匹克球新手练习</span>
+<div class="flex items-center text-primary text-[12px]">
+<span class="material-symbols-outlined text-[13px]" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="material-symbols-outlined text-[13px]" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="material-symbols-outlined text-[13px]" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="material-symbols-outlined text-[13px]" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="material-symbols-outlined text-[13px]">star</span>
+</div>
+</div>
+<p class="font-body-sm text-[12px] text-on-surface leading-relaxed">“打得很尽兴，沟通友好顺畅，AA结算非常迅速。”</p>
+<div class="flex items-center justify-between text-on-surface-variant font-label-sm text-[10px]">
+<span class="">@球馆小李</span>
+<span class="">2025-05-08 17:40</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Micro Interaction Toast Feedback Notification -->
+<div class="fixed bottom-6 right-6 hidden transform transition-all duration-300 z-50" id="toast-notify">
+<div class="px-space-lg py-space-sm rounded-DEFAULT bg-inverse-surface text-inverse-on-surface shadow-xl flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-tertiary-fixed text-[20px]">check_circle</span>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md font-semibold">信用纠偏已生效</span>
+<span class="font-body-sm text-body-sm text-inverse-on-surface/80">变动明细与运营专员操作已完成区块链式留痕</span>
+</div>
+</div>
+</div>
+</div>
+<script>
+  function selectUserDrawer(name, id, score) {
+    document.getElementById('drawer-user-name').innerText = name;
+    document.getElementById('drawer-user-id').innerText = 'ID: ' + id;
+    document.getElementById('drawer-user-score').innerText = score.toFixed(1);
+    
+    // Smooth scroll for smaller viewports
+    if (window.innerWidth < 1280) {
+      window.scrollTo({
+        top: document.getElementById('drawer-user-name').getBoundingClientRect().top + window.scrollY - 100,
+        behavior: 'smooth'
+      });
+    }
+  }
+
+  function adjustInput(delta) {
+    const input = document.getElementById('override-score-delta');
+    input.value = delta > 0 ? ('+' + delta.toFixed(1)) : delta.toFixed(1);
+  }
+
+  function handleConfirmOverride() {
+    const toast = document.getElementById('toast-notify');
+    toast.classList.remove('hidden');
+    toast.classList.add('flex');
+    
+    setTimeout(() => {
+      toast.classList.add('hidden');
+      toast.classList.remove('flex');
+    }, 3500);
+  }
+</script></main></div>
+
+
+
+
+
+
+
+
+
+
+
+</body></html>

@@ -1,0 +1,472 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta content="width=device-width, initial-scale=1.0" name="viewport"><meta content="web_dashboard" name="shell-type"><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "surface-dim": "#d2d9f4", "on-secondary-fixed-variant": "#5a00c6", "surface-container-highest": "#dae2fd", "surface-container-low": "#f2f3ff", "on-primary-container": "#dad7ff", "on-tertiary-fixed-variant": "#005236", "surface-variant": "#dae2fd", "error": "#ba1a1a", "tertiary-fixed-dim": "#4edea3", "surface-bright": "#faf8ff", "inverse-surface": "#283044", "on-primary-fixed": "#0f0069", "on-error": "#ffffff", "surface-container-high": "#e2e7ff", "on-secondary": "#ffffff", "on-secondary-fixed": "#25005a", "primary": "#3525cd", "error-container": "#ffdad6", "primary-fixed-dim": "#c3c0ff", "on-surface": "#131b2e", "primary-fixed": "#e2dfff", "on-primary-fixed-variant": "#3323cc", "surface-tint": "#4d44e3", "tertiary-fixed": "#6ffbbe", "on-primary": "#ffffff", "secondary-container": "#8a4cfc", "on-surface-variant": "#464555", "outline": "#777587", "secondary-fixed-dim": "#d2bbff", "outline-variant": "#c7c4d8", "inverse-on-surface": "#eef0ff", "surface": "#faf8ff", "on-tertiary-fixed": "#002113", "primary-container": "#4f46e5", "secondary": "#712ae2", "surface-container": "#eaedff", "inverse-primary": "#c3c0ff", "on-tertiary-container": "#67f4b7", "tertiary": "#005338", "on-background": "#131b2e", "on-tertiary": "#ffffff", "on-error-container": "#93000a", "secondary-fixed": "#eaddff", "background": "#faf8ff", "tertiary-container": "#006e4b", "on-secondary-container": "#fffbff", "surface-container-lowest": "#ffffff" }, "borderRadius": { "DEFAULT": "1rem", "lg": "2rem", "xl": "3rem", "full": "9999px" }, "spacing": { "space-xl": "1.5rem", "margin": "1rem", "space-lg": "1rem", "gutter": "0.75rem", "space-sm": "0.5rem", "space-xs": "0.25rem", "space-md": "0.75rem" }, "fontFamily": { "headline-md": ["Plus Jakarta Sans"], "body-md": ["Plus Jakarta Sans"], "headline-xl": ["Plus Jakarta Sans"], "display-stat": ["Plus Jakarta Sans"], "body-sm": ["Plus Jakarta Sans"], "headline-lg": ["Plus Jakarta Sans"], "body-lg": ["Plus Jakarta Sans"], "label-sm": ["Plus Jakarta Sans"], "label-md": ["Plus Jakarta Sans"], "headline-sm": ["Plus Jakarta Sans"], "label-lg": ["Plus Jakarta Sans"] }, "fontSize": { "headline-md": ["20px", {"lineHeight": "28px", "letterSpacing": "-0.01em", "fontWeight": "600"}], "body-md": ["14px", {"lineHeight": "20px", "fontWeight": "400"}], "headline-xl": ["32px", {"lineHeight": "40px", "letterSpacing": "-0.02em", "fontWeight": "700"}], "display-stat": ["28px", {"lineHeight": "32px", "letterSpacing": "-0.03em", "fontWeight": "800"}], "body-sm": ["12px", {"lineHeight": "16px", "fontWeight": "400"}], "headline-lg": ["24px", {"lineHeight": "32px", "letterSpacing": "-0.015em", "fontWeight": "700"}], "body-lg": ["16px", {"lineHeight": "24px", "fontWeight": "400"}], "label-sm": ["10px", {"lineHeight": "14px", "letterSpacing": "0.02em", "fontWeight": "600"}], "label-md": ["12px", {"lineHeight": "16px", "fontWeight": "600"}], "headline-sm": ["18px", {"lineHeight": "24px", "letterSpacing": "-0.005em", "fontWeight": "600"}], "label-lg": ["14px", {"lineHeight": "20px", "fontWeight": "600"}] } } } };</script></head><body class="bg-background font-body-md text-body-md text-on-surface antialiased"><aside class="fixed left-0 top-0 h-full w-72 bg-surface-container-low shadow-[0_1px_8px_rgba(0,0,0,0.04)] z-50 flex flex-col justify-between p-space-lg"><div class="flex flex-col gap-space-lg"><div class="flex items-center justify-between px-space-xs"><div class="flex items-center gap-space-sm"><div class="w-10 h-10 rounded-DEFAULT bg-gradient-to-tr from-primary to-secondary flex items-center justify-center text-on-primary shadow-sm"><span class="material-symbols-outlined text-[22px]">diversity_3</span></div><div><div class="font-headline-sm text-headline-sm text-on-surface tracking-tight">CityBuddy</div><div class="font-label-sm text-label-sm text-on-surface-variant">运营中台 · Admin</div></div></div><span class="px-space-xs py-0.5 rounded-full bg-primary-fixed text-on-primary-fixed font-label-sm text-label-sm">v3.1</span></div><nav class="flex flex-col gap-space-xs" data-active-classes="bg-primary-container text-on-primary-container font-headline-sm shadow-sm"><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-DEFAULT text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all duration-200" data-path="overview" href="#"><span class="material-symbols-outlined text-[20px]">dashboard</span><span class="font-label-lg text-label-lg">运营与数据看板</span></a><a class="flex items-center justify-between px-space-md py-space-sm rounded-DEFAULT text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all duration-200" data-path="activity-auditing" href="#"><div class="flex items-center gap-space-md"><span class="material-symbols-outlined text-[20px]">verified_user</span><span class="font-label-lg text-label-lg">活动审核与风控</span></div><span class="px-space-xs py-0.5 rounded-full bg-error-container text-on-error-container font-label-sm text-label-sm">18</span></a><a class="flex items-center justify-between px-space-md py-space-sm rounded-DEFAULT text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all duration-200" data-path="user-credit-management" href="#"><div class="flex items-center gap-space-md"><span class="material-symbols-outlined text-[20px]">group</span><span class="font-label-lg text-label-lg">用户管理与信用纠偏</span></div><span class="px-space-xs py-0.5 rounded-full bg-surface-container-highest text-on-surface-variant font-label-sm text-label-sm">4</span></a><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-DEFAULT text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all duration-200" data-path="seed-activities" href="#"><span class="material-symbols-outlined text-[20px]">add_circle</span><span class="font-label-lg text-label-lg">官方种子活动发布</span></a><a aria-current="page" class="flex items-center gap-space-md px-space-md py-space-sm rounded-DEFAULT transition-all duration-200 bg-primary-container text-on-primary-container font-headline-sm shadow-sm" data-path="ai-retrieval-workbench" href="#"><span class="material-symbols-outlined text-[20px]">neurology</span><span class="font-label-lg text-label-lg">AI 意图检索调试台</span></a></nav></div><div class="flex flex-col gap-space-md pt-space-md"><div class="p-space-sm rounded-DEFAULT bg-surface-container-high/60 flex items-center justify-between"><div class="flex items-center gap-space-xs"><div class="w-2 h-2 rounded-full bg-tertiary-fixed-dim animate-pulse"></div><span class="font-label-sm text-label-sm text-on-surface-variant">pgvector: Ready</span></div><span class="font-label-sm text-label-sm text-on-surface-variant bg-surface-container px-space-xs py-0.5 rounded-full">Prod-Cluster</span></div><div class="flex items-center justify-between px-space-xs"><div class="flex items-center gap-space-sm"><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div><div class="flex flex-col"><span class="font-label-md text-label-md text-on-surface font-semibold">林浩 (Haolin)</span><span class="font-label-sm text-label-sm text-on-surface-variant">平台风控专家</span></div></div><a class="w-8 h-8 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface transition-colors" data-path="login" href="#" title="退出登录"><span class="material-symbols-outlined text-[18px]">logout</span></a></div></div></aside><div class="pl-72"><header class="fixed top-0 left-72 right-0 h-16 bg-surface/80 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)] z-40 flex items-center justify-between px-space-xl"><div class="flex items-center gap-space-md"><div class="flex items-center gap-space-xs text-on-surface-variant font-label-md text-label-md"><span class="">控制台</span><span class="material-symbols-outlined text-[14px]">chevron_right</span><span class="text-on-surface font-semibold">运营全景</span></div><div class="flex items-center gap-space-xs px-space-sm py-0.5 rounded-full bg-surface-container-high text-on-surface font-label-sm text-label-sm"><span class="w-1.5 h-1.5 rounded-full bg-primary"></span><span class="">实时流处理中</span></div></div><div class="flex items-center gap-space-md"><div class="relative flex items-center"><span class="material-symbols-outlined absolute left-3 text-on-surface-variant text-[18px]">search</span><input class="w-72 h-9 pl-9 pr-space-md bg-surface-container-low rounded-full font-body-sm text-body-sm text-on-surface placeholder-on-surface-variant outline-none focus:bg-surface-container-lowest transition-colors" placeholder="搜索活动ID、搭子昵称或违规特征词..." type="text"></div><div class="h-4 w-px bg-outline-variant"></div><div class="flex items-center gap-space-xs"><button class="relative p-space-xs rounded-full text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors"><span class="material-symbols-outlined text-[20px]">notifications</span><span class="absolute top-1 right-1 w-2 h-2 rounded-full bg-error"></span></button><button class="p-space-xs rounded-full text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors"><span class="material-symbols-outlined text-[20px]">tune</span></button></div><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></header><main class="relative pt-16 bg-surface w-full px-space-xl py-space-xl"><div class="flex flex-col w-full gap-space-xl">
+<!-- Interactive Header Bar / Diagnostic Engine Status -->
+<div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-space-md p-space-lg rounded-DEFAULT bg-surface-container-low shadow-sm">
+<div class="flex items-center gap-space-md">
+<div class="w-12 h-12 rounded-DEFAULT bg-primary flex items-center justify-center text-on-primary shadow-md">
+<span class="material-symbols-outlined text-[28px]" style="font-variation-settings: 'FILL' 1;">neurology</span>
+</div>
+<div>
+<div class="flex items-center gap-space-sm">
+<span class="font-headline-md text-headline-md text-on-surface">AI 意图检索调试台</span>
+<span class="px-space-xs py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed font-label-sm text-label-sm flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary animate-pulse"></span>
+            Hybrid Search Online
+          </span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
+          模拟自然语言 Query 解析、Agent 实体槽位提取、pgvector 语义/SQL/信用分三路召回与 RRF 融合打分链路
+        </p>
+</div>
+</div>
+<!-- Micro Stats Ribbon -->
+<div class="flex items-center gap-space-sm bg-surface-container-lowest px-space-md py-space-sm rounded-DEFAULT shadow-sm">
+<div class="flex flex-col pr-space-md">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">向量库索引</span>
+<span class="font-headline-sm text-headline-sm text-primary">HNSW (m=16)</span>
+</div>
+<div class="w-px h-8 bg-surface-container-high"></div>
+<div class="flex flex-col px-space-md">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">RRF 常数 k</span>
+<span class="font-headline-sm text-headline-sm text-secondary">60</span>
+</div>
+<div class="w-px h-8 bg-surface-container-high"></div>
+<div class="flex flex-col pl-space-md">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">链路 P99 耗时</span>
+<span class="font-headline-sm text-headline-sm text-tertiary">512ms</span>
+</div>
+</div>
+</div>
+<!-- Stage 0: Query Formulation & Control Panel -->
+<div class="flex flex-col gap-space-md bg-surface-container-lowest p-space-xl rounded-DEFAULT shadow-sm">
+<div class="flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<label class="font-headline-sm text-headline-sm text-on-surface flex items-center gap-space-xs" for="queryInput">
+<span class="material-symbols-outlined text-primary text-[22px]">terminal</span>
+          用户自然语言 Query 测试输入
+        </label>
+<span class="font-label-sm text-label-sm text-on-surface-variant">支持模糊语义、预算条件、时间方位与交友偏好</span>
+</div>
+<div class="relative flex items-center">
+<span class="material-symbols-outlined absolute left-4 text-primary text-[24px]">psychology</span>
+<input class="w-full h-14 pl-12 pr-44 bg-surface-container-low rounded-DEFAULT font-body-lg text-body-lg text-on-surface placeholder-on-surface-variant focus:bg-surface-container-lowest shadow-sm outline-none transition-all duration-200" id="queryInput" placeholder="输入自然语言 Query，例如：'下班后静安寺附近想找人打台球...'" type="text" value="周末滨江羽毛球，50元以内，新手友好">
+<button class="absolute right-2.5 h-10 px-space-lg rounded-full bg-gradient-to-r from-primary to-primary-container text-on-primary font-label-lg text-label-lg shadow-md hover:shadow-lg active:scale-95 transition-all flex items-center gap-space-xs" id="btnRunDiagnostic">
+<span class="material-symbols-outlined text-[18px]">play_arrow</span>
+<span class="">执行混合检索调试</span>
+</button>
+</div>
+</div>
+<!-- Preset Query Chips & Tuning Matrix -->
+<div class="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-space-md pt-space-xs">
+<!-- Quick Test Cases -->
+<div class="flex flex-wrap items-center gap-space-xs">
+<span class="font-label-sm text-label-sm text-on-surface-variant mr-1">预置场景案例:</span>
+<button class="preset-chip px-space-md py-1.5 rounded-full bg-surface-container text-on-surface font-label-md text-label-md hover:bg-surface-container-highest transition-colors flex items-center gap-1 active:scale-95" data-query="周末滨江羽毛球，50元以内，新手友好">
+<span class="text-primary text-[12px]">●</span> 周末滨江羽毛球（AA制/运动）
+        </button>
+<button class="preset-chip px-space-md py-1.5 rounded-full bg-surface-container text-on-surface font-label-md text-label-md hover:bg-surface-container-highest transition-colors flex items-center gap-1 active:scale-95" data-query="今晚下班后想找人喝精酿聊天，静安寺附近">
+<span class="text-secondary text-[12px]">●</span> 今晚下班精酿社交（夜间/商圈）
+        </button>
+<button class="preset-chip px-space-md py-1.5 rounded-full bg-surface-container text-on-surface font-label-md text-label-md hover:bg-surface-container-highest transition-colors flex items-center gap-1 active:scale-95" data-query="周日全天徒步骑行，新手，不要太累">
+<span class="text-tertiary text-[12px]">●</span> 周日低强度户外（徒步/组队）
+        </button>
+</div>
+<!-- Retrieval Parameters -->
+<div class="flex flex-wrap items-center gap-space-sm bg-surface-container-low px-space-md py-1.5 rounded-DEFAULT">
+<div class="flex items-center gap-1.5">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Embedding:</span>
+<select class="bg-surface-container-lowest text-on-surface font-label-sm text-label-sm px-2 py-1 rounded-DEFAULT outline-none shadow-sm cursor-pointer">
+<option>通义 text-embedding-v3 (1536d)</option>
+<option>BGE-Large-zh-v1.5</option>
+<option>OpenAI text-embedding-3-small</option>
+</select>
+</div>
+<div class="h-3 w-px bg-outline-variant"></div>
+<div class="flex items-center gap-1.5">
+<span class="font-label-sm text-label-sm text-on-surface-variant">RRF k:</span>
+<input class="w-12 text-center bg-surface-container-lowest text-on-surface font-label-sm text-label-sm py-1 rounded-DEFAULT shadow-sm outline-none" type="number" value="60">
+</div>
+<div class="h-3 w-px bg-outline-variant"></div>
+<label class="flex items-center gap-1.5 cursor-pointer">
+<input class="w-3.5 h-3.5 text-primary accent-primary rounded cursor-pointer" id="timeoutToggle" type="checkbox">
+<span class="font-label-sm text-label-sm text-error font-medium">模拟降级 (&gt;5s)</span>
+</label>
+</div>
+</div>
+</div>
+<!-- Stage 1: AI Intent Structured Extraction (LLM Stage) -->
+<div class="flex flex-col gap-space-md">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="px-2 py-0.5 rounded bg-primary text-on-primary font-label-sm text-label-sm">Stage 1</span>
+<h3 class="font-headline-sm text-headline-sm text-on-surface">Agent 意图结构化提取与槽位补全 (Qwen-Max Intent Extractor)</h3>
+</div>
+<div class="flex items-center gap-space-sm text-on-surface-variant font-label-sm text-label-sm">
+<span class="flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">speed</span> Prompt: 240 toks</span>
+<span class="flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">token</span> Output: 68 toks</span>
+<span class="flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">timer</span> 耗时: 420ms</span>
+</div>
+</div>
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-space-md">
+<!-- Structured Entities Cards (8 Cols) -->
+<div class="lg:col-span-8 grid grid-cols-2 md:grid-cols-3 gap-space-sm"><div class="p-space-md rounded-DEFAULT bg-surface-container-lowest shadow-sm flex flex-col justify-between min-w-0"><div class="flex items-center justify-between"><span class="font-label-sm text-label-sm text-on-surface-variant truncate">意图分类</span><span class="material-symbols-outlined text-[18px] text-primary flex-shrink-0">fitness_center</span></div><div class="mt-space-sm min-w-0"><div class="font-headline-sm text-headline-sm text-primary truncate">sports (运动活力)</div><span class="font-body-sm text-body-sm text-on-surface-variant truncate block">置信度: 0.994</span></div></div><div class="p-space-md rounded-DEFAULT bg-surface-container-lowest shadow-sm flex flex-col justify-between min-w-0"><div class="flex items-center justify-between"><span class="font-label-sm text-label-sm text-on-surface-variant truncate">核心运动项目</span><span class="material-symbols-outlined text-[18px] text-secondary flex-shrink-0">sports_tennis</span></div><div class="mt-space-sm min-w-0"><div class="font-headline-sm text-headline-sm text-on-surface truncate">badminton (羽毛球)</div><span class="font-body-sm text-body-sm text-on-surface-variant truncate block">映射库标签 #108</span></div></div><div class="p-space-md rounded-DEFAULT bg-surface-container-lowest shadow-sm flex flex-col justify-between min-w-0"><div class="flex items-center justify-between"><span class="font-label-sm text-label-sm text-on-surface-variant truncate">时间槽位</span><span class="material-symbols-outlined text-[18px] text-tertiary flex-shrink-0">calendar_month</span></div><div class="mt-space-sm min-w-0"><div class="font-headline-sm text-headline-sm text-on-surface truncate">weekend (周末)</div><span class="font-body-sm text-body-sm text-on-surface-variant truncate block">本周六 00:00 - 周日 23:59</span></div></div><div class="p-space-md rounded-DEFAULT bg-surface-container-lowest shadow-sm flex flex-col justify-between min-w-0"><div class="flex items-center justify-between"><span class="font-label-sm text-label-sm text-on-surface-variant truncate">目标地标 / 商圈</span><span class="material-symbols-outlined text-[18px] text-primary flex-shrink-0">location_on</span></div><div class="mt-space-sm min-w-0"><div class="font-headline-sm text-headline-sm text-on-surface truncate">徐汇滨江 / 前滩</div><span class="font-body-sm text-body-sm text-on-surface-variant truncate block">半径 R ≤ 5.0km 空间圆</span></div></div><div class="p-space-md rounded-DEFAULT bg-surface-container-lowest shadow-sm flex flex-col justify-between min-w-0"><div class="flex items-center justify-between"><span class="font-label-sm text-label-sm text-on-surface-variant truncate">预算约束</span><span class="material-symbols-outlined text-[18px] text-secondary flex-shrink-0">payments</span></div><div class="mt-space-sm min-w-0"><div class="font-headline-sm text-headline-sm text-on-surface truncate">≤ 50.00 CNY</div><span class="font-body-sm text-body-sm text-on-surface-variant truncate block">模式: AA制 分摊</span></div></div><div class="p-space-md rounded-DEFAULT bg-surface-container-lowest shadow-sm flex flex-col justify-between min-w-0"><div class="flex items-center justify-between"><span class="font-label-sm text-label-sm text-on-surface-variant truncate">社交氛围倾向</span><span class="material-symbols-outlined text-[18px] text-tertiary flex-shrink-0">sentiment_very_satisfied</span></div><div class="mt-space-sm flex flex-wrap items-center gap-1 min-w-0"><span class="px-1.5 py-0.5 rounded bg-surface-container-high text-on-surface font-label-sm text-label-sm truncate">新手友好</span><span class="px-1.5 py-0.5 rounded bg-surface-container-high text-on-surface font-label-sm text-label-sm truncate">低抗性</span><span class="px-1.5 py-0.5 rounded bg-surface-container-high text-on-surface font-label-sm text-label-sm truncate">纯休闲</span></div></div></div>
+<!-- JSON Raw Output Box (4 Cols) -->
+<div class="lg:col-span-4 rounded-DEFAULT bg-inverse-surface text-inverse-on-surface p-space-md flex flex-col font-mono text-body-sm overflow-hidden shadow-sm">
+<div class="flex items-center justify-between pb-space-xs">
+<span class="font-label-sm text-label-sm text-surface-variant">AGENT_EXTRACTED_JSON</span>
+<button class="text-surface-variant hover:text-surface transition-colors" title="复制代码">
+<span class="material-symbols-outlined text-[16px]">content_copy</span>
+</button>
+</div>
+<pre class="overflow-x-auto text-[11px] leading-relaxed text-inverse-on-surface font-mono select-all">{
+  <span class="text-secondary-fixed-dim">"intent"</span>: <span class="text-tertiary-fixed">"sports"</span>,
+  <span class="text-secondary-fixed-dim">"sub_category"</span>: <span class="text-tertiary-fixed">"badminton"</span>,
+  <span class="text-secondary-fixed-dim">"time_range"</span>: {
+    <span class="text-secondary-fixed-dim">"preset"</span>: <span class="text-tertiary-fixed">"weekend"</span>,
+    <span class="text-secondary-fixed-dim">"parsed_start"</span>: <span class="text-tertiary-fixed">"2025-05-17T00:00:00Z"</span>,
+    <span class="text-secondary-fixed-dim">"parsed_end"</span>: <span class="text-tertiary-fixed">"2025-05-18T23:59:59Z"</span>
+  },
+  <span class="text-secondary-fixed-dim">"geo_anchor"</span>: {
+    <span class="text-secondary-fixed-dim">"landmark"</span>: <span class="text-tertiary-fixed">"滨江"</span>,
+    <span class="text-secondary-fixed-dim">"coords"</span>: [121.4628, 31.1894],
+    <span class="text-secondary-fixed-dim">"radius_km"</span>: 5.0
+  },
+  <span class="text-secondary-fixed-dim">"max_price"</span>: 50.0,
+  <span class="text-secondary-fixed-dim">"vibes"</span>: [<span class="text-tertiary-fixed">"新手包容"</span>, <span class="text-tertiary-fixed">"轻松娱乐"</span>]
+}</pre>
+</div>
+</div>
+</div>
+<!-- Stage 2: Three-Way Parallel Retrieval Matrix (Semantic vs SQL vs Credit) -->
+<div class="flex flex-col gap-space-md">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="px-2 py-0.5 rounded bg-secondary text-on-secondary font-label-sm text-label-sm">Stage 2</span>
+<h3 class="font-headline-sm text-headline-sm text-on-surface">三路召回与原始打分明细 (Parallel Recall Streams)</h3>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">三路并行耗时：68ms · 并行吞吐量：120 QPS</span>
+</div>
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-space-md items-start">
+<!-- Channel A: pgvector Semantic Cosine Similarity -->
+<div class="flex flex-col rounded-DEFAULT bg-surface-container-lowest p-space-md shadow-sm">
+<div class="flex items-center justify-between pb-space-sm">
+<div class="flex items-center gap-space-xs">
+<span class="w-2.5 h-2.5 rounded-full bg-primary"></span>
+<span class="font-headline-sm text-headline-sm text-on-surface">通道 A: 语义向量召回</span>
+</div>
+<span class="font-label-sm text-label-sm text-primary font-semibold bg-primary-fixed px-2 py-0.5 rounded-full">Top 10 (pgvector)</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mb-space-sm">
+          余弦相似度计算 (1 - cosine_distance)。检索嵌入向量距离，不加任何硬性字段过滤。
+        </p>
+<!-- Recall Item List -->
+<div class="flex flex-col gap-space-xs">
+<div class="p-space-sm rounded-DEFAULT bg-surface-container-low flex items-center justify-between hover:bg-surface-container transition-colors">
+<div class="flex items-center gap-space-xs min-w-0">
+<span class="w-5 text-center font-headline-sm text-headline-sm text-primary">#1</span>
+<div class="min-w-0">
+<div class="font-label-lg text-label-lg text-on-surface truncate">【滨江周六】新手友好羽毛球2小时</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">ID: act_89201 · 纯新手场</div>
+</div>
+</div>
+<div class="text-right flex-shrink-0">
+<div class="font-headline-sm text-headline-sm text-primary">0.892</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Cosine Sim</span>
+</div>
+</div>
+<div class="p-space-sm rounded-DEFAULT bg-surface-container-low flex items-center justify-between hover:bg-surface-container transition-colors">
+<div class="flex items-center gap-space-xs min-w-0">
+<span class="w-5 text-center font-headline-sm text-headline-sm text-primary">#2</span>
+<div class="min-w-0">
+<div class="font-label-lg text-label-lg text-on-surface truncate">滨江绿地周末网球+羽球混双局</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">ID: act_89115 · 进阶与娱乐</div>
+</div>
+</div>
+<div class="text-right flex-shrink-0">
+<div class="font-headline-sm text-headline-sm text-primary">0.841</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Cosine Sim</span>
+</div>
+</div>
+<div class="p-space-sm rounded-DEFAULT bg-surface-container-low flex items-center justify-between hover:bg-surface-container transition-colors">
+<div class="flex items-center gap-space-xs min-w-0">
+<span class="w-5 text-center font-headline-sm text-headline-sm text-primary">#3</span>
+<div class="min-w-0">
+<div class="font-label-lg text-label-lg text-on-surface truncate">前滩体育公园室内羽毛球新手约战</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">ID: act_89304 · 提供备用拍</div>
+</div>
+</div>
+<div class="text-right flex-shrink-0">
+<div class="font-headline-sm text-headline-sm text-primary">0.819</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Cosine Sim</span>
+</div>
+</div>
+<div class="p-space-sm rounded-DEFAULT bg-surface-container-low flex items-center justify-between hover:bg-surface-container transition-colors">
+<div class="flex items-center gap-space-xs min-w-0">
+<span class="w-5 text-center font-headline-sm text-headline-sm text-outline">#4</span>
+<div class="min-w-0">
+<div class="font-label-lg text-label-lg text-on-surface truncate">周日徐汇滨江骑行吹风+露天匹克球</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">ID: act_89044 · 弱相关球类</div>
+</div>
+</div>
+<div class="text-right flex-shrink-0">
+<div class="font-headline-sm text-headline-sm text-outline">0.785</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Cosine Sim</span>
+</div>
+</div>
+</div>
+<div class="mt-space-sm p-space-xs rounded bg-surface-container font-mono text-[11px] text-on-surface-variant">
+          SELECT id, 1 - (embedding &lt;=&gt; query_vec) AS sim FROM activities ORDER BY sim DESC LIMIT 10;
+        </div>
+</div>
+<!-- Channel B: PostgreSQL Structural SQL Hard Filtering -->
+<div class="flex flex-col rounded-DEFAULT bg-surface-container-lowest p-space-md shadow-sm">
+<div class="flex items-center justify-between pb-space-sm">
+<div class="flex items-center gap-space-xs">
+<span class="w-2.5 h-2.5 rounded-full bg-secondary"></span>
+<span class="font-headline-sm text-headline-sm text-on-surface">通道 B: 关系型 SQL 结构过滤</span>
+</div>
+<span class="font-label-sm text-label-sm text-secondary font-semibold bg-secondary-fixed px-2 py-0.5 rounded-full">Top 10 (PostGIS+B-Tree)</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mb-space-sm">
+          结构化硬性约束: <code class="text-primary font-mono text-[12px]">cost≤50</code> AND <code class="text-primary font-mono text-[12px]">ST_DWithin≤5km</code> AND 周末时间段。
+        </p>
+<!-- Recall Item List -->
+<div class="flex flex-col gap-space-xs">
+<div class="p-space-sm rounded-DEFAULT bg-surface-container-low flex items-center justify-between hover:bg-surface-container transition-colors">
+<div class="flex items-center gap-space-xs min-w-0">
+<span class="w-5 text-center font-headline-sm text-headline-sm text-secondary">#1</span>
+<div class="min-w-0">
+<div class="font-label-lg text-label-lg text-on-surface truncate">前滩体育公园室内羽毛球新手约战</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">人均 ¥38.00 · 距1.2km · 周六15:00</div>
+</div>
+</div>
+<div class="text-right flex-shrink-0">
+<span class="px-2 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed font-label-sm text-label-sm">全硬约束命中</span>
+<div class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">排名分: 1.00</div>
+</div>
+</div>
+<div class="p-space-sm rounded-DEFAULT bg-surface-container-low flex items-center justify-between hover:bg-surface-container transition-colors">
+<div class="flex items-center gap-space-xs min-w-0">
+<span class="w-5 text-center font-headline-sm text-headline-sm text-secondary">#2</span>
+<div class="min-w-0">
+<div class="font-label-lg text-label-lg text-on-surface truncate">【滨江周六】新手友好羽毛球2小时</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">人均 ¥45.00 · 距2.1km · 周六10:00</div>
+</div>
+</div>
+<div class="text-right flex-shrink-0">
+<span class="px-2 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed font-label-sm text-label-sm">全硬约束命中</span>
+<div class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">排名分: 0.95</div>
+</div>
+</div>
+<div class="p-space-sm rounded-DEFAULT bg-surface-container-low flex items-center justify-between hover:bg-surface-container transition-colors">
+<div class="flex items-center gap-space-xs min-w-0">
+<span class="w-5 text-center font-headline-sm text-headline-sm text-secondary">#3</span>
+<div class="min-w-0">
+<div class="font-label-lg text-label-lg text-on-surface truncate">滨江南段周日清晨羽毛球拉练</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">人均 ¥30.00 · 距4.4km · 周日08:30</div>
+</div>
+</div>
+<div class="text-right flex-shrink-0">
+<span class="px-2 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed font-label-sm text-label-sm">全硬约束命中</span>
+<div class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">排名分: 0.88</div>
+</div>
+</div>
+<div class="p-space-sm rounded-DEFAULT bg-surface-container-low flex items-center justify-between hover:bg-surface-container transition-colors opacity-75">
+<div class="flex items-center gap-space-xs min-w-0">
+<span class="w-5 text-center font-headline-sm text-headline-sm text-outline">#4</span>
+<div class="min-w-0">
+<div class="font-label-lg text-label-lg text-on-surface truncate">滨江绿地周末网球+羽球混双局</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">人均 ¥75.00 (超预算预警)</div>
+</div>
+</div>
+<div class="text-right flex-shrink-0">
+<span class="px-2 py-0.5 rounded-full bg-error-container text-on-error-container font-label-sm text-label-sm">预算超额</span>
+<div class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">降级丢弃</div>
+</div>
+</div>
+</div>
+<div class="mt-space-sm p-space-xs rounded bg-surface-container font-mono text-[11px] text-on-surface-variant truncate">
+          WHERE price &lt;= 50 AND ST_DWithin(geom, ...) AND start_at BETWEEN ...
+        </div>
+</div>
+<!-- Channel C: Tag Hit & Host Credit Weighting -->
+<div class="flex flex-col rounded-DEFAULT bg-surface-container-lowest p-space-md shadow-sm">
+<div class="flex items-center justify-between pb-space-sm">
+<div class="flex items-center gap-space-xs">
+<span class="w-2.5 h-2.5 rounded-full bg-tertiary"></span>
+<span class="font-headline-sm text-headline-sm text-on-surface">通道 C: 标签与履约信用加权</span>
+</div>
+<span class="font-label-sm text-label-sm text-tertiary font-semibold bg-tertiary-fixed px-2 py-0.5 rounded-full">Top 10 (Credit Rank)</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mb-space-sm">
+          加权标签命中率（#新手友好 #有球拍）与局长履约信用分（满分100，≥90权重提升）。
+        </p>
+<!-- Recall Item List -->
+<div class="flex flex-col gap-space-xs">
+<div class="p-space-sm rounded-DEFAULT bg-surface-container-low flex items-center justify-between hover:bg-surface-container transition-colors">
+<div class="flex items-center gap-space-xs min-w-0">
+<span class="w-5 text-center font-headline-sm text-headline-sm text-tertiary">#1</span>
+<div class="min-w-0">
+<div class="font-label-lg text-label-lg text-on-surface truncate">【滨江周六】新手友好羽毛球2小时</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">局长信用分: 96 (极佳) · 标签命中: 3/3</div>
+</div>
+</div>
+<div class="text-right flex-shrink-0">
+<div class="font-headline-sm text-headline-sm text-tertiary">97.4</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">综合信用加权</span>
+</div>
+</div>
+<div class="p-space-sm rounded-DEFAULT bg-surface-container-low flex items-center justify-between hover:bg-surface-container transition-colors">
+<div class="flex items-center gap-space-xs min-w-0">
+<span class="w-5 text-center font-headline-sm text-headline-sm text-tertiary">#2</span>
+<div class="min-w-0">
+<div class="font-label-lg text-label-lg text-on-surface truncate">前滩体育公园室内羽毛球新手约战</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">局长信用分: 92 (优良) · 标签命中: 2/3</div>
+</div>
+</div>
+<div class="text-right flex-shrink-0">
+<div class="font-headline-sm text-headline-sm text-tertiary">91.8</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">综合信用加权</span>
+</div>
+</div>
+<div class="p-space-sm rounded-DEFAULT bg-surface-container-low flex items-center justify-between hover:bg-surface-container transition-colors">
+<div class="flex items-center gap-space-xs min-w-0">
+<span class="w-5 text-center font-headline-sm text-headline-sm text-tertiary">#3</span>
+<div class="min-w-0">
+<div class="font-label-lg text-label-lg text-on-surface truncate">滨江南段周日清晨羽毛球拉练</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">局长信用分: 88 (良好) · 标签命中: 1/3</div>
+</div>
+</div>
+<div class="text-right flex-shrink-0">
+<div class="font-headline-sm text-headline-sm text-tertiary">84.2</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">综合信用加权</span>
+</div>
+</div>
+<div class="p-space-sm rounded-DEFAULT bg-surface-container-low flex items-center justify-between hover:bg-surface-container transition-colors">
+<div class="flex items-center gap-space-xs min-w-0">
+<span class="w-5 text-center font-headline-sm text-headline-sm text-outline">#4</span>
+<div class="min-w-0">
+<div class="font-label-lg text-label-lg text-on-surface truncate">八万人体育馆周末羽毛球双打</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">局长信用分: 95 · 标签命中: 1/3</div>
+</div>
+</div>
+<div class="text-right flex-shrink-0">
+<div class="font-headline-sm text-headline-sm text-outline">81.0</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">综合信用加权</span>
+</div>
+</div>
+</div>
+<div class="mt-space-sm p-space-xs rounded bg-surface-container font-mono text-[11px] text-on-surface-variant truncate">
+          SCORE = tag_matches * 30 + (host_credit_score * 0.70)
+        </div>
+</div>
+</div>
+</div>
+<!-- Stage 3: RRF (Reciprocal Rank Fusion) Scoring Matrix & AI Reason Generator -->
+<div class="flex flex-col gap-space-md bg-surface-container-lowest p-space-xl rounded-DEFAULT shadow-sm">
+<div class="flex flex-col md:flex-row md:items-center justify-between gap-space-sm">
+<div class="flex items-center gap-space-xs">
+<span class="px-2 py-0.5 rounded bg-tertiary text-on-tertiary font-label-sm text-label-sm">Stage 3</span>
+<div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface">RRF 倒数排名融合重排 (Reciprocal Rank Fusion) 与意图解释预览</h3>
+<span class="font-body-sm text-body-sm text-on-surface-variant">公式: RRF_Score = ∑ [ 1 / ( k + rank_i ) ] ，k 取值 60</span>
+</div>
+</div>
+<!-- Degrade Status Indicator Pill -->
+<div class="flex items-center gap-space-xs px-space-md py-1.5 rounded-full bg-surface-container-high text-on-surface font-label-md text-label-md" id="degradeIndicator">
+<span class="w-2 h-2 rounded-full bg-tertiary-fixed-dim"></span>
+<span class="">检索模式: 3-Way RRF 混合融合正常</span>
+</div>
+</div>
+<!-- Main Results Comparison Table -->
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse"><colgroup><col class="w-16"><col class="w-60"><col class="w-24"><col class="w-24"><col class="w-24"><col class="w-32"><col></colgroup><thead><tr class="bg-surface-container-low text-on-surface-variant font-label-sm text-label-sm uppercase"><th class="py-space-sm px-space-md rounded-l-DEFAULT">最终位次</th><th class="py-space-sm px-space-md">活动详情 / 局信息</th><th class="py-space-sm px-space-xs text-center">向量通道 (A)</th><th class="py-space-sm px-space-xs text-center">SQL硬筛 (B)</th><th class="py-space-sm px-space-xs text-center">信用标签 (C)</th><th class="py-space-sm px-space-md text-center">RRF 最终得分</th><th class="py-space-sm px-space-md rounded-r-DEFAULT">Agent 动态匹配理由预览 (Feed Preview)</th></tr></thead><tbody class="divide-y divide-surface-container text-body-sm text-on-surface font-body-sm"><tr class="hover:bg-surface-container-low/50 transition-colors"><td class="py-space-md px-space-md"><div class="flex items-center gap-1.5"><span class="w-7 h-7 rounded-full bg-gradient-to-tr from-primary to-secondary text-on-primary font-headline-sm text-headline-sm flex items-center justify-center shadow-sm">1</span><span class="material-symbols-outlined text-primary text-[18px]">verified</span></div></td><td class="py-space-md px-space-md"><div class="font-headline-sm text-headline-sm text-on-surface truncate">【滨江周六】新手友好羽毛球2小时</div><div class="flex items-center gap-space-xs text-on-surface-variant font-body-sm text-body-sm mt-0.5 flex-wrap"><span class="px-1.5 py-0.5 rounded bg-surface-container font-label-sm text-label-sm">¥45 AA制</span><span class="">•</span><span class="">徐汇滨江球馆 (距 2.1km)</span><span class="">•</span><span class="text-tertiary font-medium">3/6人已报</span></div></td><td class="py-space-md px-space-xs text-center"><span class="px-2 py-1 rounded bg-primary-fixed text-on-primary-fixed font-label-md text-label-md font-bold block">#1 (0.892)</span></td><td class="py-space-md px-space-xs text-center"><span class="px-2 py-1 rounded bg-secondary-fixed text-on-secondary-fixed font-label-md text-label-md font-bold block">#2 (命中)</span></td><td class="py-space-md px-space-xs text-center"><span class="px-2 py-1 rounded bg-tertiary-fixed text-on-tertiary-fixed font-label-md text-label-md font-bold block">#1 (97.4)</span></td><td class="py-space-md px-space-md text-center"><div class="font-display-stat text-display-stat text-primary">0.0489</div><span class="font-label-sm text-label-sm text-on-surface-variant block">1/61 + 1/62 + 1/61</span></td><td class="py-space-md px-space-md"><div class="p-space-sm rounded-DEFAULT bg-primary-fixed/25 text-on-surface flex items-start gap-space-xs"><span class="material-symbols-outlined text-primary text-[18px] flex-shrink-0 mt-0.5">auto_awesome</span><span class="font-body-sm text-body-sm leading-snug"><strong class="text-primary font-semibold">✨ AI 匹配度 98%</strong>：📍距离您仅2.1km；💰人均¥45完全在预算内；局长履约分96极高，明确标注提供新手教学球拍，无对抗压力！</span></div></td></tr><tr class="hover:bg-surface-container-low/50 transition-colors"><td class="py-space-md px-space-md"><div class="flex items-center gap-1.5"><span class="w-7 h-7 rounded-full bg-surface-container-high text-on-surface font-headline-sm text-headline-sm flex items-center justify-center">2</span></div></td><td class="py-space-md px-space-md"><div class="font-headline-sm text-headline-sm text-on-surface truncate">前滩体育公园室内羽毛球新手约战</div><div class="flex items-center gap-space-xs text-on-surface-variant font-body-sm text-body-sm mt-0.5 flex-wrap"><span class="px-1.5 py-0.5 rounded bg-surface-container font-label-sm text-label-sm">¥38 AA制</span><span class="">•</span><span class="">前滩公园7号馆 (距 1.2km)</span><span class="">•</span><span class="text-tertiary font-medium">4/6人已报</span></div></td><td class="py-space-md px-space-xs text-center"><span class="px-2 py-1 rounded bg-primary-fixed text-on-primary-fixed font-label-md text-label-md font-bold block">#3 (0.819)</span></td><td class="py-space-md px-space-xs text-center"><span class="px-2 py-1 rounded bg-secondary-fixed text-on-secondary-fixed font-label-md text-label-md font-bold block">#1 (命中)</span></td><td class="py-space-md px-space-xs text-center"><span class="px-2 py-1 rounded bg-tertiary-fixed text-on-tertiary-fixed font-label-md text-label-md font-bold block">#2 (91.8)</span></td><td class="py-space-md px-space-md text-center"><div class="font-display-stat text-display-stat text-secondary">0.0484</div><span class="font-label-sm text-label-sm text-on-surface-variant block">1/63 + 1/61 + 1/62</span></td><td class="py-space-md px-space-md"><div class="p-space-sm rounded-DEFAULT bg-surface-container-high text-on-surface flex items-start gap-space-xs"><span class="material-symbols-outlined text-secondary text-[18px] flex-shrink-0 mt-0.5">auto_awesome</span><span class="font-body-sm text-body-sm leading-snug"><strong class="text-secondary font-semibold">✨ AI 匹配度 94%</strong>：📍超近距离1.2km；💰¥38性价比极佳；周六黄金档期，同队已有2名女生，氛围轻松纯娱乐。</span></div></td></tr><tr class="hover:bg-surface-container-low/50 transition-colors"><td class="py-space-md px-space-md"><div class="flex items-center gap-1.5"><span class="w-7 h-7 rounded-full bg-surface-container-high text-on-surface font-headline-sm text-headline-sm flex items-center justify-center">3</span></div></td><td class="py-space-md px-space-md"><div class="font-headline-sm text-headline-sm text-on-surface truncate">滨江南段周日清晨羽毛球拉练</div><div class="flex items-center gap-space-xs text-on-surface-variant font-body-sm text-body-sm mt-0.5 flex-wrap"><span class="px-1.5 py-0.5 rounded bg-surface-container font-label-sm text-label-sm">¥30 AA制</span><span class="">•</span><span class="">龙美术馆露天馆 (距 4.4km)</span><span class="">•</span><span class="text-on-surface-variant font-medium">2/4人已报</span></div></td><td class="py-space-md px-space-xs text-center"><span class="px-2 py-1 rounded bg-surface-container-high text-on-surface-variant font-label-md text-label-md block">#5 (0.760)</span></td><td class="py-space-md px-space-xs text-center"><span class="px-2 py-1 rounded bg-secondary-fixed text-on-secondary-fixed font-label-md text-label-md font-bold block">#3 (命中)</span></td><td class="py-space-md px-space-xs text-center"><span class="px-2 py-1 rounded bg-tertiary-fixed text-on-tertiary-fixed font-label-md text-label-md font-bold block">#3 (84.2)</span></td><td class="py-space-md px-space-md text-center"><div class="font-display-stat text-display-stat text-on-surface">0.0471</div><span class="font-label-sm text-label-sm text-on-surface-variant block">1/65 + 1/63 + 1/63</span></td><td class="py-space-md px-space-md"><div class="p-space-sm rounded-DEFAULT bg-surface-container-high text-on-surface flex items-start gap-space-xs"><span class="material-symbols-outlined text-on-surface-variant text-[18px] flex-shrink-0 mt-0.5">auto_awesome</span><span class="font-body-sm text-body-sm leading-snug"><strong class="text-on-surface font-semibold">✨ AI 匹配度 89%</strong>：💰人均仅¥30极低负担；时间在周日上午，适合喜欢清晨出汗的搭子，强度微高于休闲。</span></div></td></tr><tr class="hover:bg-surface-container-low/50 transition-colors opacity-75"><td class="py-space-md px-space-md"><div class="flex items-center gap-1.5"><span class="w-7 h-7 rounded-full bg-surface-container-high text-on-surface-variant font-headline-sm text-headline-sm flex items-center justify-center">4</span></div></td><td class="py-space-md px-space-md"><div class="font-headline-sm text-headline-sm text-on-surface truncate">滨江绿地周末网球+羽球混双局</div><div class="flex items-center gap-space-xs text-on-surface-variant font-body-sm text-body-sm mt-0.5 flex-wrap"><span class="px-1.5 py-0.5 rounded bg-error-container text-on-error-container font-label-sm text-label-sm">¥75 (超额)</span><span class="">•</span><span class="">徐汇滨江网球中心</span></div></td><td class="py-space-md px-space-xs text-center"><span class="px-2 py-1 rounded bg-primary-fixed text-on-primary-fixed font-label-md text-label-md font-bold block">#2 (0.841)</span></td><td class="py-space-md px-space-xs text-center"><span class="px-2 py-1 rounded bg-error-container text-on-error-container font-label-md text-label-md block">未命中 (超限)</span></td><td class="py-space-md px-space-xs text-center"><span class="px-2 py-1 rounded bg-surface-container text-on-surface-variant font-label-md text-label-md block">#6 (78.0)</span></td><td class="py-space-md px-space-md text-center"><div class="font-display-stat text-display-stat text-on-surface-variant">0.0313</div><span class="font-label-sm text-label-sm text-on-surface-variant block">缺少通道B排名</span></td><td class="py-space-md px-space-md"><div class="p-space-sm rounded-DEFAULT bg-surface-container-low text-on-surface-variant flex items-start gap-space-xs"><span class="material-symbols-outlined text-outline text-[18px] flex-shrink-0 mt-0.5">info</span><span class="font-body-sm text-body-sm leading-snug">语义高度相关，但因人均超出50元硬性上限，被 SQL 拦截并在最终重排中大幅降权作为后备推荐。</span></div></td></tr></tbody></table>
+</div>
+<!-- Diagnostic Drill-Down & Fallback Test Footer -->
+<div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-space-md pt-space-md border-t border-surface-container">
+<div class="flex items-center gap-space-sm">
+<span class="font-label-md text-label-md text-on-surface-variant">风控与合规校验:</span>
+<span class="px-2 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed font-label-sm text-label-sm flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">shield</span> 微信小程序工具类词库合规 (无交友违禁词)
+        </span>
+<span class="px-2 py-0.5 rounded-full bg-surface-container-highest text-on-surface font-label-sm text-label-sm">
+          敏感词拦截率: 100%
+        </span>
+</div>
+<div class="flex items-center gap-space-xs">
+<button class="px-space-md py-1.5 rounded-full bg-surface-container-low hover:bg-surface-container text-on-surface font-label-md text-label-md transition-colors flex items-center gap-1" id="btnExportLog">
+<span class="material-symbols-outlined text-[16px]">file_download</span>
+          导出本条检索诊断 JSON
+        </button>
+<button class="px-space-md py-1.5 rounded-full bg-primary-fixed text-on-primary-fixed font-label-md text-label-md hover:bg-primary-fixed-dim transition-colors flex items-center gap-1" id="btnReplayTrace">
+<span class="material-symbols-outlined text-[16px]">replay</span>
+          重新回放链路 Trace
+        </button>
+</div>
+</div>
+</div>
+</div>
+<script>
+  // Interactive behavior for Query Presets & Simulation
+  document.addEventListener('DOMContentLoaded', () => {
+    const queryInput = document.getElementById('queryInput');
+    const presetChips = document.querySelectorAll('.preset-chip');
+    const runBtn = document.getElementById('btnRunDiagnostic');
+    const timeoutToggle = document.getElementById('timeoutToggle');
+    const degradeIndicator = document.getElementById('degradeIndicator');
+
+    // Preset button click handler
+    presetChips.forEach(chip => {
+      chip.addEventListener('click', () => {
+        const queryText = chip.getAttribute('data-query');
+        if (queryText && queryInput) {
+          queryInput.value = queryText;
+          // Pulse the input to give visual feedback
+          queryInput.classList.add('bg-primary-fixed');
+          setTimeout(() => {
+            queryInput.classList.remove('bg-primary-fixed');
+          }, 300);
+        }
+      });
+    });
+
+    // Run test button simulation
+    if (runBtn) {
+      runBtn.addEventListener('click', () => {
+        const originalContent = runBtn.innerHTML;
+        runBtn.innerHTML = '<span class="material-symbols-outlined text-[18px] animate-spin">refresh</span><span>计算混合检索中...</span>';
+        runBtn.disabled = true;
+
+        setTimeout(() => {
+          runBtn.innerHTML = originalContent;
+          runBtn.disabled = false;
+        }, 450);
+      });
+    }
+
+    // Timeout Toggle simulation for Fallback
+    if (timeoutToggle && degradeIndicator) {
+      timeoutToggle.addEventListener('change', (e) => {
+        if (e.target.checked) {
+          degradeIndicator.className = 'flex items-center gap-space-xs px-space-md py-1.5 rounded-full bg-error-container text-on-error-container font-label-md text-label-md';
+          degradeIndicator.innerHTML = '<span class="w-2 h-2 rounded-full bg-error animate-ping"></span><span>已降级: 语义超时(&gt;5s) · 启用单路PostgreSQL保底</span>';
+        } else {
+          degradeIndicator.className = 'flex items-center gap-space-xs px-space-md py-1.5 rounded-full bg-surface-container-high text-on-surface font-label-md text-label-md';
+          degradeIndicator.innerHTML = '<span class="w-2 h-2 rounded-full bg-tertiary-fixed-dim"></span><span>检索模式: 3-Way RRF 混合融合正常</span>';
+        }
+      });
+    }
+
+    // Export Log Dummy
+    const exportBtn = document.getElementById('btnExportLog');
+    if (exportBtn) {
+      exportBtn.addEventListener('click', () => {
+        alert('检索调试日志已就绪并已生成诊断追踪ID: tr_diag_20250516_badminton');
+      });
+    }
+  });
+</script></main></div>
+
+
+
+</body></html>

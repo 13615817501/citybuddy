@@ -1,0 +1,404 @@
+<!DOCTYPE html><html lang="zh-CN" style="width: 390px; height: 1783px; overflow: hidden; position: relative;"><head><meta charset="utf-8"><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"><meta content="mobile_stack" name="shell-type"><title>CityBuddy</title><link href="https://fonts.googleapis.com" rel="preconnect"><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&amp;display=swap" rel="stylesheet"><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"><style>@layer base{html,body{width:100vw;margin:0;padding:0;background-color:#faf8ff;}body{overscroll-behavior:none;-webkit-tap-highlight-color:transparent;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { colors: { "secondary-container": "#8a4cfc", "on-primary": "#ffffff", "secondary-fixed": "#eaddff", "on-tertiary": "#ffffff", "background": "#faf8ff", "surface": "#faf8ff", "surface-dim": "#d2d9f4", "primary-fixed-dim": "#c3c0ff", "on-tertiary-fixed-variant": "#005236", "primary-fixed": "#e2dfff", "on-tertiary-container": "#67f4b7", "surface-container-highest": "#dae2fd", "outline-variant": "#c7c4d8", "inverse-primary": "#c3c0ff", "tertiary-container": "#006e4b", "inverse-on-surface": "#eef0ff", "on-surface-variant": "#464555", "tertiary-fixed-dim": "#4edea3", "on-primary-fixed-variant": "#3323cc", "on-error-container": "#93000a", "primary": "#3525cd", "tertiary-fixed": "#6ffbbe", "on-surface": "#131b2e", "surface-container-high": "#e2e7ff", "error-container": "#ffdad6", "inverse-surface": "#283044", "surface-bright": "#faf8ff", "on-background": "#131b2e", "surface-variant": "#dae2fd", "on-primary-fixed": "#0f0069", "on-secondary-fixed": "#25005a", "primary-container": "#4f46e5", "error": "#ba1a1a", "surface-tint": "#4d44e3", "on-tertiary-fixed": "#002113", "surface-container-low": "#f2f3ff", "on-secondary-fixed-variant": "#5a00c6", "surface-container-lowest": "#ffffff", "on-secondary": "#ffffff", "on-secondary-container": "#fffbff", "tertiary": "#005338", "on-error": "#ffffff", "surface-container": "#eaedff", "secondary-fixed-dim": "#d2bbff", "secondary": "#712ae2", "on-primary-container": "#dad7ff", "outline": "#777587" }, borderRadius: { "DEFAULT": "1rem", "lg": "2rem", "xl": "3rem", "full": "9999px" }, spacing: { "space-xl": "1.5rem", "margin": "1rem", "space-lg": "1rem", "gutter": "0.75rem", "space-xs": "0.25rem", "space-sm": "0.5rem", "space-md": "0.75rem" }, fontFamily: { "label-md": ["Plus Jakarta Sans"], "headline-md": ["Plus Jakarta Sans"], "body-md": ["Plus Jakarta Sans"], "label-sm": ["Plus Jakarta Sans"], "headline-xl": ["Plus Jakarta Sans"], "headline-lg": ["Plus Jakarta Sans"], "label-lg": ["Plus Jakarta Sans"], "body-sm": ["Plus Jakarta Sans"], "body-lg": ["Plus Jakarta Sans"], "display-stat": ["Plus Jakarta Sans"], "headline-sm": ["Plus Jakarta Sans"] }, fontSize: { "label-md": ["12px", { "lineHeight": "16px", "fontWeight": "600" }], "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.01em", "fontWeight": "600" }], "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }], "label-sm": ["10px", { "lineHeight": "14px", "letterSpacing": "0.02em", "fontWeight": "600" }], "headline-xl": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "headline-lg": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.015em", "fontWeight": "700" }], "label-lg": ["14px", { "lineHeight": "20px", "fontWeight": "600" }], "body-sm": ["12px", { "lineHeight": "16px", "fontWeight": "400" }], "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }], "display-stat": ["28px", { "lineHeight": "32px", "letterSpacing": "-0.03em", "fontWeight": "800" }], "headline-sm": ["18px", { "lineHeight": "24px", "letterSpacing": "-0.005em", "fontWeight": "600" }] } } } };</script></head><body class="bg-surface font-body-md text-body-md text-on-surface flex flex-col min-h-screen"><header class="fixed top-0 inset-x-0 z-50 bg-surface/85 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.03)] pt-safe"><div class="h-14 px-margin relative flex items-center justify-between"><div class="flex items-center gap-1 z-10"><button class="w-9 h-9 rounded-full flex items-center justify-center text-on-surface bg-surface-container-lowest/80 backdrop-blur-md shadow-[0_1px_8px_rgba(0,0,0,0.04)] active:scale-95 transition-transform" onclick="history.back()" aria-label="返回"><span class="material-symbols-outlined text-[18px]">arrow_back_ios_new</span></button><button class="w-9 h-9 rounded-full flex items-center justify-center text-on-surface bg-surface-container-lowest/80 backdrop-blur-md shadow-[0_1px_8px_rgba(0,0,0,0.04)] active:scale-95 transition-transform" aria-label="返回首页"><span class="material-symbols-outlined text-[18px]">home</span></button></div><div class="absolute inset-x-0 inset-y-0 flex items-center justify-center pointer-events-none px-20"><h1 class="font-headline-sm text-headline-sm text-on-surface truncate text-center font-bold">活动详情</h1></div><div class="flex items-center z-10"><div class="flex items-center px- space-sm py-1 bg-surface-container-lowest/80 backdrop-blur-md rounded-full shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="w-5 h-5 flex items-center justify-center text-on-surface-variant"><span class="material-symbols-outlined text-[16px]">more_horiz</span></div><div class="w-px h-3 bg-outline-variant/40 mx-1"></div><div class="w-5 h-5 flex items-center justify-center text-on-surface-variant"><span class="material-symbols-outlined text-[14px]">radio_button_checked</span></div></div></div></div></header><main class="flex flex-col relative w-full pt-14 pb-safe bg-surface min-h-screen"><div class="flex flex-col w-full" style="padding-bottom: 5.5rem;">
+<!-- Top Visual Activity Panoramic Hero Card -->
+<section class="px-margin pt-space-md">
+<div class="relative w-full rounded-lg overflow-hidden bg-surface-container shadow-md">
+<!-- Activity Panoramic Image -->
+<div class="relative w-full h-56 bg-cover bg-center" data-alt="A brightly lit, modern indoor badminton court with polished green wooden flooring, sleek white boundary lines, professional overhead floodlights, and young energetic players holding rackets, modern aesthetic with gentle ambient glow and clean sporting atmosphere." style="background-image: url(&quot;https://lh3.googleusercontent.com/aida-public/AB6AXuDxuyJkFXmdrwY1jBw87UgWmDaz-cO9tjD3mpP5jIcKrWeEidqfvpAghgWjIYOdqgpYGPQej6kSo0YEti8R-wbO-jkCfsIALnEiANeocHKDkdc11j8jSqzz9a3DDY9m4Xu0xjxGDbdP5KhOUZXZyLVBCSCMRr6xJrJ8vUzlr_70A2rntBjT0aLjXKgx7k3EF-dTWOnZDTTLR9lIbosG8ryUJrA8xMl_m-2F1iGkfJ76&quot;);">
+<div class="absolute inset-0 bg-gradient-to-t from-on-surface/80 via-on-surface/20 to-transparent"></div>
+<!-- Top Overlay Pills -->
+<div class="absolute top-space-md inset-x-space-md flex items-center justify-between pointer-events-none">
+<span class="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-surface-container-lowest/90 backdrop-blur-md text-on-surface font-label-md text-label-md shadow-sm">
+<span class="material-symbols-outlined text-primary text-[14px]" style="font-variation-settings: &quot;FILL&quot; 1;">sports_tennis</span>
+            羽毛球新手局
+          </span>
+<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-secondary-container text-on-secondary-container font-label-md text-label-md shadow-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-on-secondary-container animate-pulse"></span>
+            火热报名中 (3/4)
+          </span>
+</div>
+<!-- Bottom Image Text Overlay -->
+<div class="absolute bottom-space-md inset-x-space-md text-on-primary">
+<div class="flex items-center gap-1.5 mb-1 text-primary-fixed font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[13px]">verified</span>
+<span class="">官方活动核验 · 工具预约/活动组队</span>
+</div>
+<h2 class="font-headline-md text-headline-md text-on-primary leading-tight">【周六晚·滨江】羽毛球4人新手快乐局</h2>
+</div>
+</div>
+<!-- Quick Logistics Badges Strip -->
+<div class="p-space-lg bg-surface-container-lowest flex flex-col gap-space-sm">
+<div class="flex items-start gap-space-sm">
+<div class="w-7 h-7 rounded-full bg-primary-fixed flex items-center justify-center text-primary shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-[16px]">schedule</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-label-lg text-label-lg text-on-surface">本周六 19:00 - 21:00</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">共2小时 · 准时开场前10分钟集合</span>
+</div>
+</div>
+<div class="flex items-start gap-space-sm">
+<div class="w-7 h-7 rounded-full bg-surface-container-highest flex items-center justify-center text-secondary shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-[16px]">location_on</span>
+</div>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-1">
+<span class="font-label-lg text-label-lg text-on-surface truncate">滨江区江虹路江南体育中心3号场</span>
+<span class="shrink-0 px-1.5 py-0.5 rounded bg-surface-container-high text-primary font-label-sm text-label-sm">距你1.5km</span>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant">配备中央空调、淋浴更衣室及地下停车场</span>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- Activity Host Trust Card -->
+<section class="px-margin mt-space-lg">
+<div class="p-space-lg rounded-lg bg-surface-container-lowest shadow-sm flex flex-col gap-space-md">
+<div class="flex items-center justify-between">
+<span class="font-label-md text-label-md text-on-surface-variant tracking-wider uppercase">发起人资质与履约记录</span>
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed-variant font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[12px]" style="font-variation-settings: &quot;FILL&quot; 1;">verified_user</span>
+          实名认证 · 信用担保
+        </span>
+</div>
+<div class="flex items-center gap-space-md">
+<div class="relative shrink-0">
+<img class="w-14 h-14 rounded-full object-cover" data-alt="Portrait of a friendly and vibrant East Asian young woman with short stylish hair wearing athletic sports gear, outdoor warm natural light, soft bokeh, authentic lifestyle photography." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBd4Mw4eGJ72rniCYDgo1R3nz0GlZvGY2yEL1-UucM2EO42Qj4RcbA_P1qRZrJQgYhDSf8Z-CoJqvHwzSkmPPFbSkZRUe9BfBt9VQ2N6QD-ACPA1X_c6A1-2adu2J_HhmnwtzrVUmw5vmOYpuLWQZQACzPgMlrdAGrqeSylg1wNDQiOeGdNs9a5MDtQvbQ4sjinKEu9Fbqp9Nt_ez9N6hrXp93F2FlMnIIRlHPEZImQ">
+<span class="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-primary-container text-on-primary flex items-center justify-center shadow">
+<span class="material-symbols-outlined text-[12px]">shield</span>
+</span>
+</div>
+<div class="flex flex-col flex-1 min-w-0">
+<div class="flex items-center gap-2">
+<h3 class="font-headline-sm text-headline-sm text-on-surface truncate">林小晨</h3>
+<span class="px-2 py-0.5 rounded-full bg-surface-container-high text-on-surface font-label-sm text-label-sm">局长</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5 truncate">“羽球纯新手友好组，重在流汗解压与快乐打球！”</p>
+</div>
+</div>
+<!-- Trust Metrics Bento -->
+<div class="grid grid-cols-3 gap-2 p-space-sm rounded bg-surface-container-low text-center">
+<div class="flex flex-col items-center justify-center py-1">
+<div class="flex items-center gap-0.5 text-primary font-display-stat text-display-stat leading-none">
+<span class="">96</span>
+<span class="font-label-sm text-label-sm font-semibold">分</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant mt-1">履约极好</span>
+</div>
+<div class="flex flex-col items-center justify-center py-1 border-x border-outline-variant/30">
+<div class="flex items-center gap-0.5 text-secondary font-display-stat text-display-stat leading-none">
+<span class="">4.9</span>
+<span class="font-label-sm text-label-sm">★</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant mt-1">18次成功成局</span>
+</div>
+<div class="flex flex-col items-center justify-center py-1">
+<div class="text-tertiary-container font-display-stat text-display-stat leading-none">
+<span class="">100%</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant mt-1">履约到场率</span>
+</div>
+</div>
+</div>
+</section>
+<!-- Activity Schedule & Requirements -->
+<section class="px-margin mt-space-lg">
+<div class="p-space-lg rounded-lg bg-surface-container-lowest shadow-sm flex flex-col gap-space-lg">
+<div class="flex items-center justify-between">
+<h3 class="font-headline-sm text-headline-sm text-on-surface">活动日程安排</h3>
+<span class="font-label-sm text-label-sm text-on-surface-variant">轻松无压力节奏</span>
+</div>
+<!-- Timeline Component -->
+<div class="flex flex-col gap-4 relative pl-4 before:content-[''] before:absolute before:left-1.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-surface-container-highest">
+<!-- Event 1 -->
+<div class="relative flex items-start gap-space-md">
+<div class="w-3 h-3 rounded-full bg-primary-container ring-4 ring-surface absolute -left-[19px] top-1"></div>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-primary">19:00 · 场馆门口集合破冰</span>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">出示预约报名凭证，分发手环辨识伙伴，轻松互相介绍。</p>
+</div>
+</div>
+<!-- Event 2 -->
+<div class="relative flex items-start gap-space-md">
+<div class="w-3 h-3 rounded-full bg-secondary ring-4 ring-surface absolute -left-[19px] top-1"></div>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-secondary">19:15 · 双打热身与发球练习</span>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">轮换配合体验打球节奏，不追求比分，主打快乐运动。</p>
+</div>
+</div>
+<!-- Event 3 -->
+<div class="relative flex items-start gap-space-md">
+<div class="w-3 h-3 rounded-full bg-tertiary ring-4 ring-surface absolute -left-[19px] top-1"></div>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-tertiary">20:30 · 休息复盘合影留念</span>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">拉伸放松，合影记录周末快乐运动时刻，自愿结伴返程。</p>
+</div>
+</div>
+</div>
+<!-- Equipment Notice Box -->
+<div class="p-space-md rounded bg-surface-container-low flex items-start gap-space-sm">
+<span class="material-symbols-outlined text-primary text-[20px] shrink-0 mt-0.5">sports_score</span>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface">装备自备与提供清单</span>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">需自备羽毛球拍（穿平底运动鞋）；局长统一提供尤尼克斯羽毛球（YONEX AS-05）及急救创口贴。</p>
+</div>
+</div>
+</div>
+</section>
+<!-- Participant Seats Grid -->
+<section class="px-margin mt-space-lg">
+<div class="p-space-lg rounded-lg bg-surface-container-lowest shadow-sm flex flex-col gap-space-md">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-1.5">
+<h3 class="font-headline-sm text-headline-sm text-on-surface">同行伙伴席位</h3>
+<span class="px-2 py-0.5 rounded-full bg-surface-container-high text-primary font-label-sm text-label-sm">已锁 3 / 4席</span>
+</div>
+<span class="font-label-sm text-label-sm text-tertiary font-semibold">剩余最后1席</span>
+</div>
+<div class="grid grid-cols-2 gap-space-sm">
+<!-- Seat 1: Host -->
+<div class="p-space-sm rounded bg-surface-container-low flex items-center gap-space-sm">
+<img class="w-10 h-10 rounded-full object-cover shrink-0" data-alt="Portrait of a cheerful young girl in athletic sportswear, bright clear daylight, warm confident expression." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDNTi0H2ShSDMqQT5oTXBl-RSlyHMPk2DwHxMu_EEPRPuKQDqDxtwdkGTejk6p_dlMSvy6rg_ghbEuis-QFWlzlVwe59svey1w1ZRO6J9UcbNHHzvJF1SGV4FUjmHwN_EKworygckHikWMFtJQG_26HXZPlz2WCuypVTd1OLLk8sEeKIYtegatjBRpgvEd0l8TaI37nU20s2jaxJlJpB2DutUkWZ2paBSJgxpXNb9Ya">
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-1">
+<span class="font-label-md text-label-md text-on-surface truncate">小陈</span>
+<span class="px-1 rounded bg-primary-fixed text-primary font-label-sm text-label-sm">局长</span>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant truncate">信用分 96</span>
+</div>
+</div>
+<!-- Seat 2: Member A -->
+<div class="p-space-sm rounded bg-surface-container-low flex items-center gap-space-sm">
+<img class="w-10 h-10 rounded-full object-cover shrink-0" data-alt="Portrait of a stylish Gen Z young man wearing an orange sportswear headband and hoodie, relaxed smiling face, clean background." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBgoBrKPKVvPWmECaRM07WVHZvFcNpYsUTdoQDt0ot_fuIaLWZTCR05g5kcFNyTFpnFbw5szTQXHSxRyHz1JC1WqypABXjwsSN1hPTW56cG3nEu02B9x5C7EPPn_T97dsH3I2ajFt3YMVz3GbOx7NRU4ov4sZH8KfqKosRSTfcej7w66mfMBY4qPGBUG000MMza8AAarKDkZJEeJPrcUsbj3IP9Bd2Sazwn8jNzPEUG">
+<div class="flex flex-col min-w-0">
+<span class="font-label-md text-label-md text-on-surface truncate">阿杰</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant truncate">信用94 · 新手友好</span>
+</div>
+</div>
+<!-- Seat 3: Member B -->
+<div class="p-space-sm rounded bg-surface-container-low flex items-center gap-space-sm">
+<img class="w-10 h-10 rounded-full object-cover shrink-0" data-alt="Portrait of a young Asian woman holding a water bottle after workout, modern natural athletic aesthetic, genuine smile." src="https://lh3.googleusercontent.com/aida-public/AB6AXuC9Flja5-QcruhiPFHb_ZtSXQAn2RVtJnZsvxmkH-iapP6wL4JIombj9rbuC3KVbQPDBkBfD4TtHNWGgpSFB1xZINuxVDSqQouoKXTMvO0_ZiSQGCN4XBp2smJoCA7MQr5MbZz-8tlyvhSMfb6e2H0qsVN9EXlFWX1n85RTEvzbGkjgo2ePrS4It82AHkWPgCQQvnCJGf-zVtJNQ64xzOKVz5HFe_Hi39C9hdXaN4Ri">
+<div class="flex flex-col min-w-0">
+<span class="font-label-md text-label-md text-on-surface truncate">Suki</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant truncate">信用98 · 连续履约</span>
+</div>
+</div>
+<!-- Seat 4: Open Slot -->
+<div class="p-space-sm rounded bg-secondary-fixed/40 flex items-center gap-space-sm">
+<div class="w-10 h-10 rounded-full bg-secondary-fixed flex items-center justify-center text-secondary shrink-0">
+<span class="material-symbols-outlined text-[20px]">person_add</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-label-md text-label-md text-secondary truncate">虚位以待</span>
+<span class="font-body-sm text-body-sm text-secondary truncate">等你加入</span>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- Expense Transparency Banner -->
+<section class="px-margin mt-space-lg">
+<div class="p-space-lg rounded-lg bg-surface-container-lowest shadow-sm flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<span class="font-label-lg text-label-lg text-on-surface">费用分摊预算 (线下AA制)</span>
+<div class="flex items-baseline gap-0.5">
+<span class="font-label-sm text-label-sm text-on-surface-variant">人均参考</span>
+<span class="font-headline-md text-headline-md text-primary font-bold">¥38</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">/人</span>
+</div>
+</div>
+<div class="h-px w-full bg-surface-container-high my-1"></div>
+<div class="flex items-start gap-space-sm">
+<span class="material-symbols-outlined text-secondary text-[18px] shrink-0 mt-0.5">payments</span>
+<div class="flex flex-col">
+<p class="font-body-sm text-body-sm text-on-surface-variant">包含江南体育中心场地费（2小时约120元）+ 专用比赛级用球3只。4人成局均摊约38元/人。</p>
+<span class="font-label-sm text-label-sm text-on-surface mt-1">※ 平台仅提供预约撮合与组织工具记录，不参与任何费用代收，活动开场前线下向局长直接AA结算。</span>
+</div>
+</div>
+</div>
+</section>
+<!-- Safety & Compliance Section -->
+<section class="px-margin mt-space-lg">
+<div class="p-space-lg rounded-lg bg-surface-container-lowest shadow-sm flex flex-col gap-space-md">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-error text-[20px]">security</span>
+<h3 class="font-headline-sm text-headline-sm text-on-surface">安全与实名保护指引</h3>
+</div>
+<!-- Emergency Contact Form -->
+<div class="flex flex-col gap-space-sm p-space-md rounded bg-surface-container-low">
+<label class="font-label-md text-label-md text-on-surface flex items-center justify-between">
+<span class="">紧急联系人电话 (必填)</span>
+<span class="font-label-sm text-label-sm text-tertiary">端到端脱敏加密</span>
+</label>
+<div class="relative flex items-center">
+<input class="w-full h-11 px-3 rounded bg-surface-container-lowest text-on-surface font-body-md text-body-md focus:outline-none placeholder:text-outline" id="emergencyPhone" maxlength="11" placeholder="输入紧急联系人手机号以备应急核验" type="tel">
+<span class="absolute right-3 material-symbols-outlined text-outline text-[18px]">lock</span>
+</div>
+<p class="font-label-sm text-label-sm text-on-surface-variant">仅在不可抗力或线下联络异常时供系统应急调用，不会公开展示给其他搭子。</p>
+</div>
+<!-- Warning Callout Box -->
+<div class="p-space-md rounded bg-error-container/40 flex items-start gap-space-sm">
+<span class="material-symbols-outlined text-error text-[18px] shrink-0 mt-0.5">warning</span>
+<p class="font-body-sm text-body-sm text-on-error-container leading-relaxed">
+<strong>安全警示：</strong>平台仅提供线下健康活动发起与信息撮合，请参与者自觉评估身体状况，量力而行，妥善保管个人贵重财物，严防私下财物借贷。
+        </p>
+</div>
+<!-- Mandatory Agreement Checkbox -->
+<label class="flex items-start gap-space-sm cursor-pointer select-none pt-1">
+<input checked="" class="w-4 h-4 rounded text-primary mt-1 accent-primary" id="agreeCheck" type="checkbox">
+<span class="font-body-sm text-body-sm text-on-surface">
+          我已年满18周岁，已仔细阅读并确认同意
+          <a class="text-primary underline font-medium" href="javascript:void(0)">《线下活动安全免责协议》</a>
+          与
+          <a class="text-primary underline font-medium" href="javascript:void(0)">《同城文明守则》</a>。
+        </span>
+</label>
+</div>
+</section>
+<!-- Sticky Bottom Action Capsule -->
+<div class="fixed bottom-0 inset-x-0 z-50 bg-surface-container-lowest/95 backdrop-blur-xl shadow-lg pb-safe">
+<div class="h-18 px-margin py-space-sm flex items-center gap-space-md justify-between">
+<!-- Secondary Actions Zone -->
+<div class="flex items-center gap-space-md shrink-0">
+<button class="flex flex-col items-center justify-center text-on-surface-variant active:scale-95 transition-transform" id="askHostBtn">
+<span class="material-symbols-outlined text-[20px]">chat_bubble_outline</span>
+<span class="font-label-sm text-label-sm mt-0.5">在线问局</span>
+</button>
+<button class="flex flex-col items-center justify-center text-on-surface-variant active:scale-95 transition-transform" id="shareBtn">
+<span class="material-symbols-outlined text-[20px]">ios_share</span>
+<span class="font-label-sm text-label-sm mt-0.5">分享活动</span>
+</button>
+</div>
+<!-- Main Action CTA -->
+<button class="flex-1 h-12 rounded-full bg-primary text-on-primary font-label-lg text-label-lg font-bold flex items-center justify-center gap-2 shadow active:scale-95 transition-transform" id="joinEventBtn">
+<span class="">立即确认报名 (免费预约)</span>
+<span class="material-symbols-outlined text-[18px]">arrow_forward</span>
+</button>
+</div>
+</div>
+<!-- Booking Confirmation & Host Contact Modal -->
+<div class="fixed inset-0 z-50 bg-on-surface/50 backdrop-blur-sm flex items-end justify-center hidden opacity-0 transition-opacity duration-200" id="bookingModal">
+<div class="w-full max-w-[480px] bg-surface-container-lowest rounded-t-xl p-space-lg flex flex-col gap-space-md transform translate-y-full transition-transform duration-200 pb-safe" id="modalContent">
+<div class="w-10 h-1 bg-outline-variant/60 rounded-full mx-auto mb-1"></div>
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<div class="w-8 h-8 rounded-full bg-tertiary-fixed text-on-tertiary-fixed flex items-center justify-center">
+<span class="material-symbols-outlined text-[18px]">check_circle</span>
+</div>
+<h3 class="font-headline-md text-headline-md text-on-surface">预约席位锁定成功</h3>
+</div>
+<button class="w-8 h-8 rounded-full bg-surface-container-high text-on-surface-variant flex items-center justify-center active:scale-95" id="closeModalBtn">
+<span class="material-symbols-outlined text-[18px]">close</span>
+</button>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+        您已成功报名【周六晚·滨江】羽毛球局第4个席位。请添加局长微信并核对暗号进群确认。
+      </p>
+<!-- Secret Code & WeChat Info Card -->
+<div class="p-space-lg rounded-lg bg-surface-container flex flex-col gap-space-md">
+<div class="flex items-center justify-between">
+<span class="font-body-sm text-body-sm text-on-surface-variant">入队暗号</span>
+<span class="font-headline-sm text-headline-sm text-primary font-bold tracking-wider">羽球04号伙伴</span>
+</div>
+<div class="h-px bg-outline-variant/30"></div>
+<div class="flex items-center justify-between">
+<div class="flex flex-col">
+<span class="font-body-sm text-body-sm text-on-surface-variant">局长微信号</span>
+<span class="font-label-lg text-label-lg text-on-surface font-mono" id="wechatId">morning_chen0822</span>
+</div>
+<button class="px-3 py-1.5 rounded-full bg-primary text-on-primary font-label-md text-label-md flex items-center gap-1 active:scale-95 transition-transform" id="copyWechatBtn">
+<span class="material-symbols-outlined text-[14px]">content_copy</span>
+<span id="copyBtnText" class="">复制微信号</span>
+</button>
+</div>
+</div>
+<!-- Checklist Reminder -->
+<div class="flex items-start gap-space-sm p-space-sm rounded bg-surface-container-low">
+<span class="material-symbols-outlined text-secondary text-[16px] shrink-0 mt-0.5">info</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">若因突发情况无法按时履约，请提前4小时告知局长，以免影响您的信誉评分。</span>
+</div>
+<button class="w-full h-11 rounded-full bg-surface-container-highest text-on-surface font-label-lg text-label-lg flex items-center justify-center active:scale-95 transition-transform mt-1" id="doneBtn">
+        完成并返回活动
+      </button>
+</div>
+</div>
+</div>
+<script>
+  (function initBadmintonDetailPage() {
+    const joinBtn = document.getElementById('joinEventBtn');
+    const modal = document.getElementById('bookingModal');
+    const modalContent = document.getElementById('modalContent');
+    const closeModalBtn = document.getElementById('closeModalBtn');
+    const doneBtn = document.getElementById('doneBtn');
+    const agreeCheck = document.getElementById('agreeCheck');
+    const phoneInput = document.getElementById('emergencyPhone');
+    const copyWechatBtn = document.getElementById('copyWechatBtn');
+    const copyBtnText = document.getElementById('copyBtnText');
+    const askHostBtn = document.getElementById('askHostBtn');
+    const shareBtn = document.getElementById('shareBtn');
+
+    function openModal() {
+      if (!agreeCheck.checked) {
+        alert('请先阅读并勾选《线下活动安全免责协议》与《同城文明守则》');
+        return;
+      }
+      modal.classList.remove('hidden');
+      requestAnimationFrame(() => {
+        modal.classList.remove('opacity-0');
+        modalContent.classList.remove('translate-y-full');
+      });
+    }
+
+    function closeModal() {
+      modal.classList.add('opacity-0');
+      modalContent.classList.add('translate-y-full');
+      setTimeout(() => {
+        modal.classList.add('hidden');
+      }, 200);
+    }
+
+    if (joinBtn) joinBtn.addEventListener('click', openModal);
+    if (closeModalBtn) closeModalBtn.addEventListener('click', closeModal);
+    if (doneBtn) doneBtn.addEventListener('click', closeModal);
+
+    if (modal) {
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) closeModal();
+      });
+    }
+
+    if (copyWechatBtn && copyBtnText) {
+      copyWechatBtn.addEventListener('click', () => {
+        navigator.clipboard?.writeText('morning_chen0822').then(() => {
+          copyBtnText.textContent = '已复制！';
+          setTimeout(() => {
+            copyBtnText.textContent = '复制微信号';
+          }, 2000);
+        }).catch(() => {
+          copyBtnText.textContent = 'morning_chen0822';
+        });
+      });
+    }
+
+    if (askHostBtn) {
+      askHostBtn.addEventListener('click', () => {
+        alert('正在呼叫局长「林小晨」，可在报名成功后直接通过微信号沟通细节。');
+      });
+    }
+
+    if (shareBtn) {
+      shareBtn.addEventListener('click', () => {
+        alert('活动卡片链接已生成，可直接分享至微信群或搭子好友！');
+      });
+    }
+  })();
+</script></main>
+
+
+
+
+
+
+
+</body></html>

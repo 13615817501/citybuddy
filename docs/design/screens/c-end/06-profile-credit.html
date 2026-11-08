@@ -1,0 +1,448 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"><meta content="mobile_tab" name="shell-type"><title>CityBuddy</title><link href="https://fonts.googleapis.com" rel="preconnect"><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&amp;display=swap" rel="stylesheet"><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"><style>@layer base{html,body{width:100%;min-height:100%;margin:0;padding:0;background-color:#faf8ff;}body{overscroll-behavior-y:none;-webkit-tap-highlight-color:transparent;}.pt-safe{padding-top:env(safe-area-inset-top,0px);}.pb-safe-nav{padding-bottom:calc(env(safe-area-inset-bottom, 0px) + 6.5rem);}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { colors: { "secondary-container": "#8a4cfc", "on-primary": "#ffffff", "secondary-fixed": "#eaddff", "on-tertiary": "#ffffff", "background": "#faf8ff", "surface": "#faf8ff", "surface-dim": "#d2d9f4", "primary-fixed-dim": "#c3c0ff", "on-tertiary-fixed-variant": "#005236", "primary-fixed": "#e2dfff", "on-tertiary-container": "#67f4b7", "surface-container-highest": "#dae2fd", "outline-variant": "#c7c4d8", "inverse-primary": "#c3c0ff", "tertiary-container": "#006e4b", "inverse-on-surface": "#eef0ff", "on-surface-variant": "#464555", "tertiary-fixed-dim": "#4edea3", "on-primary-fixed-variant": "#3323cc", "on-error-container": "#93000a", "primary": "#3525cd", "tertiary-fixed": "#6ffbbe", "on-surface": "#131b2e", "surface-container-high": "#e2e7ff", "error-container": "#ffdad6", "inverse-surface": "#283044", "surface-bright": "#faf8ff", "on-background": "#131b2e", "surface-variant": "#dae2fd", "on-primary-fixed": "#0f0069", "on-secondary-fixed": "#25005a", "primary-container": "#4f46e5", "error": "#ba1a1a", "surface-tint": "#4d44e3", "on-tertiary-fixed": "#002113", "surface-container-low": "#f2f3ff", "on-secondary-fixed-variant": "#5a00c6", "surface-container-lowest": "#ffffff", "on-secondary": "#ffffff", "on-secondary-container": "#fffbff", "tertiary": "#005338", "on-error": "#ffffff", "surface-container": "#eaedff", "secondary-fixed-dim": "#d2bbff", "secondary": "#712ae2", "on-primary-container": "#dad7ff", "outline": "#777587" }, borderRadius: { "DEFAULT": "1rem", "lg": "2rem", "xl": "3rem", "full": "9999px" }, spacing: { "space-xl": "1.5rem", "margin": "1rem", "space-lg": "1rem", "gutter": "0.75rem", "space-xs": "0.25rem", "space-sm": "0.5rem", "space-md": "0.75rem" }, fontFamily: { "label-md": ["Plus Jakarta Sans"], "headline-md": ["Plus Jakarta Sans"], "body-md": ["Plus Jakarta Sans"], "label-sm": ["Plus Jakarta Sans"], "headline-xl": ["Plus Jakarta Sans"], "headline-lg": ["Plus Jakarta Sans"], "label-lg": ["Plus Jakarta Sans"], "body-sm": ["Plus Jakarta Sans"], "body-lg": ["Plus Jakarta Sans"], "display-stat": ["Plus Jakarta Sans"], "headline-sm": ["Plus Jakarta Sans"] }, fontSize: { "label-md": ["12px", { "lineHeight": "16px", "fontWeight": "600" }], "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.01em", "fontWeight": "600" }], "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }], "label-sm": ["10px", { "lineHeight": "14px", "letterSpacing": "0.02em", "fontWeight": "600" }], "headline-xl": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "headline-lg": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.015em", "fontWeight": "700" }], "label-lg": ["14px", { "lineHeight": "20px", "fontWeight": "600" }], "body-sm": ["12px", { "lineHeight": "16px", "fontWeight": "400" }], "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }], "display-stat": ["28px", { "lineHeight": "32px", "letterSpacing": "-0.03em", "fontWeight": "800" }], "headline-sm": ["18px", { "lineHeight": "24px", "letterSpacing": "-0.005em", "fontWeight": "600" }] } } } };</script></head><body class="bg-surface font-body-md text-body-md text-on-surface relative min-h-screen selection:bg-primary-container selection:text-white"><header class="fixed top-0 inset-x-0 z-50 bg-surface/85 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.03)] pt-safe"><div class="h-14 px-margin flex items-center justify-between relative"><a href="#" aria-label="返回首页" class="w-9 h-9 rounded-full bg-surface-container-lowest/80 backdrop-blur-md flex items-center justify-center text-on-surface shadow-[0_1px_8px_rgba(0,0,0,0.04)] active:scale-95 transition-transform"><span class="material-symbols-outlined text-[20px]">home</span></a><h1 class="font-headline-sm text-headline-sm text-on-surface font-bold absolute left-1/2 -translate-x-1/2 pointer-events-none tracking-tight">个人中心</h1><div class="flex items-center px-space-sm py-1 bg-surface-container-lowest/80 backdrop-blur-md rounded-full shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><button type="button" class="w-5 h-5 flex items-center justify-center text-on-surface-variant active:opacity-70"><span class="material-symbols-outlined text-[16px]">more_horiz</span></button><div class="w-px h-3 bg-outline-variant/40 mx-1"></div><button type="button" class="w-5 h-5 flex items-center justify-center text-on-surface-variant active:opacity-70"><span class="material-symbols-outlined text-[14px]">radio_button_checked</span></button></div></div></header><main class="w-full pt-20 pb-safe-nav pb-28"><div class="flex flex-col w-full px-margin gap-space-lg">
+<!-- 用户个人身份卡片 (Level 1 Surface) -->
+<section class="bg-surface-container-lowest rounded-DEFAULT p-space-lg shadow-sm flex flex-col gap-space-md">
+<div class="flex items-center justify-between"><div class="flex items-center gap-space-md min-w-0 flex-1 mr-2"><div class="relative w-16 h-16 shrink-0"><img class="w-16 h-16 rounded-full object-cover shadow-sm" data-alt="Close up portrait of a smiling young East Asian woman with modern bob hair, wearing sporty pastel lavender athleisure against a soft mint gradient background, vibrant natural light, high-end photography, cinematic mobile avatar." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAhHPZKF-H0ys8DNtBh8Lxwyp433lNCeOMuAzlCAIcIMshJDLBKTSUQ9lDkOUisbT6iOO0Sk_H7Ezf-EraT8R1fcLTvA3HfB0YklVgwTKs0nMtLlMUAZUVdkclv7oNyDDdE2eD7WXFsfQ_Gu7HMFwLib3it04PLqS8sQ46PU_SFVxlQQeIFrVTWlz2CcqlsRPPq1uLx23OcYSnVe-Eg0H9gQVuW5XvW_9_WI5tg0bUA"><div class="absolute -bottom-1 -right-1 bg-tertiary text-on-tertiary rounded-full p-0.5 flex items-center justify-center shadow-sm" title="实名与信用认证"><span class="material-symbols-outlined text-[14px]">verified</span></div></div><div class="flex flex-col min-w-0 flex-1"><div class="flex items-center gap-space-xs flex-wrap"><span class="font-headline-sm text-headline-sm text-on-surface font-bold truncate">林小晨</span><span class="bg-primary-fixed text-on-primary-fixed font-label-sm text-label-sm px-2 py-0.5 rounded-full shrink-0 whitespace-nowrap inline-flex items-center leading-none">Lv.4 资深搭子</span></div><div class="flex items-center gap-space-xs text-on-surface-variant font-body-sm text-[11px] leading-tight mt-0.5"><span class="truncate">ID: CB-839210</span><span class="">·</span><span class="whitespace-nowrap shrink-0">加入 180 天</span></div><span class="font-body-sm text-body-sm text-on-surface-variant truncate mt-0.5">城市探索家 · 绝不鸽子的守时达人 🏸</span></div></div><button aria-label="编辑资料" class="shrink-0 bg-surface-container-low text-primary p-2 rounded-full active:scale-95 transition-transform"><span class="material-symbols-outlined text-[20px]">edit</span></button></div>
+<!-- 兴趣与身份标签 -->
+<div class="flex flex-wrap gap-space-xs pt-space-xs"><span class="inline-flex items-center gap-1 bg-surface-container px-2.5 py-1 rounded-full font-label-sm text-label-sm text-on-surface whitespace-nowrap shrink-0"><span class="material-symbols-outlined text-[14px] text-primary">sports_tennis</span>羽毛球爱好者</span><span class="inline-flex items-center gap-1 bg-surface-container px-2.5 py-1 rounded-full font-label-sm text-label-sm text-on-surface whitespace-nowrap shrink-0"><span class="material-symbols-outlined text-[14px] text-secondary">camera</span>摄影达人</span><span class="inline-flex items-center gap-1 bg-tertiary-fixed text-on-tertiary-fixed-variant px-2.5 py-1 rounded-full font-label-sm text-label-sm whitespace-nowrap shrink-0"><span class="material-symbols-outlined text-[14px]">verified_user</span>98信用分搭子</span></div>
+</section>
+<!-- 信用资产与评价闭环核心数据看板 (PRD §4.3) -->
+<section class="bg-surface-container-lowest rounded-DEFAULT p-space-lg shadow-sm flex flex-col gap-space-md">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-primary text-[20px]">workspace_premium</span>
+<span class="font-headline-sm text-headline-sm text-on-surface">履约信用资产</span>
+</div>
+<span class="bg-surface-container-high font-label-sm text-label-sm text-primary px-2.5 py-0.5 rounded-full">
+        动态信誉引擎
+      </span>
+</div>
+<!-- 环形信用评分与说明 -->
+<div class="flex items-center gap-space-lg bg-surface-container-low p-space-md rounded-DEFAULT">
+<div class="relative w-24 h-24 shrink-0 flex items-center justify-center">
+<!-- SVG Progress Ring -->
+<svg class="w-24 h-24 -rotate-90" viewBox="0 0 96 96">
+<circle class="text-surface-container-highest" cx="48" cy="48" fill="transparent" r="40" stroke="currentColor" stroke-width="7"></circle>
+<circle class="text-primary-container" cx="48" cy="48" fill="transparent" r="40" stroke="currentColor" stroke-dasharray="251.2" stroke-dashoffset="15.07" stroke-linecap="round" stroke-width="7"></circle>
+</svg>
+<div class="absolute flex flex-col items-center justify-center">
+<span class="font-display-stat text-display-stat text-on-surface leading-none">98</span>
+<span class="font-label-sm text-label-sm text-primary-container">极好</span>
+</div>
+</div>
+<div class="flex flex-col justify-center gap-1 min-w-0">
+<div class="flex items-center gap-1">
+<span class="font-label-lg text-label-lg text-on-surface">履约基准：极高</span>
+<span class="material-symbols-outlined text-[16px] text-tertiary-fixed-dim">verified</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant line-clamp-2">
+          基准分60分，由成局履约率、局长互评与实名资质多维计算。
+        </p>
+<span class="font-label-sm text-label-sm text-primary">已连续 12 次准时成局</span>
+</div>
+</div>
+<!-- 三维指标网格 -->
+<div class="grid grid-cols-3 gap-space-sm text-center">
+<div class="bg-surface-container p-space-sm rounded-DEFAULT flex flex-col">
+<span class="font-display-stat text-display-stat text-primary">18</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">成局次数</span>
+</div>
+<div class="bg-surface-container p-space-sm rounded-DEFAULT flex flex-col">
+<span class="font-display-stat text-display-stat text-tertiary">100%</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">履约率</span>
+</div>
+<div class="bg-surface-container p-space-sm rounded-DEFAULT flex flex-col">
+<span class="font-display-stat text-display-stat text-secondary">4.9<span class="font-label-sm text-label-sm">★</span></span>
+<span class="font-body-sm text-body-sm text-on-surface-variant truncate">24条好评</span>
+</div>
+</div>
+<!-- 信用变动记录折叠/展开入口 -->
+<div class="flex flex-col">
+<button class="flex items-center justify-between py-2 text-on-surface-variant active:opacity-70 transition-opacity" id="toggleCreditHistoryBtn">
+<span class="font-label-md text-label-md flex items-center gap-1">
+<span class="material-symbols-outlined text-[18px]">history</span>
+          最近信用变动明细
+        </span>
+<span class="material-symbols-outlined text-[18px] transition-transform duration-200" id="creditArrowIcon">expand_more</span>
+</button>
+<div class="hidden flex-col gap-space-xs pt-1" id="creditHistoryContainer">
+<div class="flex items-center justify-between bg-surface-container-low px-space-md py-2 rounded-DEFAULT">
+<div class="flex flex-col min-w-0">
+<span class="font-label-md text-label-md text-on-surface truncate">活动守时并获得5星好评</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">昨日 21:30 · 周末羽毛球局</span>
+</div>
+<span class="font-label-lg text-label-lg text-tertiary font-bold shrink-0">+2 分</span>
+</div>
+<div class="flex items-center justify-between bg-surface-container-low px-space-md py-2 rounded-DEFAULT">
+<div class="flex flex-col min-w-0">
+<span class="font-label-md text-label-md text-on-surface truncate">完成官方微信实名认证</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">05-18 10:14 · 系统奖励</span>
+</div>
+<span class="font-label-lg text-label-lg text-primary font-bold shrink-0">+1 分</span>
+</div>
+</div>
+</div>
+</section>
+<!-- 待处理评价闭环待办卡片 (PRD §4.3 核心亮点：局长打分回流) -->
+<section class="bg-surface-container-lowest rounded-DEFAULT p-space-lg shadow-sm flex flex-col gap-space-md relative overflow-hidden" id="evaluationCard">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-secondary text-[22px]">rate_review</span>
+<span class="font-headline-sm text-headline-sm text-on-surface">待评价闭环</span>
+</div>
+<span class="bg-error-container text-on-error-container font-label-sm text-label-sm px-2 py-0.5 rounded-full">
+        待打分回流
+      </span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+      「周日朝阳公园羽毛球双打局」已结束，请为同局搭子打分，沉淀同行互信记录。
+    </p>
+<!-- 评价对象展示 -->
+<div class="flex items-center justify-between bg-surface-container-low p-space-sm rounded-DEFAULT">
+<div class="flex items-center gap-space-sm min-w-0">
+<img class="w-10 h-10 rounded-full object-cover shrink-0" data-alt="Young East Asian man smiling with athletic sportswear and sporty headband outdoors, high quality portrait, daytime natural lighting." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBdY1KN6UljiY22bqMT-nzAUacEO6Aw9i_4-xHtZM7vq2zY1iOVzjzyLqcKnRkBsWh05TyJj6xScuZ1EQ-4lcpj8kVEWs0tk9GjqFWIS4f_Sxid4DN-KTse4VtfCVjlnAL78Z5gKRr9NYEGjl-4tNV8XPfBrNCUwk1K36g4pVCxPrqXJD1rGQYgF3iFEtis5XgOoZtcCvXK6dVHMVbFTuJevTtZPsAqa9o5sCKHUaKS">
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-1">
+<span class="font-label-md text-label-md text-on-surface truncate">阿杰</span>
+<span class="bg-tertiary-fixed text-on-tertiary-fixed font-label-sm text-label-sm px-1.5 py-0.2 rounded">已履约</span>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant truncate">同场同行搭子 · 无迟到</span>
+</div>
+</div>
+<span class="font-label-sm text-label-sm text-primary bg-primary-fixed px-2 py-0.5 rounded-full">
+        球友局
+      </span>
+</div>
+<!-- 交互打星系统 -->
+<div class="flex flex-col items-center justify-center gap-1 py-1">
+<div class="flex items-center gap-2" id="starRatingGroup">
+<button class="star-btn text-primary p-1 active:scale-90 transition-transform" data-rating="1" type="button">
+<span class="material-symbols-outlined text-[28px]" style="font-variation-settings: 'FILL' 1;">star</span>
+</button>
+<button class="star-btn text-primary p-1 active:scale-90 transition-transform" data-rating="2" type="button">
+<span class="material-symbols-outlined text-[28px]" style="font-variation-settings: 'FILL' 1;">star</span>
+</button>
+<button class="star-btn text-primary p-1 active:scale-90 transition-transform" data-rating="3" type="button">
+<span class="material-symbols-outlined text-[28px]" style="font-variation-settings: 'FILL' 1;">star</span>
+</button>
+<button class="star-btn text-primary p-1 active:scale-90 transition-transform" data-rating="4" type="button">
+<span class="material-symbols-outlined text-[28px]" style="font-variation-settings: 'FILL' 1;">star</span>
+</button>
+<button class="star-btn text-primary p-1 active:scale-90 transition-transform" data-rating="5" type="button">
+<span class="material-symbols-outlined text-[28px]" style="font-variation-settings: 'FILL' 1;">star</span>
+</button>
+</div>
+<span class="font-label-sm text-label-sm text-primary" id="starRatingLabel">5 星 · 超出预期，极佳搭子体验</span>
+</div>
+<!-- 快捷标签选填 -->
+<div class="flex flex-wrap gap-space-xs" id="quickTagList">
+<button class="tag-chip active:scale-95 transition-all bg-primary-container text-on-primary-container px-2.5 py-1 rounded-full font-label-sm text-label-sm flex items-center gap-1" type="button">
+<span class="material-symbols-outlined text-[14px]">check</span>非常守时
+      </button>
+<button class="tag-chip active:scale-95 transition-all bg-primary-container text-on-primary-container px-2.5 py-1 rounded-full font-label-sm text-label-sm flex items-center gap-1" type="button">
+<span class="material-symbols-outlined text-[14px]">check</span>技能合拍
+      </button>
+<button class="tag-chip active:scale-95 transition-all bg-primary-container text-on-primary-container px-2.5 py-1 rounded-full font-label-sm text-label-sm flex items-center gap-1" type="button">
+<span class="material-symbols-outlined text-[14px]">check</span>沟通愉快
+      </button>
+<button class="tag-chip active:scale-95 transition-all bg-surface-container text-on-surface-variant px-2.5 py-1 rounded-full font-label-sm text-label-sm" type="button">
+        + 照顾新手
+      </button>
+</div>
+<!-- 评语输入框 -->
+<div class="relative">
+<textarea class="w-full bg-surface-container-low text-on-surface p-space-sm rounded-DEFAULT font-body-sm text-body-sm outline-none resize-none placeholder:text-on-surface-variant/60" id="reviewCommentText" placeholder="写两句对搭子的真实印象..." rows="2">阿杰球风非常好，很照顾新手小白！走位很默契，期待下次一起打球。</textarea>
+</div>
+<!-- 提交评价按钮 -->
+<button class="w-full h-11 bg-primary text-on-primary rounded-full font-label-lg text-label-lg flex items-center justify-center gap-space-xs shadow-sm active:scale-98 transition-transform" id="submitReviewBtn">
+<span class="material-symbols-outlined text-[18px]">verified</span>
+      提交评分，沉淀搭子信誉
+    </button>
+</section>
+<!-- 「我的活动」Tab 分类与卡片 -->
+<section class="bg-surface-container-lowest rounded-DEFAULT p-space-lg shadow-sm flex flex-col gap-space-md">
+<!-- Tab 头部切换 -->
+<div class="flex items-center justify-between pb-space-xs">
+<div class="flex items-center gap-space-md" role="tablist">
+<button class="font-headline-sm text-headline-sm text-primary flex items-center gap-1 pb-1 transition-colors" id="tabJoined">
+          我报名的 (3)
+        </button>
+<button class="font-headline-sm text-headline-sm text-on-surface-variant flex items-center gap-1 pb-1 transition-colors" id="tabCreated">
+          我发起的 (2)
+        </button>
+</div>
+<button class="font-label-sm text-label-sm text-primary flex items-center gap-0.5 active:opacity-70">
+        全部历史 <span class="material-symbols-outlined text-[14px]">chevron_right</span>
+</button>
+</div>
+<!-- 活动卡片流 -->
+<div class="flex flex-col gap-space-md" id="eventsContainer">
+<!-- 卡片 1: 待履约 -->
+<article class="bg-surface-container-low p-space-md rounded-DEFAULT flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<span class="bg-tertiary-fixed text-on-tertiary-fixed-variant font-label-sm text-label-sm px-2 py-0.5 rounded-full flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>待履约
+          </span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">明晚 19:30</span>
+</div>
+<div class="flex flex-col">
+<h3 class="font-headline-sm text-headline-sm text-on-surface truncate">
+            朝阳北路室内羽球 4人中级畅打
+          </h3>
+<span class="font-body-sm text-body-sm text-on-surface-variant flex items-center gap-1 mt-0.5">
+<span class="material-symbols-outlined text-[15px]">location_on</span>
+            极光羽毛球馆 · 2号场地
+          </span>
+</div>
+<!-- 实用快捷按钮组 (规范要求：导出名单、查看联系方式) -->
+<div class="flex items-center justify-between pt-space-xs">
+<div class="flex items-center gap-1 text-on-surface-variant font-body-sm text-body-sm">
+<span class="material-symbols-outlined text-[16px] text-tertiary">group</span>
+<span class="">已入队 4/4 满员</span>
+</div>
+<div class="flex items-center gap-space-xs">
+<button class="bg-surface-container text-on-surface px-2.5 py-1 rounded-full font-label-sm text-label-sm flex items-center gap-1 active:scale-95 transition-transform" onclick="alert('集合地点与局长微信号已复制！')">
+<span class="material-symbols-outlined text-[14px]">call</span>
+              联系方式
+            </button>
+<button class="bg-primary-fixed text-on-primary-fixed px-2.5 py-1 rounded-full font-label-sm text-label-sm flex items-center gap-1 active:scale-95 transition-transform" onclick="alert('已生成微信群名单文本，可长按分享！')">
+<span class="material-symbols-outlined text-[14px]">groups</span>
+              群名单
+            </button>
+</div>
+</div>
+</article>
+<!-- 卡片 2: 进行中 -->
+<article class="bg-surface-container-low p-space-md rounded-DEFAULT flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<span class="bg-secondary-fixed text-on-secondary-fixed-variant font-label-sm text-label-sm px-2 py-0.5 rounded-full flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>进行中
+          </span>
+<span class="font-label-sm text-label-sm text-secondary">正在组队同行</span>
+</div>
+<div class="flex flex-col">
+<h3 class="font-headline-sm text-headline-sm text-on-surface truncate">
+            周六落日骑行 · 亮马河至奥森绿道
+          </h3>
+<span class="font-body-sm text-body-sm text-on-surface-variant flex items-center gap-1 mt-0.5">
+<span class="material-symbols-outlined text-[15px]">directions_bike</span>
+            亮马河起点 · 轻松休闲慢骑
+          </span>
+</div>
+<div class="flex items-center justify-between pt-space-xs">
+<div class="flex items-center gap-1 text-on-surface-variant font-body-sm text-body-sm">
+<span class="material-symbols-outlined text-[16px]">account_circle</span>
+<span class="">发起人：小野 (信用分 95)</span>
+</div>
+<div class="flex items-center gap-space-xs">
+<button class="bg-surface-container text-on-surface px-2.5 py-1 rounded-full font-label-sm text-label-sm flex items-center gap-1 active:scale-95 transition-transform" onclick="alert('已连接同局实时动态')">
+<span class="material-symbols-outlined text-[14px]">forum</span>
+              同行小队
+            </button>
+</div>
+</div>
+</article>
+</div>
+</section>
+<!-- 辅助功能入口 (安全免责/合规指引/维权反馈) -->
+<section class="bg-surface-container-lowest rounded-DEFAULT p-space-md shadow-sm flex flex-col">
+<a class="flex items-center justify-between py-3 px-space-xs active:opacity-70 transition-opacity" href="#">
+<div class="flex items-center gap-space-sm text-on-surface">
+<span class="material-symbols-outlined text-primary text-[20px]">verified_user</span>
+<span class="font-label-md text-label-md">线下活动安全免责与搭子公约</span>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant text-[18px]">chevron_right</span>
+</a>
+<a class="flex items-center justify-between py-3 px-space-xs active:opacity-70 transition-opacity" href="#">
+<div class="flex items-center gap-space-sm text-on-surface">
+<span class="material-symbols-outlined text-error text-[20px]">report</span>
+<span class="font-label-md text-label-md">爽约不履约举报与纠纷申诉</span>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant text-[18px]">chevron_right</span>
+</a>
+<a class="flex items-center justify-between py-3 px-space-xs active:opacity-70 transition-opacity" href="#">
+<div class="flex items-center gap-space-sm text-on-surface">
+<span class="material-symbols-outlined text-secondary text-[20px]">info</span>
+<span class="font-label-md text-label-md">关于 CityBuddy (预约报名工具 v2.4)</span>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant text-[18px]">chevron_right</span>
+</a>
+</section>
+</div>
+<script>
+  // 信用变动记录折叠交互
+  const toggleCreditHistoryBtn = document.getElementById('toggleCreditHistoryBtn');
+  const creditHistoryContainer = document.getElementById('creditHistoryContainer');
+  const creditArrowIcon = document.getElementById('creditArrowIcon');
+
+  toggleCreditHistoryBtn?.addEventListener('click', () => {
+    const isHidden = creditHistoryContainer.classList.contains('hidden');
+    if (isHidden) {
+      creditHistoryContainer.classList.remove('hidden');
+      creditHistoryContainer.classList.add('flex');
+      creditArrowIcon.classList.add('rotate-180');
+    } else {
+      creditHistoryContainer.classList.add('hidden');
+      creditHistoryContainer.classList.remove('flex');
+      creditArrowIcon.classList.remove('rotate-180');
+    }
+  });
+
+  // 评价打星交互
+  const starBtns = document.querySelectorAll('#starRatingGroup .star-btn');
+  const starRatingLabel = document.getElementById('starRatingLabel');
+  const ratingTexts = {
+    1: '1 星 · 体验较差，严重爽约或态度不佳',
+    2: '2 星 · 偶有迟到，沟通一般',
+    3: '3 星 · 正常履约，中规中矩',
+    4: '4 星 · 守时守信，体验良好',
+    5: '5 星 · 超出预期，极佳搭子体验'
+  };
+
+  starBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const selectedRating = parseInt(btn.dataset.rating, 10);
+      starBtns.forEach(b => {
+        const starNum = parseInt(b.dataset.rating, 10);
+        const iconSpan = b.querySelector('.material-symbols-outlined');
+        if (starNum <= selectedRating) {
+          iconSpan.style.fontVariationSettings = "'FILL' 1";
+          b.classList.remove('text-surface-variant');
+          b.classList.add('text-primary');
+        } else {
+          iconSpan.style.fontVariationSettings = "'FILL' 0";
+          b.classList.remove('text-primary');
+          b.classList.add('text-surface-variant');
+        }
+      });
+      if (starRatingLabel) {
+        starRatingLabel.textContent = ratingTexts[selectedRating] || `${selectedRating} 星`;
+      }
+    });
+  });
+
+  // 快捷标签点选
+  const tagChips = document.querySelectorAll('#quickTagList .tag-chip');
+  tagChips.forEach(chip => {
+    chip.addEventListener('click', () => {
+      const isSelected = chip.classList.contains('bg-primary-container');
+      if (isSelected) {
+        chip.classList.remove('bg-primary-container', 'text-on-primary-container');
+        chip.classList.add('bg-surface-container', 'text-on-surface-variant');
+        const checkIcon = chip.querySelector('.material-symbols-outlined');
+        if (checkIcon) checkIcon.remove();
+      } else {
+        chip.classList.remove('bg-surface-container', 'text-on-surface-variant');
+        chip.classList.add('bg-primary-container', 'text-on-primary-container');
+        if (!chip.querySelector('.material-symbols-outlined')) {
+          const icon = document.createElement('span');
+          icon.className = 'material-symbols-outlined text-[14px]';
+          icon.textContent = 'check';
+          chip.prepend(icon);
+        }
+      }
+    });
+  });
+
+  // 提交评分闭环反馈
+  const submitReviewBtn = document.getElementById('submitReviewBtn');
+  const evaluationCard = document.getElementById('evaluationCard');
+  submitReviewBtn?.addEventListener('click', () => {
+    evaluationCard.innerHTML = `
+      <div class="flex flex-col items-center justify-center py-space-lg text-center gap-space-xs">
+        <div class="w-12 h-12 rounded-full bg-tertiary-fixed flex items-center justify-center text-on-tertiary-fixed-variant shadow-sm">
+          <span class="material-symbols-outlined text-[26px]">done_all</span>
+        </div>
+        <span class="font-headline-sm text-headline-sm text-on-surface">评价已成功回流</span>
+        <p class="font-body-sm text-body-sm text-on-surface-variant px-space-md">
+          已成功为搭子「阿杰」沉淀 5 星信誉画像，您的履约积分 +1 分！
+        </p>
+      </div>
+    `;
+  });
+
+  // Tab 切换逻辑
+  const tabJoined = document.getElementById('tabJoined');
+  const tabCreated = document.getElementById('tabCreated');
+  const eventsContainer = document.getElementById('eventsContainer');
+
+  tabJoined?.addEventListener('click', () => {
+    tabJoined.className = 'font-headline-sm text-headline-sm text-primary flex items-center gap-1 pb-1 transition-colors';
+    tabCreated.className = 'font-headline-sm text-headline-sm text-on-surface-variant flex items-center gap-1 pb-1 transition-colors';
+    eventsContainer.innerHTML = `
+      <article class="bg-surface-container-low p-space-md rounded-DEFAULT flex flex-col gap-space-sm">
+        <div class="flex items-center justify-between">
+          <span class="bg-tertiary-fixed text-on-tertiary-fixed-variant font-label-sm text-label-sm px-2 py-0.5 rounded-full flex items-center gap-1">
+            <span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>待履约
+          </span>
+          <span class="font-label-sm text-label-sm text-on-surface-variant">明晚 19:30</span>
+        </div>
+        <div class="flex flex-col">
+          <h3 class="font-headline-sm text-headline-sm text-on-surface truncate">朝阳北路室内羽球 4人中级畅打</h3>
+          <span class="font-body-sm text-body-sm text-on-surface-variant flex items-center gap-1 mt-0.5">
+            <span class="material-symbols-outlined text-[15px]">location_on</span>极光羽毛球馆 · 2号场地
+          </span>
+        </div>
+        <div class="flex items-center justify-between pt-space-xs">
+          <span class="text-on-surface-variant font-body-sm text-body-sm">已入队 4/4 满员</span>
+          <div class="flex items-center gap-space-xs">
+            <button class="bg-surface-container text-on-surface px-2.5 py-1 rounded-full font-label-sm text-label-sm" onclick="alert('集合地点与微信号已复制！')">联系方式</button>
+            <button class="bg-primary-fixed text-on-primary-fixed px-2.5 py-1 rounded-full font-label-sm text-label-sm" onclick="alert('已生成名单！')">群名单</button>
+          </div>
+        </div>
+      </article>
+      <article class="bg-surface-container-low p-space-md rounded-DEFAULT flex flex-col gap-space-sm">
+        <div class="flex items-center justify-between">
+          <span class="bg-secondary-fixed text-on-secondary-fixed-variant font-label-sm text-label-sm px-2 py-0.5 rounded-full flex items-center gap-1">
+            <span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>进行中
+          </span>
+          <span class="font-label-sm text-label-sm text-secondary">正在组队同行</span>
+        </div>
+        <div class="flex flex-col">
+          <h3 class="font-headline-sm text-headline-sm text-on-surface truncate">周六落日骑行 · 亮马河至奥森绿道</h3>
+          <span class="font-body-sm text-body-sm text-on-surface-variant flex items-center gap-1 mt-0.5">
+            <span class="material-symbols-outlined text-[15px]">directions_bike</span>亮马河起点 · 轻松休闲慢骑
+          </span>
+        </div>
+        <div class="flex items-center justify-between pt-space-xs">
+          <span class="text-on-surface-variant font-body-sm text-body-sm">发起人：小野 (信用分 95)</span>
+          <button class="bg-surface-container text-on-surface px-2.5 py-1 rounded-full font-label-sm text-label-sm" onclick="alert('已连接小队')">同行小队</button>
+        </div>
+      </article>
+    `;
+  });
+
+  tabCreated?.addEventListener('click', () => {
+    tabCreated.className = 'font-headline-sm text-headline-sm text-primary flex items-center gap-1 pb-1 transition-colors';
+    tabJoined.className = 'font-headline-sm text-headline-sm text-on-surface-variant flex items-center gap-1 pb-1 transition-colors';
+    eventsContainer.innerHTML = `
+      <article class="bg-surface-container-low p-space-md rounded-DEFAULT flex flex-col gap-space-sm">
+        <div class="flex items-center justify-between">
+          <span class="bg-primary-fixed text-on-primary-fixed font-label-sm text-label-sm px-2 py-0.5 rounded-full">我是局长</span>
+          <span class="font-label-sm text-label-sm text-on-surface-variant">本周日 15:00</span>
+        </div>
+        <div class="flex flex-col">
+          <h3 class="font-headline-sm text-headline-sm text-on-surface truncate">798艺术园区胶片摄影巡礼组局</h3>
+          <span class="font-body-sm text-body-sm text-on-surface-variant flex items-center gap-1 mt-0.5">
+            <span class="material-symbols-outlined text-[15px]">camera</span>已有 3 人报名 · 限 5 人
+          </span>
+        </div>
+        <div class="flex items-center justify-between pt-space-xs">
+          <span class="text-primary font-label-sm text-label-sm">报名审核中 (2位待确认)</span>
+          <button class="bg-primary text-on-primary px-3 py-1 rounded-full font-label-sm text-label-sm" onclick="alert('已进入成员审核名单')">管理队员</button>
+        </div>
+      </article>
+    `;
+  });
+</script></main><nav class="fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur border-t border-slate-200" style="padding-bottom: env(safe-area-inset-bottom, 0px);"><div class="flex justify-around items-center h-16 max-w-lg mx-auto px-4"><a class="flex flex-col items-center justify-center w-14 h-12 text-slate-500 hover:text-slate-800 transition-transform active:scale-95" data-path="activity-plaza" href="#"><span class="material-symbols-outlined text-[24px]">explore</span><span class="font-label-sm text-label-sm mt-0.5">广场</span></a><a class="flex flex-col items-center justify-center w-14 h-12 text-slate-500 hover:text-slate-800 transition-transform active:scale-95" data-path="ai-match" href="#"><span class="material-symbols-outlined text-[24px]">auto_awesome</span><span class="font-label-sm text-label-sm mt-0.5">AI找局</span></a><a class="flex flex-col items-center justify-center w-14 h-12 text-slate-500 hover:text-slate-800 transition-transform active:scale-95" data-path="create-event" href="#"><span class="material-symbols-outlined text-[24px]">add_circle</span><span class="font-label-sm text-label-sm mt-0.5">发起</span></a><a aria-current="page" class="flex flex-col items-center justify-center w-14 h-12 transition-transform active:scale-95 text-primary font-label-md" data-path="user-profile" href="#"><span class="material-symbols-outlined text-[24px]">person</span><span class="font-label-sm text-label-sm mt-0.5">我的</span></a></div></nav>
+
+
+
+
+
+
+
+
+
+
+
+</body></html>
