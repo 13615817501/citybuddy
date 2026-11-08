@@ -6,11 +6,15 @@
  *   pnpm --filter @citybuddy/api eval -- --channels=structured,sparse
  *   pnpm --filter @citybuddy/api eval -- --save
  *
- * 通道说明：
- *   structured  结构化过滤（SQL 精确匹配）
- *   sparse      稀疏检索（BM25 字面匹配）
- *   dense       稠密检索（pgvector 向量语义）—— 需要已写入 embedding，否则该通道为空
- *   hybrid      以上通道 RRF 融合
+ * 策略定义（与 retrieval.service.ts 的实现一致）：
+ *   structured  纯结构过滤（SQL 精确匹配）—— 只有这一路时不做融合，直接按结构命中排
+ *   sparse      纯稀疏检索（BM25 字面匹配）
+ *   dense       纯稠密检索（pgvector 向量语义）—— 需要已写入 embedding，否则该通道为空
+ *   hybrid-*    稀疏 + 稠密做 RRF 融合，再叠加结构过滤
+ *
+ * **关键区别**：structured 不是「第三路打分通道」，而是**叠加在融合结果上的过滤器**。
+ * 过滤不改变打分，只做取舍。这与旧实现（旧版把 structured 也塞进 RRF）不同，
+ * 旧版导致结构通道给几乎所有候选加了常数偏置、反而拉低了融合质量。
  *
  * 指标：
  *   Recall@10  期望被召回的活动中，有多少出现在前 10 条
@@ -103,13 +107,19 @@ function evaluate(rankedIds, expectedIds) {
 
 // ---------------------------------------------------------------- 跑各策略
 
-/** 策略 -> 要跑的通道组合 */
+/**
+ * 策略定义。
+ *
+ * `scoring` —— 参与 RRF 融合的打分通道（稀疏 / 稠密）
+ * `filter`  —— 是否叠加结构过滤
+ * `filterOnly` —— 只用结构过滤的结果（纯结构对照组，不融合）
+ */
 const STRATEGIES = {
-  structured: ["structured"],
-  sparse: ["sparse"],
-  dense: ["dense"],
-  "hybrid-structured-sparse": ["structured", "sparse"],
-  "hybrid-all": ["structured", "sparse", "dense"],
+  structured: { scoring: [], filterOnly: true },
+  sparse: { scoring: ["sparse"], filter: false },
+  dense: { scoring: ["dense"], filter: false },
+  "hybrid-structured-sparse": { scoring: ["sparse"], filter: true },
+  "hybrid-all": { scoring: ["sparse", "dense"], filter: true },
 };
 
 const requested = argValue("channels");
@@ -117,7 +127,7 @@ const strategies = requested
   ? Object.fromEntries(
       requested.split(",").map((name) => {
         const key = name === "hybrid" ? "hybrid-all" : name;
-        return [name, STRATEGIES[key] ?? [name]];
+        return [name, STRATEGIES[key] ?? STRATEGIES.sparse];
       }),
     )
   : STRATEGIES;
@@ -125,21 +135,33 @@ const strategies = requested
 const results = {};
 const perCase = {};
 
-for (const [name, channels] of Object.entries(strategies)) {
+for (const [name, spec] of Object.entries(strategies)) {
   const rows = [];
   for (const q of QUERIES) {
     const intent = extractIntentByRules(q.query, districts);
-    const res = await retrieval.retrieve(q.query, intent, { channels });
-    const rankedIds = res.activities.map((a) => a.id);
+
+    let rankedIds;
+    if (spec.filterOnly) {
+      // 纯结构对照组：只有结构过滤的结果，按时间升序排（与产品降级路径一致）
+      const res = await retrieval.retrieve(q.query, intent, {
+        structuredOnly: true,
+      });
+      rankedIds = res.activities.map((a) => a.id);
+    } else {
+      const res = await retrieval.retrieve(q.query, intent, {
+        channels: spec.scoring,
+        applyFilter: spec.filter ?? false,
+      });
+      rankedIds = res.activities.map((a) => a.id);
+    }
+
     const metrics = evaluate(rankedIds, q.expectedActivityIds);
     rows.push({ id: q.id, ...metrics, rankedIds });
   }
 
   const n = rows.length;
   const avg = (k) => rows.reduce((s, r) => s + r[k], 0) / n;
-  const noMatchCases = QUERIES.filter(
-    (q) => q.expectedActivityIds.length === 0,
-  );
+  const noMatchCases = QUERIES.filter((q) => q.expectedActivityIds.length === 0);
   const noMatchFalsePositive = noMatchCases.reduce((s, q) => {
     const row = rows.find((r) => r.id === q.id);
     return s + (row ? row.falsePositives : 0);
@@ -157,6 +179,8 @@ for (const [name, channels] of Object.entries(strategies)) {
 
 // ---------------------------------------------------------------- 报告
 
+const noMatchCount = QUERIES.filter((q) => !q.expectedActivityIds.length).length;
+
 console.log("\n检索策略对比（评测集 " + QUERIES.length + " 条）\n");
 console.log(
   "  策略                    Recall@10   MRR     NDCG@10   无解误召回   总误召回",
@@ -164,7 +188,7 @@ console.log(
 console.log("  " + "─".repeat(76));
 for (const [name, r] of Object.entries(results)) {
   console.log(
-    `  ${name.padEnd(22)}  ${r.avgRecall.toFixed(3)}       ${r.avgMrr.toFixed(3)}   ${r.avgNdcg.toFixed(3)}     ${r.noMatchFalsePositive}/${QUERIES.filter((q) => !q.expectedActivityIds.length).length}         ${r.totalFalsePositives}`,
+    `  ${name.padEnd(22)}  ${r.avgRecall.toFixed(3)}       ${r.avgMrr.toFixed(3)}   ${r.avgNdcg.toFixed(3)}     ${r.noMatchFalsePositive}/${noMatchCount}         ${r.totalFalsePositives}`,
   );
 }
 
@@ -188,6 +212,15 @@ for (const [tag, s] of Object.entries(tagStats).sort(
   );
 }
 
+// 无解用例明细：定位是哪几条在误召回
+console.log("\n  无解用例明细:");
+for (const q of QUERIES.filter((x) => x.expectedActivityIds.length === 0)) {
+  const parts = Object.entries(perCase).map(
+    ([name, rows]) => `${name}=${rows.find((r) => r.id === q.id)?.falsePositives ?? "?"}`,
+  );
+  console.log(`    ${q.id} ${q.query.padEnd(18)} ${parts.join("  ")}`);
+}
+
 // 落盘
 if (args.includes("--save")) {
   const stamp = new Date().toISOString().slice(0, 10);
@@ -197,7 +230,7 @@ if (args.includes("--save")) {
   writeFileSync(
     file,
     JSON.stringify(
-      { date: stamp, channels: strategies, results, cases: perCase },
+      { date: stamp, strategies, results, cases: perCase },
       null,
       2,
     ),

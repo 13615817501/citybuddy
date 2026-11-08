@@ -32,6 +32,79 @@ export interface BM25Hit {
 }
 
 /**
+ * 查询样板词（停用词）—— 只在**查询侧**过滤，文档侧不过滤。
+ *
+ * 这些词在中文「找搭子」类 query 里几乎恒定出现（「想找人一起…」「找个…」），
+ * 本身不携带任何活动类型信息。让它们参与打分有两个坏处：
+ *   1. 稀释真正有区分度的词的权重
+ *   2. 制造假阳性 —— 评测 q22「想找人一起滑雪」命中了 3 条含「一起」的活动，
+ *      而「滑雪」这个词库里根本没有
+ *
+ * 这里只收「语义为空」的通用搭配词，**不收**任何活动类型词
+ * （羽毛球、露营、桌游…）—— 那些正是要靠字面匹配召回的。
+ */
+const QUERY_STOPWORDS = new Set([
+  // 找人 / 找活动
+  "想找",
+  "找人",
+  "人找",
+  "帮我",
+  "帮找",
+  "求个",
+  "求一",
+  "来个",
+  "找个",
+  "个人",
+  "找一",
+  "有没",
+  "没有",
+  "有无",
+  // 一起 / 搭子
+  "一起",
+  "起一",
+  "一起",
+  "搭子",
+  "同伴",
+  "伙伴",
+  "队友",
+  // 泛化的活动请求
+  "活动",
+  "局",
+  "地方",
+  "场地",
+  "东西",
+  "玩意儿",
+  // 疑问 / 意愿
+  "我想",
+  "想要",
+  "想去",
+  "打算",
+  "希望",
+  "有没有",
+  "能不能",
+  "可不可以",
+  "哪里",
+  "在哪",
+  "什么",
+  "怎么",
+  "如何",
+  "哪些",
+  "哪个",
+  // 程度 / 泛化修饰
+  "一个",
+  "一下",
+  "一些",
+  "一点",
+  "点儿",
+]);
+
+/** 过滤查询里的停用词。若过滤后为空（query 全是样板词），则保留原词。 */
+function removeStopwords(tokens: string[]): string[] {
+  const kept = tokens.filter((t) => !QUERY_STOPWORDS.has(t));
+  return kept.length > 0 ? kept : tokens;
+}
+
+/**
  * 分词器：中文按字符二元组（bigram），西文/数字按词。
  *
  * 用 bigram 而非词级分词，是因为中文没有空格，而引入 jieba/zhparser 之类分词器
@@ -132,7 +205,7 @@ export class BM25Index {
   search(query: string, topK = 50): BM25Hit[] {
     if (this.docTf.size === 0) return [];
 
-    const queryTokens = [...new Set(tokenize(query))];
+    const queryTokens = [...new Set(removeStopwords(tokenize(query)))];
     if (queryTokens.length === 0) return [];
 
     const N = this.docTf.size;

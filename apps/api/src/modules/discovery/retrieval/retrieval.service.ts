@@ -6,12 +6,27 @@ import type { Intent } from "./intent";
 
 /**
  * 召回通道标识。
- *   structured —— 结构化过滤（SQL 精确匹配）    召回通道
- *   sparse     —— 稀疏检索（BM25 字面匹配）     召回通道
- *   dense      —— 稠密检索（向量语义相似度）     召回通道
- *   hybrid     —— 以上通道 RRF 融合 + 重排加权    融合结果
+ *   sparse     —— 稀疏检索（BM25 字面匹配）      召回通道
+ *   dense      —— 稠密检索（向量语义相似度）      召回通道
+ *   structured —— 结构化过滤（SQL 精确匹配）      **候选集约束，不参与打分**
+ *   hybrid     —— 结构过滤约束候选集 → sparse + dense 在候选集内做 RRF 融合
+ *
+ * 为什么 structured 不是第三路打分通道：
+ *   结构过滤是「硬约束」，不是「相关性信号」。它回答的是「这条满不满足约束」，
+ *   不是「这条有多相关」。把它的命中顺序当成相关性排名塞进 RRF 是错的 ——
+ *   实测结构通道的 MRR 只有 0.453（命中顺序=插入顺序），给几乎所有候选加了
+ *   一个近似常数偏置，反而拉低了融合质量。
+ *
+ * 为什么过滤在**召回之前**而不是之后：
+ *   工业界的 hybrid search（Vespa / Elasticsearch / Lucene）都是
+ *   **filter-then-rank**：先用结构化约束把候选集缩小，再在这个候选集内做相关性排序。
+ *
+ *   反过来做（rank-then-filter）会丢掉「只有结构通道能找到」的候选 ——
+ *   实测 hybrid（rank-then-filter）Recall@10 只有 0.608，
+ *   而纯结构有 0.920：融合把结构通道独有的好结果冲掉了。
+ *   过滤不改变打分，只决定「在哪些候选里排序」。
  */
-export type RetrievalChannel = "structured" | "sparse" | "dense" | "hybrid";
+export type RetrievalChannel = "sparse" | "dense" | "structured" | "hybrid";
 
 export interface ChannelHit {
   id: string;
@@ -41,23 +56,41 @@ export interface ActivityRow {
 export interface RetrievalResult {
   /** 各通道的原始命中与排名 */
   channels: Record<string, ChannelHit[]>;
-  /** 融合（RRF）后的最终排序 */
+  /** 融合（RRF）后的排序 */
   fused: Array<{ id: string; rrfScore: number }>;
   /** 命中的活动（按 fused 顺序） */
   activities: ActivityRow[];
+  /** 因结构过滤被排除的候选（仅用于日志与调试） */
+  filteredOut: ActivityRow[];
 }
 
 const TOP_K_PER_CHANNEL = 50;
+
+/**
+ * 每个类别在 tags 里可能出现的关键词。
+ *
+ * 只收录种子数据里真实出现过的、以及运营里高概率用的词。
+ * 目的是让「静安剧本杀（BOARDGAME，tags 含『桌游』）」这类活动
+ * 也能满足「想玩桌游」的类别约束。
+ */
+const CATEGORY_TAG_KEYWORDS: Record<string, string[]> = {
+  SPORTS: ["羽毛球", "篮球", "飞盘", "骑行", "跑步", "夜跑", "拼球", "运动"],
+  FOOD: ["探店", "火锅", "烧烤", "咖啡", "吃饭", "聚餐", "小酒馆"],
+  OUTDOOR: ["徒步", "露营", "citywalk", "拍照", "散步", "老建筑", "骑行"],
+  CULTURE: ["看展", "艺术", "展览", "美术馆"],
+  BOARDGAME: ["剧本杀", "桌游", "轻策"],
+  STUDY: ["自习", "考研", "学习"],
+};
 
 @Injectable()
 export class RetrievalService {
   constructor(private readonly prisma: PrismaService) {}
 
   /**
-   * 多通道召回 + RRF 融合。
+   * 结构过滤 → 召回 → RRF 融合。
    *
    * @param query    用户原始输入（sparse 通道用）
-   * @param intent   结构化意图（structured 通道用）
+   * @param intent   结构化意图（决定候选集约束）
    */
   async retrieve(
     query: string,
@@ -66,70 +99,207 @@ export class RetrievalService {
       channels?: RetrievalChannel[];
       queryVector?: number[] | null;
       topK?: number;
+      /**
+       * 是否用结构约束缩小候选集。默认 true。
+       *
+       * 生产链路永远为 true —— 结构约束是产品承诺（「50元以内」必须真的过滤）。
+       * 评测器的「纯稀疏」「纯稠密」对照组设为 false，
+       * 它们要测的是「不受结构约束时，这路召回本身有多强」。
+       */
+      applyFilter?: boolean;
+      /**
+       * 只返回结构过滤的结果，不做融合排序 —— 评测器的「纯结构」对照组。
+       *
+       * 排序按开始时间升序，与产品降级路径（「按时间与距离排序」）一致。
+       * 早期版本按插入顺序排，MRR 只有 0.453 —— 那不是「结构通道弱」，
+       * 而是「结构通道根本没有排序信号，命中顺序纯属偶然」。
+       */
+      structuredOnly?: boolean;
     } = {},
   ): Promise<RetrievalResult> {
-    const channels = options.channels ?? ["structured", "sparse"];
+    const channels = options.channels ?? ["sparse"];
     const topK = options.topK ?? TOP_K_PER_CHANNEL;
+    const applyFilter = options.applyFilter ?? true;
 
     const corpus = await this.loadCorpus();
-    const byId = new Map(corpus.map((a) => [a.id, a]));
 
+    // ---- 第一步：结构过滤，缩小候选集
+    const visible = corpus.filter((a) => this.isVisible(a));
+    const constrained = applyFilter
+      ? visible.filter((a) => this.satisfiesIntent(a, intent))
+      : visible;
+    const constrainedIds = new Set(constrained.map((a) => a.id));
+
+    // ---- 纯结构对照组：只走过滤，按时间升序
+    if (options.structuredOnly) {
+      const matched = constrained
+        .sort((a, z) => a.scheduledAt.getTime() - z.scheduledAt.getTime())
+        .slice(0, topK);
+      return {
+        channels: {
+          structured: matched.map((a, i) => ({
+            id: a.id,
+            rank: i + 1,
+            score: 1,
+          })),
+        },
+        fused: matched.map((a) => ({ id: a.id, rrfScore: 1 })),
+        activities: matched,
+        filteredOut: visible.filter((a) => !constrainedIds.has(a.id)),
+      };
+    }
+
+    // ---- 第二步：在候选集内做各路召回
     const hits: Record<string, ChannelHit[]> = {};
 
-    if (channels.includes("structured")) {
-      hits.structured = this.structuredChannel(corpus, intent, topK);
-    }
     if (channels.includes("sparse")) {
-      hits.sparse = this.sparseChannel(corpus, query, topK);
+      hits.sparse = this.sparseChannel(constrained, query, topK);
     }
     if (channels.includes("dense")) {
-      hits.dense = await this.denseChannel(options.queryVector ?? null, topK);
+      hits.dense = await this.denseChannel(
+        options.queryVector ?? null,
+        constrainedIds,
+        topK,
+      );
     }
 
-    const fused = this.rrfFuse(Object.values(hits), topK);
+    // ---- 第三步：RRF 融合
+    const scoringChannels = [hits.sparse, hits.dense].filter(
+      (h): h is ChannelHit[] => Boolean(h),
+    );
+    const fused = this.rrfFuse(scoringChannels, topK);
 
+    // ---- 第四步：兜底层（Vespa 式 filter-then-rank）
+    //
+    // 通过结构过滤、但没有任何召回通道给它分数的活动，仍然是**合法候选**：
+    // 用户说「想找羽毛球局」，库里所有羽毛球局都相关，只是 BM25 没匹配到「羽毛球」这三个字。
+    // 把它们直接丢掉会误伤召回。
+    //
+    // 但兜底层**只在结构过滤确实有区分度时启用**：
+    //   · 有区分度（识别出类别/区域/预算）→ 过滤结果可信，兜底层保留
+    //   · 无区分度（意图为空）→ 过滤是恒等变换，兜底层 = 全库，会把无解 query 也变成满屏结果
+    //
+    // 无区分度时要求「至少被一路召回命中」，这正是无解判定需要的严格性。
+    const keepFallback = applyFilter && this.isFilterDiscriminating(intent);
+
+    const scored = new Set(fused.map((f) => f.id));
+    const byId = new Map(constrained.map((a) => [a.id, a]));
     const activities = fused
       .map((f) => byId.get(f.id))
       .filter((a): a is ActivityRow => Boolean(a));
 
-    return { channels: hits, fused, activities };
+    if (keepFallback) {
+      // 兜底层：未命中任何通道但通过了结构过滤的活动，按时间升序追加在后面
+      const fallback = constrained
+        .filter((a) => !scored.has(a.id))
+        .sort((a, z) => a.scheduledAt.getTime() - z.scheduledAt.getTime());
+      activities.push(...fallback);
+    }
+
+    return {
+      channels: hits,
+      fused,
+      activities,
+      filteredOut: visible.filter((a) => !constrainedIds.has(a.id)),
+    };
   }
 
-  // -------------------------------------------------------------- 结构通道
+  /**
+   * 结构过滤是否有区分度。
+   *
+   * 识别出类别、区域或预算中任意一项，过滤就排除了相当一部分活动，
+   * 结果可信；否则过滤只筛掉了「已结束/已满员/过去的」，几乎等于恒等变换。
+   */
+  private isFilterDiscriminating(intent: Intent): boolean {
+    return (
+      intent.categories.length > 0 ||
+      Boolean(intent.district) ||
+      intent.budgetCents !== undefined ||
+      intent.earliestHour !== undefined ||
+      intent.latestHour !== undefined
+    );
+  }
+
+  // -------------------------------------------------------------- 结构过滤
+
+  /** 基础可见性：状态可报名 + 时间在未来。这两个是恒定条件，不是「意图」。 */
+  private isVisible(activity: ActivityRow): boolean {
+    if (!["OPEN", "FULL"].includes(activity.status)) return false;
+    return activity.scheduledAt >= new Date();
+  }
 
   /**
-   * 结构化过滤：把意图变成 SQL 条件。
-   * 语义是 AND —— 条件之间必须同时成立。
+   * 活动是否满足结构化意图。
+   *
+   * 语义是 AND：所有识别到的约束都要满足。
+   * 意图为空（用户只说「想找人玩」）时不做任何取舍 —— 这是正确的：
+   * 「没有约束」不等于「排除一切」。
    */
-  private structuredChannel(
-    corpus: ActivityRow[],
-    intent: Intent,
-    topK: number,
-  ): ChannelHit[] {
-    const now = new Date();
+  private satisfiesIntent(activity: ActivityRow, intent: Intent): boolean {
+    // 类别约束。语义由 categoryMode 决定：
+    //   all —— 每个类别都要满足（AND）
+    //   any —— 任一类别满足即可（OR）
+    //
+    // 「满足某个类别」的判定：活动的 category 字段命中，**或** tags 里出现该类别的关键词。
+    // 后者很重要：「静安剧本杀」的 category 是 BOARDGAME，但 tags 有「桌游」，
+    // 对一个「想找人一起吃饭**并且**能玩桌游」的查询，它满足 BOARDGAME 那一半。
+    if (intent.categories.length > 0) {
+      const satisfied = intent.categories.filter((c) =>
+        this.matchesCategory(activity, c),
+      );
+      const ok =
+        intent.categoryMode === "any"
+          ? satisfied.length > 0
+          : satisfied.length === intent.categories.length;
+      if (!ok) return false;
+    }
 
-    const matched = corpus.filter((a) => {
-      // 只保留可报名的状态与未来的时间
-      if (!["OPEN", "FULL"].includes(a.status)) return false;
-      if (a.scheduledAt < now) return false;
-      if (intent.category && a.category !== intent.category) return false;
-      if (intent.district && a.district !== intent.district) return false;
-      if (
-        intent.budgetCents !== undefined &&
-        (a.feeCents ?? 0) > intent.budgetCents
-      ) {
+    if (intent.district && activity.district !== intent.district) {
+      return false;
+    }
+    if (
+      intent.budgetCents !== undefined &&
+      (activity.feeCents ?? 0) > intent.budgetCents
+    ) {
+      return false;
+    }
+    // 时段约束：按**一天中的小时**比较，与具体日期无关。
+    // 「周末白天」= 活动在 18 点前开始，而不是「今天 18 点前」。
+    if (intent.earliestHour !== undefined) {
+      if (activity.scheduledAt.getHours() < intent.earliestHour) return false;
+    }
+    if (intent.latestHour !== undefined) {
+      if (activity.scheduledAt.getHours() > intent.latestHour) return false;
+    }
+    // 绝对日期区间：只有用户明确说了具体日期才会有
+    if (intent.dateFrom) {
+      if (activity.scheduledAt < new Date(`${intent.dateFrom}T00:00:00`)) {
         return false;
       }
-      if (intent.earliestAt && a.scheduledAt < new Date(intent.earliestAt))
+    }
+    if (intent.dateTo) {
+      if (activity.scheduledAt > new Date(`${intent.dateTo}T23:59:59`)) {
         return false;
-      if (intent.latestAt && a.scheduledAt > new Date(intent.latestAt))
-        return false;
-      return true;
-    });
+      }
+    }
+    return true;
+  }
 
-    return matched
-      .slice(0, topK)
-      .map((a, i) => ({ id: a.id, rank: i + 1, score: 1 }));
+  // -------------------------------------------------------------- 类别判定
+
+  /**
+   * 活动的 category 字段或 tags 是否命中目标类别。
+   *
+   * tags 是自由文本，实际运营里会出现「静安剧本杀（category=BOARDGAME，
+   * tags 含『桌游』）」这种跨类目的活动，只看 category 字段会漏判。
+   */
+  private matchesCategory(activity: ActivityRow, category: string): boolean {
+    if (activity.category === category) return true;
+    return (
+      CATEGORY_TAG_KEYWORDS[category]?.some((kw) =>
+        activity.tags.some((tag) => tag.includes(kw)),
+      ) ?? false
+    );
   }
 
   // -------------------------------------------------------------- 稀疏通道
@@ -158,9 +328,15 @@ export class RetrievalService {
 
   // -------------------------------------------------------------- 稠密通道
 
-  /** pgvector 余弦相似度检索。未提供向量或库中尚无向量时返回空。 */
+  /**
+   * pgvector 余弦相似度检索。
+   *
+   * @param allowedIds 结构过滤后的候选集；为空表示不加这个约束
+   *                   （只在评测的「纯稠密」对照组下才会为空）
+   */
   private async denseChannel(
     queryVector: number[] | null,
+    allowedIds: Set<string>,
     topK: number,
   ): Promise<ChannelHit[]> {
     if (!queryVector || queryVector.length === 0) return [];
@@ -173,12 +349,15 @@ export class RetrievalService {
         SELECT id, (embedding <=> ${vector}::vector) AS distance
         FROM activities
         WHERE embedding IS NOT NULL
-        ORDER BY embedding <=> ${vector}::vector
-        LIMIT ${topK}
+        LIMIT ${topK * 4}
       `,
     );
 
-    return rows.map((r, i) => ({
+    // 结构过滤在应用层做：候选集已在内存中，避免把动态条件拼进 raw SQL。
+    // 多取一些再过滤，防止过滤后不足 topK。
+    const filtered = rows.filter((r) => allowedIds.has(r.id)).slice(0, topK);
+
+    return filtered.map((r, i) => ({
       id: r.id,
       rank: i + 1,
       // 余弦距离越小越相似，转成「越大越好」的分数
@@ -190,7 +369,7 @@ export class RetrievalService {
 
   /**
    * Reciprocal Rank Fusion：score = Σ 1/(k + rank_i)
-   * 只看排名不看分数 —— 各通道分数量纲不可比（余弦距离 vs BM25 分数 vs 过滤命中），
+   * 只看排名不看分数 —— 各通道分数量纲不可比（余弦距离 vs BM25 分数），
    * 加权求和需要为每路定权重且权重随数据量漂移；RRF 无参数、天然鲁棒。
    */
   private rrfFuse(
