@@ -2,8 +2,14 @@
 /**
  * SessionStart 钩子：开场提示。
  *
+ * ⚠️ **必须用 stdout（console.log），不能用 stderr（console.error）**：
+ * Claude Code 的规则是「Claude never sees stderr from a hook that exits 0」——
+ * stderr 只显示给用户看，Claude 收不到。
+ * SessionStart 是少数几个「stdout 会作为上下文注入给 Claude」的事件
+ * （UserPromptSubmit / UserPromptExpansion / SessionStart / PostModelSwitch）。
+ *
  * 三件事：
- *   1. 有没有交接单 —— 有就提示先读它（最高优先级，见 harness/conventions/session-handoff.md）
+ *   1. 有没有交接单 —— 有就把「三十秒版」摘要也带出来（最高优先级）
  *   2. 有哪些进行中的 OpenSpec change，及其任务完成度
  *   3. 没有 change 时提示怎么开一个
  *
@@ -14,9 +20,37 @@ import { join } from "node:path";
 
 const cwd = process.cwd();
 
+/**
+ * 抽取交接单的「三十秒版」小节。
+ *
+ * 只给路径不够 —— 路径是索引，Claude 未必立刻去读；
+ * 把核心信息也放进上下文，才能保证第一轮就在正确的轨道上。
+ * 抽取失败就退回「只给路径」，不能因此让整个钩子失败。
+ */
+function extractSummary(text) {
+  const match = text.match(/^##\s*0[.、].*?\n([\s\S]*?)(?=\n##\s|\n---)/m);
+  if (!match) return null;
+  const lines = match[1]
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l && !/^\|[\s|:-]+\|$/.test(l) && !/^---/.test(l))
+    .map((l) => {
+      // 表格行 -> 「键：值」，去掉 markdown 粗体标记与边框
+      const cells = l
+        .replace(/^\||\|$/g, "")
+        .split("|")
+        .map((c) => c.trim().replace(/\*\*/g, ""));
+      return cells.length >= 2
+        ? `${cells[0]}：${cells[1]}`
+        : l.replace(/\*\*/g, "");
+    });
+  if (lines.length === 0) return null;
+  return lines.join("\n");
+}
+
 // ---- 1. 交接单（优先级最高）
 const handoffDir = join(cwd, "docs", "handoff");
-let handoffLine = "";
+let handoffBlock = "";
 if (existsSync(handoffDir)) {
   const notes = readdirSync(handoffDir, { withFileTypes: true })
     .filter(
@@ -25,17 +59,33 @@ if (existsSync(handoffDir)) {
     .map((d) => d.name)
     .sort()
     .reverse();
+
   if (notes.length > 0) {
-    handoffLine =
-      `[citybuddy] ⭐ 有交接单：docs/handoff/${notes[0]}\n` +
-      `         先读它再动手（从「三十秒版」开始）。\n`;
+    const name = notes[0];
+    const relPath = `docs/handoff/${name}`;
+    let summary = null;
+    try {
+      summary = extractSummary(readFileSync(join(handoffDir, name), "utf8"));
+    } catch {
+      summary = null;
+    }
+
+    handoffBlock =
+      `[citybuddy] ⭐ 有交接单：${relPath}\n` +
+      `         先读它再动手（从「三十秒版」开始）。`;
+    if (summary) {
+      handoffBlock += `\n         摘要：\n${summary
+        .split("\n")
+        .map((l) => `           ${l}`)
+        .join("\n")}`;
+    }
   }
 }
 
 // ---- 2. 进行中的 OpenSpec change
 const changesDir = join(cwd, "openspec", "changes");
 if (!existsSync(changesDir)) {
-  if (handoffLine) console.error(handoffLine);
+  if (handoffBlock) console.log(handoffBlock);
   process.exit(0);
 }
 
@@ -50,8 +100,8 @@ const dirs = readdirSync(changesDir, { withFileTypes: true })
   .map((d) => d.name);
 
 if (dirs.length === 0) {
-  if (handoffLine) console.error(handoffLine);
-  console.error(
+  if (handoffBlock) console.log(handoffBlock);
+  console.log(
     "[citybuddy] 当前没有进行中的 OpenSpec change。新需求请用 /spec 开一个。",
   );
   process.exit(0);
@@ -71,8 +121,8 @@ for (const d of dirs) {
   lines.push(`  - ${d}（任务 ${done}/${total}）`);
 }
 
-if (handoffLine) console.error(handoffLine);
-console.error(
+if (handoffBlock) console.log(handoffBlock);
+console.log(
   `[citybuddy] 进行中的 change：\n${lines.join("\n")}\n下一步：读 openspec/changes/<id>/proposal.md 与 tasks.md。`,
 );
 process.exit(0);
