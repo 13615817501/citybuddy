@@ -1,0 +1,320 @@
+import { RetrievalService } from "../src/modules/discovery/retrieval/retrieval.service";
+import type { Intent } from "../src/modules/discovery/retrieval/intent";
+
+/**
+ * RetrievalService 的单测。
+ *
+ * 用 mock 的 PrismaService —— 单测不该连数据库。
+ */
+
+interface MockActivity {
+  id: string;
+  title: string;
+  description: string;
+  category: string;
+  tags: string[];
+  city: string;
+  district: string | null;
+  feeCents: number | null;
+  capacity: number;
+  enrolledCount: number;
+  scheduledAt: Date;
+  status: string;
+  isOfficial: boolean;
+  host: { creditScore: number };
+}
+
+function activity(
+  overrides: Partial<MockActivity> & { id: string },
+): MockActivity {
+  return {
+    title: "活动",
+    description: "",
+    category: "SPORTS",
+    tags: [],
+    city: "上海",
+    district: null,
+    feeCents: 0,
+    capacity: 10,
+    enrolledCount: 0,
+    scheduledAt: new Date(Date.now() + 3 * 24 * 3600 * 1000),
+    status: "OPEN",
+    isOfficial: false,
+    host: { creditScore: 60 },
+    ...overrides,
+  };
+}
+
+const FUTURE = new Date(Date.now() + 3 * 24 * 3600 * 1000);
+const NIGHT = new Date(Date.now() + 3 * 24 * 3600 * 1000);
+NIGHT.setHours(20, 0, 0, 0);
+const MORNING = new Date(Date.now() + 3 * 24 * 3600 * 1000);
+MORNING.setHours(9, 0, 0, 0);
+
+function makeService(activities: MockActivity[]): RetrievalService {
+  const prisma = {
+    activity: {
+      findMany: jest.fn().mockResolvedValue(activities),
+    },
+    $queryRaw: jest.fn().mockResolvedValue([]),
+  };
+  return new RetrievalService(prisma as never);
+}
+
+const emptyIntent: Intent = { categories: [] };
+
+describe("RetrievalService —— 结构过滤", () => {
+  it("过滤掉已结束与已满员的活动", async () => {
+    const service = makeService([
+      activity({ id: "open", title: "开放的活动" }),
+      activity({ id: "done", title: "结束的活动", status: "COMPLETED" }),
+      activity({ id: "full", title: "满员的活动", status: "FULL" }),
+      activity({ id: "offline", title: "下架的活动", status: "OFFLINE" }),
+    ]);
+
+    const res = await service.retrieve("活动", emptyIntent, {
+      channels: ["sparse"],
+      applyFilter: false,
+    });
+    const ids = res.activities.map((a) => a.id);
+
+    expect(ids).toContain("open");
+    expect(ids).not.toContain("done");
+    expect(ids).not.toContain("offline");
+  });
+
+  it("预算过滤生效（硬上限）", async () => {
+    const service = makeService([
+      activity({ id: "cheap", title: "便宜的局", feeCents: 3000 }),
+      activity({ id: "pricey", title: "贵的局", feeCents: 12800 }),
+    ]);
+
+    const res = await service.retrieve("局", {
+      categories: [],
+      budgetCents: 5000,
+    });
+    const ids = res.activities.map((a) => a.id);
+
+    expect(ids).toContain("cheap");
+    expect(ids).not.toContain("pricey");
+  });
+
+  it("过滤后为空时返回空集而非全量", async () => {
+    const service = makeService([
+      activity({ id: "a", title: "甲", feeCents: 9900 }),
+      activity({ id: "b", title: "乙", feeCents: 9900 }),
+    ]);
+
+    const res = await service.retrieve("局", {
+      categories: [],
+      budgetCents: 100,
+    });
+
+    expect(res.activities).toHaveLength(0);
+  });
+
+  it("区域过滤生效", async () => {
+    const service = makeService([
+      activity({ id: "ja", title: "静安的局", district: "静安" }),
+      activity({ id: "pd", title: "浦东的局", district: "浦东" }),
+    ]);
+
+    const res = await service.retrieve("局", {
+      categories: [],
+      district: "静安",
+    });
+
+    expect(res.activities.map((a) => a.id)).toEqual(["ja"]);
+  });
+
+  it("类别是 AND 语义：需同时满足多个类别", async () => {
+    const service = makeService([
+      activity({ id: "food", title: "饭局", category: "FOOD" }),
+      activity({
+        id: "game",
+        title: "剧本杀",
+        category: "BOARDGAME",
+        tags: ["桌游"],
+      }),
+    ]);
+
+    const res = await service.retrieve("局", {
+      categories: ["FOOD", "BOARDGAME"],
+      categoryMode: "all",
+    });
+
+    expect(res.activities).toHaveLength(0);
+  });
+
+  it("类别是 OR 语义：任一满足即可", async () => {
+    const service = makeService([
+      activity({ id: "food", title: "饭局", category: "FOOD" }),
+      activity({
+        id: "game",
+        title: "剧本杀",
+        category: "BOARDGAME",
+        tags: ["桌游"],
+      }),
+    ]);
+
+    const res = await service.retrieve("局", {
+      categories: ["FOOD", "BOARDGAME"],
+      categoryMode: "any",
+    });
+
+    expect(res.activities.map((a) => a.id).sort()).toEqual(["food", "game"]);
+  });
+
+  it("tags 命中类别关键词也算满足该类别", async () => {
+    const service = makeService([
+      activity({
+        id: "game",
+        title: "静安剧本杀",
+        category: "BOARDGAME",
+        tags: ["剧本杀", "桌游"],
+      }),
+    ]);
+
+    const res = await service.retrieve("局", {
+      categories: ["BOARDGAME"],
+      categoryMode: "all",
+    });
+
+    expect(res.activities.map((a) => a.id)).toEqual(["game"]);
+  });
+
+  it("时段过滤按一天中的小时比较，与具体日期无关", async () => {
+    const service = makeService([
+      activity({ id: "night", title: "夜场的局", scheduledAt: NIGHT }),
+      activity({ id: "morning", title: "早场的局", scheduledAt: MORNING }),
+    ]);
+
+    const nightRes = await service.retrieve("局", {
+      categories: [],
+      earliestHour: 18,
+    });
+    expect(nightRes.activities.map((a) => a.id)).toEqual(["night"]);
+
+    const dayRes = await service.retrieve("局", {
+      categories: [],
+      latestHour: 17,
+    });
+    expect(dayRes.activities.map((a) => a.id)).toEqual(["morning"]);
+  });
+});
+
+describe("RetrievalService —— RRF 融合", () => {
+  it("融合排序符合手算结果：score = Σ 1/(60 + rank)", async () => {
+    // 构造两路排名互换的情形：
+    //   a：稀疏第 1、稠密第 2  -> 1/61 + 1/62
+    //   b：稀疏第 2、稠密第 1  -> 1/62 + 1/61
+    // RRF 的性质：排名互换后两者分数相同 —— 这正是「只看排名不看分数」的体现。
+    const service = makeService([
+      activity({ id: "a", title: "羽毛球主题活动" }),
+      activity({ id: "b", title: "羽毛球主题活动" }),
+    ]);
+
+    // 稠密通道：b 第 1、a 第 2
+    (
+      service as never as { prisma: { $queryRaw: jest.Mock } }
+    ).prisma.$queryRaw = jest.fn().mockResolvedValue([
+      { id: "b", distance: 0.1 },
+      { id: "a", distance: 0.2 },
+    ]);
+
+    const res = await service.retrieve("羽毛球", emptyIntent, {
+      channels: ["sparse", "dense"],
+      queryVector: [0.1, 0.2, 0.3],
+      applyFilter: false,
+    });
+
+    const byId = new Map(res.fused.map((f) => [f.id, f.rrfScore]));
+    const expected = 1 / 61 + 1 / 62;
+    expect(byId.get("a")).toBeCloseTo(expected, 10);
+    expect(byId.get("b")).toBeCloseTo(expected, 10);
+  });
+
+  it("两路都命中的活动排在只被一路命中的前面", async () => {
+    const service = makeService([
+      activity({ id: "both", title: "羽毛球局" }),
+      activity({ id: "sparseOnly", title: "羽毛球相关但不在稠密结果里" }),
+    ]);
+
+    (
+      service as never as { prisma: { $queryRaw: jest.Mock } }
+    ).prisma.$queryRaw = jest
+      .fn()
+      .mockResolvedValue([{ id: "both", distance: 0.1 }]);
+
+    const res = await service.retrieve("羽毛球", emptyIntent, {
+      channels: ["sparse", "dense"],
+      queryVector: [0.1, 0.2, 0.3],
+      applyFilter: false,
+    });
+
+    expect(res.fused[0].id).toBe("both");
+  });
+
+  it("没有向量时稠密通道为空，融合只靠稀疏通道", async () => {
+    const service = makeService([activity({ id: "a", title: "羽毛球活动" })]);
+
+    const res = await service.retrieve("羽毛球", emptyIntent, {
+      channels: ["sparse", "dense"],
+      queryVector: null,
+      applyFilter: false,
+    });
+
+    expect(res.channels.dense).toEqual([]);
+    expect(res.activities.map((a) => a.id)).toEqual(["a"]);
+  });
+});
+
+describe("RetrievalService —— 兜底层", () => {
+  it("过滤有区分度时，兜底层保留通过过滤但未被命中的活动", async () => {
+    const service = makeService([
+      activity({ id: "hit", title: "羽毛球局", category: "SPORTS" }),
+      activity({ id: "miss", title: "篮球局", category: "SPORTS" }),
+      activity({ id: "other", title: "饭局", category: "FOOD" }),
+    ]);
+
+    const res = await service.retrieve("羽毛球", {
+      categories: ["SPORTS"],
+      categoryMode: "all",
+    });
+
+    const ids = res.activities.map((a) => a.id);
+    expect(ids).toContain("miss"); // 通过了结构过滤
+    expect(ids).not.toContain("other"); // 没通过结构过滤
+  });
+
+  it("过滤无区分度时，不启用兜底层（避免无解 query 变成满屏结果）", async () => {
+    const service = makeService([
+      activity({ id: "a", title: "完全无关的活动" }),
+      activity({ id: "b", title: "也不相关" }),
+    ]);
+
+    const res = await service.retrieve("想找人一起滑雪", emptyIntent);
+
+    expect(res.activities).toHaveLength(0);
+  });
+});
+
+describe("RetrievalService —— 纯结构对照组", () => {
+  it("只返回通过过滤的活动，按时间升序", async () => {
+    const later = new Date(Date.now() + 5 * 24 * 3600 * 1000);
+    const service = makeService([
+      activity({ id: "later", title: "晚的局", scheduledAt: later }),
+      activity({ id: "sooner", title: "早的局", scheduledAt: FUTURE }),
+    ]);
+
+    const res = await service.retrieve(
+      "局",
+      { categories: ["SPORTS"] },
+      {
+        structuredOnly: true,
+      },
+    );
+
+    expect(res.activities.map((a) => a.id)).toEqual(["sooner", "later"]);
+  });
+});

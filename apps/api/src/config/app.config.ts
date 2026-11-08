@@ -32,6 +32,29 @@ export const envSchema = z.object({
  */
 export type DurationString = `${number}${"s" | "m" | "h" | "d"}`;
 
+/**
+ * 用 Zod 校验环境变量。
+ *
+ * **不能用 ConfigModule 的 `validationSchema` 选项** —— 那个选项只接受 Joi schema
+ * （NestJS 内部会调 `validationSchema.validate(config)`）。传 Zod schema 进去，
+ * 启动时会抛 `options.validationSchema.validate is not a function`，应用根本起不来。
+ *
+ * `validate` 选项接受一个自定义校验函数，正好用来接 Zod。
+ * 校验失败时抛错 -> NestJS 启动失败，配置缺失不会拖到运行时才炸。
+ */
+export function validateEnv(
+  config: Record<string, unknown>,
+): Record<string, unknown> {
+  const parsed = envSchema.safeParse(config);
+  if (!parsed.success) {
+    const issues = parsed.error.issues
+      .map((i) => `  ${i.path.join(".") || "(root)"}: ${i.message}`)
+      .join("\n");
+    throw new Error(`环境变量校验失败：\n${issues}`);
+  }
+  return parsed.data;
+}
+
 export const appConfig = registerAs("app", () => ({
   port: parseInt(process.env.API_PORT ?? "3000", 10),
   apiPrefix: process.env.API_PREFIX ?? "/api/v1",

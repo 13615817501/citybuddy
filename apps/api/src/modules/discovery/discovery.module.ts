@@ -1,12 +1,11 @@
 import { Module } from "@nestjs/common";
-import { ActivityModule } from "../activity/activity.module";
 import { DiscoveryController } from "./discovery.controller";
 import { DiscoveryService } from "./discovery.service";
+import { RetrievalService } from "./retrieval/retrieval.service";
 
 @Module({
-  imports: [ActivityModule],
   controllers: [DiscoveryController],
-  providers: [DiscoveryService],
+  providers: [DiscoveryService, RetrievalService],
   exports: [DiscoveryService],
 })
 export class DiscoveryModule {}
