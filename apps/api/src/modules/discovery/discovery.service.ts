@@ -5,6 +5,13 @@ import type { Activity } from "@citybuddy/shared";
 import { PrismaService } from "../../prisma/prisma.service";
 import { toActivity } from "../activity/activity.service";
 import type { ActivityRow } from "../activity/activity.repository";
+import {
+  parseAiEmbeddingResponse,
+  parseAiIntentResponse,
+  parseAiReasonResponse,
+  toIntent,
+  toReasonMap,
+} from "./ai-contract";
 import type { DiscoverDto } from "./dto/discovery.dto";
 import { extractIntentByRules } from "./retrieval/intent";
 import type { Intent } from "./retrieval/intent";
@@ -13,26 +20,6 @@ import type {
   ActivityRow as RetrievalActivityRow,
   ChannelHit,
 } from "./retrieval/retrieval.service";
-
-/**
- * AI 服务返回的匹配结果。
- *
- * 字段名是 snake_case —— 服务间契约由 AI 服务的 Pydantic 模型定义，
- * 这边用类型断言对齐（跨进程 HTTP 契约不在 packages/shared 的管辖范围内）。
- */
-interface AiReasonResult {
-  /** 候选 activityId -> 匹配理由 */
-  reasons: Record<string, string>;
-  summary: string;
-  degraded: boolean;
-}
-
-/** AI 服务返回的意图提取结果。 */
-interface AiIntentResult {
-  intent: Intent;
-  source: "llm" | "rules";
-  degraded: boolean;
-}
 
 export interface DiscoveryResult {
   items: Array<
@@ -54,6 +41,18 @@ export interface DiscoveryResult {
 
 /** AI 服务整体超时预算（毫秒）。PRD 要求匹配接口 3 秒内，超时降级。 */
 const AI_TIMEOUT_MS = 5000;
+
+/**
+ * 意图提取结果。
+ *
+ * `intent` 已经过 `ai-contract` 落到 API 内部的 `Intent` 形状，
+ * 下游（检索层、日志、前端）不再关心 AI 服务那边是 snake_case 还是 camelCase。
+ */
+interface IntentResult {
+  intent: Intent;
+  source: "llm" | "rules";
+  degraded: boolean;
+}
 
 /**
  * 冷启动阈值：候选少于这个数时启用「官方活动与高信用分优先」排序。
@@ -222,11 +221,11 @@ export class DiscoveryService {
    * 降级是**产品要求**（AI 不可用时匹配功能不能整体不可用），
    * 不是异常处理的副作用。规则版的短板写在 `retrieval/intent.ts` 里。
    */
-  private async extractIntent(query: string): Promise<AiIntentResult> {
+  private async extractIntent(query: string): Promise<IntentResult> {
     const knownDistricts = await this.knownDistricts();
 
     try {
-      const payload = await this.callAi<AiIntentResult>("/discovery/intent", {
+      const payload = await this.callAi("/discovery/intent", {
         query,
         known_categories: [
           "sports",
@@ -240,11 +239,10 @@ export class DiscoveryService {
         known_districts: knownDistricts,
       });
 
-      if (!payload?.intent) throw new Error("ai-service returned no intent");
+      const parsed = parseAiIntentResponse(payload);
       return {
-        intent: this.normalizeIntent(payload.intent),
-        source: payload.source ?? "llm",
-        degraded: payload.degraded ?? false,
+        ...parsed,
+        intent: toIntent(parsed.intent),
       };
     } catch (error) {
       this.logger.warn(
@@ -258,26 +256,6 @@ export class DiscoveryService {
         degraded: true,
       };
     }
-  }
-
-  /** 把 AI 服务返回的意图规整成 `Intent` 形状（缺字段补默认值）。 */
-  private normalizeIntent(
-    raw: Partial<Intent> & { categories?: string[] },
-  ): Intent {
-    const categories = (raw.categories ?? []).map((c) => c.toUpperCase());
-    const intent: Intent = {
-      categories,
-      categoryMode: raw.categoryMode ?? "all",
-    };
-    if (raw.district) intent.district = raw.district;
-    if (typeof raw.budgetCents === "number")
-      intent.budgetCents = raw.budgetCents;
-    if (typeof raw.earliestHour === "number")
-      intent.earliestHour = raw.earliestHour;
-    if (typeof raw.latestHour === "number") intent.latestHour = raw.latestHour;
-    if (raw.dateFrom) intent.dateFrom = raw.dateFrom;
-    if (raw.dateTo) intent.dateTo = raw.dateTo;
-    return intent;
   }
 
   private async knownDistricts(): Promise<string[]> {
@@ -299,9 +277,13 @@ export class DiscoveryService {
   private async generateReasons(
     query: string,
     candidates: RetrievalActivityRow[],
-  ): Promise<AiReasonResult> {
+  ): Promise<{
+    reasons: Record<string, string>;
+    summary: string;
+    degraded: boolean;
+  }> {
     try {
-      const payload = await this.callAi<AiReasonResult>("/discovery/reason", {
+      const payload = await this.callAi("/discovery/reason", {
         query,
         candidates: candidates.map((row) => ({
           activity_id: row.id,
@@ -317,20 +299,17 @@ export class DiscoveryService {
         })),
       });
 
+      const parsed = parseAiReasonResponse(payload);
       const allowed = new Set(candidates.map((c) => c.id));
-      const reasons: Record<string, string> = {};
-      for (const [id, reason] of Object.entries(payload?.reasons ?? {})) {
-        if (!allowed.has(id)) {
-          this.logger.warn(`discovery.reason-unknown-candidate id=${id}`);
-          continue;
-        }
-        reasons[id] = reason;
+      const { reasons, unknownIds } = toReasonMap(parsed.reasons, allowed);
+      for (const id of unknownIds) {
+        this.logger.warn(`discovery.reason-unknown-candidate id=${id}`);
       }
 
       return {
         reasons,
-        summary: payload?.summary ?? "",
-        degraded: payload?.degraded ?? false,
+        summary: parsed.summary,
+        degraded: parsed.degraded,
       };
     } catch (error) {
       this.logger.warn(
@@ -373,11 +352,8 @@ export class DiscoveryService {
   /** 查询向量。AI 服务不可用时返回 null（稠密通道缺席，不影响其余链路）。 */
   private async embedQuery(query: string): Promise<number[] | null> {
     try {
-      const payload = await this.callAi<{ vectors?: number[][] }>(
-        "/embedding",
-        { texts: [query] },
-      );
-      const vector = payload?.vectors?.[0];
+      const payload = await this.callAi("/embedding", { texts: [query] });
+      const vector = parseAiEmbeddingResponse(payload).vectors[0];
       return Array.isArray(vector) ? vector : null;
     } catch (error) {
       this.logger.warn(
@@ -391,8 +367,14 @@ export class DiscoveryService {
 
   // -------------------------------------------------------------- AI 调用
 
-  /** 调 AI 微服务；超时即视为不可用。 */
-  private async callAi<T>(path: string, body: unknown): Promise<T> {
+  /**
+   * 调 AI 微服务；超时即视为不可用。
+   *
+   * 返回 `unknown` 而不是泛型 `T` —— 响应的形状由调用方通过 `ai-contract`
+   * 显式解析，不在这里做类型断言。断言等于把「两端契约对不上」这件事藏起来，
+   * 而这类不匹配的失败方式恰恰是**静默失效**。
+   */
+  private async callAi(path: string, body: unknown): Promise<unknown> {
     const baseUrl = this.config.get<string>(
       "app.aiServiceUrl",
       "http://localhost:8000",
@@ -412,7 +394,7 @@ export class DiscoveryService {
     if (!res.ok) {
       throw new Error(`ai-service ${path} responded ${res.status}`);
     }
-    return (await res.json()) as T;
+    return (await res.json()) as unknown;
   }
 
   // -------------------------------------------------------------- 匹配日志
