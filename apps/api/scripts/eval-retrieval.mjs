@@ -1,10 +1,10 @@
 /**
  * 检索评测器 —— 跑评测集，输出各召回策略的指标与对比表。
  *
- * 用法：
- *   pnpm --filter @citybuddy/api exec node scripts/eval-retrieval.mjs
- *   pnpm --filter @citybuddy/api exec node scripts/eval-retrieval.mjs --channels=structured,sparse
- *   pnpm --filter @citybuddy/api exec node scripts/eval-retrieval.mjs --save
+ * 用法（必须用 tsx —— 本脚本 import 了 TS 模块）：
+ *   pnpm --filter @citybuddy/api eval
+ *   pnpm --filter @citybuddy/api eval -- --channels=structured,sparse
+ *   pnpm --filter @citybuddy/api eval -- --save
  *
  * 通道说明：
  *   structured  结构化过滤（SQL 精确匹配）
@@ -18,27 +18,41 @@
  *   NDCG@10    整体排序质量（越靠前权重越高）
  *   误召回     期望为空的用例里，返回了多少条无关结果
  */
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-import { join } from 'node:path';
-import { PrismaClient } from '@prisma/client';
-import { RetrievalService } from '../src/modules/discovery/retrieval/retrieval.service';
-import { extractIntentByRules } from '../src/modules/discovery/retrieval/intent';
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { PrismaClient } from "@prisma/client";
+import { RetrievalService } from "../src/modules/discovery/retrieval/retrieval.service";
+import { extractIntentByRules } from "../src/modules/discovery/retrieval/intent";
+
+// 路径以脚本自身位置推算，不依赖 cwd —— 从仓库根或 apps/api 跑都一样。
+// 注意：本脚本 import 了 TS 模块，必须用 tsx 跑（见 package.json 的 eval 脚本）。
+const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = join(SCRIPT_DIR, "..", "..", "..");
 
 const prisma = new PrismaClient();
 const args = process.argv.slice(2);
 const argValue = (name) =>
-  args.find((a) => a.startsWith(`--${name}=`))?.split('=').slice(1).join('=');
+  args
+    .find((a) => a.startsWith(`--${name}=`))
+    ?.split("=")
+    .slice(1)
+    .join("=");
 
 const TOP_K = 10;
 const QUERIES = JSON.parse(
-  readFileSync(join(process.cwd(), '..', '..', 'evals', 'queries.json'), 'utf8'),
+  readFileSync(join(REPO_ROOT, "evals", "queries.json"), "utf8"),
 ).queries;
 
 const retrieval = new RetrievalService(prisma);
 
-const districts = [...new Set((await prisma.activity.findMany({ select: { district: true } }))
-  .map((a) => a.district)
-  .filter(Boolean))];
+const districts = [
+  ...new Set(
+    (await prisma.activity.findMany({ select: { district: true } }))
+      .map((a) => a.district)
+      .filter(Boolean),
+  ),
+];
 
 // ---------------------------------------------------------------- 指标
 
@@ -91,18 +105,18 @@ function evaluate(rankedIds, expectedIds) {
 
 /** 策略 -> 要跑的通道组合 */
 const STRATEGIES = {
-  'structured': ['structured'],
-  'sparse': ['sparse'],
-  'dense': ['dense'],
-  'hybrid-structured-sparse': ['structured', 'sparse'],
-  'hybrid-all': ['structured', 'sparse', 'dense'],
+  structured: ["structured"],
+  sparse: ["sparse"],
+  dense: ["dense"],
+  "hybrid-structured-sparse": ["structured", "sparse"],
+  "hybrid-all": ["structured", "sparse", "dense"],
 };
 
-const requested = argValue('channels');
+const requested = argValue("channels");
 const strategies = requested
   ? Object.fromEntries(
-      requested.split(',').map((name) => {
-        const key = name === 'hybrid' ? 'hybrid-all' : name;
+      requested.split(",").map((name) => {
+        const key = name === "hybrid" ? "hybrid-all" : name;
         return [name, STRATEGIES[key] ?? [name]];
       }),
     )
@@ -123,17 +137,18 @@ for (const [name, channels] of Object.entries(strategies)) {
 
   const n = rows.length;
   const avg = (k) => rows.reduce((s, r) => s + r[k], 0) / n;
-  const noMatchRows = rows.filter((r) => r.falsePositives > 0 && !r.recall && r.falsePositives > 0);
-  const noMatchCases = QUERIES.filter((q) => q.expectedActivityIds.length === 0);
+  const noMatchCases = QUERIES.filter(
+    (q) => q.expectedActivityIds.length === 0,
+  );
   const noMatchFalsePositive = noMatchCases.reduce((s, q) => {
     const row = rows.find((r) => r.id === q.id);
     return s + (row ? row.falsePositives : 0);
   }, 0);
 
   results[name] = {
-    avgRecall: avg('recall'),
-    avgMrr: avg('mrr'),
-    avgNdcg: avg('ndcg'),
+    avgRecall: avg("recall"),
+    avgMrr: avg("mrr"),
+    avgNdcg: avg("ndcg"),
     noMatchFalsePositive,
     totalFalsePositives: rows.reduce((s, r) => s + r.falsePositives, 0),
   };
@@ -142,11 +157,11 @@ for (const [name, channels] of Object.entries(strategies)) {
 
 // ---------------------------------------------------------------- 报告
 
-console.log('\n检索策略对比（评测集 ' + QUERIES.length + ' 条）\n');
+console.log("\n检索策略对比（评测集 " + QUERIES.length + " 条）\n");
 console.log(
-  '  策略                    Recall@10   MRR     NDCG@10   无解误召回   总误召回',
+  "  策略                    Recall@10   MRR     NDCG@10   无解误召回   总误召回",
 );
-console.log('  ' + '─'.repeat(76));
+console.log("  " + "─".repeat(76));
 for (const [name, r] of Object.entries(results)) {
   console.log(
     `  ${name.padEnd(22)}  ${r.avgRecall.toFixed(3)}       ${r.avgMrr.toFixed(3)}   ${r.avgNdcg.toFixed(3)}     ${r.noMatchFalsePositive}/${QUERIES.filter((q) => !q.expectedActivityIds.length).length}         ${r.totalFalsePositives}`,
@@ -163,16 +178,20 @@ for (const q of QUERIES) {
     tagStats[tag].n += 1;
   }
 }
-console.log('\n  按用例类型看召回（以第一组策略为准）:');
-for (const [tag, s] of Object.entries(tagStats).sort((a, b) => a[1].recall / a[1].n - b[1].recall / b[1].n)) {
-  const bar = '█'.repeat(Math.round((s.recall / s.n) * 20)).padEnd(20, '░');
-  console.log(`    ${tag.padEnd(24)} ${bar} ${(s.recall / s.n).toFixed(2)} (${s.n} 条)`);
+console.log("\n  按用例类型看召回（以第一组策略为准）:");
+for (const [tag, s] of Object.entries(tagStats).sort(
+  (a, b) => a[1].recall / a[1].n - b[1].recall / b[1].n,
+)) {
+  const bar = "█".repeat(Math.round((s.recall / s.n) * 20)).padEnd(20, "░");
+  console.log(
+    `    ${tag.padEnd(24)} ${bar} ${(s.recall / s.n).toFixed(2)} (${s.n} 条)`,
+  );
 }
 
 // 落盘
-if (args.includes('--save')) {
+if (args.includes("--save")) {
   const stamp = new Date().toISOString().slice(0, 10);
-  const dir = join(process.cwd(), '..', '..', 'evals', 'results');
+  const dir = join(REPO_ROOT, "evals", "results");
   mkdirSync(dir, { recursive: true });
   const file = join(dir, `${stamp}-retrieval.json`);
   writeFileSync(
@@ -182,7 +201,7 @@ if (args.includes('--save')) {
       null,
       2,
     ),
-    'utf8',
+    "utf8",
   );
   console.log(`\n结果已写入 ${file}`);
 }

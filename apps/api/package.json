@@ -14,7 +14,10 @@
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:e2e": "jest --config ./test/jest-e2e.json --passWithNoTests",
-    "codegen": "tsx scripts/generate-openapi.ts"
+    "codegen": "tsx scripts/generate-openapi.ts",
+    "eval": "tsx scripts/eval-retrieval.mjs",
+    "eval:baseline": "tsx scripts/eval-baseline.mjs",
+    "eval:check": "tsx scripts/check-eval-queries.mjs"
   },
   "dependencies": {
     "@citybuddy/shared": "workspace:*",

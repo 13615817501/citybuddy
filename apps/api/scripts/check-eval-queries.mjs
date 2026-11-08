@@ -1,14 +1,19 @@
 /**
  * 校验评测集里的 activityId 都真实存在于库中。
- * 用法：pnpm --filter @citybuddy/api exec node scripts/check-eval-queries.mjs
+ * 用法：pnpm --filter @citybuddy/api eval:check
  */
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { PrismaClient } from '@prisma/client';
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { PrismaClient } from "@prisma/client";
+
+// 路径以脚本自身位置推算，不依赖 cwd
+const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = join(SCRIPT_DIR, "..", "..", "..");
 
 const prisma = new PrismaClient();
 const data = JSON.parse(
-  readFileSync(join(process.cwd(), '..', '..', 'evals', 'queries.json'), 'utf8'),
+  readFileSync(join(REPO_ROOT, "evals", "queries.json"), "utf8"),
 );
 
 const allIds = data.queries.flatMap((q) => q.expectedActivityIds);
