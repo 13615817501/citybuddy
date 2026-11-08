@@ -16,9 +16,21 @@
  * 约定：见 harness/conventions/session-handoff.md
  */
 import { readdirSync, existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const cwd = process.cwd();
+/**
+ * 仓库根目录 —— 按脚本自身位置推算，不依赖 cwd。
+ *
+ * 为什么不用 process.cwd()：钩子的执行目录不保证是仓库根
+ * （VSCode 扩展、其它 IDE 适配层都可能不同）。cwd 一旦对不上，
+ * `docs/handoff/` 与 `openspec/changes/` 就都找不到，钩子静默失效 ——
+ * 而失效的表现是「一切正常，只是提示不见了」，极难察觉。
+ *
+ * 与 apps/api/scripts/eval-retrieval.mjs 用的是同一套写法，保持一致。
+ */
+const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = join(SCRIPT_DIR, "..", "..");
 
 /**
  * 抽取交接单的「三十秒版」小节。
@@ -49,7 +61,7 @@ function extractSummary(text) {
 }
 
 // ---- 1. 交接单（优先级最高）
-const handoffDir = join(cwd, "docs", "handoff");
+const handoffDir = join(REPO_ROOT, "docs", "handoff");
 let handoffBlock = "";
 if (existsSync(handoffDir)) {
   const notes = readdirSync(handoffDir, { withFileTypes: true })
@@ -83,7 +95,7 @@ if (existsSync(handoffDir)) {
 }
 
 // ---- 2. 进行中的 OpenSpec change
-const changesDir = join(cwd, "openspec", "changes");
+const changesDir = join(REPO_ROOT, "openspec", "changes");
 if (!existsSync(changesDir)) {
   if (handoffBlock) console.log(handoffBlock);
   process.exit(0);
