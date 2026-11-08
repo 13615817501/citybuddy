@@ -19,9 +19,12 @@
 > **但这带来一个后果：AI 服务目前只做「意图提取 + 理由生成」，不做召回。**
 > 因此本文件的 2.x / 3.x 任务需要重述，4.x 的落点也变了。
 >
-> **更关键的是：`retrieval.service.ts` 目前只被评测脚本使用，`/discovery` 端点还没接上它** ——
+> **更关键的是：`retrieval.service.ts` 之前只被评测脚本使用，`/discovery` 端点还没接上它** ——
 > 端点走的仍是「`activityRepository.findForFallback` 取候选 → 转发 AI 服务打分」的旧路径。
-> 所以 7.1 尚未真正打通，4.x 的召回能力还没进到端到端链路里。
+> **这一条已在 `fe21a44` 修掉**：端点现在走三路召回 + RRF。
+> 但紧接着踩到了第二个坑 —— **API ↔ AI 服务的契约错配**（字段名、理由的数组/map、时间语义），
+> 症状是「预算与时段被静默丢弃、理由全空」；已在 `apps/api/src/modules/discovery/ai-contract.ts`
+> 用显式解析层修掉，缺字段直接抛错（详见 `docs/notes/pitfalls.md` 2026-11-08 两条）。
 
 勾选状态按**实际验证过**的来，没验证的一律留空。
 
@@ -52,12 +55,18 @@
 > 后者是**规则版基线**（评测器用），前者是**LLM 版**（线上用），两者输出结构必须一致，
 > 否则评测跑的是规则版、线上跑的是 LLM 版，对比表就失去意义。
 
-- [ ] 2.1 [P0] 定义意图结构：`{ category, district, date, budgetCents, vibe }`，用 tool use 约束输出 —— 验证：模型返回能被 schema 校验，非法输出报错而非静默接受
-      —— **待做：需与 `retrieval/intent.ts` 的 `Intent` 类型逐字段对齐**
-- [ ] 2.2 [P0] 写 `find-activity.md` prompt（版本化，含意图提取说明与 few-shot） —— 验证：prompt 文件头带 `id/version/updated`
-      —— **已有 v1，但写的是「AI 自己三路打分」，与现在的「召回在 API 侧、LLM 只做意图+理由」不符 —— 需要改版**
-- [ ] 2.3 [P0] 单测：预算/时间/地点/氛围被正确提取 —— 验证：`pytest` 通过，覆盖 ≥6 个提取场景
-      —— **待做：现有 `test_discovery.py` 只覆盖降级与白名单，没有意图提取的提取断言**
+- [x] 2.1 [P0] 定义意图结构：`{ category, district, date, budgetCents, vibe }`，用 tool use 约束输出 —— 验证：模型返回能被 schema 校验，非法输出报错而非静默接受
+      —— **实际：与 `retrieval/intent.ts` 的 `Intent` 逐字段对齐（`categories` + `categoryMode`/`district`/`budgetCents`/`earliestHour`/`latestHour`）。
+      结构定义在 AI 服务的 `app/schemas/intent.py`（Pydantic）+ `apps/api/src/modules/discovery/ai-contract.ts`（显式解析层）；
+      非法输出（如小时越界 25）→ `InvalidIntentOutput` → 降级到规则版，不静默接受。
+      `Intent.dateFrom/dateTo` 两侧都没有生产者，属未落地字段，暂不进契约**
+- [x] 2.2 [P0] 写 `find-activity.md` prompt（版本化，含意图提取说明与 few-shot） —— 验证：prompt 文件头带 `id/version/updated`
+      —— **实际：按「召回在 API 侧、LLM 只做意图+理由」拆成两个版本化 prompt ——
+      `extract-intent.md`（v2，意图提取）与 `generate-reason.md`（v1，理由生成）；
+      旧的 `find-activity.md`（AI 自己三路打分）已删除**
+- [x] 2.3 [P0] 单测：预算/时间/地点/氛围被正确提取 —— 验证：`pytest` 通过，覆盖 ≥6 个提取场景
+      —— **实际：`tests/test_intent.py` 覆盖 17 个场景（预算硬上限/中文数字/模糊量词/AND/OR 语义/晚上→18 点/白天→17 点/
+      相对日期不转区间/白名单丢弃/非法结构降级/小时越界降级），`uv run pytest` 39 passed**
 
 ## 3. 向量通道（语义）
 
@@ -104,12 +113,17 @@
 
 ## 5. 理由生成与幻觉防护
 
-- [ ] 5.1 [P0] 理由生成：LLM 基于候选生成人类可读理由 —— 验证：理由含具体信息（类别/时间/地点/距离/费用）
-      —— **AI 服务已有实现，但候选来源仍是旧的 `findForFallback`，未接 4.x 的融合结果**
+- [x] 5.1 [P0] 理由生成：LLM 基于候选生成人类可读理由 —— 验证：理由含具体信息（类别/时间/地点/距离/费用）
+      —— **实际：候选来源已接 4.x 的融合结果（`discovery.service.ts` 传 `topCandidates`），
+      理由含类别/时间/地点/费用。距离暂缺 —— 用户位置在本模块没有数据源（`distance_m` 恒为 null），
+      等 0004 账号有位置后再补**
 - [x] 5.2 [P0] 候选 ID 白名单：模型返回候选外的 activityId 直接丢弃 —— 验证：单测覆盖「返回 ghost id 被丢弃」
       —— **已实现并有单测（`test_discards_unknown_candidate_from_model`），API 侧也有一层**
-- [ ] 5.3 [P0] 事实校验：理由中的数值必须能在候选数据中找到，否则回退规则文案 —— 验证：单测覆盖「编造价格被替换」
-- [ ] 5.4 [P0] 单测：理由不得泄露用户未提供的信息（如未提及预算却出现价格） —— 验证：单测通过
+- [x] 5.3 [P0] 事实校验：理由中的数值必须能在候选数据中找到，否则回退规则文案 —— 验证：单测覆盖「编造价格被替换」
+      —— **实际：`reason.py` 的 `_check_reason` 做数值核对（费用/距离/报名人数/信用分/标题标签里的数字），
+      对不上就回退规则文案；单测覆盖「编造价格」「编造报名人数」**
+- [x] 5.4 [P0] 单测：理由不得泄露用户未提供的信息（如未提及预算却出现价格） —— 验证：单测通过
+      —— **实际：`test_reason.py` 覆盖价格泄露与距离泄露两条**
 
 ## 6. 降级与可观测
 
@@ -117,16 +131,19 @@
       —— **部分：`retrieve()` 支持 `channels` 参数切换，但端到端响应还没接 `degraded` 标记**
 - [x] 6.2 [P0] 二级降级：AI 整体不可用 → 纯 SQL 条件筛选 —— 验证：单测覆盖，5s 超时内返回
       —— **已实现（`discovery.service.ts` catch 分支 → `findForFallback`），有单测**
-- [ ] 6.3 [P0] 记录匹配日志：查询词、意图、三路原始排名与分数、融合结果、降级标记、耗时 —— 验证：日志表可查出任一匹配的完整链路
-      —— **部分：`MatchLog` 已在写（query/intent/recalls/engine/degraded/latencyMs），
-      但 recalls 里装的是 AI 返回的分数字段，不是三路各自的排名与分数**
+- [x] 6.3 [P0] 记录匹配日志：查询词、意图、三路原始排名与分数、融合结果、降级标记、耗时 —— 验证：日志表可查出任一匹配的完整链路
+      —— **实际：`MatchLog` 写 query / intent / recalls(`{channels, fused}`) / engine / degraded / latencyMs；
+      `channels` 是三路各自的 `{id, rank, score}` 命中（不是 AI 返回的分数字段），`fused` 是 RRF 融合结果**
 - [ ] 6.4 [P1] 限流：单用户单位时间上限，超限直接走结构通道 —— 验证：单测覆盖
 
 ## 7. 端到端、评测集定稿与对比表
 
 - [ ] 7.1 [P0] `POST /api/v1/discovery` 打通（NestJS → AI 服务 HTTP） —— 验证：真实请求返回带理由的活动列表
-      —— **端点存在，但走的是旧路径（`findForFallback` + AI 服务打分），
-      **未接入 4.x 的三路召回 + RRF** —— 这是本模块当前最大的缺口**
+      —— **端点已接 4.x 的三路召回 + RRF（`fe21a44`），API ↔ AI 服务的契约错配已修
+      （显式契约层 `ai-contract.ts`，缺字段抛错；意图改用「一天中的小时」；理由按数组解析）。
+      契约层已用**真实运行的 AI 服务**验证通过（意图/理由都正确落到内部形状）。
+      **仍缺最后一步：端点自身返回 500 —— 鉴权守卫的 DI bug（`JwtAuthGuard extends AuthGuard('jwt')`
+      拿不到 `Reflector`），修完守卫才能做「真实请求」的验收**
 - [x] 7.2 [P0] 用前 10 条跑通评测脚本，确认「什么算好」的口径站得住 —— 验证：10 条都能算出指标，评分标准无需临时调整
       —— **已跑通，25 条全部可算指标**
 - [ ] 7.3 [P0] **依据跑通过程中暴露的问题**，把评测集补到 50 条（补的是真实的难例，不是预先想象的） —— 验证：50 条齐备且每条都能对应到实际遇到的问题
@@ -147,7 +164,8 @@
 
 ## 完成定义
 
-- [ ] `pnpm --filter @citybuddy/api test` 与 `uv run pytest` 全绿
+- [x] `pnpm --filter @citybuddy/api test` 与 `uv run pytest` 全绿
+      —— **实际：API 75 passed（6 suites，含新增的 `ai-contract.spec.ts` 15 条）；AI 服务 39 passed**
 - [ ] `openspec validate 0003-retrieval-pipeline --type change` 通过
 - [ ] 三路对比表已产出并写进 `docs/eval/`
 - [ ] 降级路径两条都有单测覆盖
