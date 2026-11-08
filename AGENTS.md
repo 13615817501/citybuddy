@@ -6,7 +6,7 @@
 ## 0. 你是谁、在哪
 
 - 你在一个 **pnpm monorepo** 中工作，四个应用共享 `packages/` 下的契约。
-- 每次任务开始前，先读 `openspec/config.yaml`（项目上下文与写作规则）、`docs/product/prd.md`（产品意图），再读本次变更对应的 `openspec/changes/<id>/`。
+- 每次任务开始前，先看 [`docs/handoff/`](docs/handoff/README.md) 有没有交接单（有就读最新那份），再读 `openspec/config.yaml`（项目上下文与写作规则）、`docs/product/prd.md`（产品意图），再读本次变更对应的 `openspec/changes/<id>/`。
 - **没有 spec 就没有代码**：若任务涉及行为变更且找不到对应 change，先用 `/opsx:propose` 补 spec（或明确告知用户为何可跳过）。
 - **工作流命令由 OpenSpec CLI 提供**：`/opsx:propose` → `/opsx:apply` → `/opsx:archive`；`/ship` 与 `/scaffold` 是本项目自带的补充命令。
 
@@ -43,6 +43,12 @@
 3. **小步提交**：一个 change 一个分支，提交信息遵循 [`harness/conventions/git.md`](harness/conventions/git.md)。
 4. **改配置要同步改文档**：改动部署配置（compose / .env / Dockerfile / CI / schema / 接口）时，同一提交内更新描述它的文档，见 [`harness/conventions/config-docs-sync.md`](harness/conventions/config-docs-sync.md)。
 5. **验证必须真实执行**：跑测试要贴真实输出，不得声称"应该能过"。
+
+### 会话开始时
+
+先看 [`docs/handoff/`](docs/handoff/README.md) 有没有交接单 ——
+有就读最新那份，从它的「三十秒版」开始；没有就按本文件的阅读顺序来。
+写交接单与何时切会话见 [`harness/conventions/session-handoff.md`](harness/conventions/session-handoff.md)。
 
 ## 3. 硬性约束
 
