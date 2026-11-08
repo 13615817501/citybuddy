@@ -3,7 +3,7 @@ import { ConfigModule } from "@nestjs/config";
 import { APP_GUARD } from "@nestjs/core";
 import { JwtAuthGuard } from "./common/guards/jwt-auth.guard";
 import { RolesGuard } from "./common/guards/roles.guard";
-import { appConfig } from "./config/app.config";
+import { appConfig, envSchema } from "./config/app.config";
 import { databaseConfig } from "./config/database.config";
 import { PrismaModule } from "./prisma/prisma.module";
 import { ActivityModule } from "./modules/activity/activity.module";
@@ -20,7 +20,7 @@ import { HealthModule } from "./modules/health/health.module";
       cache: true,
       load: [appConfig, databaseConfig],
       envFilePath: [".env", "../../.env"],
-      validationSchema: appConfig.validationSchema,
+      validationSchema: envSchema,
     }),
     PrismaModule,
     AuthModule,

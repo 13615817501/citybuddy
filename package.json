@@ -20,10 +20,13 @@
     "test": "pnpm -r test",
     "test:e2e": "playwright test -c tests/e2e/playwright.config.ts",
     "codegen": "pnpm --filter @citybuddy/api codegen && pnpm --filter @citybuddy/api-client build",
-    "db:generate": "pnpm --filter @citybuddy/api prisma:generate",
-    "db:migrate": "pnpm --filter @citybuddy/api prisma:migrate",
-    "db:studio": "pnpm --filter @citybuddy/api prisma:studio",
+    "db:generate": "prisma generate --schema apps/api/prisma/schema.prisma",
+    "db:migrate": "prisma migrate dev --schema apps/api/prisma/schema.prisma",
+    "db:deploy": "prisma migrate deploy --schema apps/api/prisma/schema.prisma",
+    "db:studio": "prisma studio --schema apps/api/prisma/schema.prisma",
+    "db:seed": "tsx apps/api/prisma/seed.ts",
     "spec:validate": "node scripts/spec-validate.mjs",
+    "plan": "node scripts/plan-status.mjs",
     "prepare": "husky"
   },
   "devDependencies": {
@@ -36,6 +39,8 @@
     "husky": "^9.1.7",
     "lint-staged": "^15.3.0",
     "prettier": "^3.4.2",
+    "prisma": "^6.19.3",
+    "tsx": "^4.19.2",
     "typescript": "^5.7.3",
     "vue-eslint-parser": "^9.4.3"
   },

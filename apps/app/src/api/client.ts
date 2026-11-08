@@ -18,7 +18,8 @@ export class ApiError extends Error {
 }
 
 interface RequestOptions {
-  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  // 注意：uni.request 的 method 类型里没有 PATCH，需要时用 POST + _method 约定
+  method?: "GET" | "POST" | "PUT" | "DELETE";
   data?: unknown;
   /** 覆盖默认的登录态 token */
   token?: string | null;

@@ -1,35 +1,39 @@
 # Docker 镜像
 
-| 目录/文件 | 用途 |
-|---|---|
-| `apps/api/Dockerfile` | 业务后端镜像（多阶段：build → runner） |
-| `apps/ai-service/Dockerfile` | AI 微服务镜像 |
-| `infra/docker/admin.Dockerfile` | B 端后台镜像 |
+| 目录/文件                       | 用途                                   |
+| ------------------------------- | -------------------------------------- |
+| `apps/api/Dockerfile`           | 业务后端镜像（多阶段：build → runner） |
+| `apps/ai-service/Dockerfile`    | AI 微服务镜像                          |
+| `infra/docker/admin.Dockerfile` | B 端后台镜像                           |
 
 ## 本地基础设施
 
 `docker-compose.yml`（仓库根）提供：PostgreSQL / Redis / S3 对象存储 / MailHog。
 
-## 关于对象存储为什么不是 MinIO
+## 关于对象存储镜像的说明
 
-MinIO 官方镜像仓库（`minio/minio`）现已**授权受限**：匿名拉取一律返回
+MinIO 官方镜像仓库（`minio/minio`）目前**授权受限**：匿名拉取一律返回
 `denied: requested access to the resource is denied / unauthorized: authentication required`，
 且各镜像加速器（daocloud / 1ms.run 等）因代理上游，同样继承该限制。
 
-因此本地开发改用 `rclone/rclone` 的 `serve s3`：
+因此本地开发使用 **MinIO 官方发行版的第三方镜像代理源**：
 
-| 项 | 值 |
-|---|---|
-| 镜像 | `rclone/rclone:latest`（公开可拉） |
-| 端点 | `http://localhost:9000` |
-| 凭证 | `testkey` / `testsecret`（`.env` 的 `S3_ACCESS_KEY` / `S3_SECRET_KEY`） |
-| 寻址 | path-style（`S3_FORCE_PATH_STYLE=true`） |
-| 持久化 | 命名卷 `s3data`，桶对应 `/data` 下的子目录 |
+| 项     | 值                                                                         |
+| ------ | -------------------------------------------------------------------------- |
+| 镜像   | `pgsty/minio:RELEASE.2026-02-14T12-00-00Z`                                 |
+| 端点   | `http://localhost:9000`                                                    |
+| 控制台 | `http://localhost:9001`                                                    |
+| 凭证   | `minioadmin` / `minioadmin`（`.env` 的 `S3_ACCESS_KEY` / `S3_SECRET_KEY`） |
+| 寻址   | path-style（`S3_FORCE_PATH_STYLE=true`）                                   |
+| 持久化 | 命名卷 `miniodata`                                                         |
 
-已实测与 AWS SDK 兼容（boto3 的 `create_bucket` / `put_object` / `get_object` /
-`list_objects_v2` / 预签名 URL 均正常），生产环境仍建议用真正的 S3 或 MinIO。
+**为什么保留 MinIO 而不是换实现**：MinIO 与 AWS SDK 的兼容性已在本地实测通过
+（`create_bucket` / `put_object` / `get_object` / `list_objects_v2` / 预签名 URL 均正常），
+换成 rclone 的 `serve s3` 虽然也能拉取，但它只是借用了一个通用工具的 S3 协议实现，
+**换镜像源比换实现更省事、也更接近生产形态**（生产就是 MinIO/S3）。
 
-若团队有可用的 Docker Hub 账号，`docker login` 后可直接改用 MinIO —— compose 里保留了注释版本。
+> ⚠️ 这是**第三方镜像源**，不是官方仓库。若后续有 Docker Hub 账号并 `docker login` 成功，
+> 可直接改回 `minio/minio:<RELEASE 版本号>`，其余配置不变。
 
 ## 镜像约定
 
