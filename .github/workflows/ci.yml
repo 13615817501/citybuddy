@@ -47,6 +47,8 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      # 钩子行为测试：守卫一旦静默失效（从不拦截），CI 必须发现
+      - run: pnpm test:hooks
 
   python:
     name: Python (ruff / mypy / pytest)

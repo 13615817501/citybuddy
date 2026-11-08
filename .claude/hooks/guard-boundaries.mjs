@@ -13,49 +13,68 @@
  *
  * 输入：stdin 上的 JSON，含 tool_name / tool_input。
  */
-import { readFileSync } from 'node:fs';
-import { relative, isAbsolute } from 'node:path';
+import { readFileSync } from "node:fs";
+import { dirname, join, relative, isAbsolute } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const ROOT = process.cwd();
+/**
+ * 仓库根目录 —— 按脚本自身位置推算，**不依赖 cwd**。
+ *
+ * 为什么必须这样：钩子的执行目录不保证是仓库根。ROOT 一旦错位，
+ * `relative(ROOT, abs)` 就会算出 `../../packages/...` 这种路径，
+ * 所有正则都匹配不上 —— **守卫会静默放行它本该拦住的一切**。
+ *
+ * 这比「守卫失效」更危险：边界守卫是最后一道防线，
+ * 它一旦形同虚设，被拦的写操作会直接落到文件上。
+ *
+ * 与 apps/api/scripts/eval-retrieval.mjs 同一套写法。
+ */
+const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
+const ROOT = join(SCRIPT_DIR, "..", "..");
 
 const BLOCK_PATTERNS = [
-  { re: /^packages[\\/]api-client[\\/]src[\\/]generated[\\/]/, why: '生成物不可手改，请运行 pnpm codegen' },
+  {
+    re: /^packages[\\/]api-client[\\/]src[\\/]generated[\\/]/,
+    why: "生成物不可手改，请运行 pnpm codegen",
+  },
   {
     re: /^openspec[\\/]changes[\\/]archive[\\/]/,
-    why: '归档目录只读，历史不可篡改',
+    why: "归档目录只读，历史不可篡改",
     // archive/README.md 是目录说明文档，允许维护
     allow: /^openspec[\\/]changes[\\/]archive[\\/]README\.md$/,
   },
   {
     re: /(^|[\\/])\.env(\.[^\\/]*)?$/,
-    why: '密钥文件禁止写入',
+    why: "密钥文件禁止写入",
     // .env.example / .env.template 是模板，允许编辑
     allow: /(^|[\\/])\.env.*\.(example|template|sample)$/,
   },
-  { re: /\.(pem|key|p12|pfx)$/, why: '密钥文件禁止写入' },
-  { re: /(^|[\\/])secrets?[\\/]/, why: '密钥目录禁止写入' },
+  { re: /\.(pem|key|p12|pfx)$/, why: "密钥文件禁止写入" },
+  { re: /(^|[\\/])secrets?[\\/]/, why: "密钥目录禁止写入" },
 ];
 
 const HINTS = [
   {
     re: /^packages[\\/]shared[\\/]src[\\/]contracts[\\/]/,
-    message: '契约已变更：记得运行 `pnpm codegen` 重新生成 packages/api-client。',
+    message:
+      "契约已变更：记得运行 `pnpm codegen` 重新生成 packages/api-client。",
   },
   {
     re: /^apps[\\/]api[\\/]prisma[\\/]schema\.prisma$/,
-    message: 'Prisma schema 已变更：记得运行 `pnpm db:migrate` 生成迁移。',
+    message: "Prisma schema 已变更：记得运行 `pnpm db:migrate` 生成迁移。",
   },
   {
     re: /^apps[\\/]ai-service[\\/]app[\\/]prompts[\\/]/,
-    message: 'Prompt 已变更：记得递增文件头部的 version，并跑一次 harness/evals 的 AI 评测。',
+    message:
+      "Prompt 已变更：记得递增文件头部的 version，并跑一次 harness/evals 的 AI 评测。",
   },
 ];
 
 function readStdin() {
   try {
-    return readFileSync(0, 'utf8');
+    return readFileSync(0, "utf8");
   } catch {
-    return '';
+    return "";
   }
 }
 
@@ -63,15 +82,17 @@ function targetPaths(input) {
   const p = input?.file_path ?? input?.path ?? input?.filePath;
   if (!p) return [];
   const abs = isAbsolute(p) ? p : `${ROOT}/${p}`;
-  return [relative(ROOT, abs).replace(/\\/g, '/')];
+  return [relative(ROOT, abs).replace(/\\/g, "/")];
 }
 
 let payload = {};
 try {
-  payload = JSON.parse(readStdin() || '{}');
+  payload = JSON.parse(readStdin() || "{}");
 } catch {
   // 解析不了就等于没做校验 —— 对边界守卫来说必须 fail-closed
-  console.error('边界守卫无法解析工具输入，已阻断本次写入。请检查钩子输入格式。');
+  console.error(
+    "边界守卫无法解析工具输入，已阻断本次写入。请检查钩子输入格式。",
+  );
   process.exit(2);
 }
 
