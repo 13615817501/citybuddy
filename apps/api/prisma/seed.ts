@@ -2,7 +2,416 @@ import { PrismaClient } from "@prisma/client";
 
 const prisma = new PrismaClient();
 
+/**
+ * 种子数据 —— 评测集的候选集。
+ *
+ * 刻意做出的多样性（评测三路召回需要能区分的分布）：
+ *   · 7 个类别（sports / food / outdoor / culture / boardgame / study / other）
+ *   · 5 个区域（浦东 / 徐汇 / 静安 / 黄浦 / 杨浦 / 虹口…）
+ *   · 3 档价格（免费 / 20–60 元 / 80–200 元）
+ *   · 3 个边界样本：已满员、已结束、官方种子活动
+ *
+ * `daysFromSaturday` 相对「最近的周六」计算，重复执行 seed 会刷新时间，保证活动始终在未来。
+ * 锚定到周六是为了让每个活动落在**稳定的星期几** —— 否则「周末」「晚上」「白天」这类
+ * 时间约束的评测结果会随运行日期漂移，不可复现。
+ */
+interface SeedActivity {
+  id: string;
+  title: string;
+  description: string;
+  category:
+    "SPORTS" | "FOOD" | "OUTDOOR" | "CULTURE" | "BOARDGAME" | "STUDY" | "OTHER";
+  tags: string[];
+  district: string;
+  address: string;
+  latitude: number;
+  longitude: number;
+  /** 相对「最近的周六」的天数偏移（0=周六 1=周日 2=周一 …，负数=上周） */
+  daysFromSaturday: number;
+  hour: number;
+  durationMinutes: number;
+  capacity: number;
+  enrolledCount: number;
+  feeCents: number;
+  feeMode: "FREE" | "AA" | "FIXED";
+  isOfficial?: boolean;
+  status?: "OPEN" | "FULL" | "COMPLETED";
+}
+
+const HOUR = 3600 * 1000;
+const DAY = 24 * HOUR;
+
+/**
+ * 最近的周六（今天若是周六则取今天）。
+ * 种子数据以它为锚点 + 固定偏移，保证活动落在稳定的星期几。
+ */
+function nextSaturday(): Date {
+  const now = new Date();
+  const saturday = new Date(now);
+  saturday.setDate(now.getDate() + ((6 - now.getDay() + 7) % 7));
+  saturday.setHours(0, 0, 0, 0);
+  return saturday;
+}
+
+const ACTIVITIES: SeedActivity[] = [
+  // ---------------------------------------------------------- 运动
+  {
+    id: "00000000-0000-4000-8000-000000000001",
+    title: "周六滨江羽毛球新手局",
+    description: "新手友好，包场地，装备可租。打完一起吃个饭。",
+    category: "SPORTS",
+    tags: ["羽毛球", "新手", "周末"],
+    district: "浦东",
+    address: "滨江大道 100 号 3 号场",
+    latitude: 31.226,
+    longitude: 121.501,
+    daysFromSaturday: 0,
+    hour: 9,
+    durationMinutes: 120,
+    capacity: 8,
+    enrolledCount: 5,
+    feeCents: 4000,
+    feeMode: "FIXED",
+    isOfficial: true,
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000002",
+    title: "五角场篮球半场",
+    description: "半场 3v3，不会也能打，先到先分边。",
+    category: "SPORTS",
+    tags: ["篮球", "半场"],
+    district: "杨浦",
+    address: "五角场邯郸路 216 号篮球公园",
+    latitude: 31.303,
+    longitude: 121.518,
+    daysFromSaturday: 2,
+    hour: 19,
+    durationMinutes: 90,
+    capacity: 10,
+    enrolledCount: 7,
+    feeCents: 1500,
+    feeMode: "AA",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000003",
+    title: "徐汇滨江夜跑 5km",
+    description: "配速 6 分左右，跑完拉伸。",
+    category: "SPORTS",
+    tags: ["跑步", "夜跑"],
+    district: "徐汇",
+    address: "徐汇滨江龙腾大道",
+    latitude: 31.196,
+    longitude: 121.452,
+    daysFromSaturday: 1,
+    hour: 20,
+    durationMinutes: 75,
+    capacity: 12,
+    enrolledCount: 4,
+    feeCents: 0,
+    feeMode: "FREE",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000004",
+    title: "浦东世纪公园骑行",
+    description: "环湖一圈约 8 公里，租車现场有。",
+    category: "SPORTS",
+    tags: ["骑行", "户外"],
+    district: "浦东",
+    address: "世纪公园 1 号门",
+    latitude: 31.215,
+    longitude: 121.548,
+    daysFromSaturday: 3,
+    hour: 8,
+    durationMinutes: 150,
+    capacity: 10,
+    enrolledCount: 6,
+    feeCents: 3000,
+    feeMode: "FIXED",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000005",
+    title: "静安飞盘夜场",
+    description: "会带飞盘，手把手教，欢迎新手。",
+    category: "SPORTS",
+    tags: ["飞盘", "新手"],
+    district: "静安",
+    address: "大宁公园 7 号门",
+    latitude: 31.28,
+    longitude: 121.45,
+    daysFromSaturday: 4,
+    hour: 19,
+    durationMinutes: 120,
+    capacity: 12,
+    enrolledCount: 9,
+    feeCents: 2000,
+    feeMode: "AA",
+  },
+
+  // ---------------------------------------------------------- 饭局
+  {
+    id: "00000000-0000-4000-8000-000000000006",
+    title: "新天地小酒馆探店",
+    description: "不拼酒，随便聊，来的都是搭子。",
+    category: "FOOD",
+    tags: ["探店", "安静"],
+    district: "黄浦",
+    address: "新天地南里 广场 3F",
+    latitude: 31.22,
+    longitude: 121.475,
+    daysFromSaturday: 2,
+    hour: 19,
+    durationMinutes: 180,
+    capacity: 10,
+    enrolledCount: 8,
+    feeCents: 12800,
+    feeMode: "FIXED",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000007",
+    title: "徐家汇火锅局",
+    description: "凑 6 个人点一个锅，人均 70。",
+    category: "FOOD",
+    tags: ["火锅", "吃饭"],
+    district: "徐汇",
+    address: "徐家汇美罗城 6F",
+    latitude: 31.194,
+    longitude: 121.437,
+    daysFromSaturday: 3,
+    hour: 18,
+    durationMinutes: 120,
+    capacity: 6,
+    enrolledCount: 5,
+    feeCents: 7000,
+    feeMode: "AA",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000008",
+    title: "静安寺手冲咖啡局",
+    description: "带自己的豆子也行，纯聊天不聊工作。",
+    category: "FOOD",
+    tags: ["咖啡", "聊天"],
+    district: "静安",
+    address: "静安寺地铁站 4 号口 咖啡店",
+    latitude: 31.224,
+    longitude: 121.445,
+    daysFromSaturday: 1,
+    hour: 14,
+    durationMinutes: 120,
+    capacity: 8,
+    enrolledCount: 2,
+    feeCents: 4500,
+    feeMode: "AA",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000009",
+    title: "虹口烧烤局",
+    description: "下班直接过来，先到先点。",
+    category: "FOOD",
+    tags: ["烧烤", "下班"],
+    district: "虹口",
+    address: "虹口足球场 3 号门旁",
+    latitude: 31.28,
+    longitude: 121.44,
+    daysFromSaturday: 4,
+    hour: 18,
+    durationMinutes: 150,
+    capacity: 10,
+    enrolledCount: 6,
+    feeCents: 7500,
+    feeMode: "AA",
+  },
+
+  // ---------------------------------------------------------- 户外
+  {
+    id: "00000000-0000-4000-8000-000000000010",
+    title: "共青森林公园徒步",
+    description: "轻装走一圈，秋天很适合。",
+    category: "OUTDOOR",
+    tags: ["徒步", "轻装"],
+    district: "虹口",
+    address: "共青森林公园 南门",
+    latitude: 31.28,
+    longitude: 121.44,
+    daysFromSaturday: 8,
+    hour: 9,
+    durationMinutes: 180,
+    capacity: 15,
+    enrolledCount: 7,
+    feeCents: 0,
+    feeMode: "FREE",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000011",
+    title: "滴水湖露营",
+    description: "自带帐篷，条件简陋但氛围好。",
+    category: "OUTDOOR",
+    tags: ["露营", "过夜"],
+    district: "临港",
+    address: "滴水湖 环湖西一路",
+    latitude: 30.9,
+    longitude: 121.93,
+    daysFromSaturday: 10,
+    hour: 14,
+    durationMinutes: 600,
+    capacity: 8,
+    enrolledCount: 3,
+    feeCents: 8000,
+    feeMode: "FIXED",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000012",
+    title: "苏州河 city walk",
+    description: "沿着河走一段，顺路拍照。",
+    category: "OUTDOOR",
+    tags: ["citywalk", "拍照"],
+    district: "静安",
+    address: "苏州河 昌平路桥",
+    latitude: 31.245,
+    longitude: 121.44,
+    daysFromSaturday: 5,
+    hour: 15,
+    durationMinutes: 150,
+    capacity: 12,
+    enrolledCount: 6,
+    feeCents: 0,
+    feeMode: "FREE",
+  },
+
+  // ---------------------------------------------------------- 文化 / 桌游 / 学习
+  {
+    id: "00000000-0000-4000-8000-000000000013",
+    title: "西岸美术馆看展",
+    description: "当期是摄影展，看完可以一起喝咖啡。",
+    category: "CULTURE",
+    tags: ["看展", "艺术"],
+    district: "徐汇",
+    address: "徐汇滨江 龙腾大道 2555 号",
+    latitude: 31.184,
+    longitude: 121.466,
+    daysFromSaturday: 0,
+    hour: 14,
+    durationMinutes: 150,
+    capacity: 8,
+    enrolledCount: 3,
+    feeCents: 6000,
+    feeMode: "FIXED",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000014",
+    title: "静安剧本杀",
+    description: "本子随便挑，四个小时。",
+    category: "BOARDGAME",
+    tags: ["剧本杀", "桌游"],
+    district: "静安",
+    address: "静安大悦城 8F",
+    latitude: 31.226,
+    longitude: 121.452,
+    daysFromSaturday: 2,
+    hour: 13,
+    durationMinutes: 240,
+    capacity: 6,
+    enrolledCount: 4,
+    feeCents: 9000,
+    feeMode: "FIXED",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000015",
+    title: "徐家汇桌游夜",
+    description: "带重策和轻策都有，新手友好。",
+    category: "BOARDGAME",
+    tags: ["桌游", "轻策"],
+    district: "徐汇",
+    address: "徐汇日月光 5F",
+    latitude: 31.196,
+    longitude: 121.436,
+    daysFromSaturday: 4,
+    hour: 19,
+    durationMinutes: 240,
+    capacity: 8,
+    enrolledCount: 3,
+    feeCents: 5000,
+    feeMode: "AA",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000016",
+    title: "图书馆考研搭子",
+    description: "各学各的，中途一起吃饭。",
+    category: "STUDY",
+    tags: ["自习", "考研"],
+    district: "黄浦",
+    address: "上海图书馆 东馆 3F",
+    latitude: 31.232,
+    longitude: 121.489,
+    daysFromSaturday: 3,
+    hour: 9,
+    durationMinutes: 300,
+    capacity: 10,
+    enrolledCount: 4,
+    feeCents: 0,
+    feeMode: "FREE",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000017",
+    title: "城市漫游：老建筑打卡",
+    description: "走一条线路，看六栋老房子。",
+    category: "OTHER",
+    tags: ["老建筑", "散步"],
+    district: "虹口",
+    address: "多伦路文化名人街",
+    latitude: 31.263,
+    longitude: 121.481,
+    daysFromSaturday: 5,
+    hour: 15,
+    durationMinutes: 180,
+    capacity: 10,
+    enrolledCount: 2,
+    feeCents: 0,
+    feeMode: "FREE",
+  },
+
+  // ---------------------------------------------------------- 边界样本
+  {
+    id: "00000000-0000-4000-8000-000000000018",
+    title: "黄浦拼球局（已满员）",
+    description: "本局已满，可关注下一场。",
+    category: "SPORTS",
+    tags: ["拼球", "已满"],
+    district: "黄浦",
+    address: "复兴公园 篮球场",
+    latitude: 31.215,
+    longitude: 121.472,
+    daysFromSaturday: 1,
+    hour: 20,
+    durationMinutes: 90,
+    capacity: 4,
+    enrolledCount: 4,
+    feeCents: 3000,
+    feeMode: "AA",
+    status: "FULL",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000019",
+    title: "上周末的骑行局（已结束）",
+    description: "本局已结束，仅用于验证状态过滤。",
+    category: "SPORTS",
+    tags: ["骑行", "已结束"],
+    district: "浦东",
+    address: "世纪公园 1 号门",
+    latitude: 31.215,
+    longitude: 121.548,
+    daysFromSaturday: -7,
+    hour: 8,
+    durationMinutes: 150,
+    capacity: 10,
+    enrolledCount: 8,
+    feeCents: 3000,
+    feeMode: "FIXED",
+    status: "COMPLETED",
+  },
+];
+
 async function main(): Promise<void> {
+  // ---- 用户
   const operator = await prisma.user.upsert({
     where: { openid: "seed_operator" },
     update: {},
@@ -44,61 +453,72 @@ async function main(): Promise<void> {
     },
   });
 
-  // 官方种子活动：冷启动期由 B 端发布
-  await prisma.activity.upsert({
-    where: { id: "00000000-0000-4000-8000-000000000001" },
-    update: {},
-    create: {
-      id: "00000000-0000-4000-8000-000000000001",
-      hostId: operator.id,
-      title: "周六滨江羽毛球新手局",
-      description: "新手友好，包场地，装备可租。",
-      category: "SPORTS",
-      tags: ["羽毛球", "新手"],
-      city: "上海",
-      district: "浦东",
-      address: "滨江大道 100 号",
-      latitude: 31.226,
-      longitude: 121.501,
-      scheduledAt: new Date(Date.now() + 3 * 24 * 3600 * 1000),
-      durationMinutes: 120,
-      capacity: 8,
-      feeCents: 4000,
-      feeMode: "FIXED",
-      isOfficial: true,
-    },
-  });
+  // ---- 活动
+  // 锚定到「最近的周六」+ 固定偏移 —— 让每个活动落在稳定的星期几，
+  // 这样「周末」「晚上」「白天」这类时间约束的评测结果不随运行日期漂移。
+  const anchor = nextSaturday();
+  for (const a of ACTIVITIES) {
+    // 定时到当天的指定整点
+    const scheduledAt = new Date(anchor.getTime() + a.daysFromSaturday * DAY);
+    scheduledAt.setHours(a.hour, 0, 0, 0);
 
-  await prisma.activity.upsert({
-    where: { id: "00000000-0000-4000-8000-000000000002" },
-    update: {},
-    create: {
-      id: "00000000-0000-4000-8000-000000000002",
+    const status =
+      a.status ?? (a.enrolledCount >= a.capacity ? "FULL" : "OPEN");
+
+    const content = {
       hostId: host.id,
-      title: "静安小酒馆探店",
-      description: "不拼酒，随便聊，来的都是搭子。",
-      category: "FOOD",
-      tags: ["探店", "安静"],
+      title: a.title,
+      description: a.description,
+      category: a.category,
+      tags: a.tags,
       city: "上海",
-      district: "静安",
-      latitude: 31.229,
-      longitude: 121.448,
-      scheduledAt: new Date(Date.now() + 5 * 24 * 3600 * 1000),
-      durationMinutes: 180,
-      capacity: 10,
-      feeCents: 12800,
-      feeMode: "FIXED",
-    },
-  });
+      district: a.district,
+      address: a.address,
+      latitude: a.latitude,
+      longitude: a.longitude,
+      scheduledAt,
+      durationMinutes: a.durationMinutes,
+      capacity: a.capacity,
+      enrolledCount: a.enrolledCount,
+      feeCents: a.feeCents,
+      feeMode: a.feeMode,
+      isOfficial: a.isOfficial ?? false,
+      status,
+    };
 
+    // update 写入全部内容字段 —— 只更新易变字段（时间/人数）会让旧版种子数据
+    // 的标题、类别、标签残留下来，造成「库里的数据与 seed 文件不一致」。
+    await prisma.activity.upsert({
+      where: { id: a.id },
+      update: content,
+      create: { id: a.id, ...content },
+    });
+  }
+
+  // ---- 敏感词
   await prisma.sensitiveWord.upsert({
     where: { word: "加微信" },
     update: {},
     create: { word: "加微信", category: "TRAFFIC" },
   });
 
+  const byCategory = new Map<string, number>();
+  for (const a of ACTIVITIES) {
+    byCategory.set(a.category, (byCategory.get(a.category) ?? 0) + 1);
+  }
+
   console.log(
-    `seed 完成：运营 ${operator.nickname}、局长 ${host.nickname}、搭子 ${member.nickname}，含 2 个活动与 1 条敏感词`,
+    `seed 完成：${ACTIVITIES.length} 个活动（${[...byCategory]
+      .map(([c, n]) => `${c}:${n}`)
+      .join(" ")}），3 个用户，1 条敏感词`,
+  );
+  console.log(
+    `边界样本：已满员 ${ACTIVITIES.filter((a) => a.status === "FULL").length} 个、` +
+      `已结束 ${ACTIVITIES.filter((a) => a.status === "COMPLETED").length} 个、` +
+      `官方 ${ACTIVITIES.filter((a) => a.isOfficial).length} 个`,
+  );
+  console.log(
+    `宿主：${host.nickname}    运营：${operator.nickname}    成员：${member.nickname}`,
   );
 }
 

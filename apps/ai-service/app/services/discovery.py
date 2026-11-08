@@ -112,7 +112,7 @@ class DiscoveryService:
             user_content=user_content,
             tools=[DISCOVERY_TOOL],
         )
-        payload = self._llm.extract_tool_input(response, DISCOVERY_TOOL.name)
+        payload = self._llm.extract_tool_input(response, DISCOVERY_TOOL["name"])
 
         valid_ids = {c.activity_id for c in candidates}
         matches: list[MatchCandidate] = []

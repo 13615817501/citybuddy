@@ -1,0 +1,190 @@
+/**
+ * 检索评测器 —— 跑评测集，输出各召回策略的指标与对比表。
+ *
+ * 用法：
+ *   pnpm --filter @citybuddy/api exec node scripts/eval-retrieval.mjs
+ *   pnpm --filter @citybuddy/api exec node scripts/eval-retrieval.mjs --channels=structured,sparse
+ *   pnpm --filter @citybuddy/api exec node scripts/eval-retrieval.mjs --save
+ *
+ * 通道说明：
+ *   structured  结构化过滤（SQL 精确匹配）
+ *   sparse      稀疏检索（BM25 字面匹配）
+ *   dense       稠密检索（pgvector 向量语义）—— 需要已写入 embedding，否则该通道为空
+ *   hybrid      以上通道 RRF 融合
+ *
+ * 指标：
+ *   Recall@10  期望被召回的活动中，有多少出现在前 10 条
+ *   MRR        第一个正确结果排名的倒数，取平均
+ *   NDCG@10    整体排序质量（越靠前权重越高）
+ *   误召回     期望为空的用例里，返回了多少条无关结果
+ */
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { PrismaClient } from '@prisma/client';
+import { RetrievalService } from '../src/modules/discovery/retrieval/retrieval.service';
+import { extractIntentByRules } from '../src/modules/discovery/retrieval/intent';
+
+const prisma = new PrismaClient();
+const args = process.argv.slice(2);
+const argValue = (name) =>
+  args.find((a) => a.startsWith(`--${name}=`))?.split('=').slice(1).join('=');
+
+const TOP_K = 10;
+const QUERIES = JSON.parse(
+  readFileSync(join(process.cwd(), '..', '..', 'evals', 'queries.json'), 'utf8'),
+).queries;
+
+const retrieval = new RetrievalService(prisma);
+
+const districts = [...new Set((await prisma.activity.findMany({ select: { district: true } }))
+  .map((a) => a.district)
+  .filter(Boolean))];
+
+// ---------------------------------------------------------------- 指标
+
+/** DCG@K：越靠前的相关结果贡献越大 */
+function dcgAtK(rankedIds, relevantIds, k) {
+  let sum = 0;
+  for (let i = 0; i < Math.min(k, rankedIds.length); i++) {
+    if (relevantIds.includes(rankedIds[i])) {
+      sum += 1 / Math.log2(i + 2);
+    }
+  }
+  return sum;
+}
+
+/** IDCG@K：理想排序（所有相关结果排在最前）下的 DCG */
+function idcgAtK(relevantCount, k) {
+  let sum = 0;
+  for (let i = 0; i < Math.min(k, relevantCount); i++) {
+    sum += 1 / Math.log2(i + 2);
+  }
+  return sum;
+}
+
+function evaluate(rankedIds, expectedIds) {
+  if (expectedIds.length === 0) {
+    // 无解用例：期望为空 —— 任何结果都是误召回
+    return {
+      recall: rankedIds.length === 0 ? 1 : 0,
+      mrr: 0,
+      ndcg: rankedIds.length === 0 ? 1 : 0,
+      falsePositives: rankedIds.length,
+      hitRank: null,
+    };
+  }
+
+  const hits = expectedIds.filter((id) => rankedIds.includes(id));
+  const hitIndex = rankedIds.findIndex((id) => expectedIds.includes(id));
+  const idcg = idcgAtK(expectedIds.length, TOP_K);
+
+  return {
+    recall: hits.length / expectedIds.length,
+    mrr: hitIndex >= 0 ? 1 / (hitIndex + 1) : 0,
+    ndcg: idcg > 0 ? dcgAtK(rankedIds, expectedIds, TOP_K) / idcg : 0,
+    falsePositives: rankedIds.filter((id) => !expectedIds.includes(id)).length,
+    hitRank: hitIndex >= 0 ? hitIndex + 1 : null,
+  };
+}
+
+// ---------------------------------------------------------------- 跑各策略
+
+/** 策略 -> 要跑的通道组合 */
+const STRATEGIES = {
+  'structured': ['structured'],
+  'sparse': ['sparse'],
+  'dense': ['dense'],
+  'hybrid-structured-sparse': ['structured', 'sparse'],
+  'hybrid-all': ['structured', 'sparse', 'dense'],
+};
+
+const requested = argValue('channels');
+const strategies = requested
+  ? Object.fromEntries(
+      requested.split(',').map((name) => {
+        const key = name === 'hybrid' ? 'hybrid-all' : name;
+        return [name, STRATEGIES[key] ?? [name]];
+      }),
+    )
+  : STRATEGIES;
+
+const results = {};
+const perCase = {};
+
+for (const [name, channels] of Object.entries(strategies)) {
+  const rows = [];
+  for (const q of QUERIES) {
+    const intent = extractIntentByRules(q.query, districts);
+    const res = await retrieval.retrieve(q.query, intent, { channels });
+    const rankedIds = res.activities.map((a) => a.id);
+    const metrics = evaluate(rankedIds, q.expectedActivityIds);
+    rows.push({ id: q.id, ...metrics, rankedIds });
+  }
+
+  const n = rows.length;
+  const avg = (k) => rows.reduce((s, r) => s + r[k], 0) / n;
+  const noMatchRows = rows.filter((r) => r.falsePositives > 0 && !r.recall && r.falsePositives > 0);
+  const noMatchCases = QUERIES.filter((q) => q.expectedActivityIds.length === 0);
+  const noMatchFalsePositive = noMatchCases.reduce((s, q) => {
+    const row = rows.find((r) => r.id === q.id);
+    return s + (row ? row.falsePositives : 0);
+  }, 0);
+
+  results[name] = {
+    avgRecall: avg('recall'),
+    avgMrr: avg('mrr'),
+    avgNdcg: avg('ndcg'),
+    noMatchFalsePositive,
+    totalFalsePositives: rows.reduce((s, r) => s + r.falsePositives, 0),
+  };
+  perCase[name] = rows;
+}
+
+// ---------------------------------------------------------------- 报告
+
+console.log('\n检索策略对比（评测集 ' + QUERIES.length + ' 条）\n');
+console.log(
+  '  策略                    Recall@10   MRR     NDCG@10   无解误召回   总误召回',
+);
+console.log('  ' + '─'.repeat(76));
+for (const [name, r] of Object.entries(results)) {
+  console.log(
+    `  ${name.padEnd(22)}  ${r.avgRecall.toFixed(3)}       ${r.avgMrr.toFixed(3)}   ${r.avgNdcg.toFixed(3)}     ${r.noMatchFalsePositive}/${QUERIES.filter((q) => !q.expectedActivityIds.length).length}         ${r.totalFalsePositives}`,
+  );
+}
+
+// 分组统计：按 tags 看短板
+const tagStats = {};
+for (const q of QUERIES) {
+  const row = perCase[Object.keys(strategies)[0]]?.find((r) => r.id === q.id);
+  for (const tag of q.tags) {
+    tagStats[tag] ??= { recall: 0, n: 0 };
+    tagStats[tag].recall += row?.recall ?? 0;
+    tagStats[tag].n += 1;
+  }
+}
+console.log('\n  按用例类型看召回（以第一组策略为准）:');
+for (const [tag, s] of Object.entries(tagStats).sort((a, b) => a[1].recall / a[1].n - b[1].recall / b[1].n)) {
+  const bar = '█'.repeat(Math.round((s.recall / s.n) * 20)).padEnd(20, '░');
+  console.log(`    ${tag.padEnd(24)} ${bar} ${(s.recall / s.n).toFixed(2)} (${s.n} 条)`);
+}
+
+// 落盘
+if (args.includes('--save')) {
+  const stamp = new Date().toISOString().slice(0, 10);
+  const dir = join(process.cwd(), '..', '..', 'evals', 'results');
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, `${stamp}-retrieval.json`);
+  writeFileSync(
+    file,
+    JSON.stringify(
+      { date: stamp, channels: strategies, results, cases: perCase },
+      null,
+      2,
+    ),
+    'utf8',
+  );
+  console.log(`\n结果已写入 ${file}`);
+}
+
+await prisma.$disconnect();

@@ -1,16 +1,19 @@
 // CityBuddy 数据模型 —— 同城搭子（活动组局）
 // 约定：表名复数 snake_case(@@map)，字段 camelCase(@map -> snake_case)，主键 uuid。
-// 领域依据：docs/product/prd.md V2.0
+// 领域依据：docs/product/prd.md V3.1
 
 generator client {
   provider = "prisma-client-js"
+  // 声明 pgvector 扩展，迁移时会确保扩展存在
+  previewFeatures = ["postgresqlExtensions"]
 }
 
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
   // 迁移用直连（DDL + advisory lock 需要），运行时用连接池
-  directUrl = env("DIRECT_URL")
+  directUrl  = env("DIRECT_URL")
+  extensions = [vector]
 }
 
 // ---------------------------------------------------------------- 枚举
@@ -89,7 +92,8 @@ enum MatchEngine {
 
 model User {
   id       String     @id @default(uuid()) @db.Uuid
-  openid   String     @unique @map("openid") @db.VarChar(64)
+  /// 微信 openid（微信授权登录后回填）；手机号登录阶段可为空
+  openid   String?    @unique @map("openid") @db.VarChar(64)
   phone    String?    @unique @map("phone") @db.VarChar(20)
   nickname String     @db.VarChar(50)
   avatarUrl String?   @map("avatar_url") @db.VarChar(500)
@@ -143,6 +147,8 @@ model Activity {
   offlineReason String? @map("offline_reason") @db.VarChar(200)
   /// 取消原因（发起人取消活动时记录）
   cancelReason String? @map("cancel_reason") @db.VarChar(200)
+  /// 语义通道用的向量（pgvector）。维度需与 EMBEDDING_DIM 一致。
+  embedding Unsupported("vector(1024)")?
 
   host User @relation("ActivityHost", fields: [hostId], references: [id], onDelete: Cascade)
 
@@ -155,6 +161,11 @@ model Activity {
   @@index([status, scheduledAt])
   @@index([city, category])
   @@index([hostId])
+  // 注：向量列 embedding 未建 HNSW 索引。
+  //   原因：Prisma 6 无法在 schema 中表达 pgvector 的 HNSW 索引，手写 SQL 塞进迁移会让
+  //   后续每次 migrate dev 都试图 DROP 它 —— 对 MVP 而言这个维护成本高于收益。
+  //   当前活动量为百级，精确扫描（顺序扫描 + 余弦距离）的延迟可接受。
+  //   触发条件：活动量 > 1 万 或 语义通道 P95 延迟 > 50ms，届时用 --create-only 追加迁移。
   @@map("activities")
 }
 
