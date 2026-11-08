@@ -56,7 +56,12 @@
 
 先看 [`docs/handoff/`](docs/handoff/README.md) 有没有交接单 ——
 有就读最新那份，从它的「三十秒版」开始；没有就按本文件的阅读顺序来。
-写交接单与何时切会话见 [`harness/conventions/session-handoff.md`](harness/conventions/session-handoff.md)。
+
+### 什么时候该建议切会话
+
+**代理观察到该切时，主动向用户提出并说明理由**，不要闷头继续做。
+获同意后：写交接单 → 提交 → **给出下一会话的开场白**。
+触发条件与交接单结构见 [`harness/conventions/session-handoff.md`](harness/conventions/session-handoff.md)。
 
 ## 3. 硬性约束
 
