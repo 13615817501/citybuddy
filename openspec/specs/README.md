@@ -4,9 +4,11 @@
 
 ```
 specs/
+├─ account-and-identity/ # 微信授权登录、B端账号、敏感字段可见性与加密存储
 ├─ activity-discovery/   # AI 找局：意图识别、三路召回、匹配理由、降级、冷启动兜底
-├─ activity-publishing/  # 发局：表单校验、AI 帮写文案、合规检测、取消
-├─ enrollment/           # 报名：免责协议、紧急联系人、名额原子性、入场暗号
+├─ activity-feedback/   # 评价采集、评分展示、信用分自动计算与人工纠偏
+├─ activity-publishing/  # 发局：表单校验、AI 帮写文案、合规检测、状态流转
+├─ enrollment/           # 报名：免责协议、紧急联系人复用、名额原子性、团长联系方式
 └─ trust-safety/         # 信用分、敏感词库、举报、下架与封禁
 ```
 

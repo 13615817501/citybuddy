@@ -1,0 +1,5 @@
+schema: spec-driven
+created: 2026-11-07
+# 本 change 只做实现，不改行为规格 —— 相关 Requirement 已在
+# 0002-mvp-scope-convergence 的 activity-discovery 增量中定义。
+skip_specs: true
