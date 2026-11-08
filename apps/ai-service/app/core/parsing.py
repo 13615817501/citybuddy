@@ -34,29 +34,25 @@ NUMBER_PATTERN = re.compile(r"\d+(?:\.\d+)?|[零〇一二两三四五六七八�
 #: 数字后紧跟的货币单位（长的排前面，「块钱」要先于「块」匹配）。
 CURRENCY_AFTER: tuple[str, ...] = ("块钱", "rmb", "元", "块", "¥", "￥", "$")
 
-#: 数字前紧挨着的预算词。
-BUDGET_MARKER_BEFORE: tuple[str, ...] = (
+#: 数字前紧挨着的**硬上限**标记。
+#:
+#: 只有出现这些词，预算才构成**排除条件**：
+#: 「50元以内」「不超过三十」是硬上限；「人均一百左右」是模糊期望。
+#: 与 apps/api 的 `retrieval/intent.ts` 的 `HARD_CAP_BEFORE` 同一套词。
+HARD_CAP_BEFORE: tuple[str, ...] = (
     "不超过",
     "不高于",
     "不多于",
     "最多",
     "封顶",
     "控制在",
-    "预算",
-    "人均",
-    "价格",
-    "花费",
-    "费用",
-    "以内",
-    "以下",
-    "之内",
-    "¥",
-    "￥",
-    "$",
 )
 
-#: 数字后紧挨着的预算词。
-BUDGET_MARKER_AFTER: tuple[str, ...] = ("以内", "以下", "之内", "左右", "上下")
+#: 数字后紧挨着的**硬上限**标记。
+HARD_CAP_AFTER: tuple[str, ...] = ("以内", "以下", "封顶")
+
+#: 模糊量词 —— 出现这些词，预算只是软期望，不构成排除条件。
+SOFT_BUDGET_QUANTIFIER = re.compile(r"左右|上下|差不多|大约")
 
 #: 数字后紧跟的距离单位。
 DISTANCE_AFTER: tuple[str, ...] = ("公里", "千米", "km", "KM", "米", "m")
@@ -141,21 +137,37 @@ def _context_before(text: str, token: NumberToken, width: int = 5) -> str:
 
 
 def extract_budget_cents(query: str) -> int | None:
-    """从 query 里提取预算上限（分）。
+    """从 query 里提取预算**硬上限**（分）。
 
-    只有带**货币单位或预算词**的数字才算预算 —— 「3 个人」「下午 4 点」不是预算。
-    命中多个时取原文里第一个出现的。
+    只有带**硬上限标记**的数字才算上限 —— 「50元以内」「不超过三十」「封顶五十」；
+    「人均一百左右」「便宜点」只是软期望，**不算**上限（返回 None）。
+
+    与 apps/api 的 `retrieval/intent.ts` 的 `extractBudget` 是同一套规则：
+    评测器跑规则版、线上跑 LLM 版，两边不一致对比表就失去意义。
     """
     for token in iter_number_tokens(query):
-        after = _context_after(query, token)
-        before = _context_before(query, token)
-        has_currency = any(after.startswith(unit) for unit in CURRENCY_AFTER)
-        has_marker_before = any(before.endswith(marker) for marker in BUDGET_MARKER_BEFORE)
-        has_marker_after = any(after.startswith(marker) for marker in BUDGET_MARKER_AFTER)
-        if not (has_currency or has_marker_before or has_marker_after):
+        before = _context_before(query, token, width=6)
+        after = _context_after(query, token, width=4)
+        is_hard = any(marker in before for marker in HARD_CAP_BEFORE) or any(
+            marker in after for marker in HARD_CAP_AFTER
+        )
+        if not is_hard:
+            continue
+        # 同一子句里有模糊量词 → 软偏好，不做硬过滤
+        clause = query[max(0, token.start - 8) : min(len(query), token.end + 6)]
+        if SOFT_BUDGET_QUANTIFIER.search(clause):
             continue
         return round(token.value * 100)
     return None
+
+
+def has_soft_budget_marker(query: str) -> bool:
+    """query 里是否出现模糊量词（「左右」「上下」「差不多」「大约」）。
+
+    这类预算说法是**期望值**而不是上限，不构成排除条件 ——
+    用来拦住模型给出一个「人均一百左右 → 10000」的硬上限。
+    """
+    return SOFT_BUDGET_QUANTIFIER.search(query) is not None
 
 
 def mentions_budget(query: str) -> bool:

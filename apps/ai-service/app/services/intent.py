@@ -5,6 +5,10 @@
 
 刻意不做的事：把「周末」「国庆」这类相对日期换算成硬时间区间。
 那需要日历推理，规则做不可靠，且会让结果随运行日期漂移。
+
+时间约束用「一天中的小时」而不是绝对时间点 —— 与 apps/api 的
+`retrieval/intent.ts` 保持一致（原因见那边的注释：绝对时间点会把
+未来的活动全部过滤掉）。
 """
 
 from __future__ import annotations
@@ -12,15 +16,15 @@ from __future__ import annotations
 import json
 import re
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from app.core.config import Settings, get_settings
 from app.core.errors import AIUnavailableError, UpstreamError
 from app.core.llm import LLMClient
 from app.core.logging import get_logger
-from app.core.parsing import extract_budget_cents
+from app.core.parsing import extract_budget_cents, has_soft_budget_marker
 from app.core.prompts import load_prompt, prompt_version
 from app.schemas.intent import IntentRequest, IntentResponse, IntentResult
 
@@ -44,17 +48,37 @@ DEFAULT_CATEGORIES: tuple[str, ...] = (
 #: 刻意与 apps/api 的 `retrieval/intent.ts` 逐条对齐：评测器跑规则版、线上跑 LLM 版，
 #: 两边关键词表不一致，对比表就失去意义（测的不是同一条链路）。
 CATEGORY_KEYWORDS: dict[str, tuple[str, ...]] = {
-    "sports": ("羽毛球", "羽球", "篮球", "飞盘", "骑行", "单车", "夜跑", "跑步", "晨跑"),
+    "sports": (
+        "羽毛球",
+        "羽球",
+        "篮球",
+        "飞盘",
+        "骑行",
+        "单车",
+        "夜跑",
+        "跑步",
+        "晨跑",
+        "运动",
+    ),
     "culture": ("看展", "展览", "美术馆"),
-    "outdoor": ("露营", "徒步", "爬山", "citywalk", "散步", "漫游", "老建筑"),
+    "outdoor": (
+        "露营",
+        "徒步",
+        "爬山",
+        "citywalk",
+        "city walk",
+        "散步",
+        "漫游",
+        "老建筑",
+    ),
     "food": ("手冲", "咖啡", "火锅", "烧烤", "探店", "小酒馆", "饭局", "聚餐", "一起吃", "吃饭"),
     "boardgame": ("剧本杀", "桌游"),
     "study": ("自习", "考研", "学习"),
 }
 
-#: 「晚上」类词 —— earliest_at = 当天 18:00。
+#: 「晚上」类词 —— 最早开始小时 = 18。
 EVENING_MARKERS = ("晚上", "夜里", "傍晚", "下班后", "晚点")
-#: 「白天」类词 —— latest_at = 当天 18:00。
+#: 「白天」类词 —— 最晚开始小时 = 17。
 DAYTIME_MARKERS = ("白天", "下午", "上午", "中午")
 #: 相对日期词 —— **不能**换算成硬时间区间。
 RELATIVE_DATE_MARKERS = (
@@ -77,6 +101,14 @@ RELATIVE_DATE_MARKERS = (
     "假期",
 )
 
+#: 「晚上」的分界小时 —— 与 apps/api 的 `EVENING_START_HOUR` 对齐。
+EVENING_START_HOUR = 18
+#: 「白天」的最晚开始小时 —— 与 apps/api 的 `EVENING_START_HOUR - 1` 对齐。
+DAYTIME_LAST_HOUR = EVENING_START_HOUR - 1
+
+#: 「或」类标记 —— 类别之间是**任一满足**。与 apps/api 的同名正则一致。
+OR_MARKERS = re.compile(r"或者|或是|都行|均可|或$")
+
 INTENT_TOOL: dict[str, Any] = {
     "name": "extract_intent",
     "description": "输出用户找局意图的结构化字段：类别、区域、预算上限、时间窗。",
@@ -86,7 +118,15 @@ INTENT_TOOL: dict[str, Any] = {
             "categories": {
                 "type": "array",
                 "items": {"type": "string"},
-                "description": "活动类别，AND 语义；只能取 known_categories 里的值。",
+                "description": "活动类别；只能取 known_categories 里的值。",
+            },
+            "category_mode": {
+                "type": "string",
+                "enum": ["all", "any"],
+                "description": (
+                    "多个类别之间的关系：all = 每个类别都要满足（默认）；"
+                    "any = 任一类别满足即可（「或者」「或」）。"
+                ),
             },
             "district": {
                 "type": ["string", "null"],
@@ -96,13 +136,17 @@ INTENT_TOOL: dict[str, Any] = {
                 "type": ["integer", "null"],
                 "description": "预算上限（分）；没有硬数字填 null。",
             },
-            "earliest_at": {
-                "type": ["string", "null"],
-                "description": "最早开始时间（ISO8601）；无信息填 null。",
+            "earliest_hour": {
+                "type": ["integer", "null"],
+                "description": (
+                    "一天中的最早开始小时（0-23，含）；无信息填 null。「晚上」→ 18。"
+                ),
             },
-            "latest_at": {
-                "type": ["string", "null"],
-                "description": "最晚开始时间（ISO8601）；无信息填 null。",
+            "latest_hour": {
+                "type": ["integer", "null"],
+                "description": (
+                    "一天中的最晚开始小时（0-23，含）；无信息填 null。「白天」→ 17。"
+                ),
             },
         },
         "required": ["categories"],
@@ -114,10 +158,11 @@ class IntentToolOutput(BaseModel):
     """LLM tool use 的结构化输出。字段类型不对就是非法结构 —— 降级，不接受。"""
 
     categories: list[str]
+    category_mode: Literal["all", "any"] = "all"
     district: str | None = None
     budget_cents: int | None = None
-    earliest_at: str | None = None
-    latest_at: str | None = None
+    earliest_hour: int | None = Field(default=None, ge=0, le=23)
+    latest_hour: int | None = Field(default=None, ge=0, le=23)
 
 
 class InvalidIntentOutput(ValueError):
@@ -127,12 +172,6 @@ class InvalidIntentOutput(ValueError):
 def local_now() -> datetime:
     """当前本地时间（带时区）。"""
     return datetime.now().astimezone()
-
-
-def at_local_hour(hour: int, now: datetime | None = None) -> str:
-    """当天该小时的 ISO8601 字符串。"""
-    moment = (now or local_now()).replace(hour=hour, minute=0, second=0, microsecond=0)
-    return moment.isoformat()
 
 
 def has_evening_marker(query: str) -> bool:
@@ -145,21 +184,6 @@ def has_daytime_marker(query: str) -> bool:
 
 def has_relative_date(query: str) -> bool:
     return any(marker in query for marker in RELATIVE_DATE_MARKERS)
-
-
-def _parse_iso(value: str) -> datetime | None:
-    try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-
-
-def _is_today(value: str, now: datetime) -> bool:
-    parsed = _parse_iso(value)
-    if parsed is None:
-        return False
-    local = parsed.astimezone(now.tzinfo) if parsed.tzinfo else parsed
-    return local.date() == now.date()
 
 
 class IntentService:
@@ -207,7 +231,7 @@ class IntentService:
         )
         payload = self._llm.extract_tool_input(response, INTENT_TOOL["name"])
         output = self._parse_tool_output(payload)
-        return self._sanitize(output, req, now=now)
+        return self._sanitize(output, req)
 
     @staticmethod
     def _parse_tool_output(payload: dict[str, Any]) -> IntentToolOutput:
@@ -224,7 +248,7 @@ class IntentService:
         categories = self._rule_categories(req)
         district = self._rule_district(req)
         budget_cents = extract_budget_cents(req.query)
-        earliest_at, latest_at = self._resolve_times(req.query, None, None, now=local_now())
+        earliest_hour, latest_hour = self._resolve_hours(req.query, None, None)
         logger.info(
             "ai.intent.rules",
             categories=categories,
@@ -233,10 +257,11 @@ class IntentService:
         )
         return IntentResult(
             categories=categories,
+            category_mode=self._resolve_category_mode(req.query, None),
             district=district,
             budget_cents=budget_cents,
-            earliest_at=earliest_at,
-            latest_at=latest_at,
+            earliest_hour=earliest_hour,
+            latest_hour=latest_hour,
         )
 
     def _rule_categories(self, req: IntentRequest) -> list[str]:
@@ -272,14 +297,13 @@ class IntentService:
         self,
         output: IntentToolOutput,
         req: IntentRequest,
-        now: datetime,
     ) -> IntentResult:
         """把模型输出落到可用的取值上。
 
         - 类别：白名单外的丢掉；
         - 区域：白名单外的置 null；
-        - 预算：优先取模型值，但必须是「原文里数得出来的数」，否则用规则解析值；
-        - 时间：见 `_resolve_times`。
+        - 预算：优先取规则解析值，但必须是「原文里数得出来的数」，否则用模型值；
+        - 时间：见 `_resolve_hours`。
         """
         known = self._known_categories(req)
         categories: list[str] = []
@@ -297,11 +321,10 @@ class IntentService:
 
         budget_cents = self._resolve_budget(output.budget_cents, req.query)
 
-        earliest_at, latest_at = self._resolve_times(
+        earliest_hour, latest_hour = self._resolve_hours(
             req.query,
-            output.earliest_at,
-            output.latest_at,
-            now=now,
+            output.earliest_hour,
+            output.latest_hour,
         )
 
         logger.info(
@@ -313,10 +336,11 @@ class IntentService:
         )
         return IntentResult(
             categories=categories,
+            category_mode=self._resolve_category_mode(req.query, output.category_mode),
             district=district,
             budget_cents=budget_cents,
-            earliest_at=earliest_at,
-            latest_at=latest_at,
+            earliest_hour=earliest_hour,
+            latest_hour=latest_hour,
         )
 
     @staticmethod
@@ -324,38 +348,54 @@ class IntentService:
         """预算仲裁。
 
         规则解析出的值是「原文里数得出来的数」，可信度更高，优先用它；
-        模型只在规则完全没抓到数字、而原文确实有硬数字时补位。
+        模型只在规则完全没抓到硬上限、而原文确实有硬数字时补位。
+        原文只有模糊量词（「人均一百左右」）→ 软期望，不是上限，不猜。
         """
         parsed = extract_budget_cents(query)
         if parsed is not None:
             return parsed
-        if llm_budget is not None and llm_budget > 0 and re.search(r"\d", query):
-            return llm_budget
-        return None
+        if llm_budget is None or llm_budget <= 0:
+            return None
+        if not re.search(r"\d", query):
+            return None
+        if has_soft_budget_marker(query):
+            return None
+        return llm_budget
 
     @staticmethod
-    def _resolve_times(
+    def _resolve_category_mode(
         query: str,
-        llm_earliest: str | None,
-        llm_latest: str | None,
-        now: datetime,
-    ) -> tuple[str | None, str | None]:
-        """时间窗仲裁。
+        llm_mode: Literal["all", "any"] | None,
+    ) -> Literal["all", "any"]:
+        """类别关系仲裁。
+
+        原文里出现「或者」「或」等**或**标记 → 任一满足 —— 原文里的连接词是硬证据，
+        比模型判断可靠；判不出时用模型的值。
+        """
+        if OR_MARKERS.search(query):
+            return "any"
+        return llm_mode if llm_mode in ("all", "any") else "all"
+
+    @staticmethod
+    def _resolve_hours(
+        query: str,
+        llm_earliest: int | None,
+        llm_latest: int | None,
+    ) -> tuple[int | None, int | None]:
+        """时间窗仲裁（单位：一天中的小时，与具体日期无关）。
 
         规则：
         1. 相对日期（周末/国庆…）**不产出**硬时间区间 —— 哪怕模型给了也丢掉；
-        2. 模型给的时间必须是「当天」，否则丢掉（防止模型自行推算日历）；
-        3. 「晚上」→ 当天 18:00；「白天」→ 当天 18:00。
+        2. 「晚上」→ 最早 18 点；「白天」→ 最晚 17 点。
         """
         if has_relative_date(query):
             llm_earliest = None
             llm_latest = None
 
-        earliest = llm_earliest if llm_earliest and _is_today(llm_earliest, now) else None
-        latest = llm_latest if llm_latest and _is_today(llm_latest, now) else None
-
+        earliest = llm_earliest
+        latest = llm_latest
         if earliest is None and has_evening_marker(query):
-            earliest = at_local_hour(18, now)
+            earliest = EVENING_START_HOUR
         if latest is None and has_daytime_marker(query):
-            latest = at_local_hour(18, now)
+            latest = DAYTIME_LAST_HOUR
         return earliest, latest

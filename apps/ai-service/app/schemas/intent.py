@@ -23,16 +23,24 @@ class IntentRequest(BaseModel):
 class IntentResult(BaseModel):
     """提取出的结构化意图。
 
-    `categories` 是 **AND** 语义 —— 数组里的每个类别都要满足。
+    `categories` 配合 `category_mode` 表达关系：默认 `all`（AND，每个类别都要满足），
+    `any` 时任一类别满足即可（「吃饭或者喝咖啡」）。
+
+    时间约束是**一天中的小时**（0-23），不是绝对时间点 —— 与 apps/api 的
+    `retrieval/intent.ts` 保持一致。绝对时间点会把「未来的活动」全过滤掉，
+    详见那边 `Intent.earliestHour` 的注释。
     """
 
     categories: list[str] = Field(default_factory=list)
+    #: 类别之间的关系：all = 全部满足，any = 任一满足。
+    category_mode: Literal["all", "any"] = "all"
     district: str | None = None
     #: 预算上限（分）。没有硬数字时为 None —— 不猜。
     budget_cents: int | None = Field(default=None, ge=0)
-    #: ISO8601 时间。无信息时为 None。
-    earliest_at: str | None = None
-    latest_at: str | None = None
+    #: 一天中的最早开始小时（含），0-23。无信息时为 None。
+    earliest_hour: int | None = Field(default=None, ge=0, le=23)
+    #: 一天中的最晚开始小时（含），0-23。无信息时为 None。
+    latest_hour: int | None = Field(default=None, ge=0, le=23)
 
 
 class IntentResponse(BaseModel):

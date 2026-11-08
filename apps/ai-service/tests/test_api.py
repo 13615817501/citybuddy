@@ -69,8 +69,9 @@ def test_intent_endpoint_returns_snake_case_shape(client: TestClient) -> None:
     assert body["intent"]["categories"] == ["sports"]
     assert body["intent"]["district"] == "浦东"
     assert body["intent"]["budget_cents"] == 5000
-    assert body["intent"]["earliest_at"] is None
-    assert body["intent"]["latest_at"] is None
+    assert body["intent"]["category_mode"] == "all"
+    assert body["intent"]["earliest_hour"] is None
+    assert body["intent"]["latest_hour"] is None
 
 
 def test_intent_endpoint_degrades_without_500(client: TestClient) -> None:

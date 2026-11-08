@@ -2,16 +2,15 @@
 
 重点覆盖：
 - LLM 正常路径与规则降级路径
-- 中文数字预算、模糊量词给 null
-- AND 语义的多类别
+- 中文数字预算、模糊量词给 null（预算只认**硬上限**）
+- AND / OR 两种类别语义
+- 时间约束是「一天中的小时」而不是绝对时间点
 - 相对日期不转硬区间
 - 白名单外的值一律丢弃/置 null
 - 模型返回非法结构时降级而不是崩溃
 """
 
 from __future__ import annotations
-
-from datetime import datetime
 
 import pytest
 
@@ -50,24 +49,16 @@ def _request(query: str) -> IntentRequest:
     )
 
 
-def _today_at_18() -> str:
-    return (
-        datetime.now()
-        .astimezone()
-        .replace(hour=18, minute=0, second=0, microsecond=0)
-        .isoformat()
-    )
-
-
 @pytest.mark.asyncio
 async def test_llm_intent_is_returned_as_is() -> None:
     service = _service(
         payload={
             "categories": ["sports"],
+            "category_mode": "all",
             "district": "浦东",
             "budget_cents": 5000,
-            "earliest_at": _today_at_18(),
-            "latest_at": None,
+            "earliest_hour": 18,
+            "latest_hour": None,
         }
     )
 
@@ -76,9 +67,11 @@ async def test_llm_intent_is_returned_as_is() -> None:
     assert result.source == "llm"
     assert result.degraded is False
     assert result.intent.categories == ["sports"]
+    assert result.intent.category_mode == "all"
     assert result.intent.district == "浦东"
     assert result.intent.budget_cents == 5000
-    assert result.intent.earliest_at == _today_at_18()
+    assert result.intent.earliest_hour == 18
+    assert result.intent.latest_hour is None
 
 
 @pytest.mark.asyncio
@@ -113,12 +106,56 @@ async def test_vague_quantifier_budget_is_null() -> None:
 
 
 @pytest.mark.asyncio
+async def test_soft_quantifier_budget_is_null_even_if_model_gives_one() -> None:
+    """「人均一百左右」是软期望，不是硬上限 —— 模型给了也不采纳。
+
+    与 apps/api 的规则版一致，否则同一句 query 线上会多一条硬过滤。
+    """
+    service = _service(payload={"categories": ["food"], "budget_cents": 10000})
+
+    result = await service.extract(_request("想找人一起吃饭，人均一百左右"))
+
+    assert result.intent.budget_cents is None
+
+
+@pytest.mark.asyncio
+async def test_hard_cap_budget_is_kept() -> None:
+    """「50元以内」是硬上限 —— 规则版与模型版都要给 5000。"""
+    service = _service(payload={"categories": ["food"], "budget_cents": 8000})
+
+    result = await service.extract(_request("想找人一起吃饭，50元以内"))
+
+    assert result.intent.budget_cents == 5000
+
+
+@pytest.mark.asyncio
 async def test_and_semantics_returns_multiple_categories() -> None:
     service = _service(error=UpstreamError("模型不可用"))
 
     result = await service.extract(_request("既能吃饭又能玩桌游"))
 
     assert result.intent.categories == ["food", "boardgame"]
+    assert result.intent.category_mode == "all"
+
+
+@pytest.mark.asyncio
+async def test_or_semantics_sets_category_mode_any() -> None:
+    """「或者」→ 任一满足。否则 AND 语义会把两类活动都过滤掉。"""
+    service = _service(error=UpstreamError("模型不可用"))
+
+    result = await service.extract(_request("吃饭或者喝咖啡都行"))
+
+    assert result.intent.category_mode == "any"
+
+
+@pytest.mark.asyncio
+async def test_or_marker_overrides_model_all() -> None:
+    """原文里的连接词是硬证据，比模型判断可靠。"""
+    service = _service(payload={"categories": ["food"], "category_mode": "all"})
+
+    result = await service.extract(_request("吃饭或者喝咖啡"))
+
+    assert result.intent.category_mode == "any"
 
 
 @pytest.mark.asyncio
@@ -127,15 +164,15 @@ async def test_relative_date_is_not_converted_to_time_window() -> None:
     service = _service(
         payload={
             "categories": ["sports"],
-            "earliest_at": "2026-11-14T00:00:00+08:00",
-            "latest_at": "2026-11-15T23:59:00+08:00",
+            "earliest_hour": 9,
+            "latest_hour": 21,
         }
     )
 
     result = await service.extract(_request("周末滨江羽毛球"))
 
-    assert result.intent.earliest_at is None
-    assert result.intent.latest_at is None
+    assert result.intent.earliest_hour is None
+    assert result.intent.latest_hour is None
 
 
 @pytest.mark.asyncio
@@ -169,6 +206,18 @@ async def test_invalid_llm_payload_degrades_instead_of_crashing() -> None:
 
 
 @pytest.mark.asyncio
+async def test_hour_out_of_range_degrades_instead_of_crashing() -> None:
+    """小时越界（25 点）→ 结构非法 → 降级到规则，不把坏值透传出去。"""
+    service = _service(payload={"categories": ["sports"], "earliest_hour": 25})
+
+    result = await service.extract(_request("晚上想找羽毛球局"))
+
+    assert result.source == "rules"
+    assert result.degraded is True
+    assert result.intent.earliest_hour == 18
+
+
+@pytest.mark.asyncio
 async def test_rules_extract_district_by_inclusion() -> None:
     service = _service(error=UpstreamError("模型不可用"))
 
@@ -179,13 +228,22 @@ async def test_rules_extract_district_by_inclusion() -> None:
 
 
 @pytest.mark.asyncio
-async def test_evening_and_daytime_map_to_18h() -> None:
+async def test_evening_maps_to_earliest_hour_18() -> None:
+    """「晚上」→ 最早 18 点。与 apps/api 的 EVENING_START_HOUR 对齐。"""
     service = _service(error=UpstreamError("模型不可用"))
 
     result = await service.extract(_request("晚上有活动吗"))
 
-    assert result.intent.earliest_at is not None
-    assert result.intent.earliest_at.endswith("T18:00:00") or result.intent.earliest_at.endswith(
-        "T18:00:00+08:00"
-    )
-    assert result.intent.latest_at is None
+    assert result.intent.earliest_hour == 18
+    assert result.intent.latest_hour is None
+
+
+@pytest.mark.asyncio
+async def test_daytime_maps_to_latest_hour_17() -> None:
+    """「白天」→ 最晚 17 点。与 apps/api 的 EVENING_START_HOUR - 1 对齐。"""
+    service = _service(error=UpstreamError("模型不可用"))
+
+    result = await service.extract(_request("白天有空吗"))
+
+    assert result.intent.latest_hour == 17
+    assert result.intent.earliest_hour is None
