@@ -6,9 +6,9 @@
 - 统一结构化输出解析（tool use）
 """
 
-from typing import Any
+from typing import Any, cast
 
-from anthropic import Anthropic
+from anthropic import AsyncAnthropic
 from tenacity import (
     retry,
     retry_if_exception_type,
@@ -29,7 +29,7 @@ RETRYABLE_STATUS = {429, 500, 502, 503, 504}
 class LLMClient:
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
-        self._client = Anthropic(
+        self._client = AsyncAnthropic(
             api_key=settings.anthropic_api_key,
             timeout=settings.ai_timeout_seconds,
             max_retries=settings.ai_max_retries,
@@ -41,7 +41,7 @@ class LLMClient:
         wait=wait_exponential(multiplier=1, min=1, max=8),
         reraise=True,
     )
-    def create_message(
+    async def create_message(
         self,
         *,
         system: str,
@@ -51,14 +51,14 @@ class LLMClient:
     ) -> Any:
         """发起一次模型调用。失败抛 UpstreamError，由上层决定降级。"""
         try:
-            response = self._client.messages.create(
+            response = await self._client.messages.create(
                 model=self._settings.ai_model,
                 max_tokens=max_tokens or self._settings.ai_max_tokens,
                 system=system,
                 messages=[{"role": "user", "content": user_content}],
-                tools=tools or [],
+                tools=cast(Any, tools or []),
             )
-        except Exception as exc:  # noqa: BLE001 — 上游异常类型多样，统一转换
+        except Exception as exc:  # 上游异常类型多样，统一转换
             status = getattr(exc, "status_code", None)
             if status is None or status in RETRYABLE_STATUS:
                 raise UpstreamError("模型服务暂时不可用") from exc

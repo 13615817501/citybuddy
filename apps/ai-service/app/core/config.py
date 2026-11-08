@@ -2,8 +2,12 @@
 
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+#: 各家 embedding 模型实际支持的维度。
+#: 维度必须与模型输出**和**数据库 `vector(N)` 列三者一致，否则整条 dense 通道作废。
+SUPPORTED_EMBEDDING_DIMS = frozenset({256, 512, 768, 1024, 1536, 3072})
 
 
 class Settings(BaseSettings):
@@ -25,6 +29,38 @@ class Settings(BaseSettings):
     ai_max_tokens: int = Field(default=4096, alias="AI_MAX_TOKENS")
     ai_timeout_seconds: float = Field(default=60.0, alias="AI_TIMEOUT_SECONDS")
     ai_max_retries: int = 2
+
+    # 向量化（OpenAI 兼容接口，换供应商只改 base_url / api_key / model）
+    embedding_provider: str = Field(default="dashscope", alias="EMBEDDING_PROVIDER")
+    embedding_base_url: str = Field(
+        default="https://dashscope.aliyuncs.com/compatible-mode/v1",
+        alias="EMBEDDING_BASE_URL",
+    )
+    embedding_api_key: str = Field(default="", alias="EMBEDDING_API_KEY")
+    embedding_model: str = Field(default="text-embedding-v3", alias="EMBEDDING_MODEL")
+    embedding_dim: int = Field(default=1024, alias="EMBEDDING_DIM")
+    embedding_timeout_seconds: float = Field(default=10.0, alias="EMBEDDING_TIMEOUT_SECONDS")
+
+    @field_validator("embedding_dim")
+    @classmethod
+    def _validate_embedding_dim(cls, value: int) -> int:
+        """维度必须在已知模型维度集合内。
+
+        维度写错时启动即失败，好过运行期把错维度的向量写进 `vector(N)` 列
+        —— 后者会让 pgvector 的余弦距离彻底失真，且不会报错，只会让召回悄悄变差。
+        """
+        if value not in SUPPORTED_EMBEDDING_DIMS:
+            raise ValueError(
+                f"EMBEDDING_DIM 必须是 {sorted(SUPPORTED_EMBEDDING_DIMS)} 之一，当前为 {value}"
+            )
+        return value
+
+    @field_validator("embedding_base_url")
+    @classmethod
+    def _validate_embedding_base_url(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("EMBEDDING_BASE_URL 不能为空")
+        return value.rstrip("/")
 
     # 缓存
     redis_url: str = Field(default="", alias="REDIS_URL")
