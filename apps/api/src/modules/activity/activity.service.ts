@@ -2,10 +2,13 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
 import type { Activity } from "@citybuddy/shared";
 import { ActivityRepository, type ActivityRow } from "./activity.repository";
+import { EmbeddingService } from "./embedding.service";
 import type {
   ActivityQueryDto,
   CancelActivityDto,
@@ -44,11 +47,18 @@ export function toActivity(row: ActivityRow): Activity {
 
 @Injectable()
 export class ActivityService {
-  constructor(private readonly repository: ActivityRepository) {}
+  private readonly logger = new Logger(ActivityService.name);
 
-  async list(
-    query: ActivityQueryDto,
-  ): Promise<{
+  constructor(
+    private readonly repository: ActivityRepository,
+    /**
+     * 向量化是可选依赖：活动发布不依赖它（规格要求 embedding 失败不能影响发布），
+     * 因此用 @Optional() 让本服务在没装向量化能力的部署下也能工作。
+     */
+    @Optional() private readonly embedding?: EmbeddingService,
+  ) {}
+
+  async list(query: ActivityQueryDto): Promise<{
     items: Activity[];
     page: number;
     pageSize: number;
@@ -89,7 +99,32 @@ export class ActivityService {
     }
 
     const row = await this.repository.create(hostId, dto);
+    // 发布成功即返回，向量化在后台跑（不阻塞响应、失败不影响发布）。
+    this.scheduleEmbedding(row.id);
     return toActivity(row);
+  }
+
+  /**
+   * 后台触发向量化（fire-and-forget）。
+   *
+   * 为什么用 `void ... .catch()` 而不是队列：
+   *   - 活动发布是主流程，embedding 是增强；这里只需要「尽力而为」
+   *   - 已知取舍：进程重启会丢掉正在跑的这一条任务
+   *   - 兜底：MVP 阶段用 `scripts/backfill-embeddings.mjs` 回填
+   *     `embedding IS NULL` 的活动（同时也是失败重跑的入口）
+   */
+  private scheduleEmbedding(activityId: string): void {
+    if (!this.embedding) {
+      this.logger.warn(`embedding.service-missing activityId=${activityId}`);
+      return;
+    }
+    void this.embedding.syncActivity(activityId).catch((error: unknown) => {
+      this.logger.error(
+        `embedding.schedule-failed activityId=${activityId} error=${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    });
   }
 
   async cancel(

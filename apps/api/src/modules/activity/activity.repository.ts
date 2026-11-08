@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import type { ActivityCategory, FeeMode, Prisma } from "@prisma/client";
+import { Prisma, type ActivityCategory, type FeeMode } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import type { ActivityQueryDto, CreateActivityDto } from "./dto/activity.dto";
 
@@ -121,6 +121,34 @@ export class ActivityRepository {
       data: { enrolledCount: { increment: delta } },
     });
   }
+
+  /**
+   * 写入语义向量。
+   *
+   * `activities.embedding` 在 Prisma schema 里是 `Unsupported("vector(1024)")`，
+   * Prisma Client 无法用 create/update 写入 Unsupported 字段，只能走 raw SQL。
+   *
+   * 向量以 pgvector 的字面量格式（`[0.1,0.2]`）作为**参数**传入，
+   * 再用 `::vector` 转型 —— 不做字符串拼接，避免注入与转义问题。
+   * `id` 同样要显式转型：Prisma 把 JS 字符串按 text 传参，
+   * 直接比较会报 `operator does not exist: uuid = text`。
+   * `updated_at` 同步刷新：列名是 `updated_at`（Prisma 侧 `updatedAt` @map）。
+   */
+  async updateEmbedding(id: string, vector: number[]): Promise<void> {
+    const literal = toVectorLiteral(vector);
+    await this.prisma.$executeRaw(
+      Prisma.sql`
+        UPDATE activities
+        SET embedding = ${literal}::vector, updated_at = NOW()
+        WHERE id = ${id}::uuid
+      `,
+    );
+  }
+}
+
+/** 向量 → pgvector 字面量：`[0.1,0.2]`。 */
+export function toVectorLiteral(vector: number[]): string {
+  return `[${vector.join(",")}]`;
 }
 
 /** 带局长信息的活动行。 */
