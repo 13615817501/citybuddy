@@ -5,15 +5,15 @@
 
 ## 组成
 
-| 目录           | 作用                                            | 对应 Claude Code                         |
-| -------------- | ----------------------------------------------- | ---------------------------------------- |
-| `agents/`      | 角色卡：职责、边界、产出物、禁止事项            | `.claude/agents/*.md`（子代理）          |
-| `prompts/`     | 稳定提示词：系统级（角色/风格）+ 任务级（流程） | 技能正文 / 命令模板                      |
-| `context/`     | 上下文装配：每个任务要加载什么、按什么顺序      | CLAUDE.md 的阅读顺序                     |
-| `sandbox/`     | 工具权限策略与路径边界                          | `.claude/settings.json` 的 `permissions` |
-| `mcp/`         | MCP 服务器注册表                                | `.mcp.json`                              |
-| `evals/`       | 代理行为评测集与评分标准                        | 无直接对应，CI 可跑                      |
-| `conventions/` | 团队约定：Git、命名、代码风格                   | `CLAUDE.md` / ESLint 配置                |
+| 目录           | 作用                                            | 对应 Claude Code                                    |
+| -------------- | ----------------------------------------------- | --------------------------------------------------- |
+| `agents/`      | 角色卡：职责、边界、产出物、禁止事项            | `.claude/agents/*.md`（子代理）                     |
+| `prompts/`     | 稳定提示词：系统级（角色/风格）+ 任务级（流程） | 技能正文 / 命令模板                                 |
+| `context/`     | 上下文装配：每个任务要加载什么、按什么顺序      | CLAUDE.md 的阅读顺序                                |
+| `sandbox/`     | 工具权限策略与路径边界                          | `.claude/settings.json` 的 `permissions`            |
+| `mcp/`         | MCP 服务器注册表                                | `.mcp.json`                                         |
+| `evals/`       | 代理行为评测集与评分标准                        | 无直接对应，CI 可跑                                 |
+| `conventions/` | 团队约定：Git、命名、代码风格、会话交接         | 见 [`conventions/README.md`](conventions/README.md) |
 
 ## 核心设计原则
 
@@ -23,6 +23,7 @@
 ```
 任务描述
   → context/assembly.md 决定加载什么
+    → docs/handoff/（有交接单时优先读）
     → AGENTS.md（硬约束，永远加载）
     → openspec/config.yaml（项目上下文与规则，永远加载）
     → openspec/changes/<id>/（本次变更相关）
@@ -37,7 +38,12 @@
 **3. 单一事实源**
 提示词、权限、MCP 配置只在这里定义一次，各 IDE 适配层通过引用/复制保持同步。修改时**先改这里**。
 
-**4. 反馈闭环**
+**4. 约定必须被引用**
+`harness/` 下的文件**不会自动加载**。`conventions/` 里的约定要靠 `AGENTS.md`
+或某个角色卡显式引用才生效 —— **写完不引用 = 给自己写了一份永远不会被读到的文档**，
+比不写还糟。加新约定的流程见 [`conventions/README.md`](conventions/README.md)。
+
+**5. 反馈闭环**
 `evals/` 定义"什么叫做得对"。每次改动代理行为的 prompt / skill 后，跑一次评测，避免 prompt 劣化。
 
 ## 适配到新 IDE

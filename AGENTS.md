@@ -39,10 +39,18 @@
 细则见 [`openspec/config.yaml`](openspec/config.yaml) 的 context / rules。核心不变量：
 
 1. **先读后写**：改任何文件前先 Read，禁止凭记忆编辑。
-2. **契约先行**：跨端改动先改 `packages/shared` 的 Zod schema，再改实现。
+2. **契约先行**：跨端改动先改 `packages/shared` 的 Zod schema，再改实现；改动涉及契约时，先跑 `pnpm codegen` 再改前端调用方。
 3. **小步提交**：一个 change 一个分支，提交信息遵循 [`harness/conventions/git.md`](harness/conventions/git.md)。
 4. **改配置要同步改文档**：改动部署配置（compose / .env / Dockerfile / CI / schema / 接口）时，同一提交内更新描述它的文档，见 [`harness/conventions/config-docs-sync.md`](harness/conventions/config-docs-sync.md)。
 5. **验证必须真实执行**：跑测试要贴真实输出，不得声称"应该能过"。
+6. **Explore 优先**：改代码前先用 Explore 代理做一次广度搜索，再动手。
+7. **不并行改同一文件**：并行子代理之间必须有文件边界不重叠。
+8. **不吞错误**：catch 块必须处理或向上抛，禁止空 catch。
+
+代码风格与命名另见 [`harness/conventions/code-style.md`](harness/conventions/code-style.md)
+与 [`harness/conventions/naming.md`](harness/conventions/naming.md)。
+全部约定见 [`harness/conventions/README.md`](harness/conventions/README.md) ——
+**加新约定时必须在那里登记并在本文件引用，否则等于没写。**
 
 ### 会话开始时
 

@@ -6,15 +6,20 @@
 
 ```
 1. 任务描述（用户输入）
-2. AGENTS.md                      ← 永远：硬约束、目录地图
-3. openspec/config.yaml          ← 永远：项目上下文、技术栈、写作规则
-4. 任务关联的 open spec delta     ← 存在时：openspec/changes/<id>/
-5. 角色卡                        ← 按任务类型选 1 个（见下表）
-6. 相关源码                       ← 只读会被修改的那几个文件 + 直接依赖
-7. 相关契约                       ← 跨端时读 packages/shared/src/contracts/
+2. 交接单                         ← 存在时：docs/handoff/ 最新那份（见 session-handoff.md）
+3. AGENTS.md                      ← 永远：硬约束、目录地图
+4. openspec/config.yaml          ← 永远：项目上下文、技术栈、写作规则
+5. 任务关联的 open spec delta     ← 存在时：openspec/changes/<id>/
+6. 角色卡                        ← 按任务类型选 1 个（见下表）
+7. 相关源码                       ← 只读会被修改的那几个文件 + 直接依赖
+8. 相关契约                       ← 跨端时读 packages/shared/src/contracts/
 ```
 
 **不加载**的东西：与任务无关的应用目录、历史归档（`openspec/changes/archive/`）、生成物（`dist/`、`.next/`）、lockfile。
+
+> **交接单优先于其他文档**：它是上一个会话留下的「接手须知」，
+> 里面可能有本次任务必须知道的前提（已定位的 bug、试过的方案、别改回去的决策）。
+> 详见 [`harness/conventions/session-handoff.md`](../conventions/session-handoff.md)。
 
 ## 按任务类型
 

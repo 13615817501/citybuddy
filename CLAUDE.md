@@ -21,6 +21,11 @@
 | MCP 注册表   | `harness/mcp/servers.json`（源）→ `.mcp.json`           |
 | 钩子         | `.claude/hooks/hooks.json`                              |
 | 评测集       | `harness/evals/`                                        |
+| 上下文装配   | `harness/context/assembly.md`                           |
+
+`.claude/` 目录的详细说明（技能列表、写作规则、映射表）见
+[`.claude/README.md`](.claude/README.md)；改本目录前先读
+[`.claude/CLAUDE.md`](.claude/CLAUDE.md) 的作用域指令。
 
 ## 会话内可用的命令
 
@@ -28,14 +33,6 @@
 - `/change <描述>` — 起草一个 change（proposal + tasks）
 - `/ship` — 跑完整验证清单并汇报
 - `/scaffold <模块>` — 按约定生成新模块骨架
-
-## 铁律
-
-1. **Explore 优先**：改代码前用 Explore 代理做一次广度搜索，再动手。
-2. **不并行改同一文件**：并行子代理之间必须有文件边界不重叠。
-3. **不吞错误**：catch 块必须处理或向上抛，禁止空 catch。
-4. **不假装验证**：没跑过的测试不许说"通过"。
-5. 改动涉及 `packages/shared` 契约时，先跑 `pnpm codegen` 再改前端调用方。
 
 ## 常用命令
 
