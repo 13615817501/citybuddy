@@ -62,7 +62,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/context-hint.mjs\"",
+            "command": "node",
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/context-hint.mjs"],
             "timeout": 10
           }
         ]
@@ -74,7 +75,10 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node .claude/hooks/guard-boundaries.mjs",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-boundaries.mjs"
+            ],
             "timeout": 10
           }
         ]
@@ -86,7 +90,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node .claude/hooks/format-check.mjs",
+            "command": "node",
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/format-check.mjs"],
             "timeout": 30
           }
         ]
