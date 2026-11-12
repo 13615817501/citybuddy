@@ -14,7 +14,7 @@
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:e2e": "jest --config ./test/jest-e2e.json --passWithNoTests",
-    "codegen": "tsx scripts/generate-openapi.ts",
+    "codegen": "nest build && node dist/apps/api/scripts/generate-openapi.js",
     "eval": "tsx scripts/eval-retrieval.mjs",
     "eval:baseline": "tsx scripts/eval-baseline.mjs",
     "eval:check": "tsx scripts/check-eval-queries.mjs",

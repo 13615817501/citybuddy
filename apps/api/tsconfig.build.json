@@ -1,13 +1,9 @@
 {
-  // 构建用的 tsconfig —— 只编译运行时代码，不把测试与脚本打进产物。
+  // 构建用的 tsconfig —— 只编译运行时代码，不把测试打进产物。
   // （测试由 jest + ts-jest 自己编译，不需要进 dist。）
+  //
+  // 注意：**scripts 要编译进产物** —— OpenAPI 生成脚本必须用编译产物跑，
+  // 因为 tsx（esbuild）不支持 emitDecoratorMetadata，Nest 的 DI 会失效。
   "extends": "./tsconfig.json",
-  "exclude": [
-    "node_modules",
-    "dist",
-    "test",
-    "scripts",
-    "prisma",
-    "**/*spec.ts"
-  ]
+  "exclude": ["node_modules", "dist", "test", "prisma", "**/*spec.ts"]
 }

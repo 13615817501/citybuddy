@@ -24,6 +24,9 @@ export interface ActivityDto {
   tags: string[];
   city: string;
   district: string | null;
+  /** 行政区划代码（GB/T 2260）—— 结构过滤与排序用；中文名保留给展示 */
+  cityCode: string | null;
+  districtCode: string | null;
   address: string | null;
   latitude: number;
   longitude: number;

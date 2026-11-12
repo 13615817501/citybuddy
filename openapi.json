@@ -1,104 +1,686 @@
 {
-  "$comment": "由 `pnpm --filter @citybuddy/api codegen` 生成。提交进版本库，保证客户端生成可复现。",
-  "openapi": "3.0.3",
-  "info": { "title": "CityBuddy API", "version": "1.0" },
+  "openapi": "3.0.0",
   "paths": {
-    "/api/v1/activities": {
+    "/auth/login/sms": {
+      "post": {
+        "operationId": "AuthController_loginBySms",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginBySmsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "summary": "手机号验证码登录",
+        "tags": ["auth"]
+      }
+    },
+    "/activities": {
       "get": {
-        "summary": "活动广场列表",
+        "operationId": "ActivityController_list",
         "parameters": [
-          { "name": "category", "in": "query", "schema": { "type": "string" } },
-          { "name": "city", "in": "query", "schema": { "type": "string" } },
-          { "name": "date", "in": "query", "schema": { "type": "string" } },
-          { "name": "keyword", "in": "query", "schema": { "type": "string" } },
-          { "name": "latitude", "in": "query", "schema": { "type": "number" } },
+          {
+            "name": "category",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "sports",
+                "food",
+                "outdoor",
+                "culture",
+                "boardgame",
+                "study",
+                "other"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "city",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 50,
+              "type": "string"
+            }
+          },
+          {
+            "name": "date",
+            "required": false,
+            "in": "query",
+            "description": "开始日期 YYYY-MM-DD",
+            "schema": {
+              "pattern": "/^\\d{4}-\\d{2}-\\d{2}$/",
+              "type": "string"
+            }
+          },
+          {
+            "name": "keyword",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 50,
+              "type": "string"
+            }
+          },
+          {
+            "name": "latitude",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
           {
             "name": "longitude",
+            "required": false,
             "in": "query",
-            "schema": { "type": "number" }
+            "schema": {
+              "type": "number"
+            }
           },
-          { "name": "page", "in": "query", "schema": { "type": "integer" } },
-          { "name": "pageSize", "in": "query", "schema": { "type": "integer" } }
+          {
+            "name": "radiusM",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 100,
+              "maximum": 50000,
+              "default": 10000,
+              "type": "number"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          }
         ],
         "responses": {
           "200": {
-            "description": "活动列表",
-            "content": {
-              "application/json": {
-                "schema": { "$ref": "#/components/schemas/ActivityList" }
-              }
-            }
+            "description": "活动列表"
           }
-        }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "活动广场列表",
+        "tags": ["activities"]
       },
       "post": {
-        "summary": "发起活动",
-        "responses": {
-          "201": {
-            "description": "已创建的活动",
-            "content": {
-              "application/json": {
-                "schema": { "$ref": "#/components/schemas/Activity" }
+        "operationId": "ActivityController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateActivityDto"
               }
             }
           }
-        }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "发起活动",
+        "tags": ["activities"]
       }
     },
-    "/api/v1/activities/{id}": {
+    "/activities/{id}": {
       "get": {
-        "summary": "活动详情",
+        "operationId": "ActivityController_detail",
         "parameters": [
           {
             "name": "id",
-            "in": "path",
             "required": true,
-            "schema": { "type": "string" }
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "活动详情",
-            "content": {
-              "application/json": {
-                "schema": { "$ref": "#/components/schemas/Activity" }
-              }
-            }
+            "description": ""
           }
-        }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "活动详情",
+        "tags": ["activities"]
       }
     },
-    "/api/v1/discovery": {
+    "/activities/{id}/cancel": {
       "post": {
-        "summary": "AI 找局",
-        "responses": {
-          "200": {
-            "description": "匹配结果",
-            "content": {
-              "application/json": {
-                "schema": { "$ref": "#/components/schemas/ActivityList" }
+        "operationId": "ActivityController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelActivityDto"
               }
             }
           }
-        }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "取消活动（仅发起人）",
+        "tags": ["activities"]
+      }
+    },
+    "/enrollments/activities/{activityId}": {
+      "post": {
+        "operationId": "EnrollmentController_enroll",
+        "parameters": [
+          {
+            "name": "activityId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateEnrollmentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "报名活动（含免责协议与紧急联系人）",
+        "tags": ["enrollments"]
+      }
+    },
+    "/enrollments/mine": {
+      "get": {
+        "operationId": "EnrollmentController_listMine",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "报名列表"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "我参与的活动",
+        "tags": ["enrollments"]
+      }
+    },
+    "/enrollments/{id}/secret-code": {
+      "get": {
+        "operationId": "EnrollmentController_secretCode",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "查看入场暗号",
+        "tags": ["enrollments"]
+      }
+    },
+    "/discovery": {
+      "post": {
+        "description": "自然语言描述需求，返回匹配活动与匹配理由；AI 不可用时自动降级为条件筛选。",
+        "operationId": "DiscoveryController_discover",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscoverDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "AI 找局",
+        "tags": ["discovery"]
+      }
+    },
+    "/admin/dashboard": {
+      "get": {
+        "operationId": "AdminController_dashboard",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "数据看板：日活、发布量、AI 匹配成功率与降级率",
+        "tags": ["admin"]
+      }
+    },
+    "/admin/activities": {
+      "get": {
+        "operationId": "AdminController_listActivities",
+        "parameters": [
+          {
+            "name": "status",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "活动审核列表",
+        "tags": ["admin"]
+      }
+    },
+    "/admin/activities/{id}/offline": {
+      "post": {
+        "operationId": "AdminController_offlineActivity",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "强制下架违规活动",
+        "tags": ["admin"]
+      }
+    },
+    "/admin/users": {
+      "get": {
+        "operationId": "AdminController_listUsers",
+        "parameters": [
+          {
+            "name": "keyword",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "用户管理列表",
+        "tags": ["admin"]
+      }
+    },
+    "/admin/users/{id}/ban": {
+      "post": {
+        "operationId": "AdminController_banUser",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "封禁用户",
+        "tags": ["admin"]
+      }
+    },
+    "/admin/users/{id}/credit-score": {
+      "post": {
+        "operationId": "AdminController_adjustCreditScore",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "调整信用分",
+        "tags": ["admin"]
+      }
+    },
+    "/admin/reports": {
+      "get": {
+        "operationId": "AdminController_listReports",
+        "parameters": [
+          {
+            "name": "status",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "举报列表",
+        "tags": ["admin"]
+      }
+    },
+    "/admin/reports/{id}/resolve": {
+      "post": {
+        "operationId": "AdminController_resolveReport",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "处理举报",
+        "tags": ["admin"]
+      }
+    },
+    "/admin/sensitive-words": {
+      "get": {
+        "operationId": "AdminController_listSensitiveWords",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "敏感词库",
+        "tags": ["admin"]
+      },
+      "post": {
+        "operationId": "AdminController_addSensitiveWord",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "新增敏感词",
+        "tags": ["admin"]
+      }
+    },
+    "/admin/ai-debug": {
+      "get": {
+        "operationId": "AdminController_aiDebug",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "AI 调试台：查询意图提取与三路召回打分",
+        "tags": ["admin"]
+      }
+    },
+    "/health": {
+      "get": {
+        "operationId": "HealthController_check",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["health"]
       }
     }
   },
+  "info": {
+    "title": "CityBuddy API",
+    "description": "",
+    "version": "1.0",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [],
   "components": {
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http"
+      }
+    },
     "schemas": {
-      "Activity": {
+      "LoginBySmsDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "CreateActivityDto": {
         "type": "object",
         "properties": {
-          "id": { "type": "string" },
-          "hostId": { "type": "string" },
-          "hostNickname": { "type": "string" },
-          "hostCreditScore": { "type": "number" },
-          "isOfficial": { "type": "boolean" },
-          "title": { "type": "string" },
-          "coverUrl": { "type": "string", "nullable": true },
-          "description": { "type": "string" },
-          "category": {
+          "title": {
             "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "coverUrl": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "category": {
             "enum": [
               "sports",
               "food",
@@ -107,59 +689,132 @@
               "boardgame",
               "study",
               "other"
-            ]
+            ],
+            "type": "string"
           },
-          "tags": { "type": "array", "items": { "type": "string" } },
-          "city": { "type": "string" },
-          "district": { "type": "string", "nullable": true },
-          "address": { "type": "string", "nullable": true },
-          "latitude": { "type": "number" },
-          "longitude": { "type": "number" },
-          "scheduledAt": { "type": "string" },
-          "durationMinutes": { "type": "integer" },
-          "capacity": { "type": "integer" },
-          "enrolledCount": { "type": "integer" },
-          "feeMode": { "type": "string", "enum": ["free", "aa", "fixed"] },
-          "feeCents": { "type": "integer", "nullable": true },
-          "status": {
-            "type": "string",
-            "enum": [
-              "draft",
-              "open",
-              "full",
-              "ongoing",
-              "completed",
-              "cancelled",
-              "offline"
-            ]
-          },
-          "aiSummary": { "type": "string", "nullable": true },
-          "createdAt": { "type": "string" }
-        }
-      },
-      "ActivityList": {
-        "type": "object",
-        "properties": {
-          "items": {
+          "tags": {
             "type": "array",
-            "items": { "$ref": "#/components/schemas/Activity" }
+            "items": {
+              "type": "string"
+            }
           },
-          "page": { "type": "integer" },
-          "pageSize": { "type": "integer" },
-          "total": { "type": "integer" }
-        }
+          "city": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50
+          },
+          "district": {
+            "type": "string",
+            "maxLength": 50
+          },
+          "address": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "latitude": {
+            "type": "number"
+          },
+          "longitude": {
+            "type": "number"
+          },
+          "scheduledAt": {
+            "type": "string",
+            "description": "ISO8601 时间"
+          },
+          "durationMinutes": {
+            "type": "number",
+            "minimum": 15,
+            "maximum": 1440,
+            "default": 120
+          },
+          "capacity": {
+            "type": "number",
+            "minimum": 2,
+            "maximum": 500
+          },
+          "feeMode": {
+            "enum": ["free", "aa", "fixed"],
+            "type": "string",
+            "default": "free"
+          },
+          "feeCents": {
+            "type": "number",
+            "minimum": 0,
+            "description": "费用（分）；AA 模式为人均"
+          }
+        },
+        "required": [
+          "title",
+          "category",
+          "city",
+          "latitude",
+          "longitude",
+          "scheduledAt",
+          "capacity"
+        ]
       },
-      "Error": {
+      "CancelActivityDto": {
         "type": "object",
         "properties": {
-          "error": {
-            "type": "object",
-            "properties": {
-              "code": { "type": "string" },
-              "message": { "type": "string" }
-            }
+          "reason": {
+            "type": "string",
+            "maxLength": 200
           }
         }
+      },
+      "CreateEnrollmentDto": {
+        "type": "object",
+        "properties": {
+          "emergencyContactName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 30,
+            "description": "紧急联系人姓名"
+          },
+          "emergencyContactPhone": {
+            "type": "string",
+            "minLength": 6,
+            "maxLength": 20,
+            "description": "紧急联系人电话（加密存储）"
+          },
+          "agreementAccepted": {
+            "type": "boolean",
+            "description": "必须为 true —— 未勾选《线下活动安全免责协议》不得报名"
+          }
+        },
+        "required": [
+          "emergencyContactName",
+          "emergencyContactPhone",
+          "agreementAccepted"
+        ]
+      },
+      "DiscoverDto": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "自然语言描述，如「周末滨江羽毛球，50元以内，新手友好」"
+          },
+          "latitude": {
+            "type": "number"
+          },
+          "longitude": {
+            "type": "number"
+          },
+          "city": {
+            "type": "string",
+            "maxLength": 50
+          },
+          "limit": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 10
+          }
+        },
+        "required": ["query"]
       }
     }
   }
