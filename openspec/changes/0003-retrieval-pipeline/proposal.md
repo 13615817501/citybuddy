@@ -42,8 +42,12 @@
 
 ### Modified Capabilities
 
-- `activity-discovery` —— 本 change **不新增行为规格**：相关 Requirement 已在 `0002-mvp-scope-convergence` 的增量中定义
-  （候选白名单、理由事实校验、调用限流、空结果引导）。本 change 负责**实现**它们。
+- `activity-discovery` —— 本 change 起先只做实现、不改行为规格（相关 Requirement 已在
+  `0002-mvp-scope-convergence` 的增量中定义：候选白名单、理由事实校验、调用限流、空结果引导），
+  由本 change 负责**实现**它们。
+  **现并入「行政区划编码化」（原 `0003b-district-codes`）**，它改变了可观察行为
+  （结构过滤维度、理由内容、降级排序），故在本 change 内补一份增量规格：
+  见 [`specs/activity-discovery/spec.md`](specs/activity-discovery/spec.md)。
 
 ## Impact
 

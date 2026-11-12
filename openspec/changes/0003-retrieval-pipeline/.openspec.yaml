@@ -1,5 +1,7 @@
 schema: spec-driven
 created: 2026-11-07
-# 本 change 只做实现，不改行为规格 —— 相关 Requirement 已在
-# 0002-mvp-scope-convergence 的 activity-discovery 增量中定义。
-skip_specs: true
+# 本 change 起初只做实现、不改行为规格（相关 Requirement 已在
+# 0002-mvp-scope-convergence 的 activity-discovery 增量中定义）。
+# 现并入「行政区划编码化」（原 0003b-district-codes）—— 它改变了可观察行为
+# （结构过滤维度、理由内容、降级排序），必须落规格，故取消 skip_specs。
+# 增量见 specs/activity-discovery/spec.md。

@@ -8,6 +8,18 @@
 >
 > 本文件的 proposal / specs / design 在开工时用 `/opsx:propose` 生成（结构参照 `0002`）。
 
+## 2026-11-12 范围变更
+
+| 变更                                      | 原因                                                           | 去向                                                     |
+| ----------------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------- |
+| 3.x 向量通道（3.1–3.3）                   | 被 `EMBEDDING_API_KEY` 卡住，留在原地会一直挡着归档            | 拆出 `0016-embedding-and-dense`（后置，有密钥才做）      |
+| **并入 3'. 行政区划编码化**（原 `0003b`） | 改变可观察行为（结构过滤维度、理由内容、降级排序），必须落规格 | 并入本 change，取消 `skip_specs`，补 spec delta          |
+| 7.3 评测集补到 50 条                      | 25 条已足够支撑方法论；再翻倍不产生新功能，纯消耗              | **有意缩减**（非遗漏），真正有价值的是 7.5 bad case 归因 |
+
+> **「距离」在本 change 内降级为「区域粒度」**：PRD 原要求展示「距你 1.5km」，
+> 现改为只展示区域、不出现公里数。理由与取舍见 `design.md` D6，
+> P1 升级路径（User.location + 空间索引 + 授权降级 + 老用户补录）写进了 spec delta。
+
 ## 进度说明（2026-11-08 核对）
 
 实现与本文件最初的设想**有一处重要偏离**，先说清楚，免得照着勾选产生误解：
@@ -71,10 +83,33 @@
 ## 3. 向量通道（语义）
 
 > **当前 dense 通道 Recall@10 = 0.120，因为 `activities.embedding` 全为空 —— 这一组是 dense 通道能不能用的前提。**
+>
+> **本组已移出本 change**：embedding 被**密钥**卡住，留在原地会一直挡着归档。
+> 已拆为独立 change `0016-embedding-and-dense`（后置，有 `EMBEDDING_API_KEY` 才做）。
+> PRD 本就允许「embedding 不可用时降级为纯结构化检索」，所以本 change 可以带着空的 dense 通道归档。
+> 移出的三条：3.1 接入 embedding、3.2 内容 embedding 管线、3.3 embedding 失败不影响发布。
 
-- [ ] 3.1 [P0] 接入 embedding：OpenAI 兼容接口，`base_url`/模型名可配置 —— 验证：`.env` 换供应商只改两个变量即可切换
-- [ ] 3.2 [P0] 内容 embedding 管线：活动内容 → 向量 → 落 `activities.embedding` —— 验证：入库后 `ORDER BY embedding <=> $v` 能召回该活动
-- [ ] 3.3 [P0] 单测：embedding 失败**不影响活动发布** —— 验证：模拟 embedding 服务异常，活动仍发布成功（向量为空）
+## 3'. 行政区划编码化（原 `0003b-district-codes`，并入本 change）
+
+> 背景与取舍见 `design.md` D6；规格见 `specs/activity-discovery/spec.md`。
+> **加列不删列**：中文名列保留（展示与理由文案用），新增编码列（结构过滤与排序用）。
+
+- [ ] 3'.1 [P0] 行政区划字典放进 `packages/shared`（编码 ↔ 名称双向可查，GB/T 2260）
+      —— 验证：字典能查到上海 16 个区；「临港」映射到 `310115`（浦东新片区是功能区，不是行政区）
+- [ ] 3'.2 [P0] `Activity` 加 `city_code` / `district_code` 可空列 + 迁移；种子数据 7 个区回填编码
+      —— 验证：`pnpm db:migrate` 后 `activities.city_code` 非空；`prisma migrate diff` 输出 empty
+- [ ] 3'.3 [P0] 结构过滤改为**城市必选、区域可选**：意图里的中文区域名经字典转编码后参与过滤；
+      用户常住城市缺失时回落为建号时写入的默认城市
+      —— 验证：单测覆盖「只识别到城市 → 只按 city 过滤」「识别到区 → city + district」
+      「非法区域值 → 丢弃并告警」
+- [ ] 3'.4 [P0] 理由文案与信息流展示用**中文名**（传 AI 服务的候选 `district` 是名称），编码只用于过滤与排序
+      —— 验证：AI 理由里出现「浦东」而不是「310115」；**不出现任何公里数**
+- [ ] 3'.5 [P0] `packages/shared` 契约加 `cityCode` / `districtCode`（保留 `city` / `district` 中文名），跑 `pnpm codegen`
+      —— 验证：`git diff --exit-code openapi.json packages/api-client/src/generated` 输出为空
+- [ ] 3'.6 [P0] 取消 `skip_specs`，补本 change 的 spec delta（MODIFIED×3 + ADDED×1）
+      —— 验证：`openspec validate 0003-retrieval-pipeline --type change` 通过
+      —— **实际：已补（`specs/activity-discovery/spec.md`），含 P1 精确距离升级路径的四步承诺**
+- [ ] 3'.7 [P0] 单测：区域粒度下理由不出现公里数 —— 验证：模型写「距你1.5km」被数值核对拒绝并回退规则文案
 
 ## 4. 三路召回与融合（dense / sparse / structured）
 
@@ -134,21 +169,29 @@
 - [x] 6.3 [P0] 记录匹配日志：查询词、意图、三路原始排名与分数、融合结果、降级标记、耗时 —— 验证：日志表可查出任一匹配的完整链路
       —— **实际：`MatchLog` 写 query / intent / recalls(`{channels, fused}`) / engine / degraded / latencyMs；
       `channels` 是三路各自的 `{id, rank, score}` 命中（不是 AI 返回的分数字段），`fused` 是 RRF 融合结果**
-- [ ] 6.4 [P1] 限流：单用户单位时间上限，超限直接走结构通道 —— 验证：单测覆盖
+- [ ] 6.4 [P0] 限流：单用户单位时间上限，超限直接走结构通道 —— 验证：单测覆盖
+      —— **主规格 `activity-discovery` 已有「限制 AI 匹配接口的调用频率」Requirement（本 change 之前声明不写增量，
+      主体规格未覆盖，属遗留缺口）—— 本条必须实现，否则规格与实现不一致**
 
 ## 7. 端到端、评测集定稿与对比表
 
-- [ ] 7.1 [P0] `POST /api/v1/discovery` 打通（NestJS → AI 服务 HTTP） —— 验证：真实请求返回带理由的活动列表
-      —— **端点已接 4.x 的三路召回 + RRF（`fe21a44`），API ↔ AI 服务的契约错配已修
-      （显式契约层 `ai-contract.ts`，缺字段抛错；意图改用「一天中的小时」；理由按数组解析）。
-      契约层已用**真实运行的 AI 服务**验证通过（意图/理由都正确落到内部形状）。
-      **仍缺最后一步：端点自身返回 500 —— 鉴权守卫的 DI bug（`JwtAuthGuard extends AuthGuard('jwt')`
-      拿不到 `Reflector`），修完守卫才能做「真实请求」的验收**
+- [x] 7.1 [P0] `POST /api/v1/discovery` 打通（NestJS → AI 服务 HTTP） —— 验证：真实请求返回带理由的活动列表
+      —— **实际：全链路通了。`pnpm --filter @citybuddy/api smoke` 九项断言全绿
+      （登录 → 找局 → 意图 → 理由 → 未登录被拒 401）。
+      修掉的四件事：① 显式契约层 `ai-contract.ts`（缺字段抛错，意图改用「一天中的小时」，理由按数组解析）；
+      ② 构建产物路径修正（`nest start` / `pnpm start` / Dockerfile 之前全是坏的）；
+      ③ 补 `JwtStrategy`（之前**没注册任何 passport 策略**，鉴权接口必然 500）；
+      ④ Prisma schema 漂移修正（`users.openid` 实际是 NOT NULL，短信登录建号直接失败）。
+      实测：query「周末滨江羽毛球，50元以内，新手友好」→ 6 条结果、6 条理由、`intent.budgetCents=5000`**
+- [x] 7.6 [P0]（新增）**跨边界契约测试 + 冒烟脚本**：`apps/api/scripts/smoke-discovery.mjs`
+      —— 真登录 → 真打 HTTP → 断言关键约束没被丢掉（不是只看 200）
+      —— **已建，并已写进 `docs/plan/roadmap.md` 的模块固定收尾项（每个模块都要跑）**
 - [x] 7.2 [P0] 用前 10 条跑通评测脚本，确认「什么算好」的口径站得住 —— 验证：10 条都能算出指标，评分标准无需临时调整
       —— **已跑通，25 条全部可算指标**
 - [ ] 7.3 [P0] **依据跑通过程中暴露的问题**，把评测集补到 50 条（补的是真实的难例，不是预先想象的） —— 验证：50 条齐备且每条都能对应到实际遇到的问题
-      —— **当前 25 条。已按暴露的真难点补过一批（q11–q25），
-      但 50 条的量还没到 —— 需在 7.1 打通后再补第二轮**
+      —— **有意不做（标注为「有意缩减」，非遗漏）**：25 条已足以支撑方法论与对比表的结论；
+      评测集再翻倍不产生新功能、不产生新的可讲点，却是纯消耗。
+      真正有价值的是 7.5 的 bad case 归因（能讲的东西）。若后续评测暴露了新的系统性偏差，再按需补。**
 - [x] 7.4 [P0] 跑完整评测，产出**三路对比表**（纯 SQL / 纯向量 / 混合 RRF）× Recall@10 / MRR / NDCG@10 / P95 延迟 —— 验证：表有真实数字，结论有数据支撑
       —— **已产出（见 `evals/README.md`）。P95 延迟尚未采集**
 - [ ] 7.5 [P1] Bad case 归因 ≥5 例，按「现象 → 可能原因 → 归属通道 → 下一步验证动作」记录 —— 验证：写入 `docs/notes/`，每例有归属判断
@@ -166,8 +209,11 @@
 
 - [x] `pnpm --filter @citybuddy/api test` 与 `uv run pytest` 全绿
       —— **实际：API 75 passed（6 suites，含新增的 `ai-contract.spec.ts` 15 条）；AI 服务 39 passed**
-- [ ] `openspec validate 0003-retrieval-pipeline --type change` 通过
+- [x] `openspec validate 0003-retrieval-pipeline --type change` 通过
+      —— **实际：已通过（含新增的 spec delta，MODIFIED×3 + ADDED×1）**
 - [ ] 三路对比表已产出并写进 `docs/eval/`
+      —— **实际：对比表在 `evals/README.md`，未另建 `docs/eval/` 目录 —— 归档时归并或明确指向**
 - [ ] 降级路径两条都有单测覆盖
-- [ ] Swagger 注解完整且 `pnpm codegen` 无漂移
+      —— **实际：二级降级有单测；一级降级（embedding 不可用）的端到端标记待补（6.1）**
+- [ ] Swagger 注解完整且 `pnpm codegen` 无漂移（8.2）
 - [ ] 归档前更新 `docs/plan/roadmap.md` 状态
