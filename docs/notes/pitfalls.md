@@ -198,6 +198,79 @@
 
 ---
 
+### 2026-11-13 · 第三方 SDK 会读进程环境，把我们的配置劫持到别家网关
+
+**现象**：`.env` 里填了 Anthropic 官方格式的 key，调用却 401，报的是
+`login fail: Please carry the API secret key in the 'X-Api-Key' field of the request header` ——
+**这句话不是 Anthropic 的风格**，是别家网关的文案。
+
+**原因**：Anthropic SDK 会自动读**进程环境变量** `ANTHROPIC_BASE_URL`
+（优先级：kwarg > 环境变量 > profile 配置）。而那读的是「谁在跑这个进程的环境」，
+不是我们的配置。本机某个 shell 里残留了 `ANTHROPIC_BASE_URL=https://api.minimax.cn/anthropic`，
+于是我们的请求全被打到那家网关，用我们的 key 去换人家的 token —— 必然失败。
+
+**如何定位**：读 SDK 源码确认优先级（`anthropic/_client.py` 里 `base_url = os.environ.get("ANTHROPIC_BASE_URL")`），
+再打印 `client.base_url` 与环境变量对照 —— 两者不一致就说明被劫持了。
+**报错文案的「口音」是很强的线索**：不是我们调的厂商，就说明地址被换过。
+
+**如何修复**：用自己的变量名（`AI_BASE_URL`）+ **显式传进 SDK**（kwarg 优先级最高）。
+顺带：SDK 2.x 把 `api_key` 发成 `Authorization: Bearer`，而多数中转认 `x-api-key`，
+所以两个头都带。
+
+**教训**：**凡是会自动读环境变量的第三方配置项，都要显式覆盖。**
+「我们的配置」和「进程的环境」是两回事 —— 前者在 `.env`，后者取决于谁在跑。
+在别人机器上跑不通、自己机器上跑得通，多半就是这类差异。
+
+---
+
+### 2026-11-13 · 异常处理器返回元组，把真正的错误吃掉了
+
+**现象**：AI 服务调上游失败时返回 500，日志里只有
+`TypeError: 'tuple' object is not callable`，
+**原始错误完全看不到**（上游明明返回了 400 + 一句「单批最多 10 条」）。
+
+**原因**：`@app.exception_handler(AppError)` 里
+`return exc.status_code, exc.to_dict()` ——
+Starlette 要的是 **Response 对象**；返回元组会被当作响应体去调用，
+于是异常处理器自己又抛了一个 TypeError，把原始异常盖掉。
+
+**如何定位**：顺着日志里的 `During handling of the above exception, another exception occurred`
+找到「上面那个异常」才是真的 —— 这个措辞是明确的信号：
+**后面那个是噪音，前面那个才是现场**。
+
+**如何修复**：返回 `JSONResponse(status_code=..., content=...)`。
+
+**教训**：**异常处理路径本身也要测。**
+一个「异常时返回 500」的处理器，如果它自己也坏，
+就会把所有根因变成同一个 500 —— 排查成本直接翻倍。
+另外：上游的非 2xx 要把**响应体**也记进日志（`response.text[:300]`），
+上游的限制（批次大小、字段名）通常就藏在 body 里，只记状态码是查不出来的。
+
+---
+
+### 2026-11-13 · 「我们 API 的上限」不等于「供应商的上限」
+
+**现象**：回填脚本按 20 条一批调向量化，全部失败（上游 400）；
+而 `EmbeddingRequest.texts` 的 `max_length=256` 看着完全没问题。
+
+**原因**：`max_length=256` 是**我们这个 API** 的上限，
+供应商的上限是另一个数 —— 通义系 `text-embedding-v3` 一次最多 **10 条**。
+交接单里那句「`max_length=256`（条数上限），API 侧按 20 条一批调，安全」**是错的**：
+它把我们的限制当成了供应商的限制。
+
+**如何定位**：二分法打上游（1/5/10/11/16/19 条）→ 10 行 200、11 行 400。
+**批量边界是最容易漏的一类限制** —— 单条能通不代表批量能通。
+
+**如何修复**：服务内部按 `EMBEDDING_BATCH_SIZE`（默认 10）切片，
+调用方不必知道每个供应商的上限；换供应商只改这一个变量。
+
+**教训**：**凡是「限制」都要分清是哪一层的限制。**
+我们定的（可以直接拒绝）和供应商定的（只能适配）处理方式不一样：
+前者用 schema 拒绝，后者用切片适配。
+交接单/注释里写「上限是 X」时，要写清**谁的**上限。
+
+---
+
 ## 待补充
 
 （以下条目在实现过程中按发生顺序追加）
