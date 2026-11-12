@@ -152,14 +152,24 @@ LLM 产出的值无法与库里对上。
 | `Activity.city_code`     | `VarChar(12)?`（新增） | 行政区划编码，结构过滤与排序用 |
 | `Activity.district_code` | `VarChar(12)?`（新增） | 行政区划编码，结构过滤与排序用 |
 
-- 字典放在 `packages/shared`（跨端唯一事实源），编码 ↔ 名称双向可查。
-- 种子数据的 7 个区回填编码；**「临港」不是 GB/T 2260 行政区**（浦东新片区功能区）→ 归 `310115`。
+- 字典放在 **`apps/api/src/common/geo/districts.ts`**（不是 `packages/shared`）。
+  原因：`@citybuddy/shared` 是**只发源码**的包（`main: ./src/index.ts`），
+  而 `apps/api` 是 CommonJS 且 Nest 依赖 `emitDecoratorMetadata`（不能用 tsx 跑）——
+  运行时 `require()` 一个 `.ts` 会直接炸，**API 侧不能运行时 import 它的值**。
+  等 `0009a` 让 shared 产出 `.d.ts` + JS 之后，再把字典移过去。
+- 编码 ↔ 名称双向可查；**「临港」不是 GB/T 2260 行政区**（浦东新片区功能区）→ 作为别名归 `310115`。
+- 种子数据的 7 个区回填编码。
 - **AI 服务零改动**：`IntentService._rule_district` 仍用中文名做子串匹配，
   由 **API 侧**在结构过滤前把「名称 → 编码」转换一次；转换失败即丢弃该区并告警。
 - **理由文案仍用中文名**：传给 AI 服务的候选 `district` 是名称（人看的），
   编码只用于过滤与排序。
 - **前端不需要字典**：`apps/app` 不依赖 `@citybuddy/shared`，
-  故由 API 返回名称（`district`），编码另行提供（`districtCode`）。
+  故由 API 返回名称（`district`），编码另行提供（`districtCode`）；
+  「选常住区」的区列表由 API 的接口提供。
+- **城市是必选过滤维度**：意图里没有城市时回落 `DEFAULT_CITY_CODE`，
+  过滤层再兜一次底 —— 不留「城市为空 → 不过滤」这种绕过同城约束的洞。
+  但**城市不计入「过滤有区分度」的判断**（本期只有一座城，它不过滤任何东西；
+  计入会让无解 query 也走兜底层 → 满屏结果）。扩到多城时再加回去。
 
 #### D6.1：为什么本期不做精确距离
 

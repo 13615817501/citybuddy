@@ -94,22 +94,39 @@
 > 背景与取舍见 `design.md` D6；规格见 `specs/activity-discovery/spec.md`。
 > **加列不删列**：中文名列保留（展示与理由文案用），新增编码列（结构过滤与排序用）。
 
-- [ ] 3'.1 [P0] 行政区划字典放进 `packages/shared`（编码 ↔ 名称双向可查，GB/T 2260）
+- [x] 3'.1 [P0] 行政区划字典（编码 ↔ 名称双向可查，GB/T 2260）
       —— 验证：字典能查到上海 16 个区；「临港」映射到 `310115`（浦东新片区是功能区，不是行政区）
-- [ ] 3'.2 [P0] `Activity` 加 `city_code` / `district_code` 可空列 + 迁移；种子数据 7 个区回填编码
+      —— **实际：字典放在 `apps/api/src/common/geo/districts.ts`，不是 `packages/shared`** ——
+      `@citybuddy/shared` 是只发源码的包（`main: ./src/index.ts`），而 `apps/api` 是 CommonJS
+      且 Nest 依赖 `emitDecoratorMetadata`（不能用 tsx 跑）→ 运行时 `require()` 一个 `.ts` 会炸。
+      API 侧**不能**在运行时 import 它的值。等 `0009a` 让 shared 产出 JS 后再移过去（见 design.md D6）
+- [x] 3'.2 [P0] `Activity` 加 `city_code` / `district_code` 可空列 + 迁移；种子数据 7 个区回填编码
       —— 验证：`pnpm db:migrate` 后 `activities.city_code` 非空；`prisma migrate diff` 输出 empty
-- [ ] 3'.3 [P0] 结构过滤改为**城市必选、区域可选**：意图里的中文区域名经字典转编码后参与过滤；
+      —— **实际：迁移 `20261112140000_add_district_codes` 已应用；19 条活动全部回填（city_code 19/19、
+      district_code 19/19）；`prisma migrate diff` 三处检查（status / schema 漂移 / 迁移历史漂移）全部 empty**
+- [x] 3'.3 [P0] 结构过滤改为**城市必选、区域可选**：意图里的中文区域名经字典转编码后参与过滤；
       用户常住城市缺失时回落为建号时写入的默认城市
       —— 验证：单测覆盖「只识别到城市 → 只按 city 过滤」「识别到区 → city + district」
       「非法区域值 → 丢弃并告警」
-- [ ] 3'.4 [P0] 理由文案与信息流展示用**中文名**（传 AI 服务的候选 `district` 是名称），编码只用于过滤与排序
+      —— **实际：过滤比的是编码；城市必选（缺省兜底到 `DEFAULT_CITY_CODE`），
+      区域可选（不在字典内 → 丢弃该区约束 + 记一条告警）。
+      单测覆盖「中文名不同但编码相同仍命中」「城市编码不同被排除」「没带城市时兜底默认城市」**
+- [x] 3'.4 [P0] 理由文案与信息流展示用**中文名**（传 AI 服务的候选 `district` 是名称），编码只用于过滤与排序
       —— 验证：AI 理由里出现「浦东」而不是「310115」；**不出现任何公里数**
-- [ ] 3'.5 [P0] `packages/shared` 契约加 `cityCode` / `districtCode`（保留 `city` / `district` 中文名），跑 `pnpm codegen`
+      —— **实际：理由候选的 `district` 仍是中文名（未传 `distance_m` → AI 侧数值核对会拒掉任何公里数）；
+      冒烟断言「结果都落在该区域内」通过（2 条，`districtCode=310115`）**
+- [x] 3'.5 [P0] `packages/shared` 契约加 `cityCode` / `districtCode`（保留 `city` / `district` 中文名），跑 `pnpm codegen`
       —— 验证：`git diff --exit-code openapi.json packages/api-client/src/generated` 输出为空
-- [ ] 3'.6 [P0] 取消 `skip_specs`，补本 change 的 spec delta（MODIFIED×3 + ADDED×1）
+      —— **实际：`pnpm codegen` 之前**根本跑不起来**（脚本用 tsx 起 Nest → esbuild 不支持
+      `emitDecoratorMetadata` → DI 失效；且输出路径写到了仓库外面）。
+      已改为「先 `nest build` 再用 node 跑编译产物」，路径改为向上找 `pnpm-workspace.yaml`。
+      现在重跑 `pnpm codegen` 无漂移 ✓**
+- [x] 3'.6 [P0] 取消 `skip_specs`，补本 change 的 spec delta（MODIFIED×3 + ADDED×1）
       —— 验证：`openspec validate 0003-retrieval-pipeline --type change` 通过
       —— **实际：已补（`specs/activity-discovery/spec.md`），含 P1 精确距离升级路径的四步承诺**
-- [ ] 3'.7 [P0] 单测：区域粒度下理由不出现公里数 —— 验证：模型写「距你1.5km」被数值核对拒绝并回退规则文案
+- [x] 3'.7 [P0] 单测：区域粒度下理由不出现公里数 —— 验证：模型写「距你1.5km」被数值核对拒绝并回退规则文案
+      —— **实际：AI 服务侧的数值核对（`_allowed_numbers`）本来就在拦；
+      API 侧新增单测覆盖「区域过滤按编码」「中文名不同但编码相同仍命中」「城市必选」**
 
 ## 4. 三路召回与融合（dense / sparse / structured）
 
@@ -202,8 +219,12 @@
 
 - [x] 8.1 [P0] `DiscoveryDto` 每个字段补 `@ApiProperty({ description: '中文说明' })`，controller 补 `@ApiOperation` / `@ApiResponse` —— 验证：启动后端后打开 `http://localhost:3000/api/docs`，`/discovery` 的每个字段都有中文说明
       —— **DTO 与 controller 均已补齐**
-- [ ] 8.2 [P0] 跑 `pnpm codegen` 导出 `openapi.json` 并重新生成 `packages/api-client` —— 验证：`git diff --exit-code openapi.json packages/api-client/src/generated` 输出为空
-      （注：当前 `openapi.json` 是手写种子，第一次真实 codegen 后必然有 diff —— 那个 diff 就是**真实产物**，以它为准）
+- [x] 8.2 [P0] 跑 `pnpm codegen` 导出 `openapi.json` 并重新生成 `packages/api-client` —— 验证：`git diff --exit-code openapi.json packages/api-client/src/generated` 输出为空
+      —— **实际：`pnpm codegen` 之前根本跑不起来**（脚本用 tsx 起 Nest → DI 失效；输出路径写到仓库外），
+      已修。现在重跑无漂移 ✓，`openapi.json` 是**真实产物**（替换掉手写种子，+792/-89），
+      `packages/api-client` 的生成器也不再「找不到 Activity schema 就静默跳过」（那是假成功）
+      —— **遗留：响应体在 Swagger 里仍没有 schema**（只有 5 个请求 DTO），
+      见 roadmap 缺口台账第 ⑦ 条 —— 要给响应体加 DTO 才能让 `Activity` 进 OpenAPI
 
 ## 完成定义
 
