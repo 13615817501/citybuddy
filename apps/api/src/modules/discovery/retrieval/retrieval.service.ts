@@ -169,9 +169,25 @@ export class RetrievalService {
     }
 
     // ---- 第三步：RRF 融合
-    const scoringChannels = [hits.sparse, hits.dense].filter(
-      (h): h is ChannelHit[] => Boolean(h),
-    );
+    //
+    // **无解闸门（design.md 4.7 的最小版本）**：
+    // 结构过滤**没有区分度**时（意图为空、或只有城市这类不过滤任何东西的维度），
+    // dense 命中**不能**算合法结果 ——
+    // 语义相似度对「无解」不敏感：「想找人教我游泳」和所有运动类活动都语义相近，
+    // 但库里没有能教游泳的活动。放任它，无解 query 就变成满屏结果。
+    //
+    // 有区分度时（识别出类别/区域/预算/时段）dense 是纯增益：
+    // 它能捞到 BM25 匹配不上但语义对的活动（「能一起流汗」→ 运动）。
+    //
+    // 注意：**纯 dense 对照组不受这个闸门约束**（`applyFilter: false`）——
+    // 对照组要测的是「这一路本身有多强」，不是产品策略下的表现。
+    const denseCountsAsHit =
+      !applyFilter || this.isFilterDiscriminating(intent);
+
+    const scoringChannels = [
+      hits.sparse,
+      denseCountsAsHit ? hits.dense : undefined,
+    ].filter((h): h is ChannelHit[] => Boolean(h));
     const fused = this.rrfFuse(scoringChannels, topK);
 
     // ---- 第四步：兜底层（Vespa 式 filter-then-rank）

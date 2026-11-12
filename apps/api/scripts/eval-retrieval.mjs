@@ -105,6 +105,43 @@ function evaluate(rankedIds, expectedIds) {
   };
 }
 
+// ---------------------------------------------------------------- 查询向量
+
+/**
+ * 把所有 query 向量化。
+ *
+ * **dense 通道必须有查询向量** —— 没有它，那一路召回是空的，
+ * 评测出来的「纯向量 Recall@10 = 0.120」测的是一条空通道，
+ * 不是「向量检索很弱」。这两个结论差别巨大，不能混。
+ *
+ * 所以：取不到向量就**报错退出**，而不是产出一行看起来正常的数字。
+ */
+async function embedQueries(texts) {
+  const baseUrl = process.env.AI_SERVICE_URL ?? "http://localhost:8765";
+  const apiKey = process.env.AI_SERVICE_API_KEY ?? "";
+  const res = await fetch(`${baseUrl}/api/v1/embedding`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(apiKey ? { "X-API-Key": apiKey } : {}),
+    },
+    body: JSON.stringify({ texts }),
+  });
+  if (!res.ok) {
+    throw new Error(
+      `查询向量化失败：AI 服务返回 ${res.status}（${baseUrl}）。` +
+        `dense 通道需要向量才能评测 —— 先跑 backfill-embeddings 并确认 EMBEDDING_API_KEY 可用。`,
+    );
+  }
+  const body = await res.json();
+  if (!Array.isArray(body.vectors) || body.vectors.length !== texts.length) {
+    throw new Error(
+      `查询向量化返回的向量数不对：期望 ${texts.length}，实际 ${body.vectors?.length ?? 0}`,
+    );
+  }
+  return body.vectors;
+}
+
 // ---------------------------------------------------------------- 跑各策略
 
 /**
@@ -135,9 +172,20 @@ const strategies = requested
 const results = {};
 const perCase = {};
 
+// dense 通道要查询向量 —— 只在真的用到 dense 的策略时才去取
+const needsDense = Object.values(strategies).some((spec) =>
+  spec.scoring.includes("dense"),
+);
+const queryVectors = needsDense
+  ? await embedQueries(QUERIES.map((q) => q.query))
+  : [];
+if (needsDense) {
+  console.log(`查询向量：已向量化 ${queryVectors.length} 条 query（dim=${queryVectors[0]?.length ?? 0}）`);
+}
+
 for (const [name, spec] of Object.entries(strategies)) {
   const rows = [];
-  for (const q of QUERIES) {
+  for (const [index, q] of QUERIES.entries()) {
     const intent = extractIntentByRules(q.query, districts);
 
     let rankedIds;
@@ -151,6 +199,9 @@ for (const [name, spec] of Object.entries(strategies)) {
       const res = await retrieval.retrieve(q.query, intent, {
         channels: spec.scoring,
         applyFilter: spec.filter ?? false,
+        ...(spec.scoring.includes("dense")
+          ? { queryVector: queryVectors[index] }
+          : {}),
       });
       rankedIds = res.activities.map((a) => a.id);
     }
