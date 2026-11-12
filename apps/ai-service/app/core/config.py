@@ -29,6 +29,14 @@ class Settings(BaseSettings):
     ai_max_tokens: int = Field(default=4096, alias="AI_MAX_TOKENS")
     ai_timeout_seconds: float = Field(default=60.0, alias="AI_TIMEOUT_SECONDS")
     ai_max_retries: int = 2
+    #: LLM 接口地址。
+    #:
+    #: **故意不叫 `ANTHROPIC_BASE_URL`**：Anthropic SDK 会自动读那个环境变量
+    #: （kwarg > `ANTHROPIC_BASE_URL` > profile 配置），而它读的是**进程的环境**——
+    #: 谁的 shell 里跑就调谁的网关。本地开发时表现为「填了 Anthropic 的 key 却 401」，
+    #: 因为某个 shell 残留了别的厂商的 base_url。
+    #: 用自己的变量名 + 显式传进 SDK，环境变量就劫持不了。
+    ai_base_url: str = Field(default="https://api.anthropic.com", alias="AI_BASE_URL")
 
     # 向量化（OpenAI 兼容接口，换供应商只改 base_url / api_key / model）
     embedding_provider: str = Field(default="dashscope", alias="EMBEDDING_PROVIDER")
@@ -38,6 +46,13 @@ class Settings(BaseSettings):
     )
     embedding_api_key: str = Field(default="", alias="EMBEDDING_API_KEY")
     embedding_model: str = Field(default="text-embedding-v3", alias="EMBEDDING_MODEL")
+    #: 单次请求最多向量化多少条。
+    #:
+    #: **这是供应商的限制，不是我们 API 的限制** —— 通义系 `text-embedding-v3`
+    #: 一次最多 10 条，超了上游直接 400。服务内部按这个大小切片，
+    #: 调用方（活动发布、回填脚本）不必知道每个供应商的上限是多少。
+    #: 换供应商只改这个变量。
+    embedding_batch_size: int = Field(default=10, alias="EMBEDDING_BATCH_SIZE")
     embedding_dim: int = Field(default=1024, alias="EMBEDDING_DIM")
     embedding_timeout_seconds: float = Field(default=10.0, alias="EMBEDDING_TIMEOUT_SECONDS")
 

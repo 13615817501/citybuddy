@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.api.v1.router import api_router
 from app.core.config import get_settings
@@ -50,8 +51,12 @@ def create_app() -> FastAPI:
         return {"status": "ok", "service": settings.app_name}
 
     @app.exception_handler(AppError)
-    async def handle_app_error(_: object, exc: AppError) -> tuple[int, dict[str, object]]:
-        return exc.status_code, exc.to_dict()
+    async def handle_app_error(_: object, exc: AppError) -> JSONResponse:
+        # 必须返回 **Response 对象**，不能返回 (status, body) 元组 ——
+        # Starlette 会把元组当响应体去调用，抛
+        # `TypeError: 'tuple' object is not callable`，
+        # 于是真正的业务错误被自己的异常处理器吃掉，只剩一个 500。
+        return JSONResponse(status_code=exc.status_code, content=exc.to_dict())
 
     return app
 

@@ -31,8 +31,20 @@ class LLMClient:
         self._settings = settings
         self._client = AsyncAnthropic(
             api_key=settings.anthropic_api_key,
+            # 必须显式给 base_url —— SDK 会自动读环境变量 `ANTHROPIC_BASE_URL`，
+            # 那是**进程的环境**，不是我们的配置。谁的 shell 里跑就调谁的网关。
+            base_url=settings.ai_base_url,
             timeout=settings.ai_timeout_seconds,
             max_retries=settings.ai_max_retries,
+            # 两个认证头都带 ——
+            # SDK 2.x 把 api_key 发成 `Authorization: Bearer <key>`，
+            # 而中转服务（以及 Anthropic 的经典用法）认的是 `x-api-key`。
+            # 同一个 key 带两个头，对哪类中转都兼容。
+            **(
+                {"default_headers": {"x-api-key": settings.anthropic_api_key}}
+                if settings.anthropic_api_key
+                else {}
+            ),
         )
 
     @retry(

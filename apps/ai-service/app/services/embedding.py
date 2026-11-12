@@ -38,6 +38,10 @@ class EmbeddingService:
 
         空输入直接返回空结果，不打上游。
         上游超时/网络错误/非 2xx → 抛 AIUnavailableError（让调用方能降级）。
+
+        **按 `embedding_batch_size` 切片**：单次请求的条数上限是**供应商**的限制
+        （通义系 text-embedding-v3 一次最多 10 条，超了上游 400），
+        服务内部切片，调用方不必知道每个供应商的上限。
         """
         if not texts:
             return EmbeddingResponse(
@@ -47,13 +51,17 @@ class EmbeddingService:
             )
 
         client = self._client or httpx.AsyncClient(timeout=self._settings.embedding_timeout_seconds)
+        vectors: list[list[float]] = []
         try:
-            payload = await self._post(client, texts)
+            batch_size = max(1, self._settings.embedding_batch_size)
+            for start in range(0, len(texts), batch_size):
+                chunk = texts[start : start + batch_size]
+                payload = await self._post(client, chunk)
+                vectors.extend(self._parse_vectors(payload, len(chunk)))
         finally:
             if self._owns_client:
                 await client.aclose()
 
-        vectors = self._parse_vectors(payload, len(texts))
         self._validate_dim(vectors)
         return EmbeddingResponse(
             vectors=vectors,
@@ -81,7 +89,14 @@ class EmbeddingService:
             raise AIUnavailableError("向量化服务不可用") from exc
 
         if response.status_code >= 400:
-            logger.warning("ai.embedding.upstream_error", status=response.status_code)
+            # 把上游的响应体也记下来 —— 上游的 400 往往带着原因
+            # （「最多 10 条」这类限制就藏在 body 里），
+            # 只记状态码的话，这个错误在现场是查不出来的。
+            logger.warning(
+                "ai.embedding.upstream_error",
+                status=response.status_code,
+                body=response.text[:300],
+            )
             raise AIUnavailableError(f"向量化服务返回错误状态 {response.status_code}")
 
         try:
