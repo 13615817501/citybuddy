@@ -1,0 +1,13 @@
+{
+  // 构建用的 tsconfig —— 只编译运行时代码，不把测试与脚本打进产物。
+  // （测试由 jest + ts-jest 自己编译，不需要进 dist。）
+  "extends": "./tsconfig.json",
+  "exclude": [
+    "node_modules",
+    "dist",
+    "test",
+    "scripts",
+    "prisma",
+    "**/*spec.ts"
+  ]
+}

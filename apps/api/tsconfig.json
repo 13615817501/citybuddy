@@ -10,6 +10,11 @@
     "target": "ES2023",
     "sourceMap": true,
     "outDir": "./dist",
+    // 构建产物会镜像 monorepo 目录结构（入口在 dist/apps/api/src/main.js）。
+    // 原因：`@citybuddy/shared` 指向的是**源码**（packages/shared/src），
+    // 它不在 apps/api/src 之下，TS 只能取所有输入文件的公共父目录作为 rootDir。
+    // 根本修法是让 shared 产出 .d.ts（见 openspec/changes/0009 的待办）。
+    "rootDir": "../../",
     "baseUrl": "./",
     "incremental": true,
     "skipLibCheck": true,

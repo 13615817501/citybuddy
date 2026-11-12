@@ -36,4 +36,5 @@ COPY --from=builder /app/packages/shared ./packages/shared
 USER app
 EXPOSE 3000
 
-CMD ["node", "apps/api/dist/main.js"]
+# 产物镜像 monorepo 结构（见 apps/api/tsconfig.json 的 rootDir 注释）
+CMD ["node", "apps/api/dist/apps/api/src/main.js"]

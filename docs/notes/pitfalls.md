@@ -129,6 +129,75 @@
 
 ---
 
+### 2026-11-09 · 「鉴权守卫 DI bug」的诊断是错的 —— 真因在构建链
+
+**现象**：交接单说所有接口 500，报 `TypeError: Cannot read properties of undefined (reading 'getAllAndOverride')`，判定是 `@nestjs/passport` 的 `AuthGuard()` mixin 工厂不发出 `design:paramtypes`，导致 `Reflector` 没被注入；给了「改成组合式委托」的修法。
+
+**原因**：**那个报错是运行方式造成的，不是守卫本身的问题。** `nest start` 当时是坏的（见下一条），于是用 `tsx` 启动 API —— 而 tsx 底层是 esbuild，**esbuild 不支持 `emitDecoratorMetadata`**。没有装饰器元数据，Nest 就无法解析构造函数参数类型，`Reflector` 根本没被请求过 → `this.reflector` 是 undefined。
+
+**如何定位**：改用 `tsc` 编译产物启动后，`/health` 立刻返回 200（`/health` 也走守卫，守卫第一行就调 `this.reflector.getAllAndOverride`）—— **反射器注入其实是好的**。于是换了个 query 重新试，暴露出真正的第二个错：`Unknown authentication strategy "jwt"`。
+
+**如何修复**：
+
+1. 补 `JwtStrategy`（`PassportStrategy(Strategy)` + `super({jwtFromRequest, secretOrKey})`）并在 `AuthModule` 的 `providers` 里注册 —— **之前根本没注册任何 passport 策略**，所有需要鉴权的接口必然 500。
+2. 守卫本身**不用改**：`JwtAuthGuard extends AuthGuard('jwt')` 的 `Reflector` 注入是好的。
+
+**教训**：
+
+- **上一份诊断也是靠「实测」得来的，照样可以是错的。** 正确做法是：先让系统用**标准方式**跑起来，再判断代码有没有问题 —— 否则你可能在给一个「运行方式不对」的现象找代码里的原因。
+- **Nest 应用的 DI 依赖 `emitDecoratorMetadata`，所以不能用 esbuild 系的工具跑**（tsx / esbuild / swc 都不行）。Nest 应用只能用 tsc 产物启动。
+
+---
+
+### 2026-11-09 · 构建产物路径错了，`nest start` / `pnpm start` / Dockerfile 全是坏的
+
+**现象**：`nest build` 成功，但产物在 `dist/apps/api/src/main.js` 而不是 `dist/main.js`；`nest start` 报 `Cannot find module '.../dist/main'`；`pnpm start` 同样；Dockerfile 的 `CMD ["node", "apps/api/dist/main.js"]` 指向不存在的文件 —— **镜像根本起不来**。
+
+**原因**：`apps/api/tsconfig.json` 里 `@citybuddy/shared` 用 `paths` 映射到了 **`packages/shared/src`（源码）**。shared 是「只发源码」的 workspace 包（`main: ./src/index.ts`，`build` 只是 `tsc --noEmit`），所以它的 .ts 文件进了 API 的编译程序，TS 取所有输入文件的公共父目录当 rootDir → 变成 monorepo 根 → `outDir` 镜像出 `apps/api/src/...` 这层。
+
+**如何定位**：`find dist -name "main.js"` 看产物到底落在哪；再 `prisma migrate diff` 顺手确认 DB 漂移时发现了另一个问题（见下）。
+
+**如何修复**（当下能跑、代价最小）：
+
+- `tsconfig.json` 显式写 `"rootDir": "../../"`，把镜像路径固定下来；
+- 新增 `tsconfig.build.json`（排除 test / scripts / prisma），`nest-cli.json` 指向它；
+- `nest-cli.json` 加 `"entryFile": "apps/api/src/main"`（读 `@nestjs/cli` 源码确认过：非 debug 模式下入口是 `join(outDir, entryFile)`）；
+- 同步改 `package.json` 的 `start` 与 Dockerfile 的 `CMD`。
+
+**根本修法（留给 0009）**：让 `@citybuddy/shared` 产出 `.d.ts`（`emitDeclarationOnly`）。声明文件不参与 rootDir 推断，产物就会回到 `dist/main.js`。**但这会引入构建顺序依赖**（API 的 typecheck 依赖 shared 先构建），所以没在这次动。
+
+**教训**：**构建产物路径是「接口」，不是细节。** 它同时决定了 dev 命令、`start` 脚本、Docker 镜像、CI 四处。改路径要一次性把这四处都对齐，并且**真跑一次 `nest start` 验证**，不能只看 `nest build` 成功。
+
+---
+
+### 2026-11-09 · Prisma schema 与数据库漂移，`migrate status` 说是「最新」
+
+**现象**：短信登录报 `Null constraint violation on the fields: (openid)`，而 `schema.prisma` 里明明写的是 `openid String?`（可空）。
+
+**原因**：初始迁移 `20261107111029_init` 建的是 `openid VARCHAR(64) NOT NULL`；后来 schema 被改成可空，**但没有生成对应的迁移**。而 `prisma migrate status` 只比对「迁移文件夹 vs 已应用的迁移」，**不比对 schema 与数据库的实际结构** —— 所以它报「Database schema is up to date!」。
+
+**如何定位**：`prisma migrate diff --from-schema-datasource <schema> --to-schema-datamodel <schema> --script` 直接算出差异，输出就一行：`ALTER TABLE "users" ALTER COLUMN "openid" DROP NOT NULL;`
+
+**如何修复**：`prisma migrate dev --name make_user_openid_nullable --create-only` 生成迁移，再 `migrate deploy` 应用。**漂移复查输出「empty migration」才算真修好。**
+
+**教训**：**`migrate status` 说「最新」不等于 schema 与数据库一致。** 判断漂移要用 `migrate diff`。schema 改了就必须补迁移 —— 否则「schema 说的」和「库里真的」是两回事，而 Prisma 不会提醒你。
+
+---
+
+### 2026-11-09 · Nest 全局过滤器的顺序会把 401 变成 500
+
+**现象**：未登录请求 `/discovery` 返回 **500**（`INTERNAL_ERROR`），而不是 401。日志里异常明明是 `UnauthorizedException`（一个 `HttpException`）。
+
+**原因**：注册了两个全局过滤器 —— `HttpExceptionFilter`（`@Catch(HttpException)`，产出契约里的错误体）与 `AllExceptionsFilter`（`@Catch()`，兜底）。Nest 挑过滤器时，**兜底的那个先被选中**，于是所有 `HttpException` 都被降级成了 500。
+
+**如何定位**：冒烟脚本里加了一条「未登录应被拒」的断言，一次就抓到了。日志里异常类型是 `UnauthorizedException`，但响应码是 500 —— 说明**异常对了、映射错了**。
+
+**如何修复**：不依赖 Nest 的挑选顺序，改成**显式委托** —— `AllExceptionsFilter.catch()` 里判断 `exception instanceof HttpException` 就转交给 `HttpExceptionFilter`。这样无论注册顺序如何，401 都是 401。
+
+**教训**：**「兜底过滤器」必须显式让路给专用过滤器**，否则它会把所有错误码都变成 500 —— 而 401 变 500 会让前端把「没登录」误判成「服务器挂了」。**这类问题冒烟脚本一条断言就能抓住**，不要等手工点。
+
+---
+
 ## 待补充
 
 （以下条目在实现过程中按发生顺序追加）

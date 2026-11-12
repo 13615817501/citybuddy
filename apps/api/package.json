@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "nest start --watch",
     "build": "nest build",
-    "start": "node dist/main",
+    "start": "node dist/apps/api/src/main.js",
     "lint": "eslint \"{src,test}/**/*.ts\"",
     "typecheck": "tsc --noEmit",
     "test": "jest --passWithNoTests",
@@ -17,7 +17,8 @@
     "codegen": "tsx scripts/generate-openapi.ts",
     "eval": "tsx scripts/eval-retrieval.mjs",
     "eval:baseline": "tsx scripts/eval-baseline.mjs",
-    "eval:check": "tsx scripts/check-eval-queries.mjs"
+    "eval:check": "tsx scripts/check-eval-queries.mjs",
+    "smoke": "node scripts/smoke-discovery.mjs"
   },
   "dependencies": {
     "@citybuddy/shared": "workspace:*",

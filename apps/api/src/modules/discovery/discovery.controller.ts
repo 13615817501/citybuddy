@@ -18,6 +18,6 @@ export class DiscoveryController {
       "自然语言描述需求，返回匹配活动与匹配理由；AI 不可用时自动降级为条件筛选。",
   })
   discover(@CurrentUser() user: AuthUser, @Body() dto: DiscoverDto) {
-    return this.discoveryService.discover(user.id, dto);
+    return this.discoveryService.discover(user?.id, dto);
   }
 }
