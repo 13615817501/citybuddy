@@ -15,6 +15,9 @@ interface MockActivity {
   tags: string[];
   city: string;
   district: string | null;
+  /** 行政区划代码（GB/T 2260）—— 结构过滤比的是它，不是中文名 */
+  cityCode: string | null;
+  districtCode: string | null;
   feeCents: number | null;
   capacity: number;
   enrolledCount: number;
@@ -34,6 +37,8 @@ function activity(
     tags: [],
     city: "上海",
     district: null,
+    cityCode: "310000",
+    districtCode: null,
     feeCents: 0,
     capacity: 10,
     enrolledCount: 0,
@@ -113,18 +118,79 @@ describe("RetrievalService —— 结构过滤", () => {
     expect(res.activities).toHaveLength(0);
   });
 
-  it("区域过滤生效", async () => {
+  it("区域过滤生效（比的是行政区划编码，不是中文名）", async () => {
     const service = makeService([
-      activity({ id: "ja", title: "静安的局", district: "静安" }),
-      activity({ id: "pd", title: "浦东的局", district: "浦东" }),
+      activity({
+        id: "ja",
+        title: "静安的局",
+        district: "静安",
+        districtCode: "310106",
+      }),
+      activity({
+        id: "pd",
+        title: "浦东的局",
+        district: "浦东",
+        districtCode: "310115",
+      }),
     ]);
 
     const res = await service.retrieve("局", {
       categories: [],
-      district: "静安",
+      districtCode: "310106",
     });
 
     expect(res.activities.map((a) => a.id)).toEqual(["ja"]);
+  });
+
+  it("中文名写法不同但编码相同，仍然命中", async () => {
+    // 这正是编码化的意义：「浦东新区」与「浦东」是同一个区，
+    // 用自由文本比对就会漏配。
+    const service = makeService([
+      activity({
+        id: "pd",
+        title: "浦东的局",
+        district: "浦东新区",
+        districtCode: "310115",
+      }),
+    ]);
+
+    const res = await service.retrieve("局", {
+      categories: [],
+      districtCode: "310115",
+    });
+
+    expect(res.activities.map((a) => a.id)).toEqual(["pd"]);
+  });
+
+  it("城市是必选维度：城市编码不同的活动被排除", async () => {
+    const service = makeService([
+      activity({ id: "sh", title: "上海的局", cityCode: "310000" }),
+      activity({ id: "sz", title: "别的城市的局", cityCode: "320500" }),
+    ]);
+
+    // structuredOnly：只走结构过滤，直接验过滤本身
+    const res = await service.retrieve(
+      "局",
+      { categories: [], cityCode: "310000" },
+      { structuredOnly: true },
+    );
+
+    expect(res.activities.map((a) => a.id)).toEqual(["sh"]);
+  });
+
+  it("意图里没带城市时兜底到默认城市，而不是不过滤", async () => {
+    const service = makeService([
+      activity({ id: "sh", title: "上海的局", cityCode: "310000" }),
+      activity({ id: "sz", title: "别的城市的局", cityCode: "320500" }),
+    ]);
+
+    const res = await service.retrieve(
+      "局",
+      { categories: [] },
+      { structuredOnly: true },
+    );
+
+    expect(res.activities.map((a) => a.id)).toEqual(["sh"]);
   });
 
   it("类别是 AND 语义：需同时满足多个类别", async () => {

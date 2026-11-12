@@ -15,6 +15,11 @@
  *   · 隐含约束（「刚打完球，想坐着歇会儿」-> 只抓到后半句）
  */
 
+import {
+  DEFAULT_CITY_CODE,
+  districtCodeOf,
+} from "../../../common/geo/districts";
+
 export interface Intent {
   /**
    * 活动类别，语义由 `categoryMode` 决定（默认 `all`，即 AND）。
@@ -30,7 +35,33 @@ export interface Intent {
    *   `any`       —— 任一满足。用于「吃饭或者喝咖啡」
    */
   categoryMode?: "all" | "any";
+
+  /**
+   * 行政区划代码（GB/T 2260）—— **城市必选**，结构过滤用。
+   *
+   * 用户说「同城」就是同一个城市代码。识别不到具体城市时回落为
+   * 建号时写入的默认城市（见 `DEFAULT_CITY_CODE`），
+   * 不会有「城市为空导致不过滤」这种漏配 ——
+   * 过滤层还会再兜一次底，缺省时同样按默认城市比。
+   */
+  cityCode?: string;
+
+  /**
+   * 行政区划代码（GB/T 2260）—— **区域可选**，结构过滤用。
+   *
+   * 识别到的区不在字典内时**丢弃该约束**（只按城市过滤）并记一条告警 ——
+   * 拿自由文本去比对库里会静默漏配。
+   */
+  districtCode?: string;
+
+  /**
+   * 区域中文名 —— 展示与日志用，与 `districtCode` 对应。
+   *
+   * 保留中文名是因为理由文案与界面都要给人看；
+   * 编码只用于过滤与排序。
+   */
   district?: string;
+
   /** 预算上限（分）。未识别到硬数字时不设限 */
   budgetCents?: number;
 
@@ -219,18 +250,27 @@ function extractBudget(query: string): number | undefined {
  * 规则版意图提取。
  * @param query 用户原始输入
  * @param knownDistricts 库中已知的区域名（用于把「静安寺」映射到区域「静安」）
+ * @param defaultCityCode 城市回落用的行政区划代码（用户没识别到城市时用）
  */
 export function extractIntentByRules(
   query: string,
   knownDistricts: string[],
+  defaultCityCode: string = DEFAULT_CITY_CODE,
 ): Intent {
-  const intent: Intent = { categories: [] };
+  const intent: Intent = { categories: [], cityCode: defaultCityCode };
 
   const budget = extractBudget(query);
   if (budget !== undefined) intent.budgetCents = budget;
 
   const district = knownDistricts.find((d) => query.includes(d));
-  if (district) intent.district = district;
+  if (district) {
+    const code = districtCodeOf(district);
+    if (code) {
+      intent.district = district;
+      intent.districtCode = code;
+    }
+    // 查不到编码 → 丢弃该区约束（只按城市过滤），不拿自由文本去比对库里
+  }
 
   // 类别语义：「既…又…」「都要」是 AND，「或者」「或」是 ANY。
   // 「既能吃饭又能玩桌游」→ categories=[FOOD, BOARDGAME], mode=all

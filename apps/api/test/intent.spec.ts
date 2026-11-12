@@ -35,14 +35,40 @@ describe("extractIntentByRules —— 类别", () => {
 });
 
 describe("extractIntentByRules —— 区域", () => {
-  it("匹配库中已知的区域名", () => {
+  it("匹配库中已知的区域名，并转成行政区划编码", () => {
     const intent = extractIntentByRules("静安寺附近喝咖啡", DISTRICTS);
     expect(intent.district).toBe("静安");
+    expect(intent.districtCode).toBe("310106");
   });
 
   it("区域不在白名单时不设限", () => {
     const intent = extractIntentByRules(" somewhere else 喝咖啡", DISTRICTS);
     expect(intent.district).toBeUndefined();
+    expect(intent.districtCode).toBeUndefined();
+  });
+
+  it("区域在白名单但不在字典里 → 丢弃该区约束，不拿自由文本去比对", () => {
+    // 白名单来自数据库，字典来自代码 —— 两者不一致时必须丢弃，而不是静默漏配
+    const intent = extractIntentByRules("去某个不知名的区", ["不知名的区"]);
+    expect(intent.district).toBeUndefined();
+    expect(intent.districtCode).toBeUndefined();
+  });
+
+  it("功能区别名也认（临港 = 浦东新片区 = 310115）", () => {
+    const intent = extractIntentByRules("周末去临港", ["临港"]);
+    expect(intent.districtCode).toBe("310115");
+  });
+});
+
+describe("extractIntentByRules —— 城市", () => {
+  it("城市是必选维度：识别不到时回落默认城市", () => {
+    const intent = extractIntentByRules("想找人一起玩", DISTRICTS);
+    expect(intent.cityCode).toBe("310000");
+  });
+
+  it("可以传入别的默认城市", () => {
+    const intent = extractIntentByRules("想找人一起玩", DISTRICTS, "320500");
+    expect(intent.cityCode).toBe("320500");
   });
 });
 

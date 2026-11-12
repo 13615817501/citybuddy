@@ -3,6 +3,7 @@ import { ConfigService } from "@nestjs/config";
 import type { Prisma } from "@prisma/client";
 import type { Activity } from "@citybuddy/shared";
 import { PrismaService } from "../../prisma/prisma.service";
+import { DEFAULT_CITY_CODE } from "../../common/geo/districts";
 import { toActivity } from "../activity/activity.service";
 import type { ActivityRow } from "../activity/activity.repository";
 import {
@@ -240,9 +241,15 @@ export class DiscoveryService {
       });
 
       const parsed = parseAiIntentResponse(payload);
+      const intent = toIntent(parsed.intent, this.defaultCityCode());
+      if (parsed.intent.district && !intent.districtCode) {
+        this.logger.warn(
+          `discovery.intent-unknown-district district=${parsed.intent.district}`,
+        );
+      }
       return {
         ...parsed,
-        intent: toIntent(parsed.intent),
+        intent,
       };
     } catch (error) {
       this.logger.warn(
@@ -251,11 +258,25 @@ export class DiscoveryService {
         }`,
       );
       return {
-        intent: extractIntentByRules(query, knownDistricts),
+        intent: extractIntentByRules(
+          query,
+          knownDistricts,
+          this.defaultCityCode(),
+        ),
         source: "rules",
         degraded: true,
       };
     }
+  }
+
+  /**
+   * 默认城市代码。
+   *
+   * 用户常住城市（`User.homeCityCode`）落地前，先用产品默认城市兜底 ——
+   * 0004a 之后改为「用户常住城市 ?? 默认城市」。
+   */
+  private defaultCityCode(): string {
+    return this.config.get<string>("app.defaultCityCode") ?? DEFAULT_CITY_CODE;
   }
 
   private async knownDistricts(): Promise<string[]> {

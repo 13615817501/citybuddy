@@ -1,5 +1,10 @@
 import { Injectable } from "@nestjs/common";
 import { Prisma, type ActivityCategory, type FeeMode } from "@prisma/client";
+import {
+  cityCodeOf,
+  districtCodeOf,
+  districtNameOf,
+} from "../../common/geo/districts";
 import { PrismaService } from "../../prisma/prisma.service";
 import type { ActivityQueryDto, CreateActivityDto } from "./dto/activity.dto";
 
@@ -84,6 +89,13 @@ export class ActivityRepository {
   }
 
   async create(hostId: string, dto: CreateActivityDto): Promise<ActivityRow> {
+    // 行政区划编码在这里补（Repository 边界）——
+    // 名字到编码的转换只在这里发生，各端不必各自实现一套。
+    // 区域名统一归一成字典里的短名（「浦东新区」→「浦东」），
+    // 免得同一批区因为写法不同被分成两组。
+    const districtName = districtNameOf(dto.district);
+    const districtCode = districtCodeOf(dto.district);
+
     return this.prisma.activity.create({
       data: {
         hostId,
@@ -93,7 +105,9 @@ export class ActivityRepository {
         category: dto.category.toUpperCase() as ActivityCategory,
         tags: dto.tags ?? [],
         city: dto.city,
-        district: dto.district ?? null,
+        district: districtName,
+        cityCode: cityCodeOf(dto.city) ?? cityCodeOf(districtName),
+        districtCode,
         address: dto.address ?? null,
         latitude: dto.latitude,
         longitude: dto.longitude,

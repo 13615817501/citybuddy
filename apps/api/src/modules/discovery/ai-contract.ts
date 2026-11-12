@@ -18,6 +18,7 @@
  * 少字段只可能是契约漂移 —— 那必须炸，不能装作没事。
  */
 
+import { DEFAULT_CITY_CODE, districtCodeOf } from "../../common/geo/districts";
 import type { Intent } from "./retrieval/intent";
 
 /** AI 服务返回的意图（snake_case）。 */
@@ -217,13 +218,29 @@ export function parseAiEmbeddingResponse(
  *
  * 类别统一转大写：库里的 `category` 是大写枚举（SPORTS/FOOD/…），
  * AI 服务给的是小写（sports/food/…）。
+ *
+ * 行政区划做一次「名称 → 编码」转换：AI 服务给的是中文名
+ * （它的区域识别靠中文名做子串匹配），而结构过滤要比的是编码。
+ * 查不到字典就**丢弃该区约束**（只按城市过滤）——
+ * 拿自由文本去比对库里会静默漏配。调用方据此记一条告警。
  */
-export function toIntent(ai: AiIntent): Intent {
+export function toIntent(
+  ai: AiIntent,
+  defaultCityCode: string = DEFAULT_CITY_CODE,
+): Intent {
   const intent: Intent = {
     categories: ai.categories.map((category) => category.toUpperCase()),
     categoryMode: ai.category_mode,
+    // 城市是必选维度：识别不到就回落默认城市，不留「城市为空 → 不过滤」的漏配
+    cityCode: defaultCityCode,
   };
-  if (ai.district) intent.district = ai.district;
+  if (ai.district) {
+    const code = districtCodeOf(ai.district);
+    if (code) {
+      intent.district = ai.district;
+      intent.districtCode = code;
+    }
+  }
   if (ai.budget_cents !== null) intent.budgetCents = ai.budget_cents;
   if (ai.earliest_hour !== null) intent.earliestHour = ai.earliest_hour;
   if (ai.latest_hour !== null) intent.latestHour = ai.latest_hour;

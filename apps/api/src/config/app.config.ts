@@ -10,6 +10,8 @@ export const envSchema = z.object({
     .default("development"),
   API_PORT: z.coerce.number().int().positive().default(3000),
   API_PREFIX: z.string().default("/api/v1"),
+  /// 默认城市（行政区划代码）—— 用户没识别到城市、也没有常住城市时用它兜底
+  DEFAULT_CITY_CODE: z.string().length(6).default("310000"),
   API_CORS_ORIGINS: z
     .string()
     .default("http://localhost:5173")
@@ -66,6 +68,8 @@ export const appConfig = registerAs("app", () => ({
   jwtExpiresIn: (process.env.JWT_EXPIRES_IN ?? "15m") as DurationString,
   aiServiceUrl: process.env.AI_SERVICE_URL ?? "http://localhost:8000",
   aiServiceApiKey: process.env.AI_SERVICE_API_KEY ?? "",
+  /// 结构过滤里城市是必选维度 —— 识别不到时回落到这个代码
+  defaultCityCode: process.env.DEFAULT_CITY_CODE ?? "310000",
   nodeEnv: process.env.NODE_ENV ?? "development",
   validationSchema: envSchema,
 }));

@@ -1,4 +1,5 @@
 import { PrismaClient } from "@prisma/client";
+import { SHANGHAI, districtCodeOf } from "../src/common/geo/districts";
 
 const prisma = new PrismaClient();
 
@@ -471,8 +472,12 @@ async function main(): Promise<void> {
       description: a.description,
       category: a.category,
       tags: a.tags,
-      city: "上海",
+      city: SHANGHAI.name,
       district: a.district,
+      // 行政区划代码（GB/T 2260）—— 结构过滤与排序用。
+      // 中文名列保留原样，展示与 AI 理由文案用中文名。
+      cityCode: SHANGHAI.code,
+      districtCode: districtCodeOf(a.district),
       address: a.address,
       latitude: a.latitude,
       longitude: a.longitude,

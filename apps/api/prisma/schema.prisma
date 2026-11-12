@@ -129,6 +129,10 @@ model Activity {
   tags     String[]   @default([])
   city     String     @db.VarChar(50)
   district String?    @db.VarChar(50)
+  /// 行政区划代码（GB/T 2260）—— 结构过滤与排序用；中文名列保留给展示与理由文案
+  cityCode     String? @map("city_code") @db.VarChar(12)
+  /// 行政区划代码（GB/T 2260）—— 结构过滤与排序用
+  districtCode String? @map("district_code") @db.VarChar(12)
   address  String?    @db.VarChar(200)
   latitude Decimal    @db.Decimal(10, 7)
   longitude Decimal   @db.Decimal(10, 7)

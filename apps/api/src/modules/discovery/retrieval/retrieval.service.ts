@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
+import { DEFAULT_CITY_CODE } from "../../../common/geo/districts";
 import { PrismaService } from "../../../prisma/prisma.service";
 import { BM25Index } from "./bm25";
 import type { Intent } from "./intent";
@@ -44,6 +45,10 @@ export interface ActivityRow {
   tags: string[];
   city: string;
   district: string | null;
+  /** 行政区划代码（GB/T 2260）—— 结构过滤用 */
+  cityCode: string | null;
+  /** 行政区划代码（GB/T 2260）—— 结构过滤用 */
+  districtCode: string | null;
   feeCents: number | null;
   capacity: number;
   enrolledCount: number;
@@ -213,11 +218,16 @@ export class RetrievalService {
   private isFilterDiscriminating(intent: Intent): boolean {
     return (
       intent.categories.length > 0 ||
-      Boolean(intent.district) ||
+      Boolean(intent.districtCode) ||
       intent.budgetCents !== undefined ||
       intent.earliestHour !== undefined ||
       intent.latestHour !== undefined
     );
+    // 注意：**不把 cityCode 算进来**。
+    // 城市是必选维度，但它在本期只有一座 —— 几乎不过滤任何东西。
+    // 把它算进来会让「过滤有区分度」永远成立，
+    // 于是无解 query 也走兜底层 → 满屏结果。
+    // 扩到多城时，再把 cityCode 加回这个判断。
   }
 
   // -------------------------------------------------------------- 结构过滤
@@ -254,7 +264,18 @@ export class RetrievalService {
       if (!ok) return false;
     }
 
-    if (intent.district && activity.district !== intent.district) {
+    // 行政区划：城市**必选**，区域可选。
+    //
+    // 比的是**编码**而不是中文名 —— 自由文本会因写法不同而漏配
+    // （「浦东」vs「浦东新区」），编码不会。
+    //
+    // 意图里没带城市时兜底到默认城市，而不是「不过滤」——
+    // 否则「城市为空」会变成一个绕过全部同城约束的洞。
+    const cityCode = intent.cityCode ?? DEFAULT_CITY_CODE;
+    if (activity.cityCode !== cityCode) {
+      return false;
+    }
+    if (intent.districtCode && activity.districtCode !== intent.districtCode) {
       return false;
     }
     if (
@@ -406,6 +427,8 @@ export class RetrievalService {
       tags: r.tags,
       city: r.city,
       district: r.district,
+      cityCode: r.cityCode,
+      districtCode: r.districtCode,
       feeCents: r.feeCents,
       capacity: r.capacity,
       enrolledCount: r.enrolledCount,

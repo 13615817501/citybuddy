@@ -30,6 +30,8 @@ export function toActivity(row: ActivityRow): Activity {
     tags: row.tags,
     city: row.city,
     district: row.district,
+    cityCode: row.cityCode,
+    districtCode: row.districtCode,
     address: row.address,
     latitude: Number(row.latitude),
     longitude: Number(row.longitude),

@@ -43,6 +43,12 @@ export const ActivitySchema = z.object({
   tags: z.array(z.string()).default([]),
   city: z.string().max(50),
   district: z.string().max(50).nullable().default(null),
+  /**
+   * 行政区划代码（GB/T 2260）—— 结构过滤与排序用。
+   * 中文名保留给展示与 AI 理由文案，编码用于「同城/同区」的可靠比对。
+   */
+  cityCode: z.string().max(12).nullable().default(null),
+  districtCode: z.string().max(12).nullable().default(null),
   address: z.string().max(200).nullable().default(null),
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),

@@ -79,10 +79,35 @@ check("预算没丢（50元以内 -> 5000 分）", intent.budgetCents === 5000, 
 const withReason = items.filter((it) => typeof it.matchReason === "string" && it.matchReason.length > 0);
 check("每条结果都有匹配理由", withReason.length === items.length, `${withReason.length}/${items.length}`);
 
-// ---- 5. 降级标记存在（embedding 不可用时 dense 通道缺席是预期行为）
+// ---- 5. 行政区划：区域过滤没丢（编码化后的关键约束）
+// 这一条是 0003 收尾（3'.1–3'.5）加的：
+// 意图里的区要能转成行政区划编码，且结构过滤真的按编码收窄。
+const districtQuery = "浦东的羽毛球局";
+const districtRes = await post("/discovery", { query: districtQuery }, token);
+check(
+  "/discovery 区域查询返回 2xx",
+  districtRes.status >= 200 && districtRes.status < 300,
+  `status=${districtRes.status}`,
+);
+const districtIntent = districtRes.body?.intent ?? {};
+check(
+  "区域意图带出行政区划编码",
+  typeof districtIntent.districtCode === "string" && districtIntent.districtCode.length === 6,
+  `districtCode=${districtIntent.districtCode}`,
+);
+check("城市维度始终存在", typeof districtIntent.cityCode === "string", `cityCode=${districtIntent.cityCode}`);
+const districtItems = districtRes.body?.items ?? [];
+check(
+  "结果都落在该区域内",
+  districtItems.length > 0 &&
+    districtItems.every((it) => it.districtCode === districtIntent.districtCode),
+  `${districtItems.length} 条`,
+);
+
+// ---- 6. 降级标记存在（embedding 不可用时 dense 通道缺席是预期行为）
 check("返回降级标记", typeof disc.body?.degraded === "boolean", `degraded=${disc.body?.degraded}`);
 
-// ---- 6. 未登录应被拒（守卫真的在生效）
+// ---- 7. 未登录应被拒（守卫真的在生效）
 const anon = await post("/discovery", { query });
 check("未登录被拒（401/403）", anon.status === 401 || anon.status === 403, `status=${anon.status}`);
 
