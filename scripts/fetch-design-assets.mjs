@@ -115,18 +115,18 @@ const B_END = {
 
 /** 屏幕标题 -> 对应的实现模块（写入索引，便于从设计稿跳到代码） */
 const SCREEN_OWNER = {
-  '微信授权登录与偏好设置': 'apps/app · 0004-account-and-auth',
-  '首页广场': 'apps/app · 0008-c-frontend',
-  'AI 智能寻局': 'apps/app · 0008-c-frontend（后端 0003-retrieval-pipeline）',
-  '发起活动': 'apps/app · 0008-c-frontend（后端 0005-activity-publishing）',
-  '活动详情与报名': 'apps/app · 0008-c-frontend（后端 0006-enrollment-and-feedback）',
-  '个人中心与信用评价': 'apps/app · 0008-c-frontend',
+  '微信授权登录与偏好设置': 'apps/app · 0008a-c-auth-and-discovery（后端 0004a-login-and-account）',
+  '首页广场': 'apps/app · 0008b-c-detail-and-plaza',
+  'AI 智能寻局': 'apps/app · 0008a-c-auth-and-discovery（后端 0003-retrieval-pipeline）',
+  '发起活动': 'apps/app · 0008c-c-create-and-profile（后端 0005a-publish-and-status）',
+  '活动详情与报名': 'apps/app · 0008b-c-detail-and-plaza（后端 0006a-enrollment-core）',
+  '个人中心与信用评价': 'apps/app · 0008c-c-create-and-profile（后端 0006c-rating-and-credit）',
   'B端-管理后台登录': 'apps/admin · 0007-admin-console',
   'B端-运营数据看板': 'apps/admin · 0007-admin-console',
   'B端-活动审核与风控': 'apps/admin · 0007-admin-console',
-  'B端-官方种子活动发布': 'apps/admin · 0007-admin-console（后端 0005-activity-publishing）',
+  'B端-官方种子活动发布': 'apps/admin · 0007c-official-activity（后端 0005a-publish-and-status）',
   'B端-用户管理与信用纠偏': 'apps/admin · 0007-admin-console',
-  'B端-AI意图检索调试台': 'apps/admin · 0007-admin-console（数据来自 0003-retrieval-pipeline）',
+  'B端-AI意图检索调试台': 'apps/admin · 0010a-ai-debug-console（数据来自 0003-retrieval-pipeline）',
 };
 
 // ---------------------------------------------------------------- 主流程
