@@ -615,3 +615,36 @@ describe("RetrievalService —— 宽泛 query（规格「描述过于宽泛」�
     expect(res.activities).toHaveLength(0);
   });
 });
+
+describe("RetrievalService —— 满员活动不进推荐", () => {
+  it("status=FULL 的活动被排除在推荐结果之外", async () => {
+    const service = makeService([
+      activity({ id: "open", title: "开放的活动" }),
+      activity({ id: "full", title: "已满员的局", status: "FULL" }),
+    ]);
+
+    const res = await service.retrieve("活动", emptyIntent, {
+      channels: ["sparse"],
+      applyFilter: false,
+    });
+    const ids = res.activities.map((a) => a.id);
+
+    expect(ids).toContain("open");
+    expect(ids).not.toContain("full");
+  });
+
+  it("结构通道（降级路径）同样排除满员活动", async () => {
+    const service = makeService([
+      activity({ id: "open", title: "开放的活动" }),
+      activity({ id: "full", title: "已满员的局", status: "FULL" }),
+    ]);
+
+    const res = await service.retrieve(
+      "活动",
+      { categories: ["SPORTS"] },
+      { structuredOnly: true },
+    );
+
+    expect(res.activities.map((a) => a.id)).toEqual(["open"]);
+  });
+});

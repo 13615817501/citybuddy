@@ -259,8 +259,16 @@ export class RetrievalService {
   // -------------------------------------------------------------- 结构过滤
 
   /** 基础可见性：状态可报名 + 时间在未来。这两个是恒定条件，不是「意图」。 */
+  /**
+   * 基础可见性：状态可报名 + 时间在未来。这两个是恒定条件，不是「意图」。
+   *
+   * **满员（FULL）的活动不进推荐**：约不上的局推出来没有意义 ——
+   * 用户点进去看到「已满员」，体验上等于「系统没找到」。
+   * 满员活动仍会出现在**广场列表**里（那是另一个产品决定，见
+   * `activity.repository.findMany`），只是不进「AI 找局」的推荐结果。
+   */
   private isVisible(activity: ActivityRow): boolean {
-    if (!["OPEN", "FULL"].includes(activity.status)) return false;
+    if (activity.status !== "OPEN") return false;
     return activity.scheduledAt >= new Date();
   }
 
