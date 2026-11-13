@@ -41,8 +41,20 @@ export interface DiscoveryResult {
   intent: Intent;
 }
 
-/** AI 服务整体超时预算（毫秒）。PRD 要求匹配接口 3 秒内，超时降级。 */
-const AI_TIMEOUT_MS = 5000;
+/**
+ * **整个请求**的 AI 预算（毫秒）—— 不是每次调用各自的超时。
+ *
+ * PRD 要求匹配接口 3 秒内响应，超时（>5s）或不可用时必须降级；
+ * 规格「AI 响应超时」那条 Scenario 写的是「系统在 5 秒后返回降级结果」。
+ *
+ * 之前这里是「每次调用 5 秒」，而一次匹配要调三次 AI
+ * （意图提取 → 向量化 → 理由生成）—— 上游挂死时总耗时 3×5 = **15 秒**，
+ * 实测过（`MatchLog.latencyMs=15069`），规格被违反。
+ *
+ * 现在改成**请求级预算**：预算在请求开始时算好，各次调用共享；
+ * 预算耗尽后**不再发起新的 AI 调用**，直接用规则版兜底并标 `degraded=true`。
+ */
+const AI_BUDGET_MS = 5000;
 
 /**
  * 冷启动阈值默认值。
@@ -125,10 +137,15 @@ export class DiscoveryService {
     const { useAi, startedAt } = options;
     let degraded = !useAi;
 
+    // 请求级 AI 预算：三次 AI 调用共享这一份预算。
+    // 预算耗尽后不再发起新调用（`callAi` 直接抛错 → 走降级），
+    // 保证「系统在 5 秒后返回降级结果」（规格「AI 响应超时」）。
+    const deadline = startedAt + AI_BUDGET_MS;
+
     // ---- 1. 意图提取：LLM 优先，失败降级到规则
     let intent: Intent;
     if (useAi) {
-      const intentResult = await this.extractIntent(dto.query);
+      const intentResult = await this.extractIntent(dto.query, deadline);
       intent = intentResult.intent;
       degraded = degraded || intentResult.degraded;
     } else {
@@ -141,7 +158,9 @@ export class DiscoveryService {
     }
 
     // ---- 2. 召回：结构过滤约束候选集，稀疏 + 稠密做 RRF 融合
-    const queryVector = useAi ? await this.embedQuery(dto.query) : null;
+    const queryVector = useAi
+      ? await this.embedQuery(dto.query, deadline)
+      : null;
     if (useAi && !queryVector) {
       // 一级降级：embedding 不可用 -> 稠密通道缺席，只走稀疏 + 结构
       degraded = true;
@@ -190,7 +209,7 @@ export class DiscoveryService {
     // ---- 4. 理由生成：LLM 生成，失败降级到规则文案
     const topCandidates = ranked.slice(0, limit);
     const reasonResult = useAi
-      ? await this.generateReasons(dto.query, topCandidates)
+      ? await this.generateReasons(dto.query, topCandidates, deadline)
       : {
           reasons: this.fallbackReasons(topCandidates),
           summary: "",
@@ -290,23 +309,30 @@ export class DiscoveryService {
    * 降级是**产品要求**（AI 不可用时匹配功能不能整体不可用），
    * 不是异常处理的副作用。规则版的短板写在 `retrieval/intent.ts` 里。
    */
-  private async extractIntent(query: string): Promise<IntentResult> {
+  private async extractIntent(
+    query: string,
+    deadline: number,
+  ): Promise<IntentResult> {
     const knownDistricts = await this.knownDistricts();
 
     try {
-      const payload = await this.callAi("/discovery/intent", {
-        query,
-        known_categories: [
-          "sports",
-          "food",
-          "outdoor",
-          "culture",
-          "boardgame",
-          "study",
-          "other",
-        ],
-        known_districts: knownDistricts,
-      });
+      const payload = await this.callAi(
+        "/discovery/intent",
+        {
+          query,
+          known_categories: [
+            "sports",
+            "food",
+            "outdoor",
+            "culture",
+            "boardgame",
+            "study",
+            "other",
+          ],
+          known_districts: knownDistricts,
+        },
+        deadline,
+      );
 
       const parsed = parseAiIntentResponse(payload);
       const intent = toIntent(parsed.intent, this.defaultCityCode());
@@ -366,27 +392,32 @@ export class DiscoveryService {
   private async generateReasons(
     query: string,
     candidates: RetrievalActivityRow[],
+    deadline: number,
   ): Promise<{
     reasons: Record<string, string>;
     summary: string;
     degraded: boolean;
   }> {
     try {
-      const payload = await this.callAi("/discovery/reason", {
-        query,
-        candidates: candidates.map((row) => ({
-          activity_id: row.id,
-          title: row.title,
-          description: row.description,
-          category: row.category.toLowerCase(),
-          tags: row.tags,
-          district: row.district,
-          scheduled_at: row.scheduledAt.toISOString(),
-          fee_cents: row.feeCents,
-          enrolled_count: row.enrolledCount,
-          host_credit_score: row.hostCreditScore,
-        })),
-      });
+      const payload = await this.callAi(
+        "/discovery/reason",
+        {
+          query,
+          candidates: candidates.map((row) => ({
+            activity_id: row.id,
+            title: row.title,
+            description: row.description,
+            category: row.category.toLowerCase(),
+            tags: row.tags,
+            district: row.district,
+            scheduled_at: row.scheduledAt.toISOString(),
+            fee_cents: row.feeCents,
+            enrolled_count: row.enrolledCount,
+            host_credit_score: row.hostCreditScore,
+          })),
+        },
+        deadline,
+      );
 
       const parsed = parseAiReasonResponse(payload);
       const allowed = new Set(candidates.map((c) => c.id));
@@ -395,10 +426,21 @@ export class DiscoveryService {
         this.logger.warn(`discovery.reason-unknown-candidate id=${id}`);
       }
 
+      // 白名单过滤后可能一个理由都不剩（模型全给了候选外的 id）。
+      // 规格要求「每个结果都要有理由」—— 缺了就用规则文案补上，
+      // 不能让结果里出现空理由。
+      const missing = candidates.filter((c) => !reasons[c.id]);
+      if (missing.length > 0) {
+        this.logger.warn(
+          `discovery.reason-missing-after-whitelist count=${missing.length}`,
+        );
+        Object.assign(reasons, this.fallbackReasons(missing));
+      }
+
       return {
         reasons,
         summary: parsed.summary,
-        degraded: parsed.degraded,
+        degraded: parsed.degraded || missing.length > 0,
       };
     } catch (error) {
       this.logger.warn(
@@ -439,9 +481,16 @@ export class DiscoveryService {
   // -------------------------------------------------------------- 向量化
 
   /** 查询向量。AI 服务不可用时返回 null（稠密通道缺席，不影响其余链路）。 */
-  private async embedQuery(query: string): Promise<number[] | null> {
+  private async embedQuery(
+    query: string,
+    deadline: number,
+  ): Promise<number[] | null> {
     try {
-      const payload = await this.callAi("/embedding", { texts: [query] });
+      const payload = await this.callAi(
+        "/embedding",
+        { texts: [query] },
+        deadline,
+      );
       const vector = parseAiEmbeddingResponse(payload).vectors[0];
       return Array.isArray(vector) ? vector : null;
     } catch (error) {
@@ -459,11 +508,25 @@ export class DiscoveryService {
   /**
    * 调 AI 微服务；超时即视为不可用。
    *
+   * `deadline` 是**整个请求**的截止时间戳（不是本次调用的超时）——
+   * 三次 AI 调用共享一份预算，预算耗尽后直接抛错走降级，
+   * 保证「系统在 5 秒后返回降级结果」（规格「AI 响应超时」）。
+   *
    * 返回 `unknown` 而不是泛型 `T` —— 响应的形状由调用方通过 `ai-contract`
    * 显式解析，不在这里做类型断言。断言等于把「两端契约对不上」这件事藏起来，
    * 而这类不匹配的失败方式恰恰是**静默失效**。
    */
-  private async callAi(path: string, body: unknown): Promise<unknown> {
+  private async callAi(
+    path: string,
+    body: unknown,
+    deadline: number,
+  ): Promise<unknown> {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) {
+      // 预算已用尽 —— 不能再发起调用（再调就是让用户多等一个超时）
+      throw new Error("ai-service 预算已用尽");
+    }
+
     const baseUrl = this.config.get<string>(
       "app.aiServiceUrl",
       "http://localhost:8000",
@@ -477,7 +540,7 @@ export class DiscoveryService {
         ...(apiKey ? { "X-API-Key": apiKey } : {}),
       },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(AI_TIMEOUT_MS),
+      signal: AbortSignal.timeout(remaining),
     });
 
     if (!res.ok) {

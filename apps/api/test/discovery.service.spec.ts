@@ -77,6 +77,7 @@ interface Harness {
   configGet: jest.Mock;
   findMany: jest.Mock;
   fetchMock: jest.Mock;
+  matchLogCreate: jest.Mock;
 }
 
 function makeService(options?: {
@@ -109,7 +110,7 @@ function makeService(options?: {
   });
   const findMany = jest.fn().mockResolvedValue([fullRow("a")]);
 
-  const fetchMock = jest.fn(async (url: string) => {
+  const fetchMock = jest.fn(async (url: string, init?: RequestInit) => {
     if (url.includes("/embedding")) {
       return {
         ok: true,
@@ -135,11 +136,16 @@ function makeService(options?: {
         }),
       };
     }
+    // 理由端点：像真的 AI 服务那样，**每个候选都给一条理由**
+    const body = JSON.parse(String(init?.body ?? "{}"));
     return {
       ok: true,
       status: 200,
       json: async () => ({
-        reasons: [],
+        reasons: (body.candidates ?? []).map((c: { activity_id: string }) => ({
+          activity_id: c.activity_id,
+          reason: "理由",
+        })),
         summary: "为你找到以下匹配的活动",
         degraded: false,
       }),
@@ -147,17 +153,26 @@ function makeService(options?: {
   });
   (globalThis as { fetch?: unknown }).fetch = fetchMock;
 
+  const matchLogCreate = jest.fn();
   const service = new DiscoveryService(
     { get: configGet } as unknown as ConfigService,
     {
       activity: { findMany },
-      matchLog: { create: jest.fn() },
+      matchLog: { create: matchLogCreate },
     } as unknown as PrismaService,
     { retrieve } as unknown as RetrievalService,
     { check: rateLimitCheck } as unknown as DiscoveryRateLimiter,
   );
 
-  return { service, retrieve, rateLimitCheck, configGet, findMany, fetchMock };
+  return {
+    service,
+    retrieve,
+    rateLimitCheck,
+    configGet,
+    findMany,
+    fetchMock,
+    matchLogCreate,
+  };
 }
 
 describe("DiscoveryService —— 冷启动排序（4.6）", () => {
@@ -321,5 +336,141 @@ describe("DiscoveryService —— 限流（6.4）", () => {
     ]);
 
     expect(h.rateLimitCheck).toHaveBeenCalledWith("user-1", ["operator"]);
+  });
+});
+
+describe("DiscoveryService —— 请求级 AI 预算（QA 复检）", () => {
+  it("预算耗尽后不再发起新的 AI 调用，并标记降级", async () => {
+    // 规格「AI 响应超时」：系统在 5 秒后返回降级结果，而不是一直等待。
+    // 之前 5 秒是**每次调用**各自的超时，而一次匹配要调三次 AI
+    //（意图 → 向量化 → 理由）→ 上游挂死时总耗时 15 秒（实测 latencyMs=15069）。
+    const h = makeService({ activities: [retrievalRow({ id: "a" })] });
+    h.findMany.mockImplementation(
+      async (args: { where?: { id?: { in?: string[] } } }) => {
+        const ids = args?.where?.id?.in ?? [];
+        return ids.map((id) => fullRow(id));
+      },
+    );
+
+    // 用可控时钟模拟「第一次调用就把预算耗光」
+    let clock = Date.now();
+    jest.spyOn(Date, "now").mockImplementation(() => clock);
+    h.fetchMock.mockImplementation(async (url: string) => {
+      clock += 6000; // 这一次调用花掉了 6 秒
+      if (url.includes("/discovery/intent")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            intent: {
+              categories: [],
+              category_mode: "all",
+              district: null,
+              budget_cents: null,
+              earliest_hour: null,
+              latest_hour: null,
+            },
+            source: "llm",
+            degraded: false,
+          }),
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({}) };
+    });
+
+    const res = await h.service.discover("user-1", { query: "找局" } as never);
+    jest.restoreAllMocks();
+
+    // 只调了一次 AI（意图提取）；向量化与理由生成都因预算耗尽被跳过
+    expect(h.fetchMock).toHaveBeenCalledTimes(1);
+    expect(res.degraded).toBe(true);
+    // 理由仍然有 —— 走的是规则文案兜底
+    expect(res.items[0].matchReason).toBeTruthy();
+  });
+});
+
+describe("DiscoveryService —— 匹配日志（6.3）", () => {
+  it("写入查询词、意图、三路排名、融合结果、降级标记与耗时", async () => {
+    const h = makeService({ activities: [retrievalRow({ id: "a" })] });
+    h.findMany.mockImplementation(
+      async (args: { where?: { id?: { in?: string[] } } }) => {
+        const ids = args?.where?.id?.in ?? [];
+        return ids.map((id) => fullRow(id));
+      },
+    );
+    h.retrieve.mockResolvedValue({
+      channels: { sparse: [{ id: "a", rank: 1, score: 1.2 }] },
+      fused: [{ id: "a", rrfScore: 0.0163 }],
+      activities: [retrievalRow({ id: "a" })],
+      filteredOut: [],
+    });
+
+    await h.service.discover("user-1", { query: "找局" } as never);
+
+    expect(h.matchLogCreate).toHaveBeenCalledTimes(1);
+    const log = h.matchLogCreate.mock.calls[0][0].data;
+    expect(log.query).toBe("找局");
+    expect(log.userId).toBe("user-1");
+    expect(log.intent).toMatchObject({ cityCode: "310000" });
+    expect(log.recalls.channels.sparse[0]).toMatchObject({ id: "a", rank: 1 });
+    expect(log.recalls.fused[0]).toMatchObject({ id: "a" });
+    expect(typeof log.degraded).toBe("boolean");
+    expect(typeof log.latencyMs).toBe("number");
+  });
+});
+
+describe("DiscoveryService —— 理由白名单（5.2）", () => {
+  it("模型给的全是候选外的 id 时，用规则文案补上，不留空理由", async () => {
+    const h = makeService({ activities: [retrievalRow({ id: "a" })] });
+    h.findMany.mockImplementation(
+      async (args: { where?: { id?: { in?: string[] } } }) => {
+        const ids = args?.where?.id?.in ?? [];
+        return ids.map((id) => fullRow(id));
+      },
+    );
+    // 模型返回了候选外的 id —— 白名单会全部丢掉
+    h.fetchMock.mockImplementation(async (url: string) => {
+      if (url.includes("/discovery/reason")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            reasons: [{ activity_id: "ghost-id", reason: "编造的理由" }],
+            summary: "",
+            degraded: false,
+          }),
+        };
+      }
+      if (url.includes("/embedding")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ vectors: [[0.1]], dim: 1, model: "test" }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          intent: {
+            categories: [],
+            category_mode: "all",
+            district: null,
+            budget_cents: null,
+            earliest_hour: null,
+            latest_hour: null,
+          },
+          source: "llm",
+          degraded: false,
+        }),
+      };
+    });
+
+    const res = await h.service.discover("user-1", { query: "找局" } as never);
+
+    expect(res.items[0].matchReason).toBeTruthy();
+    expect(res.items[0].matchReason).not.toContain("编造的理由");
+    // 理由走了规则文案 = 降级
+    expect(res.degraded).toBe(true);
   });
 });

@@ -4,6 +4,7 @@ import { DEFAULT_CITY_CODE } from "../../../common/geo/districts";
 import { PrismaService } from "../../../prisma/prisma.service";
 import { BM25Index } from "./bm25";
 import type { Intent } from "./intent";
+import { isVagueQuery } from "./vagueness";
 
 /**
  * 召回通道标识。
@@ -200,7 +201,18 @@ export class RetrievalService {
     //   · 无区分度（意图为空）→ 过滤是恒等变换，兜底层 = 全库，会把无解 query 也变成满屏结果
     //
     // 无区分度时要求「至少被一路召回命中」，这正是无解判定需要的严格性。
-    const keepFallback = applyFilter && this.isFilterDiscriminating(intent);
+    //
+    // **例外：宽泛 query**（「想找人玩」这种什么都没说的）。
+    // 规格「描述过于宽泛」要求它**仍返回若干候选活动**，
+    // 而它恰恰属于「过滤无区分度」—— 不开例外的话它会返回空列表，
+    // 用户看到的是「暂时没有满足条件的活动」，但他根本没说要什么。
+    //
+    // 这里用 `isVagueQuery` 而不是「有没有命中类别」来区分：
+    // 「想找人教我游泳」也解析不出类别，但它是**具体**请求（库里没有游泳），
+    // 必须返回空列表 + 引导 —— 评测集的无解用例 q10/q22 就靠这条守住。
+    const keepFallback =
+      applyFilter &&
+      (this.isFilterDiscriminating(intent) || isVagueQuery(query));
 
     const scored = new Set(fused.map((f) => f.id));
     const activities = fused

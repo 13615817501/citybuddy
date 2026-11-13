@@ -580,3 +580,38 @@ describe("RetrievalService —— 结构通道内部排序（4.7）", () => {
     ]);
   });
 });
+
+describe("RetrievalService —— 宽泛 query（规格「描述过于宽泛」）", () => {
+  it("什么都没说的 query 返回候选活动，而不是空列表", async () => {
+    const service = makeService([
+      activity({ id: "a", title: "羽毛球局", enrolledCount: 3 }),
+      activity({ id: "b", title: "咖啡局", enrolledCount: 8 }),
+    ]);
+
+    const res = await service.retrieve("想找人玩", emptyIntent);
+
+    // 规格：系统仍返回若干候选活动，不因信息不足而报错
+    expect(res.activities.length).toBeGreaterThan(0);
+    expect(res.activities.map((x) => x.id)).toEqual(["b", "a"]);
+  });
+
+  it("点名了具体活动但库里没有的 query 仍返回空（无解判定不被宽泛规则破坏）", async () => {
+    const service = makeService([
+      activity({ id: "a", title: "羽毛球局" }),
+      activity({ id: "b", title: "咖啡局" }),
+    ]);
+
+    // 「想找人教我游泳」—— 规则版提取不出类别，但用户点名了游泳
+    const res = await service.retrieve("想找人教我游泳", emptyIntent);
+
+    expect(res.activities).toHaveLength(0);
+  });
+
+  it("「想找人一起滑雪」同样是具体请求 → 空", async () => {
+    const service = makeService([activity({ id: "a", title: "羽毛球局" })]);
+
+    const res = await service.retrieve("想找人一起滑雪", emptyIntent);
+
+    expect(res.activities).toHaveLength(0);
+  });
+});
