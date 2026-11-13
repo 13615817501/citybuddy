@@ -299,15 +299,36 @@ mock 返回的行是按距离排好的，通道却原样保留了返回顺序。
 
 ### 2026-11-13 · 上游「明确拒绝」的错误绕过了降级路径
 
-**现象**：（待补）
+**现象**：`uv run pytest` 里 `test_api_key_is_required_when_configured` 失败，
+报的是 `anthropic.AuthenticationError` —— 而不是测试期望的 200。
+查下来：`ANTHROPIC_API_KEY` 被 Anthropic 直连拒绝（401）。
 
-**原因**：（待补）
+**原因**：`LLMClient.create_message` 的兜底分支是
 
-**如何定位**：（待补）
+```python
+except Exception as exc:
+    status = getattr(exc, "status_code", None)
+    if status is None or status in RETRYABLE_STATUS:
+        raise UpstreamError(...) from exc
+    raise          # ← 401/403/400 原样抛出
+```
 
-**如何修复**：（待补）
+而 `IntentService.extract` 只接 `except (UpstreamError, AIUnavailableError, InvalidIntentOutput)` ——
+**401 不在里面**，于是它一路穿到端点变成 500。
+「AI 不可用 → 降级为规则版」这条产品承诺，恰恰在模型服务出问题时失效了。
 
-**教训**：（待补）
+**如何定位**：不是从测试名看出来的，是从**异常类型**看出来的 ——
+测试失败信息里出现的是 SDK 的原始异常类名，而服务层只认识 `UpstreamError`。
+「异常类型不在任何一层的名单里」= 降级路径有洞。
+
+**如何修复**：新增 `UpstreamFatalError(UpstreamError)`（`retryable = False`）：
+继承 `UpstreamError` 是为了让现有的 `except UpstreamError` 一并接住（降级路径不用为它多写分支），
+`retryable` 标记则让 tenacity 只重试 429/5xx —— 401 重试三次只是浪费三倍时间与 token。
+另外补了 `test_llm.py`（错误归一）与一条「上游明确拒绝也降级」的意图测试。
+
+**教训**：**降级路径要覆盖「上游的所有失败方式」，而不只是「超时」和「5xx」。**
+「明确拒绝」看起来像是「我的请求有问题」，于是被当成了 bug 而不是降级信号 ——
+但从产品视角看，认证失败和超时没有区别：**这一次的 AI 用不了**。
 
 ---
 

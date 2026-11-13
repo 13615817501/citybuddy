@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.core.errors import UpstreamError
+from app.core.errors import UpstreamError, UpstreamFatalError
 from app.schemas.intent import IntentRequest
 from app.services.intent import IntentService
 
@@ -84,6 +84,22 @@ async def test_degrades_to_rules_when_ai_unavailable() -> None:
     assert result.degraded is True
     assert result.intent.categories == ["sports"]
     assert result.intent.budget_cents == 5000
+
+
+@pytest.mark.asyncio
+async def test_degrades_to_rules_when_upstream_rejects_request() -> None:
+    """上游**明确拒绝**（401 认证失败 / 403 无权限）也必须降级 —— 不能变成 500。
+
+    这类错误之前会原样抛出：它不在 `except (UpstreamError, ...)` 的名单里，
+    于是端点 500 —— 而「AI 不可用就降级」恰恰是它最该生效的时刻。
+    """
+    service = _service(error=UpstreamFatalError("模型服务拒绝了请求（status=401）"))
+
+    result = await service.extract(_request("周末滨江羽毛球，50元以内"))
+
+    assert result.source == "rules"
+    assert result.degraded is True
+    assert result.intent.categories == ["sports"]
 
 
 @pytest.mark.asyncio

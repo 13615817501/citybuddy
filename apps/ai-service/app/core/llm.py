@@ -11,13 +11,13 @@ from typing import Any, cast
 from anthropic import AsyncAnthropic
 from tenacity import (
     retry,
-    retry_if_exception_type,
+    retry_if_exception,
     stop_after_attempt,
     wait_exponential,
 )
 
 from app.core.config import Settings
-from app.core.errors import UpstreamError
+from app.core.errors import UpstreamError, UpstreamFatalError
 from app.core.logging import get_logger
 
 logger = get_logger(__name__)
@@ -48,7 +48,11 @@ class LLMClient:
         )
 
     @retry(
-        retry=retry_if_exception_type(UpstreamError),
+        # 只重试「重试有意义」的上游错误：429/5xx/网络抖动。
+        # 401/403（key 无效、模型名写错）重试只是浪费三倍时间与 token。
+        retry=retry_if_exception(
+            lambda exc: isinstance(exc, UpstreamError) and exc.retryable
+        ),
         stop=stop_after_attempt(3),
         wait=wait_exponential(multiplier=1, min=1, max=8),
         reraise=True,
@@ -74,7 +78,12 @@ class LLMClient:
             status = getattr(exc, "status_code", None)
             if status is None or status in RETRYABLE_STATUS:
                 raise UpstreamError("模型服务暂时不可用") from exc
-            raise
+            # 上游明确拒绝（401 认证失败 / 403 无权限 / 400 请求不合法 …）：
+            # 重试没有意义，但**它仍然是「AI 不可用」** ——
+            # 必须走降级路径（规则版意图 + 规则文案），不能变成 500。
+            raise UpstreamFatalError(
+                f"模型服务拒绝了请求（status={status}）"
+            ) from exc
 
         logger.info(
             "llm.completed",
