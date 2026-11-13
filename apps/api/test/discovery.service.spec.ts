@@ -474,3 +474,58 @@ describe("DiscoveryService —— 理由白名单（5.2）", () => {
     expect(res.degraded).toBe(true);
   });
 });
+
+describe("DiscoveryService —— 行政区划取值非法（规格「区域取值非法」）", () => {
+  it("丢弃该区约束、只按城市过滤", async () => {
+    const h = makeService({ activities: [retrievalRow({ id: "a" })] });
+    h.findMany.mockImplementation(
+      async (args: { where?: { id?: { in?: string[] } } }) => {
+        const ids = args?.where?.id?.in ?? [];
+        return ids.map((id) => fullRow(id));
+      },
+    );
+    // 模型给了一个不在行政区划字典里的区
+    h.fetchMock.mockImplementation(async (url: string) => {
+      if (url.includes("/discovery/intent")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            intent: {
+              categories: [],
+              category_mode: "all",
+              district: "不存在区",
+              budget_cents: null,
+              earliest_hour: null,
+              latest_hour: null,
+            },
+            source: "llm",
+            degraded: false,
+          }),
+        };
+      }
+      if (url.includes("/embedding")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ vectors: [[0.1]], dim: 1, model: "test" }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ reasons: [], summary: "", degraded: false }),
+      };
+    });
+
+    const res = await h.service.discover("user-1", {
+      query: "不存在区的羽毛球",
+    } as never);
+
+    // 该区约束被丢弃（不拿自由文本去比对库里）
+    expect(res.intent.districtCode).toBeUndefined();
+    expect(res.intent.district).toBeUndefined();
+    // 城市维度仍在
+    expect(res.intent.cityCode).toBe("310000");
+  });
+});
