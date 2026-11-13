@@ -48,6 +48,18 @@ pnpm dev:ai       # Python 侧另开一个终端
 | S3 对象存储 | http://localhost:9000 （凭证 testkey / testsecret，见 `.env`） |
 | MailHog     | http://localhost:8025                                          |
 
+## 匹配接口（AI 找局）相关配置
+
+| 变量                             | 默认值 | 作用                                                                     |
+| -------------------------------- | ------ | ------------------------------------------------------------------------ |
+| `DISCOVERY_COLD_START_THRESHOLD` | 5      | 候选少于这个数时启用「官方活动与高信用分优先」的冷启动排序               |
+| `DISCOVERY_RATE_LIMIT_MAX`       | 10     | 单用户在窗口内的匹配请求上限；超限走条件筛选并在响应里标 `degraded=true` |
+| `DISCOVERY_RATE_LIMIT_WINDOW_MS` | 60000  | 限流窗口（毫秒），按滑动窗口计数                                         |
+
+**限流在开发环境不生效**（`NODE_ENV !== production` 时豁免），运营号（`operator` / `admin`）也不受限 ——
+否则本地演示与 B 端调试台每换一个种子活动就要等窗口滚动。要在本地验证限流行为，
+把 `NODE_ENV` 设成 `production` 再打接口。
+
 ## 常见问题
 
 **`pnpm install` 报 peer dependency 错误**

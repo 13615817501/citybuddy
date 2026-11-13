@@ -135,11 +135,9 @@ export class RetrievalService {
       : visible;
     const constrainedIds = new Set(constrained.map((a) => a.id));
 
-    // ---- 纯结构对照组：只走过滤，按时间升序
+    // ---- 纯结构对照组：只走过滤，按通道内部排序
     if (options.structuredOnly) {
-      const matched = constrained
-        .sort((a, z) => a.scheduledAt.getTime() - z.scheduledAt.getTime())
-        .slice(0, topK);
+      const matched = this.sortStructured(constrained).slice(0, topK);
       return {
         channels: {
           structured: matched.map((a, i) => ({
@@ -188,7 +186,8 @@ export class RetrievalService {
       hits.sparse,
       denseCountsAsHit ? hits.dense : undefined,
     ].filter((h): h is ChannelHit[] => Boolean(h));
-    const fused = this.rrfFuse(scoringChannels, topK);
+    const byId = new Map(constrained.map((a) => [a.id, a]));
+    const fused = this.rrfFuse(scoringChannels, topK, byId);
 
     // ---- 第四步：兜底层（Vespa 式 filter-then-rank）
     //
@@ -204,16 +203,15 @@ export class RetrievalService {
     const keepFallback = applyFilter && this.isFilterDiscriminating(intent);
 
     const scored = new Set(fused.map((f) => f.id));
-    const byId = new Map(constrained.map((a) => [a.id, a]));
     const activities = fused
       .map((f) => byId.get(f.id))
       .filter((a): a is ActivityRow => Boolean(a));
 
     if (keepFallback) {
-      // 兜底层：未命中任何通道但通过了结构过滤的活动，按时间升序追加在后面
-      const fallback = constrained
-        .filter((a) => !scored.has(a.id))
-        .sort((a, z) => a.scheduledAt.getTime() - z.scheduledAt.getTime());
+      // 兜底层：未命中任何通道但通过了结构过滤的活动，按结构通道的排序追加在后面
+      const fallback = this.sortStructured(
+        constrained.filter((a) => !scored.has(a.id)),
+      );
       activities.push(...fallback);
     }
 
@@ -386,13 +384,26 @@ export class RetrievalService {
         SELECT id, (embedding <=> ${vector}::vector) AS distance
         FROM activities
         WHERE embedding IS NOT NULL
+        ORDER BY embedding <=> ${vector}::vector
         LIMIT ${topK * 4}
       `,
     );
 
     // 结构过滤在应用层做：候选集已在内存中，避免把动态条件拼进 raw SQL。
     // 多取一些再过滤，防止过滤后不足 topK。
-    const filtered = rows.filter((r) => allowedIds.has(r.id)).slice(0, topK);
+    //
+    // **代价（已知且可接受）**：SQL 里没有候选集条件，所以先取的是**全局**
+    // 按相似度排序的前 topK×4 条，再在应用层过滤。
+    // 候选集很大、且整体排在全局靠后时会被漏掉 —— 活动量上万后要把过滤
+    // 下推到 SQL（`AND id IN (...)` 或临时表），否则这里会变成召回瓶颈。
+    const filtered = rows
+      .filter((r) => allowedIds.has(r.id))
+      // 再按距离排一次。SQL 里已经 ORDER BY 了，但**「排名按相似度」是这个通道的
+      // 语义保证**，不该只依赖数据库返回的顺序 —— 之前就是漏了 ORDER BY，
+      // 评测里 dense 的 MRR 只有 0.247（召回强、排序弱），症状正是「顺序是偶然的」。
+      // 这里再排一次成本极低（n ≤ topK×4），换来的是通道语义自洽、可单测。
+      .sort((a, z) => Number(a.distance) - Number(z.distance))
+      .slice(0, topK);
 
     return filtered.map((r, i) => ({
       id: r.id,
@@ -408,10 +419,15 @@ export class RetrievalService {
    * Reciprocal Rank Fusion：score = Σ 1/(k + rank_i)
    * 只看排名不看分数 —— 各通道分数量纲不可比（余弦距离 vs BM25 分数），
    * 加权求和需要为每路定权重且权重随数据量漂移；RRF 无参数、天然鲁棒。
+   *
+   * **同分时的重排**（任务 4.5）：RRF 分数是分数和，很多候选会同分
+   * （例如只被稀疏通道命中、且排名相同的情况）。同分时用**热度**与
+   * **信用分**决定先后 —— 这两个是重排信号，不产生候选集（见 design.md D1）。
    */
   private rrfFuse(
     channelHits: ChannelHit[][],
     topK: number,
+    byId: Map<string, ActivityRow>,
     k = 60,
   ): Array<{ id: string; rrfScore: number }> {
     const scores = new Map<string, number>();
@@ -424,8 +440,44 @@ export class RetrievalService {
 
     return [...scores.entries()]
       .map(([id, rrfScore]) => ({ id, rrfScore }))
-      .sort((a, z) => z.rrfScore - a.rrfScore)
+      .sort((a, z) => {
+        if (z.rrfScore !== a.rrfScore) return z.rrfScore - a.rrfScore;
+        // 同分：报名人数 desc → 局长信用分 desc（任务 4.5）
+        //
+        // 同分在 RRF 下很常见：只被一路命中、且在该路排名相同的两个活动
+        // 分数完全相等（例如「稀疏第 3」与「稠密第 3」都是 1/63）。
+        // 不处理的话，先后就取决于数组插入顺序 —— 也就是「偶然」。
+        const ra = byId.get(a.id);
+        const rz = byId.get(z.id);
+        const heat = (rz?.enrolledCount ?? 0) - (ra?.enrolledCount ?? 0);
+        if (heat !== 0) return heat;
+        return (rz?.hostCreditScore ?? 0) - (ra?.hostCreditScore ?? 0);
+      })
       .slice(0, topK);
+  }
+
+  // -------------------------------------------------------------- 结构通道内部排序
+
+  /**
+   * 结构通道的内部排序（任务 4.7）。
+   *
+   * **为什么结构通道需要内部排序**：结构过滤只回答「满不满足约束」，
+   * 不回答「有多相关」。早期版本直接按数据库返回顺序（= 插入顺序）排，
+   * 评测里结构通道 MRR 只有 0.453 —— 那不是「结构通道弱」，
+   * 而是「结构通道根本没有排序信号，命中顺序纯属偶然」。
+   *
+   * 排序信号用**热度**（报名人数）与**信用分**：候选集已经由硬约束定好了，
+   * 剩下的选择就是「哪个更值得推荐」—— 报名人多、团长信用分高的更值得。
+   * 时间升序作为最后的 tie-break，保证结果稳定可复现。
+   */
+  private sortStructured(activities: ActivityRow[]): ActivityRow[] {
+    return [...activities].sort((a, z) => {
+      const heat = (z.enrolledCount ?? 0) - (a.enrolledCount ?? 0);
+      if (heat !== 0) return heat;
+      const credit = (z.hostCreditScore ?? 0) - (a.hostCreditScore ?? 0);
+      if (credit !== 0) return credit;
+      return a.scheduledAt.getTime() - z.scheduledAt.getTime();
+    });
   }
 
   // -------------------------------------------------------------- 语料

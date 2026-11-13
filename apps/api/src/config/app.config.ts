@@ -25,6 +25,16 @@ export const envSchema = z.object({
   JWT_EXPIRES_IN: z.string().default("15m"),
   AI_SERVICE_URL: z.string().url().default("http://localhost:8000"),
   AI_SERVICE_API_KEY: z.string().default(""),
+  /// 冷启动阈值：匹配候选少于这个数时启用「官方活动与高信用分优先」排序
+  DISCOVERY_COLD_START_THRESHOLD: z.coerce.number().int().positive().default(5),
+  /// 限流：单用户单位时间内允许的匹配请求数
+  DISCOVERY_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
+  /// 限流窗口（毫秒）
+  DISCOVERY_RATE_LIMIT_WINDOW_MS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(60_000),
 });
 
 /**
@@ -70,6 +80,15 @@ export const appConfig = registerAs("app", () => ({
   aiServiceApiKey: process.env.AI_SERVICE_API_KEY ?? "",
   /// 结构过滤里城市是必选维度 —— 识别不到时回落到这个代码
   defaultCityCode: process.env.DEFAULT_CITY_CODE ?? "310000",
+  /// 冷启动阈值 —— 候选少于它时官方活动与高信用分优先
+  discoveryColdStartThreshold: Number(
+    process.env.DISCOVERY_COLD_START_THRESHOLD ?? 5,
+  ),
+  /// 限流上限与窗口
+  discoveryRateLimitMax: Number(process.env.DISCOVERY_RATE_LIMIT_MAX ?? 10),
+  discoveryRateLimitWindowMs: Number(
+    process.env.DISCOVERY_RATE_LIMIT_WINDOW_MS ?? 60_000,
+  ),
   nodeEnv: process.env.NODE_ENV ?? "development",
   validationSchema: envSchema,
 }));

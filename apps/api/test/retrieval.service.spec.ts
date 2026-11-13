@@ -366,7 +366,7 @@ describe("RetrievalService —— 兜底层", () => {
 });
 
 describe("RetrievalService —— 纯结构对照组", () => {
-  it("只返回通过过滤的活动，按时间升序", async () => {
+  it("只返回通过过滤的活动", async () => {
     const later = new Date(Date.now() + 5 * 24 * 3600 * 1000);
     const service = makeService([
       activity({ id: "later", title: "晚的局", scheduledAt: later }),
@@ -381,6 +381,202 @@ describe("RetrievalService —— 纯结构对照组", () => {
       },
     );
 
-    expect(res.activities.map((a) => a.id)).toEqual(["sooner", "later"]);
+    expect(res.activities.map((a) => a.id)).toContain("sooner");
+    expect(res.activities.map((a) => a.id)).toContain("later");
+  });
+});
+
+describe("RetrievalService —— 稠密通道（4.1）", () => {
+  it("按余弦相似度排序返回命中集合", async () => {
+    const service = makeService([
+      activity({ id: "near", title: "羽毛球局" }),
+      activity({ id: "far", title: "羽毛球局" }),
+    ]);
+
+    // 余弦距离越小越相似
+    (
+      service as never as { prisma: { $queryRaw: jest.Mock } }
+    ).prisma.$queryRaw = jest.fn().mockResolvedValue([
+      { id: "far", distance: 0.4 },
+      { id: "near", distance: 0.1 },
+    ]);
+
+    const res = await service.retrieve("羽毛球", emptyIntent, {
+      channels: ["dense"],
+      queryVector: [0.1, 0.2, 0.3],
+      applyFilter: false,
+    });
+
+    expect(res.channels.dense.map((h) => h.id)).toEqual(["near", "far"]);
+    expect(res.channels.dense[0].score).toBeCloseTo(0.9, 5);
+    expect(res.channels.dense[1].score).toBeCloseTo(0.6, 5);
+  });
+
+  it("结构过滤的候选集之外的活动不进入稠密通道", async () => {
+    const service = makeService([
+      activity({ id: "in", title: "羽毛球局", category: "SPORTS" }),
+      activity({ id: "out", title: "饭局", category: "FOOD" }),
+    ]);
+
+    (
+      service as never as { prisma: { $queryRaw: jest.Mock } }
+    ).prisma.$queryRaw = jest.fn().mockResolvedValue([
+      { id: "in", distance: 0.2 },
+      { id: "out", distance: 0.1 }, // 更相似，但被结构过滤排除
+    ]);
+
+    const res = await service.retrieve(
+      "羽毛球",
+      {
+        categories: ["SPORTS"],
+        categoryMode: "all",
+      },
+      {
+        channels: ["dense"],
+        queryVector: [0.1, 0.2, 0.3],
+      },
+    );
+
+    expect(res.channels.dense.map((h) => h.id)).toEqual(["in"]);
+  });
+
+  it("没有查询向量时稠密通道为空（不是「弱」，是「没测」）", async () => {
+    const service = makeService([activity({ id: "a", title: "羽毛球局" })]);
+
+    const res = await service.retrieve("羽毛球", emptyIntent, {
+      channels: ["dense"],
+      queryVector: null,
+      applyFilter: false,
+    });
+
+    expect(res.channels.dense).toEqual([]);
+  });
+});
+
+describe("RetrievalService —— 同分重排（4.5）", () => {
+  /**
+   * 构造一个**同分**场景：
+   *   x 只被稀疏通道命中，排名第 1 → 1/61
+   *   y 只被稠密通道命中，排名第 1 → 1/61
+   * 两者 RRF 分数完全相等，先后就由重排信号决定。
+   */
+  function tieSetup(options: {
+    xEnrolled: number;
+    yEnrolled: number;
+    xCredit: number;
+    yCredit: number;
+  }) {
+    const service = makeService([
+      activity({
+        id: "x",
+        title: "羽毛球新手局",
+        enrolledCount: options.xEnrolled,
+        host: { creditScore: options.xCredit },
+      }),
+      activity({
+        id: "y",
+        title: "咖啡品鉴局",
+        enrolledCount: options.yEnrolled,
+        host: { creditScore: options.yCredit },
+      }),
+    ]);
+    (
+      service as never as { prisma: { $queryRaw: jest.Mock } }
+    ).prisma.$queryRaw = jest
+      .fn()
+      .mockResolvedValue([{ id: "y", distance: 0.1 }]);
+    return service;
+  }
+
+  it("同分时报名人数多的排前面", async () => {
+    const service = tieSetup({
+      xEnrolled: 3,
+      yEnrolled: 9,
+      xCredit: 90,
+      yCredit: 50,
+    });
+
+    const res = await service.retrieve("羽毛球", emptyIntent, {
+      channels: ["sparse", "dense"],
+      queryVector: [0.1, 0.2, 0.3],
+      applyFilter: false,
+    });
+
+    expect(res.fused[0].id).toBe("y");
+  });
+
+  it("同分且报名人数相同时，局长信用分高的排前面", async () => {
+    const service = tieSetup({
+      xEnrolled: 5,
+      yEnrolled: 5,
+      xCredit: 90,
+      yCredit: 50,
+    });
+
+    const res = await service.retrieve("羽毛球", emptyIntent, {
+      channels: ["sparse", "dense"],
+      queryVector: [0.1, 0.2, 0.3],
+      applyFilter: false,
+    });
+
+    expect(res.fused[0].id).toBe("x");
+  });
+});
+
+describe("RetrievalService —— 结构通道内部排序（4.7）", () => {
+  it("结构通道不再按插入顺序排 —— 报名人数多的排前面", async () => {
+    const later = new Date(Date.now() + 5 * 24 * 3600 * 1000);
+    const service = makeService([
+      // 先插入的反而热度低 —— 插入顺序与排序无关
+      activity({
+        id: "cold",
+        title: "冷清的局",
+        enrolledCount: 1,
+        scheduledAt: FUTURE,
+      }),
+      activity({
+        id: "hot",
+        title: "热门的局",
+        enrolledCount: 9,
+        scheduledAt: later,
+      }),
+    ]);
+
+    const res = await service.retrieve(
+      "局",
+      { categories: ["SPORTS"] },
+      { structuredOnly: true },
+    );
+
+    expect(res.activities.map((a) => a.id)).toEqual(["hot", "cold"]);
+    expect(res.channels.structured?.map((h) => h.id)).toEqual(["hot", "cold"]);
+  });
+
+  it("热度相同时按局长信用分降序", async () => {
+    const service = makeService([
+      activity({
+        id: "lowCredit",
+        title: "低信用分的局",
+        enrolledCount: 5,
+        host: { creditScore: 50 },
+      }),
+      activity({
+        id: "highCredit",
+        title: "高信用分的局",
+        enrolledCount: 5,
+        host: { creditScore: 90 },
+      }),
+    ]);
+
+    const res = await service.retrieve(
+      "局",
+      { categories: ["SPORTS"] },
+      { structuredOnly: true },
+    );
+
+    expect(res.activities.map((a) => a.id)).toEqual([
+      "highCredit",
+      "lowCredit",
+    ]);
   });
 });

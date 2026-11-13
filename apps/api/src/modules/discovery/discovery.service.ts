@@ -21,6 +21,7 @@ import type {
   ActivityRow as RetrievalActivityRow,
   ChannelHit,
 } from "./retrieval/retrieval.service";
+import { DiscoveryRateLimiter } from "./rate-limit.service";
 
 export interface DiscoveryResult {
   items: Array<
@@ -44,6 +45,15 @@ export interface DiscoveryResult {
 const AI_TIMEOUT_MS = 5000;
 
 /**
+ * 冷启动阈值默认值。
+ *
+ * 真正的取值来自配置 `DISCOVERY_COLD_START_THRESHOLD`（默认 5）——
+ * 这里只是配置读不到时的兜底，**不要**把它当成「唯一出处」：
+ * 规格里「阈值可配置」是一条 Scenario，写死会让规格与实现不一致。
+ */
+const COLD_START_THRESHOLD_FALLBACK = 5;
+
+/**
  * 意图提取结果。
  *
  * `intent` 已经过 `ai-contract` 落到 API 内部的 `Intent` 形状，
@@ -56,19 +66,12 @@ interface IntentResult {
 }
 
 /**
- * 冷启动阈值：候选少于这个数时启用「官方活动与高信用分优先」排序。
- *
- * 规格见 `openspec/specs/activity-discovery/spec.md` 的
- * 「冷启动时优先推荐官方与高信用分活动」。
- */
-const COLD_START_THRESHOLD = 5;
-
-/**
  * AI 找局。
  *
  * 链路（与评测器跑的是同一条，保证「评测的数字 = 用户看到的」）：
  *
  *   自然语言
+ *     → 限流闸（超限则完全不调 AI，直接走条件筛选）
  *     → 意图提取（LLM，失败降级到规则）
  *     → 三路召回：结构过滤约束候选集 + 稀疏/稠密做 RRF 融合
  *     → 冷启动排序（候选不足时官方与高信用分优先）
@@ -86,31 +89,72 @@ export class DiscoveryService {
     private readonly config: ConfigService,
     private readonly prisma: PrismaService,
     private readonly retrieval: RetrievalService,
+    private readonly rateLimiter: DiscoveryRateLimiter,
   ) {}
 
   async discover(
     userId: string | undefined,
     dto: DiscoverDto,
+    roles: string[] = [],
   ): Promise<DiscoveryResult> {
     const startedAt = Date.now();
-    let degraded = false;
+
+    // ---- 0. 限流闸：超限就完全不调 AI，直接走条件筛选
+    //
+    // 限流放在最前面，因为它是**成本闸**：一旦超限，后面的意图提取、embedding、
+    // 理由生成每一次调用都是白花钱。
+    const rateLimit = this.rateLimiter.check(userId, roles);
+    if (rateLimit.limited) {
+      return this.match(userId, dto, { useAi: false, startedAt });
+    }
+
+    return this.match(userId, dto, { useAi: true, startedAt });
+  }
+
+  /**
+   * 匹配主流程。
+   *
+   * `useAi` 为 false 时是**限流降级路径**：
+   * 不调 AI，意图走规则版，召回只走结构通道，理由走规则文案，响应标 `degraded=true`。
+   */
+  private async match(
+    userId: string | undefined,
+    dto: DiscoverDto,
+    options: { useAi: boolean; startedAt: number },
+  ): Promise<DiscoveryResult> {
+    const { useAi, startedAt } = options;
+    let degraded = !useAi;
 
     // ---- 1. 意图提取：LLM 优先，失败降级到规则
-    const intentResult = await this.extractIntent(dto.query);
-    const intent = intentResult.intent;
-    degraded = degraded || intentResult.degraded;
+    let intent: Intent;
+    if (useAi) {
+      const intentResult = await this.extractIntent(dto.query);
+      intent = intentResult.intent;
+      degraded = degraded || intentResult.degraded;
+    } else {
+      // 限流路径：不调 AI，意图只能用规则版
+      intent = extractIntentByRules(
+        dto.query,
+        await this.knownDistricts(),
+        this.defaultCityCode(),
+      );
+    }
 
     // ---- 2. 召回：结构过滤约束候选集，稀疏 + 稠密做 RRF 融合
-    const queryVector = await this.embedQuery(dto.query);
-    if (!queryVector) {
+    const queryVector = useAi ? await this.embedQuery(dto.query) : null;
+    if (useAi && !queryVector) {
       // 一级降级：embedding 不可用 -> 稠密通道缺席，只走稀疏 + 结构
       degraded = true;
     }
 
-    const retrieval = await this.retrieval.retrieve(dto.query, intent, {
-      channels: ["sparse", "dense"],
-      queryVector,
-    });
+    const retrieval = useAi
+      ? await this.retrieval.retrieve(dto.query, intent, {
+          channels: ["sparse", "dense"],
+          queryVector,
+        })
+      : await this.retrieval.retrieve(dto.query, intent, {
+          structuredOnly: true,
+        });
 
     if (retrieval.activities.length === 0) {
       await this.logMatch(
@@ -132,7 +176,7 @@ export class DiscoveryService {
 
     // ---- 3. 冷启动排序：候选不足时官方活动与高信用分优先
     const limit = dto.limit ?? 10;
-    const coldStart = retrieval.activities.length < COLD_START_THRESHOLD;
+    const coldStart = retrieval.activities.length < this.coldStartThreshold();
     const ranked = coldStart
       ? this.applyColdStartOrder(retrieval.activities)
       : retrieval.activities;
@@ -145,7 +189,13 @@ export class DiscoveryService {
 
     // ---- 4. 理由生成：LLM 生成，失败降级到规则文案
     const topCandidates = ranked.slice(0, limit);
-    const reasonResult = await this.generateReasons(dto.query, topCandidates);
+    const reasonResult = useAi
+      ? await this.generateReasons(dto.query, topCandidates)
+      : {
+          reasons: this.fallbackReasons(topCandidates),
+          summary: "",
+          degraded: true,
+        };
     degraded = degraded || reasonResult.degraded;
 
     const maxRrf = retrieval.fused[0]?.rrfScore ?? 0;
@@ -172,11 +222,29 @@ export class DiscoveryService {
 
     return {
       items,
-      summary: reasonResult.summary || "为你找到以下匹配的活动",
+      summary:
+        reasonResult.summary ||
+        (useAi
+          ? "为你找到以下匹配的活动"
+          : "请求太频繁，先按条件给你筛了一波活动"),
       degraded,
       coldStart,
       intent,
     };
+  }
+
+  /**
+   * 冷启动阈值（候选数少于它就启用「官方优先 + 高信用分优先」）。
+   *
+   * 规格见 `openspec/specs/activity-discovery/spec.md` 的
+   * 「冷启动时优先推荐官方与高信用分活动」，其中有一条 Scenario 是
+   * 「阈值可配置」—— 所以它必须是配置项，不是常量。
+   */
+  private coldStartThreshold(): number {
+    return (
+      this.config.get<number>("app.discoveryColdStartThreshold") ??
+      COLD_START_THRESHOLD_FALLBACK
+    );
   }
 
   // -------------------------------------------------------------- 冷启动排序

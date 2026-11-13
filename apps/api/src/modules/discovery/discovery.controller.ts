@@ -18,6 +18,7 @@ export class DiscoveryController {
       "自然语言描述需求，返回匹配活动与匹配理由；AI 不可用时自动降级为条件筛选。",
   })
   discover(@CurrentUser() user: AuthUser, @Body() dto: DiscoverDto) {
-    return this.discoveryService.discover(user?.id, dto);
+    // roles 传给限流闸 —— 运营号不受限流约束（见 rate-limit.service.ts）
+    return this.discoveryService.discover(user?.id, dto, user?.roles ?? []);
   }
 }
