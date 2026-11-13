@@ -1,5 +1,20 @@
 # 0003-retrieval-pipeline 收尾交接（2026-11-13）
 
+> ## ⚠️ 本单已作废 —— 0003 已于 2026-11-13 归档
+>
+> 下面的 §1 执行顺序**全部做完了**：4.6 阈值可配、6.4 限流、4.1/6.1 单测、7.5 bad case 归因、
+> 4.5/4.7 排序信号、7.3 改为「有意不做」、tasks 勾完 → validate → 归档 → 更新 roadmap。
+>
+> **本单 §3 有一条结论已被推翻**：「dense 召回强、排序弱（MRR 0.247）」——
+> 真因是 dense 的 SQL **少了一个 `ORDER BY`**，不是向量排序能力弱。
+> 补上之后 dense 的 MRR **0.731**（召回一点没变）。详见
+> [`docs/notes/bad-cases-0003.md`](../notes/bad-cases-0003.md) 案例 1 与
+> [`docs/notes/pitfalls.md`](../notes/pitfalls.md)。
+>
+> **下一个模块**：`pnpm plan` 会指路（当前是 `0004a-login-and-account`）。
+> 0003 的规格与决策在 `openspec/specs/activity-discovery/spec.md` 与
+> `openspec/changes/archive/2026-11-13-0003-retrieval-pipeline/design.md` —— **不需要**再写交接单。
+
 **状态**：分支 `feat/0003-retrieval-pipeline`，工作区 干净，未推送。
 **下一步第一件事**：把冷启动阈值从硬编码挪到配置（4.6）—— 主规格已有该 Scenario，**不做就不能归档**。
 

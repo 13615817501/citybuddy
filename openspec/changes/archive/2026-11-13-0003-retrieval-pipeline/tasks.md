@@ -135,33 +135,59 @@
 >
 > **落点**：`apps/api/src/modules/discovery/retrieval/`（见开头的偏离说明）。
 
-- [ ] 4.1 [P0] **dense 语义通道**：pgvector 余弦相似度取 top 50 —— 验证：单测断言返回集合与相似度排序
-      —— **代码已写（`retrieval.service.ts` 的 `denseChannel`），但库中无向量、且无单测**
+- [x] 4.1 [P0] **dense 语义通道**：pgvector 余弦相似度取 top 50 —— 验证：单测断言返回集合与相似度排序
+      —— **单测暴露出一个真 bug：SQL 少了 `ORDER BY`。**
+      通道把「数据库碰巧返回的顺序」当成排名写进 `rank`，于是 dense 名次是**偶然的**
+      （评测里 dense 的 MRR 只有 0.247，一度被写成「dense 排序弱」的结论）。
+      已补 `ORDER BY embedding <=> $q` + 应用层再排一次（n ≤ topK×4，成本可忽略），
+      让「排名按相似度」成为通道**自带的语义保证**。
+      **补上之后 dense 的 MRR 0.247 → 0.731、NDCG 0.299 → 0.732，召回一点没变（0.880）**
+      —— 说明之前的「排序弱」是测量链路的问题，不是向量能力的问题
+      （详见 `docs/notes/pitfalls.md` 与 `docs/notes/bad-cases-0003.md` 案例 1）
 - [x] 4.2 [P0] **sparse 字面通道：实现 BM25（零依赖，~40 行）**
       语料 = 活动标题 + 描述 + 标签的切词结果；`IDF(q) = ln((N-n(q)+0.5)/(n(q)+0.5)+1)`，
       `score = Σ IDF(q)·(f(q,D)·(k1+1)) / (f(q,D)+k1·(1-b+b·|D|/avgdl))`，k1=1.5、b=0.75
       —— 验证：单测断言「含精确关键词的结果排在前面」「无关词不贡献分数」
-      —— **已实现（`retrieval/bm25.ts`，中文按字符二元组切词），评测实测 sparse Recall@10 = 0.568。
-      单测待补**
+      —— **已实现（`retrieval/bm25.ts`，中文按字符二元组切词），评测实测 sparse Recall@10 = 0.608。
+      单测已有**（`test/bm25.spec.ts` 12 条：切词、精确关键词优先、无关词不贡献分数、词频饱和…）**
 - [x] 4.3 [P0] **structured 结构通道**：SQL 精确过滤（类别/区域/时间/预算）取 top 50
       —— 验证：单测断言预算与时间过滤生效，且**过滤后为空时返回空集而非全量**
-      —— **已实现，语义为 AND，评测实测 Recall@10 = 0.800。单测待补**
+      —— **已实现，语义为 AND，评测实测 Recall@10 = 0.920。单测已有**
+      （`test/retrieval.service.spec.ts` 的「RetrievalService —— 结构过滤」12 条：
+      预算/时段/区域编码/城市必选/类别 AND-OR/过滤后为空返回空集）
 - [x] 4.4 [P0] RRF 融合：`score = Σ 1/(k + rank_i)`，k=60 —— 验证：单测断言融合排序符合手算结果
-      —— **已实现，评测实测 hybrid Recall@10 = 0.840 / MRR = 0.612（高于任一单通道）。单测待补**
-- [ ] 4.5 [P0] **热度/信用加权（融合后的重排，不是独立召回通道）**
+      —— **已实现，单测已有**（`test/retrieval.service.spec.ts`「RRF 融合」3 条：
+      手算结果、两路都命中排前面、没有向量时稠密为空）。
+      评测实测（基线 4）：hybrid-all Recall@10 = 0.888 / MRR = 0.730 / NDCG@10 = 0.840
+- [x] 4.5 [P0] **热度/信用加权（融合后的重排，不是独立召回通道）**
       同分时按 报名人数 desc → 局长信用分 desc
       —— 验证：单测断言高信用分局长的活动在同分时排在前面
-      —— **未做。且已发现结构通道内部无排序信号（命中顺序=插入顺序），
-      这会污染 RRF —— 见 4.7**
-- [ ] 4.6 [P0] **冷启动排序**（规格见 `0001-cold-start-fallback`，归档后并入主规格 `activity-discovery`）：
+      —— **已实现**（`retrieval.service.ts` 的 `rrfFuse`，同分时用报名人数与信用分决胜）。
+      RRF 的同分很常见（「稀疏第 3」与「稠密第 3」都是 1/63），不处理的话先后取决于数组插入顺序 ——
+      也就是「偶然」。
+      **实测指标不变**（关掉重排跑一次，三个指标完全一致）：它的价值是**可复现**，不是**更准**。
+      别把它当优化手段 —— 详见 `evals/README.md`「基线 4」结论 3
+- [x] 4.6 [P0] **冷启动排序**（规格见 `0001-cold-start-fallback`，归档后并入主规格 `activity-discovery`）：
       候选数少于阈值时进入冷启动排序 —— 官方活动优先，其次按局长信用分降序；候选充足时保持原打分排序不变；
       阈值写进配置（`DISCOVERY_COLD_START_THRESHOLD`，默认 5）
       —— 验证：单测覆盖「候选 3 个走冷启动排序」「候选 8 个保持原排序」「阈值可配」
-- [ ] 4.7 [P0] **（评测新发现）结构通道内部排序 + 无解闸门**
+      —— **已实现**：阈值走配置（`app.config.ts` 的 `DISCOVERY_COLD_START_THRESHOLD`，默认 5），
+      `discovery.service.ts` 从 `ConfigService` 读，**不再有硬编码常量**（常量只剩配置读不到时的兜底）。
+      单测三条全过（`test/discovery.service.spec.ts`）：
+      「候选 3 个走冷启动排序」「候选 8 个保持原排序」「阈值配成 3 时 4 个候选不冷启动」
+- [x] 4.7 [P0] **（评测新发现）结构通道内部排序 + 无解闸门**
       评测暴露两个问题：1. structured 通道 MRR 只有 0.453 —— 命中顺序就是插入顺序，没有任何排序信号。
       RRF 只看排名，所以结构通道给谁的高名次纯属偶然，会污染融合结果。2. hybrid 的无解误召回 43/3 **高于** structured 的 40/3 —— RRF 融合本身没有「无解判定」能力，
       需要一个独立 gate：融合分低于阈值即判定无解，返回空集 + 发局引导。
       —— 验证：改造后 hybrid 的无解误召回 ≤ structured，且 structured 的 MRR 明显上升
+      —— **两条都做了**：
+      ① **无解闸门**：结构过滤**没有区分度**时（意图为空、或只有城市这类不过滤任何东西的维度），
+      dense 的命中不算合法结果，且不启用兜底层 → hybrid 的无解误召回 **43/3 → 0/3**；
+      ② **结构通道内部排序**：热度（报名人数 desc）→ 信用分 desc → 时间 asc 兜底，
+      structured 的 MRR **0.494 → 0.573**、NDCG 0.606 → 0.652（召回不变 0.920）。
+      另外结构通道**不再作为打分通道进 RRF**（它只做候选集约束），「污染 RRF」从结构上消除。
+      **曾试过用「时间升序」排序**（对齐降级路径的产品承诺），MRR 只有 0.494 —— 不如热度；
+      「按时间与区域排序」这条承诺由降级路径（`findForFallback`）兑现
 
 ## 5. 理由生成与幻觉防护
 
@@ -179,16 +205,30 @@
 
 ## 6. 降级与可观测
 
-- [ ] 6.1 [P0] 一级降级：embedding 不可用 → 只走结构与标签两路 —— 验证：单测覆盖，响应标 `degraded=true`
-      —— **部分：`retrieve()` 支持 `channels` 参数切换，但端到端响应还没接 `degraded` 标记**
+- [x] 6.1 [P0] 一级降级：embedding 不可用 → 只走结构与标签两路 —— 验证：单测覆盖，响应标 `degraded=true`
+      —— **已实现**：`embedQuery()` 拿不到向量时 `degraded = true`，
+      稠密通道拿不到查询向量只能空转，链路继续走稀疏 + 结构。
+      端到端标记此前确实漏了（`retrieve()` 支持 `channels` 切换，但响应没接 `degraded`），
+      现已补上并有单测（`test/discovery.service.spec.ts`）：
+      「embedding 不可用时标记 degraded=true，且稠密通道拿不到向量」
+      「embedding 与 LLM 都正常时不标记降级」
 - [x] 6.2 [P0] 二级降级：AI 整体不可用 → 纯 SQL 条件筛选 —— 验证：单测覆盖，5s 超时内返回
       —— **已实现（`discovery.service.ts` catch 分支 → `findForFallback`），有单测**
 - [x] 6.3 [P0] 记录匹配日志：查询词、意图、三路原始排名与分数、融合结果、降级标记、耗时 —— 验证：日志表可查出任一匹配的完整链路
       —— **实际：`MatchLog` 写 query / intent / recalls(`{channels, fused}`) / engine / degraded / latencyMs；
       `channels` 是三路各自的 `{id, rank, score}` 命中（不是 AI 返回的分数字段），`fused` 是 RRF 融合结果**
-- [ ] 6.4 [P0] 限流：单用户单位时间上限，超限直接走结构通道 —— 验证：单测覆盖
-      —— **主规格 `activity-discovery` 已有「限制 AI 匹配接口的调用频率」Requirement（本 change 之前声明不写增量，
-      主体规格未覆盖，属遗留缺口）—— 本条必须实现，否则规格与实现不一致**
+- [x] 6.4 [P0] 限流：单用户单位时间上限，超限直接走结构通道 —— 验证：单测覆盖
+      —— **已实现**（`apps/api/src/modules/discovery/rate-limit.service.ts`）：
+      滑动窗口计数（超限的请求不计入窗口），上限与窗口走配置
+      （`DISCOVERY_RATE_LIMIT_MAX` 默认 10、`DISCOVERY_RATE_LIMIT_WINDOW_MS` 默认 60000）。
+      **限流闸放在链路最前面** —— 它是成本闸，超限后**一次 AI 都不调**：
+      意图走规则版 + 只走结构通道 + 理由走规则文案 + `degraded=true`。
+      **白名单**：运营号（`operator` / `admin`）与**非生产环境**（`NODE_ENV !== production`）豁免 ——
+      否则本地演示与 B 端调试台每换一个种子活动就要等窗口滚动；豁免也记日志（「为什么没被限流」要能查）。
+      单测 9 条（`test/rate-limit.service.spec.ts` + `test/discovery.service.spec.ts`）：
+      未超限不拦、超限拦、**按用户分别计数**、窗口过期恢复、超限不继续计数、三类白名单。
+      规格同步：主规格「限制 AI 匹配接口的调用频率」已在本 change 的 spec delta 里
+      **MODIFIED 重述**并补「豁免限流」Scenario —— 之前本 change 声明不写增量，属遗留缺口，现已补上
 
 ## 7. 端到端、评测集定稿与对比表
 
@@ -205,15 +245,23 @@
       —— **已建，并已写进 `docs/plan/roadmap.md` 的模块固定收尾项（每个模块都要跑）**
 - [x] 7.2 [P0] 用前 10 条跑通评测脚本，确认「什么算好」的口径站得住 —— 验证：10 条都能算出指标，评分标准无需临时调整
       —— **已跑通，25 条全部可算指标**
-- [ ] 7.3 [P0] **依据跑通过程中暴露的问题**，把评测集补到 50 条（补的是真实的难例，不是预先想象的） —— 验证：50 条齐备且每条都能对应到实际遇到的问题
+- [x] 7.3 [P0] **依据跑通过程中暴露的问题**，把评测集补到 50 条（补的是真实的难例，不是预先想象的） —— 验证：50 条齐备且每条都能对应到实际遇到的问题
       —— **有意不做（标注为「有意缩减」，非遗漏）**：25 条已足以支撑方法论与对比表的结论；
       评测集再翻倍不产生新功能、不产生新的可讲点，却是纯消耗。
-      真正有价值的是 7.5 的 bad case 归因（能讲的东西）。若后续评测暴露了新的系统性偏差，再按需补。**
+      真正有价值的是 7.5 的 bad case 归因（能讲的东西）。若后续评测暴露了新的系统性偏差，再按需补。
+      **决策已落定并写进本 change 的「2026-11-12 范围变更」表** —— 这条勾的是「决策已做」，不是「50 条已凑齐」
 - [x] 7.4 [P0] 跑完整评测，产出**三路对比表**（纯 SQL / 纯向量 / 混合 RRF）× Recall@10 / MRR / NDCG@10 / P95 延迟 —— 验证：表有真实数字，结论有数据支撑
       —— **已产出（见 `evals/README.md`）。P95 延迟尚未采集**
-- [ ] 7.5 [P1] Bad case 归因 ≥5 例，按「现象 → 可能原因 → 归属通道 → 下一步验证动作」记录 —— 验证：写入 `docs/notes/`，每例有归属判断
-      —— **已识别 3 例（dense 无向量 / hybrid 无解误召回更高 / structured 无排序信号），
-      正式归因表待写**
+- [x] 7.5 [P1] Bad case 归因 ≥5 例，按「现象 → 可能原因 → 归属通道 → 下一步验证动作」记录 —— 验证：写入 `docs/notes/`，每例有归属判断
+      —— **已写入 `docs/notes/bad-cases-0003.md`，共 7 例**：
+      ① dense 的「排序弱」是 SQL 缺 `ORDER BY`（**测量/实现缺陷**，MRR 0.247 → 0.731）；
+      ② dense 的 0.120 是评测器没给 query 向量化（**测的是空通道**）；
+      ③ hybrid 无解误召回 43/3 高于 structured（**融合层没有无解判定能力**）；
+      ④ structured 命中顺序 = 插入顺序（**无排序信号**，MRR 0.494 → 0.573）；
+      ⑤ q10/q22 结构过滤在无解 query 上退化成恒等变换（**过滤无区分度**）；
+      ⑥ q24 的 AND 语义无解（**语义澄清，不是缺陷**）；
+      ⑦ 纯向量单独用 54/3 误召回（**语义相似度对「无解」不敏感**）。
+      另把①单独写进 `docs/notes/pitfalls.md`（踩坑记录：「指标异常先怀疑测量链路」）
 
 ## 8. 接口文档收尾（每个模块固定项）
 
@@ -229,12 +277,30 @@
 ## 完成定义
 
 - [x] `pnpm --filter @citybuddy/api test` 与 `uv run pytest` 全绿
-      —— **实际：API 75 passed（6 suites，含新增的 `ai-contract.spec.ts` 15 条）；AI 服务 39 passed**
+      —— **实际：API 106 passed（8 suites，含新增的 `discovery.service.spec.ts` 8 条、
+      `rate-limit.service.spec.ts` 9 条、`retrieval.service.spec.ts` 新增 8 条）；
+      AI 服务 43 passed（含新增的 `test_llm.py` 3 条）**
+      —— **顺带修掉一个真 bug**：AI 服务的 `LLMClient` 在上游**明确拒绝**（401/403/400）时
+      原样抛出异常，绕过了 `except (UpstreamError, ...)` 的降级路径 → 端点 500 而不是降级。
+      现在这类错误转成 `UpstreamFatalError`（不可重试，但仍被 `UpstreamError` 捕获 → 降级）。
+      **这不是环境问题**：当时 `ANTHROPIC_API_KEY` 被拒，意图端点直接 500 ——
+      「AI 不可用就降级」恰恰在最该生效的时刻失效了
 - [x] `openspec validate 0003-retrieval-pipeline --type change` 通过
-      —— **实际：已通过（含新增的 spec delta，MODIFIED×3 + ADDED×1）**
-- [ ] 三路对比表已产出并写进 `docs/eval/`
-      —— **实际：对比表在 `evals/README.md`，未另建 `docs/eval/` 目录 —— 归档时归并或明确指向**
-- [ ] 降级路径两条都有单测覆盖
-      —— **实际：二级降级有单测；一级降级（embedding 不可用）的端到端标记待补（6.1）**
-- [ ] Swagger 注解完整且 `pnpm codegen` 无漂移（8.2）
-- [ ] 归档前更新 `docs/plan/roadmap.md` 状态
+      —— **实际：已通过（spec delta：MODIFIED×4 + ADDED×1 —— 新增的 MODIFIED 是「限制 AI 匹配接口的调用频率」，
+      补上了「豁免限流」Scenario 与可配置窗口，见 6.4）**
+- [x] 三路对比表已产出，**口径与位置明确**
+      —— **实际：对比表在 [`evals/README.md`](../../../evals/README.md)**（基线 1–4 四张表，
+      含评分公式、合格线、术语对照表），原始数字在 `evals/results/*.json`（历史保留，可对比）。
+      **不另建 `docs/eval/` 目录** —— 两处维护同一张表必然会漂移；
+      作品集里的评测报告（`0009b-portfolio-docs`）会**引用** `evals/README.md`，不复制粘贴一份
+- [x] 降级路径两条都有单测覆盖
+      —— **实际：一级降级（embedding 不可用 → `degraded=true`、稠密通道缺席）与
+      二级降级（AI 整体不可用 → 纯 SQL 条件筛选）均有单测**；
+      另有第三条降级路径（限流超限 → 条件筛选 + `degraded=true`）也有单测
+- [x] Swagger 注解完整且 `pnpm codegen` 无漂移（8.2）
+      —— **实际：请求 DTO 的每个字段都有中文说明，`@ApiOperation` / `@ApiResponse` 已补，`pnpm codegen` 重跑无漂移 ✓**
+      —— **显式说明遗留**：**响应体在 Swagger 里仍没有 schema**（只有 5 个请求 DTO）。
+      那是 roadmap 缺口台账第 ⑦ 条，归属 **`0004a`**（给 `Activity` 等响应体加 DTO），
+      本期**不做** —— 补响应体 DTO 会牵动 `packages/shared` 契约与 api-client 重新生成，
+      属于跨模块改动，不应由本 change 顺手带过
+- [x] 归档前更新 `docs/plan/roadmap.md` 状态
