@@ -36,38 +36,45 @@
 
 见 `packages/shared/src/contracts/common.ts` 的 `ErrorCode`。前端**按 code 分支**，不按 HTTP 状态猜。
 
-| 码                         | HTTP | 含义                                      |
-| -------------------------- | ---- | ----------------------------------------- |
-| `UNAUTHORIZED`             | 401  | 未登录或令牌失效                          |
-| `ROLE_REQUIRED`            | 403  | 角色不匹配 / 无权访问该资源               |
-| `VALIDATION_ERROR`         | 422  | 参数校验失败                              |
-| `ACTIVITY_NOT_FOUND`       | 404  | 活动不存在或已下架                        |
-| `ACTIVITY_FULL`            | 409  | 名额已满                                  |
-| `ACTIVITY_CANCELLED`       | 409  | 活动已取消或已下架                        |
-| `ACTIVITY_ALREADY_STARTED` | 422  | 开始时间必须晚于当前时间                  |
-| `ENROLLMENT_DUPLICATED`    | 409  | 重复报名                                  |
-| `ENROLLMENT_NOT_FOUND`     | 404  | 报名记录不存在                            |
-| `AGREEMENT_REQUIRED`       | 422  | 未勾选《线下活动安全免责协议》            |
-| `MODERATION_REJECTED`      | 422  | 内容未通过合规检测                        |
-| `USER_BANNED`              | 403  | 账号被封禁                                |
-| `AI_UNAVAILABLE`           | 503  | AI 服务不可用（通常已降级，不会直接返回） |
+| 码                           | HTTP | 含义                                      |
+| ---------------------------- | ---- | ----------------------------------------- |
+| `UNAUTHORIZED`               | 401  | 未登录或令牌失效                          |
+| `ROLE_REQUIRED`              | 403  | 角色不匹配 / 无权访问该资源               |
+| `VALIDATION_ERROR`           | 422  | 参数校验失败                              |
+| `WECHAT_AUTH_FAILED`         | 401  | 微信授权凭证无效 / 已过期 / 已用过        |
+| `WECHAT_SERVICE_UNAVAILABLE` | 503  | 微信授权服务不可用（上游错误或超时）      |
+| `PHONE_IN_USE`               | 422  | 手机号已归属其他账号                      |
+| `ACTIVITY_NOT_FOUND`         | 404  | 活动不存在或已下架                        |
+| `ACTIVITY_FULL`              | 409  | 名额已满                                  |
+| `ACTIVITY_CANCELLED`         | 409  | 活动已取消或已下架                        |
+| `ACTIVITY_ALREADY_STARTED`   | 422  | 开始时间必须晚于当前时间                  |
+| `ENROLLMENT_DUPLICATED`      | 409  | 重复报名                                  |
+| `ENROLLMENT_NOT_FOUND`       | 404  | 报名记录不存在                            |
+| `AGREEMENT_REQUIRED`         | 422  | 未勾选《线下活动安全免责协议》            |
+| `MODERATION_REJECTED`        | 422  | 内容未通过合规检测                        |
+| `USER_BANNED`                | 403  | 账号被封禁                                |
+| `AI_UNAVAILABLE`             | 503  | AI 服务不可用（通常已降级，不会直接返回） |
+
+> **参数校验失败统一 422 / `VALIDATION_ERROR`**（Nest 默认是 400 / `BAD_REQUEST`，
+> 与这张表对不上）。前端按 `error.code` 分支，不按 HTTP 状态猜。
 
 ## 接口清单
 
 ### C 端
 
-| 方法 | 路径                                   | 说明                 | 鉴权 |
-| ---- | -------------------------------------- | -------------------- | ---- |
-| GET  | `/health`                              | 健康检查             | 否   |
-| POST | `/api/v1/auth/login/sms`               | 手机号验证码登录     | 否   |
-| GET  | `/api/v1/activities`                   | 活动广场列表         | 是   |
-| GET  | `/api/v1/activities/{id}`              | 活动详情             | 是   |
-| POST | `/api/v1/activities`                   | 发起活动             | 是   |
-| POST | `/api/v1/activities/{id}/cancel`       | 取消活动（仅发起人） | 是   |
-| POST | `/api/v1/discovery`                    | AI 找局（自然语言）  | 是   |
-| POST | `/api/v1/enrollments/activities/{id}`  | 报名                 | 是   |
-| GET  | `/api/v1/enrollments/mine`             | 我参与的活动         | 是   |
-| GET  | `/api/v1/enrollments/{id}/secret-code` | 查看入场暗号         | 是   |
+| 方法 | 路径                                   | 说明                                                           | 鉴权 |
+| ---- | -------------------------------------- | -------------------------------------------------------------- | ---- |
+| GET  | `/health`                              | 健康检查                                                       | 否   |
+| POST | `/api/v1/auth/login/sms`               | 手机号验证码登录                                               | 否   |
+| POST | `/api/v1/auth/login/wechat`            | 微信授权登录（首次授权自动建号，建号时写入偏好标签与常住区域） | 否   |
+| GET  | `/api/v1/activities`                   | 活动广场列表                                                   | 是   |
+| GET  | `/api/v1/activities/{id}`              | 活动详情                                                       | 是   |
+| POST | `/api/v1/activities`                   | 发起活动                                                       | 是   |
+| POST | `/api/v1/activities/{id}/cancel`       | 取消活动（仅发起人）                                           | 是   |
+| POST | `/api/v1/discovery`                    | AI 找局（自然语言）                                            | 是   |
+| POST | `/api/v1/enrollments/activities/{id}`  | 报名                                                           | 是   |
+| GET  | `/api/v1/enrollments/mine`             | 我参与的活动                                                   | 是   |
+| GET  | `/api/v1/enrollments/{id}/secret-code` | 查看入场暗号                                                   | 是   |
 
 ### B 端（operator / admin）
 
