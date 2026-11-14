@@ -1,7 +1,29 @@
 import { PrismaClient } from "@prisma/client";
 import { SHANGHAI, districtCodeOf } from "../src/common/geo/districts";
+import { encryptPhone, hashPhone } from "../src/common/crypto/phone-crypto";
+import { loadRootEnv } from "../scripts/load-env";
+
+loadRootEnv();
 
 const prisma = new PrismaClient();
+
+/**
+ * 种子用户的手机号 —— **存的是密文 + 摘要**，不是明文。
+ *
+ * `users.phone` 现在存 AES-GCM 密文，唯一性由 `users.phone_hash`（HMAC 摘要）承担。
+ * 种子数据也必须走同一条路 —— 否则库里会留下一批「看起来是明文」的脏数据，
+ * 解不开、也查不到。
+ */
+function seededPhone(plain: string): { phone: string; phoneHash: string } {
+  const key = process.env.PHONE_ENCRYPTION_KEY ?? "";
+  if (!key) {
+    throw new Error(
+      "缺少 PHONE_ENCRYPTION_KEY —— 种子数据要写加密手机号。" +
+        "生成：node -e \"console.log(require('crypto').randomBytes(32).toString('base64'))\"",
+    );
+  }
+  return { phone: encryptPhone(plain, key), phoneHash: hashPhone(plain, key) };
+}
 
 /**
  * 种子数据 —— 评测集的候选集。
@@ -418,7 +440,7 @@ async function main(): Promise<void> {
     update: {},
     create: {
       openid: "seed_operator",
-      phone: "13000000000",
+      ...seededPhone("13000000000"),
       nickname: "运营小助手",
       roles: ["operator", "admin"],
       creditScore: 90,
@@ -431,7 +453,7 @@ async function main(): Promise<void> {
     update: {},
     create: {
       openid: "seed_host",
-      phone: "13100000001",
+      ...seededPhone("13100000001"),
       nickname: "羽毛球搭子阿强",
       roles: ["member", "host"],
       creditScore: 82,
@@ -445,7 +467,7 @@ async function main(): Promise<void> {
     update: {},
     create: {
       openid: "seed_member",
-      phone: "13100000002",
+      ...seededPhone("13100000002"),
       nickname: "想运动的小林",
       roles: ["member"],
       creditScore: 65,

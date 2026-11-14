@@ -94,7 +94,12 @@ model User {
   id       String     @id @default(uuid()) @db.Uuid
   /// 微信 openid（微信授权登录后回填）；手机号登录阶段可为空
   openid   String?    @unique @map("openid") @db.VarChar(64)
-  phone    String?    @unique @map("phone") @db.VarChar(20)
+  /// 手机号密文（AES-256-GCM，带 v1. 前缀）。
+  /// **刻意不加唯一约束**：每次加密的密文都不同，唯一性由 phone_hash 承担。
+  phone    String?    @map("phone") @db.VarChar(200)
+  /// 手机号的确定性摘要（HMAC-SHA256）—— 唯一索引靠它，查用户也靠它。
+  /// 换密钥时重算即可，不需要改表结构。
+  phoneHash String?   @unique @map("phone_hash") @db.VarChar(64)
   nickname String     @db.VarChar(50)
   avatarUrl String?   @map("avatar_url") @db.VarChar(500)
   /// 信用分（展示用），0-100
@@ -105,6 +110,10 @@ model User {
   /// 偏好标签，用于生成 AI 初始画像
   preferenceTags String[] @default([]) @map("preference_tags")
   city     String?    @db.VarChar(50)
+  /// 常住城市（行政区划代码，GB/T 2260）—— 检索的默认城市维度
+  homeCityCode String? @map("home_city_code") @db.VarChar(12)
+  /// 常住区域（行政区划代码，GB/T 2260）—— 本期只落库与展示，不参与检索过滤
+  homeDistrictCode String? @map("home_district_code") @db.VarChar(12)
   bannedUntil DateTime? @map("banned_until")
 
   hostedActivities Activity[]   @relation("ActivityHost")

@@ -2,6 +2,17 @@ import { registerAs } from "@nestjs/config";
 import { z } from "zod";
 
 /**
+ * 手机号加密主密钥：base64 编码，解码后至少 32 字节。
+ * 用 refine 而不是 min(1)：长度够但不是 base64、或 base64 但解出来太短，都要挡住。
+ */
+const base64Key32 = z
+  .string()
+  .refine(
+    (value) => Buffer.from(value, "base64").length >= 32,
+    "必须是 base64 编码且解码后至少 32 字节",
+  );
+
+/**
  * 环境变量校验 schema —— 配置缺失时启动即失败，而不是运行中报错。
  */
 export const envSchema = z.object({
@@ -23,6 +34,23 @@ export const envSchema = z.object({
     ),
   JWT_SECRET: z.string().min(16, "JWT_SECRET 至少 16 位"),
   JWT_EXPIRES_IN: z.string().default("15m"),
+  /**
+   * 手机号加密主密钥（base64 编码，解码后 ≥ 32 字节）。
+   * **必填且缺失即启动失败** —— 密钥缺失应该在启动时炸，而不是在用户登录时才炸。
+   * 生成方式：`node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`
+   */
+  PHONE_ENCRYPTION_KEY: base64Key32,
+  /// 微信小程序 AppID / Secret（code2session 用）
+  WECHAT_APP_ID: z.string().default(""),
+  WECHAT_APP_SECRET: z.string().default(""),
+  /**
+   * 开发期固定授权码 —— 非生产环境下用它可以跳过 code2session。
+   * **生产环境完全忽略这个变量**（见 design.md D10）。
+   * 默认为空 = 放行关闭（连开发期也走真微信）。
+   */
+  WECHAT_DEV_CODE: z.string().default(""),
+  /// 微信授权接口超时（毫秒）
+  WECHAT_API_TIMEOUT_MS: z.coerce.number().int().positive().default(3000),
   AI_SERVICE_URL: z.string().url().default("http://localhost:8000"),
   AI_SERVICE_API_KEY: z.string().default(""),
   /// 冷启动阈值：匹配候选少于这个数时启用「官方活动与高信用分优先」排序
@@ -76,6 +104,15 @@ export const appConfig = registerAs("app", () => ({
     .filter(Boolean),
   jwtSecret: process.env.JWT_SECRET ?? "",
   jwtExpiresIn: (process.env.JWT_EXPIRES_IN ?? "15m") as DurationString,
+  /// 手机号加密主密钥（base64）—— 缺失即启动失败（envSchema 挡住了）
+  phoneEncryptionKey: process.env.PHONE_ENCRYPTION_KEY ?? "",
+  /// 微信小程序凭证
+  wechatAppId: process.env.WECHAT_APP_ID ?? "",
+  wechatAppSecret: process.env.WECHAT_APP_SECRET ?? "",
+  /// 开发期固定授权码（生产环境不使用）
+  wechatDevCode: process.env.WECHAT_DEV_CODE ?? "",
+  /// 微信授权接口超时（毫秒）
+  wechatApiTimeoutMs: Number(process.env.WECHAT_API_TIMEOUT_MS ?? 3000),
   aiServiceUrl: process.env.AI_SERVICE_URL ?? "http://localhost:8000",
   aiServiceApiKey: process.env.AI_SERVICE_API_KEY ?? "",
   /// 结构过滤里城市是必选维度 —— 识别不到时回落到这个代码

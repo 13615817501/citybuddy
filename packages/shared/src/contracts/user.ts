@@ -31,8 +31,61 @@ export const UserSchema = z.object({
   roles: z.array(z.enum(UserRole)).default(["member"]),
   preferenceTags: z.array(z.enum(PreferenceTag)).default([]),
   city: z.string().max(50).nullable().default(null),
+  /** 常住区域的中文名（展示用）—— 与 `districtCode` 成对 */
+  district: z.string().max(50).nullable().default(null),
+  /**
+   * 行政区划代码（GB/T 2260）—— 结构过滤与排序用。
+   * 中文名保留在 `city` / `district` 供展示与理由文案（编码在理由里出现是荒谬的）。
+   */
+  cityCode: z.string().max(12).nullable().default(null),
+  districtCode: z.string().max(12).nullable().default(null),
 });
 export type User = z.infer<typeof UserSchema>;
+
+/**
+ * C01 设计稿（`docs/design/screens/c-end/01-wechat-auth-preferences.html`）里的
+ * 13 个细分标签 → `PreferenceTag` 的映射。
+ *
+ * **为什么需要这张表**：`PreferenceTag` 是跨端唯一事实源（8 个活动类别），
+ * 而设计稿画的是面向用户的细分标签（13 个）。两端不一致时**以 shared 为准**
+ * （设计稿可改，契约不可各写一份）—— 前端渲染 C01 时用这张表把按钮归到类目，
+ * 提交时只提交类目值。
+ *
+ * **一条细分标签可以映射到多个类目**（「徒步骑行」同时是 outdoor 与 walking）——
+ * 用户的勾选表达的是「这类我都行」，不是单选。
+ *
+ * 设计稿里 `culture` / `study` / `music` 三个类目暂时没有对应按钮：
+ * 它们在 shared 里先留着，等业务真要用时再在设计稿补。
+ */
+export const C01_PREFERENCE_TAG_MAP = {
+  羽毛球搭子: ["sports"],
+  网球双打: ["sports"],
+  夜跑小队: ["sports"],
+  极限飞盘: ["sports"],
+  徒步骑行: ["outdoor", "walking"],
+  周末早午餐: ["food"],
+  咖啡特调品鉴: ["food"],
+  "剧本杀/重策桌游": ["boardgame"],
+  精酿特调微醺: ["food"],
+} as const satisfies Record<string, readonly PreferenceTag[]>;
+export type C01PreferenceTag = keyof typeof C01_PREFERENCE_TAG_MAP;
+
+/**
+ * C01 里剩下的 4 个「时间与准则」标签。
+ *
+ * **它们不是活动类别** —— 描述的是时间偏好、费用方式与新手门槛，
+ * 装进 `PreferenceTag`（活动类别维度）会污染画像的语义。
+ * 因此本期**不落 `preferenceTags`**；这张表保留它们的归属，
+ * 供 `0008a`（C 端偏好设置页）决定去向 —— 届时若要落库，
+ * 需要**新增**一个时间/氛围维度的字段与契约，而不是往 `PreferenceTag` 里塞。
+ */
+export const C01_NON_CATEGORY_TAGS = [
+  "AA制透明",
+  "工作日下班后",
+  "周末全天可约",
+  "新手包容/友好",
+] as const;
+export type C01NonCategoryTag = (typeof C01_NON_CATEGORY_TAGS)[number];
 
 /** 信用分变动记录。 */
 export const CreditRecordSchema = z.object({

@@ -37,6 +37,7 @@ venv/
 Thumbs.db
 
 # ---- Runtime artifacts ----
+backups/
 logs/
 *.log
 tmp/

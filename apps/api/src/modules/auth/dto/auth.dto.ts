@@ -1,0 +1,116 @@
+import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsEnum,
+  IsOptional,
+  IsPhoneNumber,
+  IsString,
+  IsUrl,
+  Length,
+  Matches,
+  MaxLength,
+} from "class-validator";
+import { PREFERENCE_TAGS } from "../../../common/constants/preference-tags";
+import { UserProfileDto } from "./user.dto";
+
+/** 手机号验证码登录请求。 */
+export class LoginBySmsDto {
+  @ApiProperty({ description: "手机号", example: "13800138000" })
+  @IsPhoneNumber("CN")
+  phone!: string;
+
+  @ApiProperty({ description: "短信验证码", example: "123456" })
+  @IsString()
+  @Length(6, 6)
+  code!: string;
+}
+
+/** 微信授权登录请求。 */
+export class WechatLoginDto {
+  @ApiProperty({
+    description: "小程序 wx.login 拿到的临时凭证",
+    maxLength: 256,
+    example: "0a3xYz1aBcDeFgHiJkLmNoPqRsTuVwX",
+  })
+  @IsString()
+  @Length(1, 256)
+  code!: string;
+
+  @ApiPropertyOptional({
+    description: "用户昵称（微信不返回昵称，必须由用户自己填）",
+    maxLength: 50,
+    example: "阿搭",
+  })
+  @IsOptional()
+  @IsString()
+  @Length(1, 50)
+  nickname?: string;
+
+  @ApiPropertyOptional({
+    description: "头像地址",
+    maxLength: 500,
+    example: "https://cdn.example.com/avatar/a.png",
+  })
+  @IsOptional()
+  @IsUrl()
+  @MaxLength(500)
+  avatarUrl?: string;
+
+  @ApiPropertyOptional({
+    description: "手机号（选填；加密存储，同一手机号只对应一个账号）",
+    example: "13800138000",
+  })
+  @IsOptional()
+  @IsPhoneNumber("CN")
+  phone?: string;
+
+  @ApiPropertyOptional({
+    description:
+      "偏好标签（活动类别）。取值是共享契约里的 PreferenceTag —— 设计稿的细分标签由前端映射后提交",
+    type: [String],
+    enum: [...PREFERENCE_TAGS],
+    example: ["sports", "food"],
+  })
+  @IsOptional()
+  @IsArray()
+  @IsEnum(PREFERENCE_TAGS, { each: true })
+  @ArrayMaxSize(PREFERENCE_TAGS.length)
+  preferenceTags?: string[];
+
+  @ApiPropertyOptional({
+    description: "常住城市（行政区划代码，GB/T 2260）",
+    example: "310000",
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{6}$/, { message: "常住城市必须是 6 位行政区划代码" })
+  homeCityCode?: string;
+
+  @ApiPropertyOptional({
+    description: "常住区域（行政区划代码，GB/T 2260）",
+    example: "310115",
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{6}$/, { message: "常住区域必须是 6 位行政区划代码" })
+  homeDistrictCode?: string;
+}
+
+/** 令牌对。 */
+export class AuthTokensDto {
+  @ApiProperty({ description: "访问令牌（放在 Authorization 头里）" })
+  accessToken!: string;
+
+  @ApiProperty({ description: "刷新令牌" })
+  refreshToken!: string;
+
+  @ApiProperty({ description: "访问令牌有效期（秒）", example: 900 })
+  expiresIn!: number;
+}
+
+/** 微信授权登录响应 —— 令牌 + 用户资料。 */
+export class WechatLoginResponseDto extends AuthTokensDto {
+  @ApiProperty({ description: "用户资料", type: UserProfileDto })
+  user!: UserProfileDto;
+}

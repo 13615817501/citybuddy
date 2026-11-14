@@ -1,27 +1,52 @@
-import { Body, Controller, Post } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
-import { IsPhoneNumber, IsString, Length } from 'class-validator';
-import { Public } from '../../common/decorators/public.decorator';
-import { AuthService, type AuthTokens } from './auth.service';
+import { Body, Controller, Post } from "@nestjs/common";
+import {
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from "@nestjs/swagger";
+import { Public } from "../../common/decorators/public.decorator";
+import { ErrorDto } from "../../common/dto/error.dto";
+import {
+  AuthService,
+  type AuthTokens,
+  type WechatLoginResult,
+} from "./auth.service";
+import {
+  AuthTokensDto,
+  LoginBySmsDto,
+  WechatLoginDto,
+  WechatLoginResponseDto,
+} from "./dto/auth.dto";
 
-export class LoginBySmsDto {
-  @IsPhoneNumber('CN')
-  phone!: string;
-
-  @IsString()
-  @Length(6, 6)
-  code!: string;
-}
-
-@ApiTags('auth')
-@Controller('auth')
+@ApiTags("auth")
+@Controller("auth")
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Public()
-  @Post('login/sms')
-  @ApiOperation({ summary: '手机号验证码登录' })
+  @Post("login/sms")
+  @ApiOperation({ summary: "手机号验证码登录" })
+  @ApiOkResponse({ description: "令牌对", type: AuthTokensDto })
+  @ApiUnauthorizedResponse({ description: "验证码错误", type: ErrorDto })
   loginBySms(@Body() dto: LoginBySmsDto): Promise<AuthTokens> {
     return this.authService.loginWithSms(dto.phone, dto.code);
+  }
+
+  @Public()
+  @Post("login/wechat")
+  @ApiOperation({
+    summary: "微信授权登录（首次授权自动建号，建号时写入偏好标签与常住区域）",
+  })
+  @ApiOkResponse({
+    description: "令牌对与用户资料",
+    type: WechatLoginResponseDto,
+  })
+  @ApiUnauthorizedResponse({
+    description: "微信授权凭证无效或已过期",
+    type: ErrorDto,
+  })
+  loginByWechat(@Body() dto: WechatLoginDto): Promise<WechatLoginResult> {
+    return this.authService.loginWithWechat(dto);
   }
 }

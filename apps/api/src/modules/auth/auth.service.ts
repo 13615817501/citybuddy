@@ -1,8 +1,23 @@
-import { Injectable, UnauthorizedException } from "@nestjs/common";
+import {
+  ForbiddenException,
+  Injectable,
+  InternalServerErrorException,
+  Logger,
+  UnauthorizedException,
+  UnprocessableEntityException,
+} from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { JwtService } from "@nestjs/jwt";
+import { Prisma } from "@prisma/client";
+import type { User as UserRow } from "@prisma/client";
 import type { DurationString } from "../../config/app.config";
 import { PrismaService } from "../../prisma/prisma.service";
+import { PREFERENCE_TAGS } from "../../common/constants/preference-tags";
+import { divisionByCode } from "../../common/geo/districts";
+import { encryptPhone, hashPhone } from "../../common/crypto/phone-crypto";
+import { WechatAuthClient } from "./wechat-auth.client";
+import { toUser } from "./user.mapper";
+import type { WechatLoginDto } from "./dto/auth.dto";
 
 export interface AuthTokens {
   accessToken: string;
@@ -10,15 +25,28 @@ export interface AuthTokens {
   expiresIn: number;
 }
 
+/** 微信登录的返回值：令牌 + 用户资料。 */
+export interface WechatLoginResult extends AuthTokens {
+  user: ReturnType<typeof toUser>;
+}
+
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private readonly jwt: JwtService,
     private readonly config: ConfigService,
     private readonly prisma: PrismaService,
+    private readonly wechatAuth: WechatAuthClient,
   ) {}
 
-  /** 用手机号验证码换取令牌。 */
+  /**
+   * 用手机号验证码换取令牌。
+   *
+   * **查用户一律按摘要查** —— `users.phone` 存的是密文，
+   * 每次加密的密文都不同，拿密文当唯一键会失效（见 design.md D1）。
+   */
   async loginWithSms(phone: string, code: string): Promise<AuthTokens> {
     // TODO(spec: user-auth) 接短信服务校验验证码；开发期固定码在非生产环境放行
     if (process.env.NODE_ENV !== "production" && code !== "123456") {
@@ -28,13 +56,179 @@ export class AuthService {
       });
     }
 
+    const key = this.cryptoKey();
+    const phoneHash = hashPhone(phone, key);
     const user = await this.prisma.user.upsert({
-      where: { phone },
+      where: { phoneHash },
       update: {},
-      create: { phone, nickname: `用户${phone.slice(-4)}` },
+      create: {
+        phone: encryptPhone(phone, key),
+        phoneHash,
+        nickname: `用户${phone.slice(-4)}`,
+      },
     });
 
     return this.issueTokens(user.id, user.roles);
+  }
+
+  /**
+   * 微信授权登录。
+   *
+   * **建号与回访用 upsert 的两个分支区分**（design.md D4）：
+   * - `create` 分支写全（偏好标签、常住区域、手机号）；
+   * - `update` 分支**只写资料**（昵称、头像、手机号）——
+   *   偏好标签与常住区域**不出现**在这个分支里，所以保持原值。
+   *
+   * 为什么不用「先查后写」：PostgreSQL 上 Prisma 的 upsert 走
+   * `INSERT ... ON CONFLICT DO UPDATE`，并发首次建号是原子的；
+   * 「先查后写」在两个请求同时到达时会插出两行。
+   */
+  async loginWithWechat(dto: WechatLoginDto): Promise<WechatLoginResult> {
+    // ---- 1. 解析微信身份（失败 → 401 / 503，不建号）
+    const openid = await this.wechatAuth.resolveOpenid(dto.code);
+
+    // ---- 2. 校验偏好标签（非法 → 422，不建号）
+    const preferenceTags = this.validatePreferenceTags(dto.preferenceTags);
+
+    // ---- 3. 校验常住区域（非法 → 422，不建号）
+    const region = this.resolveRegion(dto.homeCityCode, dto.homeDistrictCode);
+
+    // ---- 4. 手机号：密文 + 摘要（同一手机号只对应一个账号）
+    const key = this.cryptoKey();
+    const phone = dto.phone ? encryptPhone(dto.phone, key) : undefined;
+    const phoneHash = dto.phone ? hashPhone(dto.phone, key) : undefined;
+
+    // ---- 5. 建号 / 回访
+    let user: UserRow;
+    try {
+      user = await this.prisma.user.upsert({
+        where: { openid },
+        update: {
+          ...(dto.nickname !== undefined ? { nickname: dto.nickname } : {}),
+          ...(dto.avatarUrl !== undefined ? { avatarUrl: dto.avatarUrl } : {}),
+          ...(phone !== undefined ? { phone, phoneHash } : {}),
+        },
+        create: {
+          openid,
+          nickname: dto.nickname ?? `用户${openid.slice(-4)}`,
+          avatarUrl: dto.avatarUrl ?? null,
+          phone: phone ?? null,
+          phoneHash: phoneHash ?? null,
+          preferenceTags,
+          homeCityCode: region.cityCode,
+          homeDistrictCode: region.districtCode,
+          city: region.cityName,
+        },
+      });
+    } catch (error) {
+      // 手机号已被别的账号占用 → 摘要唯一索引冲突。
+      // 不吞异常，也不把它变成 500。
+      if (isPhoneHashConflict(error)) {
+        throw new UnprocessableEntityException({
+          code: "PHONE_IN_USE",
+          message: "手机号已被使用",
+        });
+      }
+      throw error;
+    }
+
+    // ---- 6. 封禁账号不签发令牌
+    if (user.status === "BANNED") {
+      throw new ForbiddenException({
+        code: "USER_BANNED",
+        message: "账号已被封禁",
+      });
+    }
+
+    const tokens = this.issueTokens(user.id, user.roles);
+    return { ...tokens, user: toUser(user) };
+  }
+
+  /**
+   * 偏好标签校验 —— 只接受共享契约约定的有限集合。
+   *
+   * **非法取值拒绝登录，而不是静默丢弃**：这里的输入是用户明确勾选的，
+   * 丢弃会让人以为选上了（对比 0003：那里的输入是 AI 猜的，才适合丢弃 + 告警）。
+   */
+  private validatePreferenceTags(tags: string[] | undefined): string[] {
+    if (!tags || tags.length === 0) return [];
+    const allowed = new Set<string>(PREFERENCE_TAGS);
+    for (const tag of tags) {
+      if (!allowed.has(tag)) {
+        throw new UnprocessableEntityException({
+          code: "VALIDATION_ERROR",
+          message: `偏好标签不合法：${tag}`,
+        });
+      }
+    }
+    return [...new Set(tags)];
+  }
+
+  /**
+   * 常住区域解析 —— 编码必须在行政区划字典里。
+   *
+   * - 只提交了区 → 从区推导它所属的城市（字典里有 `cityCode`）；
+   * - 什么都没提交 → 取平台的默认城市（与 0003 的城市兜底口径一致）。
+   */
+  private resolveRegion(
+    cityCode: string | undefined,
+    districtCode: string | undefined,
+  ): {
+    cityCode: string | null;
+    districtCode: string | null;
+    cityName: string | null;
+  } {
+    const district = districtCode ? divisionByCode(districtCode) : undefined;
+    if (districtCode && !district) {
+      throw new UnprocessableEntityException({
+        code: "VALIDATION_ERROR",
+        message: "常住区域无法识别",
+      });
+    }
+
+    const city = cityCode ? divisionByCode(cityCode) : undefined;
+    if (cityCode && !city) {
+      throw new UnprocessableEntityException({
+        code: "VALIDATION_ERROR",
+        message: "常住城市无法识别",
+      });
+    }
+
+    const resolvedCityCode =
+      city?.code ??
+      district?.cityCode ??
+      this.config.get<string>("app.defaultCityCode", "310000");
+    const resolvedCityName =
+      city?.name ??
+      (district?.cityCode
+        ? (divisionByCode(district.cityCode)?.name ?? null)
+        : null) ??
+      divisionByCode(resolvedCityCode)?.name ??
+      null;
+
+    return {
+      cityCode: resolvedCityCode,
+      districtCode: district?.code ?? null,
+      cityName: resolvedCityName,
+    };
+  }
+
+  /**
+   * 手机号加密主密钥。
+   *
+   * `envSchema` 已经挡了一道（缺失即启动失败）—— 这里是兜底，
+   * 说明配置绕过了校验（比如单测里手动构造了 ConfigService）。
+   */
+  private cryptoKey(): string {
+    const key = this.config.get<string>("app.phoneEncryptionKey", "");
+    if (!key) {
+      this.logger.error("PHONE_ENCRYPTION_KEY 未配置");
+      throw new InternalServerErrorException({
+        code: "INTERNAL_ERROR",
+        message: "服务暂时不可用，请稍后重试",
+      });
+    }
+    return key;
   }
 
   private issueTokens(userId: string, roles: string[]): AuthTokens {
@@ -55,4 +249,25 @@ export class AuthService {
 
     return { accessToken, refreshToken, expiresIn: 900 };
   }
+}
+
+/**
+ * 判断异常是不是「手机号摘要唯一索引冲突」。
+ *
+ * Prisma 的 P2002 里 `meta.target` 是出问题的列名。
+ * **只认 `phone_hash`** —— `openid` 的冲突是并发首次建号，
+ * 由 upsert 自身的 ON CONFLICT 处理，不该走到这里。
+ */
+function isPhoneHashConflict(error: unknown): boolean {
+  if (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === "P2002"
+  ) {
+    const target = error.meta?.target;
+    const fields = Array.isArray(target)
+      ? target.join(",")
+      : String(target ?? "");
+    return fields.includes("phone_hash");
+  }
+  return false;
 }
