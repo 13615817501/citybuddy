@@ -205,16 +205,25 @@ POST /api/v1/auth/login/wechat
 
 ### D6：常住区域与检索的衔接 —— 城市优先于产品默认值
 
-`discovery.service.ts` 现在的 `defaultCityCode()` 读的是**配置**（产品默认城市），
-拿不到用户。改法：
+`discovery.service.ts` 原来的 `defaultCityCode()` 只读**配置**（产品默认城市），
+拿不到用户。改法（实现后的实际形态）：
 
 ```
-intent.cityCode            ← 用户这次说的城市（最高优先：「去杭州」不该被常住城市盖掉）
-  ?? user.homeCityCode     ← 用户常住城市（本 change 新增）
-  ?? DEFAULT_CITY_CODE     ← 产品默认值（兜底）
+结构过滤用的城市
+  = intent.cityCode          ← 意图里识别到的城市（本期字典里只有上海，实际上识别不到）
+  ?? user.homeCityCode       ← 用户常住城市（0004a 新增）
+  ?? DEFAULT_CITY_CODE       ← 产品默认值（兜底）
 ```
 
-- `match()` 已有 `userId`，把用户查出来传下去即可。
+- `match()` 已有 `userId` → 查一次用户的 `homeCityCode`，
+  与产品默认城市一起算出 `fallbackCityCode`，**一次请求只查一次**（不是每次调用都查）。
+- **实现细节**：意图提取的两条路径（LLM 与规则版）都接收这个 `fallbackCityCode`，
+  由它们写进 `intent.cityCode`；检索层那句 `intent.cityCode ?? DEFAULT_CITY_CODE`
+  的顺序**没动** —— 也就是说「意图里的城市优先于常住城市」这条规则仍然成立，
+  只是本期意图里还没有第二个城市可识别。
+- **查用户失败不影响匹配**：查不到用户 / 用户没填常住城市 / 查库报错，
+  一律回落到产品默认城市并记一条日志 —— 匹配接口要能匿名调用，
+  不能因为查用户失败就整体不可用。
 - **`homeDistrictCode` 本期不参与过滤**：0003 的结构过滤口径是「城市必选、区域可选」，
   且区域来自**本次意图**；让常住区也参与过滤会改变 0003 已归档的检索行为 ——
   那属于规格变更，不该由本模块顺手带过。
@@ -315,11 +324,16 @@ intent.cityCode            ← 用户这次说的城市（最高优先：「去�
 
 ### D10：开发期固定码放行 —— 生产环境必须关
 
-- `WECHAT_DEV_CODE`：非生产环境下，若请求的 `code` 等于它，直接映射到一个**固定的** openid
-  （如 `dev-openid-<code 的摘要>`），跳过 `code2session`。
+- `WECHAT_DEV_CODE`：非生产环境下，若请求的 `code` **以它开头**，就映射到一个
+  **由 code 派生**的确定性 openid（`dev-openid-<code 的 sha256 前 16 位>`），跳过 `code2session`。
 - `NODE_ENV === 'production'` 时**完全忽略** `WECHAT_DEV_CODE`，一律走真实 `code2session`。
 - `WECHAT_DEV_CODE` 为空 ⇒ 放行关闭（连开发期也走真微信）。
   **默认值是「关」而不是「开」** —— 这样「忘了配」不会变成「生产环境随便登录」。
+- **为什么用前缀而不是全等**（实现时改的，原设计写的是「等于」）：
+  - 全等只能造出**一个**开发身份 —— 冒烟脚本没法同时测「首次建号」与「回访」；
+  - 前缀匹配下，**同一个 code 永远映射到同一个 openid**（回访成立），
+    **不同 code 映射到不同 openid**（能造出多个身份）。
+    取值形如 `WECHAT_DEV_CODE=dev` → `dev`、`dev-smoke-1` 都放行。
 - **这条必须有专门的测试**：断言 `NODE_ENV=production` 时固定码**不放行**
   （走真实校验分支并失败）。交接单易错点把这条列为「这条分支要显式测试」。
 

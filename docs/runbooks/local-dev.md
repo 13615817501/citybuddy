@@ -20,6 +20,8 @@ cd apps/ai-service && uv sync --all-extras && cd ../..
 # 2. 环境变量
 cp .env.example .env
 # 编辑 .env：至少填 DATABASE_URL / DIRECT_URL / JWT_SECRET / AI_SERVICE_API_KEY
+#            以及 PHONE_ENCRYPTION_KEY（手机号加密主密钥，缺失则 API 启动即失败）
+node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 
 # 3. 基础设施
 docker compose up -d
@@ -59,6 +61,33 @@ pnpm dev:ai       # Python 侧另开一个终端
 **限流在开发环境不生效**（`NODE_ENV !== production` 时豁免），运营号（`operator` / `admin`）也不受限 ——
 否则本地演示与 B 端调试台每换一个种子活动就要等窗口滚动。要在本地验证限流行为，
 把 `NODE_ENV` 设成 `production` 再打接口。
+
+## 登录与账号相关配置
+
+| 变量                    | 默认值 | 作用                                                                                      |
+| ----------------------- | ------ | ----------------------------------------------------------------------------------------- |
+| `PHONE_ENCRYPTION_KEY`  | 无     | 手机号加密主密钥（base64，解码后 ≥ 32 字节）。**必填 —— 缺失时 API 启动即失败**           |
+| `WECHAT_APP_ID`         | 空     | 微信小程序 AppID（`code2session` 用）                                                     |
+| `WECHAT_APP_SECRET`     | 空     | 微信小程序 Secret                                                                         |
+| `WECHAT_DEV_CODE`       | 空     | 开发期放行前缀：非生产环境下，以它开头的授权码可跳过 `code2session`。**生产环境完全忽略** |
+| `WECHAT_API_TIMEOUT_MS` | 3000   | 微信授权接口超时（毫秒）                                                                  |
+
+**生成主密钥**：`node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`
+
+**为什么密钥缺失要「启动即失败」**：密钥是解密手机号的唯一凭据，
+等到用户登录时才炸，症状是「偶发 500」，排查成本极高。宁可启动时明确报错。
+
+**生产环境必须清掉 `WECHAT_DEV_CODE`**：生产环境虽然会忽略它（代码里判 `NODE_ENV`），
+但留着它等于给未来某次误改埋雷。
+
+**存量明文手机号要回填**（`users.phone` 改存密文之后）：
+
+```bash
+pnpm db:backfill-phone   # 幂等：已是密文的行会跳过
+```
+
+回填脚本要 `PHONE_ENCRYPTION_KEY`；跑之前先备份 `users` 表（`pg_dump -t users`）——
+回填之后旧代码（按明文查）就查不到人了。
 
 ## 常见问题
 

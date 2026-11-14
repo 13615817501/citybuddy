@@ -20,6 +20,17 @@ const BASE =
 const PHONE = process.env.SMOKE_PHONE ?? "13800000000";
 const CODE = process.env.SMOKE_CODE ?? "123456";
 
+/**
+ * 微信授权登录用的开发期 code。
+ *
+ * **服务端在非生产环境会放行「以 `WECHAT_DEV_CODE` 开头」的 code**
+ * （生产环境完全忽略这个开关）。所以这里用一个带时间戳的 code：
+ * 每次冒烟都是**一个全新的身份** → 每次都在测「首次建号」这条路径，
+ * 而不是碰巧复用了上次的账号。
+ */
+const WECHAT_CODE =
+  process.env.SMOKE_WECHAT_CODE ?? `dev-wechat-code-smoke-${Date.now()}`;
+
 /** 断言失败收集器 —— 一次跑完所有检查，别一条一条试。 */
 const failures = [];
 function check(label, ok, detail) {
@@ -28,14 +39,14 @@ function check(label, ok, detail) {
   if (!ok) failures.push(label);
 }
 
-async function post(path, body, token) {
+async function request(path, options = {}) {
   const res = await fetch(`${BASE}${path}`, {
-    method: "POST",
+    ...options,
     headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(options.body ? { "Content-Type": "application/json" } : {}),
+      ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
+      ...(options.headers ?? {}),
     },
-    body: JSON.stringify(body),
   });
   const text = await res.text();
   let json;
@@ -45,6 +56,18 @@ async function post(path, body, token) {
     json = { raw: text };
   }
   return { status: res.status, body: json };
+}
+
+async function post(path, body, token) {
+  return request(path, {
+    method: "POST",
+    body: JSON.stringify(body),
+    token,
+  });
+}
+
+async function get(path, token) {
+  return request(path, { method: "GET", token });
 }
 
 console.log(`目标：${BASE}\n`);
@@ -111,10 +134,96 @@ check("返回降级标记", typeof disc.body?.degraded === "boolean", `degraded=
 const anon = await post("/discovery", { query });
 check("未登录被拒（401/403）", anon.status === 401 || anon.status === 403, `status=${anon.status}`);
 
+// ---- 8. 微信授权登录（0004a）：建号 → 令牌 → 偏好与常住区域落库
+//
+// 这是本模块的核心链路：**一次请求同时完成建号与写入偏好/区域**。
+const wechat = await post("/auth/login/wechat", {
+  code: WECHAT_CODE,
+  nickname: "冒烟搭子",
+  preferenceTags: ["sports", "food"],
+  homeCityCode: "310000",
+  homeDistrictCode: "310115",
+});
+check(
+  "微信授权登录返回 2xx",
+  wechat.status >= 200 && wechat.status < 300,
+  `status=${wechat.status} body=${JSON.stringify(wechat.body).slice(0, 160)}`,
+);
+
+const wechatToken = wechat.body?.accessToken;
+check("微信登录拿到 accessToken", typeof wechatToken === "string" && wechatToken.length > 0);
+
+const wechatUser = wechat.body?.user ?? {};
+check(
+  "建号写入了偏好标签",
+  Array.isArray(wechatUser.preferenceTags) &&
+    wechatUser.preferenceTags.includes("sports") &&
+    wechatUser.preferenceTags.includes("food"),
+  JSON.stringify(wechatUser.preferenceTags),
+);
+check(
+  "建号写入了常住城市编码",
+  wechatUser.cityCode === "310000",
+  `cityCode=${wechatUser.cityCode}`,
+);
+check(
+  "建号写入了常住区域编码",
+  wechatUser.districtCode === "310115",
+  `districtCode=${wechatUser.districtCode}`,
+);
+check(
+  "常住区域的中文名由字典解析出来",
+  wechatUser.district === "浦东",
+  `district=${wechatUser.district}`,
+);
+check(
+  "roles 是签发时的快照（member）",
+  Array.isArray(wechatUser.roles) && wechatUser.roles.length === 1 && wechatUser.roles[0] === "member",
+  JSON.stringify(wechatUser.roles),
+);
+check("建号时手机号不落明文", wechatUser.phone === undefined, "响应里没有手机号字段");
+
+// ---- 9. 拿微信令牌打一个受保护端点（令牌真的能用）
+const authed = await get("/activities", wechatToken);
+check("带令牌的请求返回 2xx", authed.status >= 200 && authed.status < 300, `status=${authed.status}`);
+
+// ---- 10. 未登录 401，且响应体不含资源内容
+const unauthed = await get("/activities");
+check("未登录访问受保护端点返回 401", unauthed.status === 401, `status=${unauthed.status}`);
+check(
+  "401 的响应体不含资源内容",
+  !("items" in (unauthed.body ?? {})) && !("data" in (unauthed.body ?? {})),
+  JSON.stringify(unauthed.body).slice(0, 120),
+);
+
+// ---- 11. 回访登录不动偏好标签与常住区域（0004a 的关键不变量）
+const again = await post("/auth/login/wechat", {
+  code: WECHAT_CODE,
+  nickname: "冒烟搭子改了昵称",
+  // 故意提交**不同**的偏好与区域 —— 回访时它们必须被忽略
+  preferenceTags: ["music"],
+  homeDistrictCode: "310101",
+});
+check("回访登录返回 2xx", again.status >= 200 && again.status < 300, `status=${again.status}`);
+const againUser = again.body?.user ?? {};
+check(
+  "回访登录后偏好标签不变",
+  JSON.stringify(againUser.preferenceTags) === JSON.stringify(wechatUser.preferenceTags),
+  `${JSON.stringify(wechatUser.preferenceTags)} -> ${JSON.stringify(againUser.preferenceTags)}`,
+);
+check(
+  "回访登录后常住区域不变",
+  againUser.districtCode === wechatUser.districtCode,
+  `${wechatUser.districtCode} -> ${againUser.districtCode}`,
+);
+check("回访登录更新了资料（昵称）", againUser.nickname === "冒烟搭子改了昵称", `nickname=${againUser.nickname}`);
+
 console.log("");
 if (failures.length > 0) {
   console.error(`冒烟失败 ${failures.length} 项：`);
   for (const f of failures) console.error(`  - ${f}`);
   process.exit(1);
 }
-console.log("冒烟通过：登录 → AI 找局 → 意图 → 理由 → 鉴权，全链路 OK。");
+console.log(
+  "冒烟通过：登录 → AI 找局 → 意图 → 理由 → 鉴权 → 微信建号 → 偏好与区域落库，全链路 OK。",
+);
