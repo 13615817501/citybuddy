@@ -143,9 +143,20 @@ export class DiscoveryService {
     const deadline = startedAt + AI_BUDGET_MS;
 
     // ---- 1. 意图提取：LLM 优先，失败降级到规则
+    //
+    // 城市维度：**用户常住城市 ?? 产品默认城市**
+    // （0004a 起 `User.homeCityCode` 落地了 —— 这正是 0003 规格里那句
+    //  「用户常住城市缺失时回落为建号时写入的默认城市」）
+    const fallbackCityCode =
+      (await this.homeCityCode(userId)) ?? this.defaultCityCode();
+
     let intent: Intent;
     if (useAi) {
-      const intentResult = await this.extractIntent(dto.query, deadline);
+      const intentResult = await this.extractIntent(
+        dto.query,
+        deadline,
+        fallbackCityCode,
+      );
       intent = intentResult.intent;
       degraded = degraded || intentResult.degraded;
     } else {
@@ -153,7 +164,7 @@ export class DiscoveryService {
       intent = extractIntentByRules(
         dto.query,
         await this.knownDistricts(),
-        this.defaultCityCode(),
+        fallbackCityCode,
       );
     }
 
@@ -312,6 +323,7 @@ export class DiscoveryService {
   private async extractIntent(
     query: string,
     deadline: number,
+    fallbackCityCode: string,
   ): Promise<IntentResult> {
     const knownDistricts = await this.knownDistricts();
 
@@ -335,7 +347,7 @@ export class DiscoveryService {
       );
 
       const parsed = parseAiIntentResponse(payload);
-      const intent = toIntent(parsed.intent, this.defaultCityCode());
+      const intent = toIntent(parsed.intent, fallbackCityCode);
       if (parsed.intent.district && !intent.districtCode) {
         this.logger.warn(
           `discovery.intent-unknown-district district=${parsed.intent.district}`,
@@ -352,11 +364,7 @@ export class DiscoveryService {
         }`,
       );
       return {
-        intent: extractIntentByRules(
-          query,
-          knownDistricts,
-          this.defaultCityCode(),
-        ),
+        intent: extractIntentByRules(query, knownDistricts, fallbackCityCode),
         source: "rules",
         degraded: true,
       };
@@ -364,13 +372,43 @@ export class DiscoveryService {
   }
 
   /**
-   * 默认城市代码。
+   * 默认城市代码（产品维度）。
    *
-   * 用户常住城市（`User.homeCityCode`）落地前，先用产品默认城市兜底 ——
-   * 0004a 之后改为「用户常住城市 ?? 默认城市」。
+   * **用户常住城市优先**：0004a 之后 `User.homeCityCode` 落地了，
+   * 结构过滤的城市维度应当是「用户常住城市 ?? 产品默认城市」
+   * —— 这正是 0003 规格里那句「用户常住城市缺失时回落为建号时写入的默认城市」。
    */
   private defaultCityCode(): string {
     return this.config.get<string>("app.defaultCityCode") ?? DEFAULT_CITY_CODE;
+  }
+
+  /**
+   * 用户的常住城市（行政区划代码）。
+   *
+   * 查不到用户、用户没填常住城市、或用户被封禁时 → 返回 `null`，
+   * 由调用方回落到产品默认城市。
+   *
+   * **查不到用户不能让整个匹配失败** —— 匹配接口要能匿名调用（未登录也能逛），
+   * 所以这里的错误一律吞掉并记日志。
+   */
+  private async homeCityCode(
+    userId: string | undefined,
+  ): Promise<string | null> {
+    if (!userId) return null;
+    try {
+      const user = await this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { homeCityCode: true },
+      });
+      return user?.homeCityCode ?? null;
+    } catch (error) {
+      this.logger.warn(
+        `discovery.home-city-failed userId=${userId} error=${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      return null;
+    }
   }
 
   private async knownDistricts(): Promise<string[]> {

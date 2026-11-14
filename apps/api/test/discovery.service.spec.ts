@@ -76,6 +76,7 @@ interface Harness {
   rateLimitCheck: jest.Mock;
   configGet: jest.Mock;
   findMany: jest.Mock;
+  userFindUnique: jest.Mock;
   fetchMock: jest.Mock;
   matchLogCreate: jest.Mock;
 }
@@ -84,6 +85,10 @@ function makeService(options?: {
   coldStartThreshold?: number;
   activities?: RetrievalActivityRow[];
   limited?: boolean;
+  /** 产品默认城市（回落用） */
+  defaultCityCode?: string;
+  /** 用户常住城市（null = 用户没填） */
+  homeCityCode?: string | null;
 }): Harness {
   const retrieve = jest.fn().mockResolvedValue({
     channels: { sparse: [] },
@@ -103,7 +108,8 @@ function makeService(options?: {
     if (key === "app.discoveryColdStartThreshold") {
       return options?.coldStartThreshold ?? 5;
     }
-    if (key === "app.defaultCityCode") return "310000";
+    if (key === "app.defaultCityCode")
+      return options?.defaultCityCode ?? "310000";
     if (key === "app.aiServiceUrl") return "http://localhost:8765";
     if (key === "app.aiServiceApiKey") return "";
     return undefined;
@@ -154,11 +160,16 @@ function makeService(options?: {
   (globalThis as { fetch?: unknown }).fetch = fetchMock;
 
   const matchLogCreate = jest.fn();
+  // 用户常住城市（0004a 落地的 User.homeCityCode）—— 默认 null = 回落产品默认城市
+  const userFindUnique = jest
+    .fn()
+    .mockResolvedValue({ homeCityCode: options?.homeCityCode ?? null });
   const service = new DiscoveryService(
     { get: configGet } as unknown as ConfigService,
     {
       activity: { findMany },
       matchLog: { create: matchLogCreate },
+      user: { findUnique: userFindUnique },
     } as unknown as PrismaService,
     { retrieve } as unknown as RetrievalService,
     { check: rateLimitCheck } as unknown as DiscoveryRateLimiter,
@@ -172,6 +183,7 @@ function makeService(options?: {
     findMany,
     fetchMock,
     matchLogCreate,
+    userFindUnique,
   };
 }
 
@@ -527,5 +539,48 @@ describe("DiscoveryService —— 行政区划取值非法（规格「区域取�
     expect(res.intent.district).toBeUndefined();
     // 城市维度仍在
     expect(res.intent.cityCode).toBe("310000");
+  });
+});
+
+describe("DiscoveryService —— 用户常住城市（0004a）", () => {
+  it("用户有常住城市 → 结构过滤按常住城市收窄", async () => {
+    const h = makeService({
+      defaultCityCode: "310100",
+      homeCityCode: "310000",
+    });
+    const result = await h.service.discover("user-1", { query: "想找人玩" });
+    expect(result.intent.cityCode).toBe("310000");
+  });
+
+  it("用户没填常住城市 → 回落产品默认城市", async () => {
+    const h = makeService({
+      defaultCityCode: "310100",
+      homeCityCode: null,
+    });
+    const result = await h.service.discover("user-1", { query: "想找人玩" });
+    expect(result.intent.cityCode).toBe("310100");
+  });
+
+  it("意图识别不到城市时 → 用用户的常住城市（本期字典里只有上海）", async () => {
+    const h = makeService({
+      defaultCityCode: "310100",
+      homeCityCode: "310000",
+    });
+    const result = await h.service.discover("user-1", { query: "杭州的饭局" });
+    expect(result.intent.cityCode).toBe("310000");
+  });
+
+  it("匿名调用（没有 userId）→ 回落产品默认城市，不查库", async () => {
+    const h = makeService({ defaultCityCode: "310100" });
+    const result = await h.service.discover(undefined, { query: "想找人玩" });
+    expect(result.intent.cityCode).toBe("310100");
+    expect(h.userFindUnique).not.toHaveBeenCalled();
+  });
+
+  it("查用户失败不影响匹配（回落默认城市）", async () => {
+    const h = makeService({ defaultCityCode: "310100" });
+    h.userFindUnique.mockRejectedValue(new Error("db 挂了"));
+    const result = await h.service.discover("user-1", { query: "想找人玩" });
+    expect(result.intent.cityCode).toBe("310100");
   });
 });
