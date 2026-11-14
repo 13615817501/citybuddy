@@ -5,13 +5,14 @@
 
 ## 索引
 
-| 约定                                         | 内容                                                           | 谁引用它                                          |
-| -------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------- |
-| [`git.md`](git.md)                           | 分支、提交信息、change 与分支的对应关系                        | `AGENTS.md` §2                                    |
-| [`code-style.md`](code-style.md)             | 工具管不了的部分：注释写什么、类型断言、错误处理层级、性能底线 | `AGENTS.md` §2                                    |
-| [`naming.md`](naming.md)                     | 目录/文件/类型/表/字段的命名规则                               | `AGENTS.md` §2                                    |
-| [`config-docs-sync.md`](config-docs-sync.md) | 改部署配置时同步改描述它的文档                                 | `AGENTS.md` §2                                    |
-| [`session-handoff.md`](session-handoff.md)   | 何时切会话、交接单写在哪、必含哪些节                           | `AGENTS.md` §0、§2；`harness/context/assembly.md` |
+| 约定                                         | 内容                                                           | 谁引用它                                            |
+| -------------------------------------------- | -------------------------------------------------------------- | --------------------------------------------------- |
+| [`git.md`](git.md)                           | 分支、提交信息、change 与分支的对应关系                        | `AGENTS.md` §2                                      |
+| [`code-style.md`](code-style.md)             | 工具管不了的部分：注释写什么、类型断言、错误处理层级、性能底线 | `AGENTS.md` §2                                      |
+| [`naming.md`](naming.md)                     | 目录/文件/类型/表/字段的命名规则                               | `AGENTS.md` §2                                      |
+| [`config-docs-sync.md`](config-docs-sync.md) | 改部署配置时同步改描述它的文档                                 | `AGENTS.md` §2                                      |
+| [`pre-archive-qa.md`](pre-archive-qa.md)     | 归档前的自测：跑什么、审什么、报告怎么写、P0 怎么办            | `AGENTS.md` §2、§4；`harness/agents/qa-engineer.md` |
+| [`session-handoff.md`](session-handoff.md)   | 何时切会话、交接单写在哪、必含哪些节                           | `AGENTS.md` §0、§2；`harness/context/assembly.md`   |
 
 ## 加新约定的流程
 

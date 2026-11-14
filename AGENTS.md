@@ -32,10 +32,12 @@
 ## 2. 强制工作流
 
 ```
-理解需求 → (需要时) 写 spec delta → 拆 tasks → 实现 → 验证 → 归档
+理解需求 → (需要时) 写 spec delta → 拆 tasks → 实现 → 验证 → 归档前自测 → 归档
 ```
 
 由 OpenSpec CLI 驱动：`/opsx:propose` → `/opsx:apply` → `/opsx:archive`。
+**归档前必须自测** —— 跑什么、审什么、报告怎么写、有 P0 怎么办，
+见 [`harness/conventions/pre-archive-qa.md`](harness/conventions/pre-archive-qa.md)。
 细则见 [`openspec/config.yaml`](openspec/config.yaml) 的 context / rules。核心不变量：
 
 1. **先读后写**：改任何文件前先 Read，禁止凭记忆编辑。
@@ -82,6 +84,9 @@
 - [ ] 跨端契约改动已同步 `packages/shared` 并重新生成 `packages/api-client`
 - [ ] 数据库变更已生成迁移文件
 - [ ] spec delta 与实现一致（`tasks.md` 全部勾选）
+- [ ] **归档前自测**已做：涉及接口变动则跑过 `pnpm --filter @citybuddy/api smoke`；
+      纯内部逻辑则按 `spec.md` 静态审查过。报告格式与 P0 处理见
+      [`harness/conventions/pre-archive-qa.md`](harness/conventions/pre-archive-qa.md)
 
 ## 5. 遇到不确定性时
 

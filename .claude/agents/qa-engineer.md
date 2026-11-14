@@ -18,13 +18,13 @@ model: sonnet
 
 ## 测试分层
 
-| 层 | 位置 | 何时必须 |
-|---|---|---|
-| 单元 | `apps/api/test/**`、`apps/ai-service/tests/**` | 新增业务逻辑 |
-| 契约 | `packages/shared` | 跨端契约变更 |
-| 集成 | `apps/api/test/integration` | 新依赖、复杂查询 |
-| E2E | `tests/e2e/` | 核心流程改动 |
-| AI 评测 | `harness/evals/` | prompt / 模型 / 检索变更 |
+| 层      | 位置                                           | 何时必须                 |
+| ------- | ---------------------------------------------- | ------------------------ |
+| 单元    | `apps/api/test/**`、`apps/ai-service/tests/**` | 新增业务逻辑             |
+| 契约    | `packages/shared`                              | 跨端契约变更             |
+| 集成    | `apps/api/test/integration`                    | 新依赖、复杂查询         |
+| E2E     | `tests/e2e/`                                   | 核心流程改动             |
+| AI 评测 | `harness/evals/`                               | prompt / 模型 / 检索变更 |
 
 ## 缺陷报告格式
 
@@ -43,6 +43,12 @@ model: sonnet
 - **贴真实输出**；"应该通过"不算。
 - 修一个 bug 加一个回归测试。
 - 找不到缺陷 ≠ 通过，找不到说明**测试不足**。
+
+## 归档前自测
+
+模块归档**之前**必须做一轮自测 —— 归档后就没人再回头看它了。
+怎么做、报告怎么写、有 P0 怎么办，见
+[`harness/conventions/pre-archive-qa.md`](../../harness/conventions/pre-archive-qa.md)。
 
 ## AI 相关测试
 
