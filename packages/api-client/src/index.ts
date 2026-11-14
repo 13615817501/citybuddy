@@ -20,4 +20,16 @@ export const paths = {
   health: "/health",
 } as const;
 
+/**
+ * **枚举去哪拿**：
+ *
+ * 类型现在由 OpenAPI 真正生成，枚举值是**内联联合类型** ——
+ * 所以没有单独的 `ActivityCategory` / `ActivityStatus` / `FeeMode` 导出了。
+ * 需要具名枚举时有两个选择：
+ *
+ * 1. 从 DTO 上取：`ActivityDto["category"]`（推荐，类型永远与接口一致）；
+ * 2. 从 `@citybuddy/shared` 取 —— 那是跨端契约的唯一事实源，
+ *    但 **`apps/app` 目前还没依赖它**（`apps/admin` 依赖了），
+ *    C 端要用得先加依赖。
+ */
 export * from "./generated/types";
