@@ -1,0 +1,111 @@
+import { DECORATORS } from "@nestjs/swagger/dist/constants";
+import { ActivityDto } from "../src/modules/activity/dto/activity.dto";
+import { toActivity } from "../src/modules/activity/activity.service";
+import { EnrollmentDto } from "../src/modules/enrollment/dto/enrollment.dto";
+import { toEnrollment } from "../src/modules/enrollment/enrollment.service";
+import { UserProfileDto } from "../src/modules/auth/dto/user.dto";
+import { toUser } from "../src/modules/auth/user.mapper";
+
+/**
+ * 防漂移测试 —— **DTO 声明的字段集合必须等于实际返回对象的字段集合**。
+ *
+ * **为什么要有这条**：Swagger 的响应 schema 是**声明**出来的，
+ * 而运行时返回的是领域对象 —— 两者可以悄悄对不上：
+ * DTO 写了 `coverUrl`，代码忘了返回 → Swagger 说有，接口没有；
+ * 代码多返回了一个 `phone` → 接口有，Swagger 说没有。
+ *
+ * 前端按 Swagger 写的代码于是会在运行时炸。
+ * 「对着文档看一遍」发现不了这种漂移，**断言字段集合**可以。
+ */
+function dtoProperties(dto: new () => object): string[] {
+  // Nest 把每个 @ApiProperty 的属性名记在**类的原型**上的
+  // API_MODEL_PROPERTIES_ARRAY 里，形如 ":id"。
+  // 查的是 dto.prototype —— 构造函数的原型链里没有它。
+  // Reflect.getMetadata 会沿原型链往上找，所以继承来的属性也拿得到。
+  const properties = Reflect.getMetadata(
+    DECORATORS.API_MODEL_PROPERTIES_ARRAY,
+    dto.prototype,
+  ) as string[] | undefined;
+  return (properties ?? []).map((name) => name.replace(/^:/, "")).sort();
+}
+
+describe("DTO 与实际返回值不漂移", () => {
+  it("活动：toActivity 返回的字段与 ActivityDto 声明的一致", () => {
+    const row = {
+      id: "a-1",
+      hostId: "host-1",
+      host: { nickname: "团长", creditScore: 60 },
+      isOfficial: false,
+      title: "活动",
+      coverUrl: null,
+      description: "",
+      category: "SPORTS",
+      tags: [],
+      city: "上海",
+      district: "浦东",
+      cityCode: "310000",
+      districtCode: "310115",
+      address: null,
+      latitude: 31.23,
+      longitude: 121.47,
+      scheduledAt: new Date("2026-12-01T09:00:00Z"),
+      durationMinutes: 120,
+      capacity: 10,
+      enrolledCount: 3,
+      feeMode: "FREE",
+      feeCents: null,
+      status: "OPEN",
+      aiSummary: null,
+      createdAt: new Date("2026-11-01T09:00:00Z"),
+    };
+
+    expect(Object.keys(toActivity(row as never)).sort()).toEqual(
+      dtoProperties(ActivityDto),
+    );
+  });
+
+  it("报名：toEnrollment 返回的字段与 EnrollmentDto 声明的一致", () => {
+    const row = {
+      id: "e-1",
+      activityId: "a-1",
+      userId: "u-1",
+      user: { nickname: "搭子" },
+      status: "CONFIRMED",
+      emergencyContactName: "张三",
+      emergencyContactPhone: "13800000000",
+      agreementAcceptedAt: new Date("2026-11-01T09:00:00Z"),
+      secretCode: "红色外套",
+      secretCodeKind: "OUTFIT",
+      createdAt: new Date("2026-11-01T09:00:00Z"),
+    };
+
+    expect(Object.keys(toEnrollment(row as never)).sort()).toEqual(
+      dtoProperties(EnrollmentDto),
+    );
+  });
+
+  it("用户：toUser 返回的字段与 UserProfileDto 声明的一致", () => {
+    const row = {
+      id: "u-1",
+      openid: "o-1",
+      phone: null,
+      phoneHash: null,
+      nickname: "阿搭",
+      avatarUrl: null,
+      creditScore: 60,
+      status: "ACTIVE",
+      roles: ["member"],
+      preferenceTags: ["sports"],
+      city: "上海",
+      homeCityCode: "310000",
+      homeDistrictCode: "310115",
+      bannedUntil: null,
+      createdAt: new Date("2026-11-01T09:00:00Z"),
+      updatedAt: new Date("2026-11-01T09:00:00Z"),
+    };
+
+    expect(Object.keys(toUser(row as never)).sort()).toEqual(
+      dtoProperties(UserProfileDto),
+    );
+  });
+});

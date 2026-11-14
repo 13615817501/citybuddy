@@ -200,3 +200,135 @@ export class CancelActivityDto {
   @MaxLength(200)
   reason?: string;
 }
+
+/**
+ * 活动（局）响应体。
+ *
+ * **类名必须叫 `ActivityDto`** —— `packages/api-client` 的生成器
+ * 直接拿 OpenAPI 的 schema 名当 TypeScript 类型名，
+ * 改了名字前端 import 就会断（见 design.md D7）。
+ */
+export class ActivityDto {
+  @ApiProperty({ description: "活动 ID", format: "uuid" })
+  id!: string;
+
+  @ApiProperty({ description: "发起人 ID", format: "uuid" })
+  hostId!: string;
+
+  @ApiProperty({ description: "发起人昵称" })
+  hostNickname!: string;
+
+  @ApiProperty({ description: "发起人信用分（0–100）" })
+  hostCreditScore!: number;
+
+  @ApiProperty({ description: "是否为官方种子活动（冷启动期优先推荐）" })
+  isOfficial!: boolean;
+
+  @ApiProperty({ description: "活动标题", maxLength: 60 })
+  title!: string;
+
+  @ApiProperty({
+    description: "封面图地址",
+    nullable: true,
+    type: String,
+  })
+  coverUrl!: string | null;
+
+  @ApiProperty({ description: "活动详情" })
+  description!: string;
+
+  @ApiProperty({ description: "活动类别", enum: ActivityCategoryDto })
+  category!: ActivityCategoryDto;
+
+  @ApiProperty({ description: "活动标签", type: [String] })
+  tags!: string[];
+
+  @ApiProperty({ description: "所在城市（中文名）" })
+  city!: string;
+
+  @ApiProperty({
+    description: "所在区域（中文名）",
+    nullable: true,
+    type: String,
+  })
+  district!: string | null;
+
+  @ApiProperty({
+    description:
+      "行政区划代码（GB/T 2260）—— 结构过滤与排序用；中文名保留给展示",
+    nullable: true,
+    type: String,
+  })
+  cityCode!: string | null;
+
+  @ApiProperty({
+    description:
+      "行政区划代码（GB/T 2260）—— 结构过滤与排序用；中文名保留给展示",
+    nullable: true,
+    type: String,
+  })
+  districtCode!: string | null;
+
+  @ApiProperty({
+    description: "详细地址",
+    nullable: true,
+    type: String,
+  })
+  address!: string | null;
+
+  @ApiProperty({ description: "纬度" })
+  latitude!: number;
+
+  @ApiProperty({ description: "经度" })
+  longitude!: number;
+
+  @ApiProperty({ description: "开始时间（ISO8601）" })
+  scheduledAt!: string;
+
+  @ApiProperty({ description: "时长（分钟）" })
+  durationMinutes!: number;
+
+  @ApiProperty({ description: "名额上限" })
+  capacity!: number;
+
+  @ApiProperty({ description: "已报名人数" })
+  enrolledCount!: number;
+
+  @ApiProperty({ description: "费用模式", enum: FeeModeDto })
+  feeMode!: FeeModeDto;
+
+  @ApiProperty({
+    description: "费用（分）；AA 模式为人均",
+    nullable: true,
+    type: Number,
+  })
+  feeCents!: number | null;
+
+  @ApiProperty({ description: "活动状态", enum: ActivityStatusDto })
+  status!: ActivityStatusDto;
+
+  @ApiProperty({
+    description: "AI 生成的摘要文案",
+    nullable: true,
+    type: String,
+  })
+  aiSummary!: string | null;
+
+  @ApiProperty({ description: "创建时间（ISO8601）" })
+  createdAt!: string;
+}
+
+/** 活动列表响应体。 */
+export class ActivityListDto {
+  @ApiProperty({ description: "活动列表", type: [ActivityDto] })
+  items!: ActivityDto[];
+
+  @ApiProperty({ description: "当前页码" })
+  page!: number;
+
+  @ApiProperty({ description: "每页条数" })
+  pageSize!: number;
+
+  @ApiProperty({ description: "总条数" })
+  total!: number;
+}

@@ -16,6 +16,16 @@
           }
         },
         "responses": {
+          "200": {
+            "description": "令牌对",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthTokensDto"
+                }
+              }
+            }
+          },
           "201": {
             "description": "",
             "content": {
@@ -25,9 +35,69 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "验证码错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
           }
         },
         "summary": "手机号验证码登录",
+        "tags": ["auth"]
+      }
+    },
+    "/auth/login/wechat": {
+      "post": {
+        "operationId": "AuthController_loginByWechat",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WechatLoginDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "令牌对与用户资料",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WechatLoginResponseDto"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "微信授权凭证无效或已过期",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "微信授权登录（首次授权自动建号，建号时写入偏好标签与常住区域）",
         "tags": ["auth"]
       }
     },
@@ -131,7 +201,14 @@
         ],
         "responses": {
           "200": {
-            "description": "活动列表"
+            "description": "活动列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityListDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -156,6 +233,16 @@
           }
         },
         "responses": {
+          "200": {
+            "description": "已创建的活动",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityDto"
+                }
+              }
+            }
+          },
           "201": {
             "description": ""
           }
@@ -184,7 +271,14 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "活动详情",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -220,6 +314,16 @@
           }
         },
         "responses": {
+          "200": {
+            "description": "已取消的活动",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityDto"
+                }
+              }
+            }
+          },
           "201": {
             "description": ""
           }
@@ -257,6 +361,16 @@
           }
         },
         "responses": {
+          "200": {
+            "description": "报名记录",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnrollmentDto"
+                }
+              }
+            }
+          },
           "201": {
             "description": ""
           }
@@ -276,7 +390,17 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "报名列表"
+            "description": "报名列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EnrollmentDto"
+                  }
+                }
+              }
+            }
           }
         },
         "security": [
@@ -303,7 +427,14 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "入场暗号",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretCodeDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -331,6 +462,16 @@
           }
         },
         "responses": {
+          "200": {
+            "description": "匹配结果与降级标记",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscoveryResultDto"
+                }
+              }
+            }
+          },
           "201": {
             "description": "",
             "content": {
@@ -662,7 +803,437 @@
     "schemas": {
       "LoginBySmsDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "phone": {
+            "type": "string",
+            "description": "手机号",
+            "example": "13800138000"
+          },
+          "code": {
+            "type": "string",
+            "minLength": 6,
+            "maxLength": 6,
+            "description": "短信验证码",
+            "example": "123456"
+          }
+        },
+        "required": ["phone", "code"]
+      },
+      "AuthTokensDto": {
+        "type": "object",
+        "properties": {
+          "accessToken": {
+            "type": "string",
+            "description": "访问令牌（放在 Authorization 头里）"
+          },
+          "refreshToken": {
+            "type": "string",
+            "description": "刷新令牌"
+          },
+          "expiresIn": {
+            "type": "number",
+            "description": "访问令牌有效期（秒）",
+            "example": 900
+          }
+        },
+        "required": ["accessToken", "refreshToken", "expiresIn"]
+      },
+      "ErrorBodyDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "错误码 —— 前端按 code 分支，不按 HTTP 状态猜",
+            "example": "ACTIVITY_FULL"
+          },
+          "message": {
+            "type": "string",
+            "description": "错误文案",
+            "example": "活动名额已满"
+          },
+          "details": {
+            "type": "object",
+            "description": "补充信息（参数校验失败时是字段级约束）"
+          }
+        },
+        "required": ["code", "message"]
+      },
+      "ErrorDto": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "description": "错误详情",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ErrorBodyDto"
+              }
+            ]
+          }
+        },
+        "required": ["error"]
+      },
+      "WechatLoginDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "小程序 wx.login 拿到的临时凭证",
+            "example": "0a3xYz1aBcDeFgHiJkLmNoPqRsTuVwX"
+          },
+          "nickname": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50,
+            "description": "用户昵称（微信不返回昵称，必须由用户自己填）",
+            "example": "阿搭"
+          },
+          "avatarUrl": {
+            "type": "string",
+            "maxLength": 500,
+            "format": "uri",
+            "description": "头像地址",
+            "example": "https://cdn.example.com/avatar/a.png"
+          },
+          "phone": {
+            "type": "string",
+            "description": "手机号（选填；加密存储，同一手机号只对应一个账号）",
+            "example": "13800138000"
+          },
+          "preferenceTags": {
+            "type": "array",
+            "description": "偏好标签（活动类别）。取值是共享契约里的 PreferenceTag —— 设计稿的细分标签由前端映射后提交",
+            "example": ["sports", "food"],
+            "items": {
+              "type": "string",
+              "enum": [
+                "sports",
+                "food",
+                "outdoor",
+                "culture",
+                "boardgame",
+                "study",
+                "walking",
+                "music"
+              ]
+            }
+          },
+          "homeCityCode": {
+            "type": "string",
+            "pattern": "/^\\d{6}$/",
+            "description": "常住城市（行政区划代码，GB/T 2260）",
+            "example": "310000"
+          },
+          "homeDistrictCode": {
+            "type": "string",
+            "pattern": "/^\\d{6}$/",
+            "description": "常住区域（行政区划代码，GB/T 2260）",
+            "example": "310115"
+          }
+        },
+        "required": ["code"]
+      },
+      "UserProfileDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "用户 ID",
+            "format": "uuid"
+          },
+          "nickname": {
+            "type": "string",
+            "description": "昵称",
+            "maxLength": 50
+          },
+          "avatarUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "头像地址"
+          },
+          "creditScore": {
+            "type": "number",
+            "description": "信用分（展示用，0–100，越高越可信）"
+          },
+          "status": {
+            "type": "string",
+            "description": "账号状态",
+            "enum": ["active", "banned", "inactive"]
+          },
+          "roles": {
+            "description": "用户角色",
+            "example": ["member"],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "preferenceTags": {
+            "description": "偏好标签（活动类别）",
+            "example": ["sports", "food"],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "city": {
+            "type": "string",
+            "nullable": true,
+            "description": "常住城市（中文名，展示用）"
+          },
+          "district": {
+            "type": "string",
+            "nullable": true,
+            "description": "常住区域（中文名，展示用）"
+          },
+          "cityCode": {
+            "type": "string",
+            "nullable": true,
+            "description": "常住城市（行政区划代码，GB/T 2260）",
+            "example": "310000"
+          },
+          "districtCode": {
+            "type": "string",
+            "nullable": true,
+            "description": "常住区域（行政区划代码，GB/T 2260）",
+            "example": "310115"
+          }
+        },
+        "required": [
+          "id",
+          "nickname",
+          "avatarUrl",
+          "creditScore",
+          "status",
+          "roles",
+          "preferenceTags",
+          "city",
+          "district",
+          "cityCode",
+          "districtCode"
+        ]
+      },
+      "WechatLoginResponseDto": {
+        "type": "object",
+        "properties": {
+          "accessToken": {
+            "type": "string",
+            "description": "访问令牌（放在 Authorization 头里）"
+          },
+          "refreshToken": {
+            "type": "string",
+            "description": "刷新令牌"
+          },
+          "expiresIn": {
+            "type": "number",
+            "description": "访问令牌有效期（秒）",
+            "example": 900
+          },
+          "user": {
+            "description": "用户资料",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UserProfileDto"
+              }
+            ]
+          }
+        },
+        "required": ["accessToken", "refreshToken", "expiresIn", "user"]
+      },
+      "ActivityDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "活动 ID",
+            "format": "uuid"
+          },
+          "hostId": {
+            "type": "string",
+            "description": "发起人 ID",
+            "format": "uuid"
+          },
+          "hostNickname": {
+            "type": "string",
+            "description": "发起人昵称"
+          },
+          "hostCreditScore": {
+            "type": "number",
+            "description": "发起人信用分（0–100）"
+          },
+          "isOfficial": {
+            "type": "boolean",
+            "description": "是否为官方种子活动（冷启动期优先推荐）"
+          },
+          "title": {
+            "type": "string",
+            "description": "活动标题",
+            "maxLength": 60
+          },
+          "coverUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "封面图地址"
+          },
+          "description": {
+            "type": "string",
+            "description": "活动详情"
+          },
+          "category": {
+            "enum": [
+              "sports",
+              "food",
+              "outdoor",
+              "culture",
+              "boardgame",
+              "study",
+              "other"
+            ],
+            "type": "string",
+            "description": "活动类别"
+          },
+          "tags": {
+            "description": "活动标签",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "city": {
+            "type": "string",
+            "description": "所在城市（中文名）"
+          },
+          "district": {
+            "type": "string",
+            "nullable": true,
+            "description": "所在区域（中文名）"
+          },
+          "cityCode": {
+            "type": "string",
+            "nullable": true,
+            "description": "行政区划代码（GB/T 2260）—— 结构过滤与排序用；中文名保留给展示"
+          },
+          "districtCode": {
+            "type": "string",
+            "nullable": true,
+            "description": "行政区划代码（GB/T 2260）—— 结构过滤与排序用；中文名保留给展示"
+          },
+          "address": {
+            "type": "string",
+            "nullable": true,
+            "description": "详细地址"
+          },
+          "latitude": {
+            "type": "number",
+            "description": "纬度"
+          },
+          "longitude": {
+            "type": "number",
+            "description": "经度"
+          },
+          "scheduledAt": {
+            "type": "string",
+            "description": "开始时间（ISO8601）"
+          },
+          "durationMinutes": {
+            "type": "number",
+            "description": "时长（分钟）"
+          },
+          "capacity": {
+            "type": "number",
+            "description": "名额上限"
+          },
+          "enrolledCount": {
+            "type": "number",
+            "description": "已报名人数"
+          },
+          "feeMode": {
+            "enum": ["free", "aa", "fixed"],
+            "type": "string",
+            "description": "费用模式"
+          },
+          "feeCents": {
+            "type": "number",
+            "nullable": true,
+            "description": "费用（分）；AA 模式为人均"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "open",
+              "full",
+              "ongoing",
+              "completed",
+              "cancelled",
+              "offline"
+            ],
+            "type": "string",
+            "description": "活动状态"
+          },
+          "aiSummary": {
+            "type": "string",
+            "nullable": true,
+            "description": "AI 生成的摘要文案"
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "创建时间（ISO8601）"
+          }
+        },
+        "required": [
+          "id",
+          "hostId",
+          "hostNickname",
+          "hostCreditScore",
+          "isOfficial",
+          "title",
+          "coverUrl",
+          "description",
+          "category",
+          "tags",
+          "city",
+          "district",
+          "cityCode",
+          "districtCode",
+          "address",
+          "latitude",
+          "longitude",
+          "scheduledAt",
+          "durationMinutes",
+          "capacity",
+          "enrolledCount",
+          "feeMode",
+          "feeCents",
+          "status",
+          "aiSummary",
+          "createdAt"
+        ]
+      },
+      "ActivityListDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "description": "活动列表",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActivityDto"
+            }
+          },
+          "page": {
+            "type": "number",
+            "description": "当前页码"
+          },
+          "pageSize": {
+            "type": "number",
+            "description": "每页条数"
+          },
+          "total": {
+            "type": "number",
+            "description": "总条数"
+          }
+        },
+        "required": ["items", "page", "pageSize", "total"]
       },
       "CreateActivityDto": {
         "type": "object",
@@ -788,6 +1359,89 @@
           "agreementAccepted"
         ]
       },
+      "SecretCodeDto": {
+        "type": "object",
+        "properties": {
+          "phrase": {
+            "type": "string",
+            "description": "暗号短语",
+            "example": "红色外套"
+          },
+          "kind": {
+            "type": "string",
+            "description": "暗号类型",
+            "enum": ["outfit", "item", "action"]
+          }
+        },
+        "required": ["phrase", "kind"]
+      },
+      "EnrollmentDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "报名记录 ID",
+            "format": "uuid"
+          },
+          "activityId": {
+            "type": "string",
+            "description": "活动 ID",
+            "format": "uuid"
+          },
+          "userId": {
+            "type": "string",
+            "description": "报名人 ID",
+            "format": "uuid"
+          },
+          "userNickname": {
+            "type": "string",
+            "description": "报名人昵称"
+          },
+          "status": {
+            "type": "string",
+            "description": "报名状态",
+            "enum": ["pending", "confirmed", "cancelled", "attended"]
+          },
+          "emergencyContactName": {
+            "type": "string",
+            "description": "紧急联系人姓名"
+          },
+          "emergencyContactPhone": {
+            "type": "string",
+            "description": "紧急联系人电话 —— **永远返回掩码**，不返回明文",
+            "example": "******"
+          },
+          "agreementAcceptedAt": {
+            "type": "string",
+            "description": "勾选免责协议的时间（ISO8601）"
+          },
+          "secretCode": {
+            "nullable": true,
+            "description": "入场暗号（平台不索取微信号，线下靠暗号相认）",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SecretCodeDto"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "创建时间（ISO8601）"
+          }
+        },
+        "required": [
+          "id",
+          "activityId",
+          "userId",
+          "userNickname",
+          "status",
+          "emergencyContactName",
+          "emergencyContactPhone",
+          "agreementAcceptedAt",
+          "secretCode",
+          "createdAt"
+        ]
+      },
       "DiscoverDto": {
         "type": "object",
         "properties": {
@@ -815,6 +1469,277 @@
           }
         },
         "required": ["query"]
+      },
+      "DiscoveryItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "活动 ID",
+            "format": "uuid"
+          },
+          "hostId": {
+            "type": "string",
+            "description": "发起人 ID",
+            "format": "uuid"
+          },
+          "hostNickname": {
+            "type": "string",
+            "description": "发起人昵称"
+          },
+          "hostCreditScore": {
+            "type": "number",
+            "description": "发起人信用分（0–100）"
+          },
+          "isOfficial": {
+            "type": "boolean",
+            "description": "是否为官方种子活动（冷启动期优先推荐）"
+          },
+          "title": {
+            "type": "string",
+            "description": "活动标题",
+            "maxLength": 60
+          },
+          "coverUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "封面图地址"
+          },
+          "description": {
+            "type": "string",
+            "description": "活动详情"
+          },
+          "category": {
+            "enum": [
+              "sports",
+              "food",
+              "outdoor",
+              "culture",
+              "boardgame",
+              "study",
+              "other"
+            ],
+            "type": "string",
+            "description": "活动类别"
+          },
+          "tags": {
+            "description": "活动标签",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "city": {
+            "type": "string",
+            "description": "所在城市（中文名）"
+          },
+          "district": {
+            "type": "string",
+            "nullable": true,
+            "description": "所在区域（中文名）"
+          },
+          "cityCode": {
+            "type": "string",
+            "nullable": true,
+            "description": "行政区划代码（GB/T 2260）—— 结构过滤与排序用；中文名保留给展示"
+          },
+          "districtCode": {
+            "type": "string",
+            "nullable": true,
+            "description": "行政区划代码（GB/T 2260）—— 结构过滤与排序用；中文名保留给展示"
+          },
+          "address": {
+            "type": "string",
+            "nullable": true,
+            "description": "详细地址"
+          },
+          "latitude": {
+            "type": "number",
+            "description": "纬度"
+          },
+          "longitude": {
+            "type": "number",
+            "description": "经度"
+          },
+          "scheduledAt": {
+            "type": "string",
+            "description": "开始时间（ISO8601）"
+          },
+          "durationMinutes": {
+            "type": "number",
+            "description": "时长（分钟）"
+          },
+          "capacity": {
+            "type": "number",
+            "description": "名额上限"
+          },
+          "enrolledCount": {
+            "type": "number",
+            "description": "已报名人数"
+          },
+          "feeMode": {
+            "enum": ["free", "aa", "fixed"],
+            "type": "string",
+            "description": "费用模式"
+          },
+          "feeCents": {
+            "type": "number",
+            "nullable": true,
+            "description": "费用（分）；AA 模式为人均"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "open",
+              "full",
+              "ongoing",
+              "completed",
+              "cancelled",
+              "offline"
+            ],
+            "type": "string",
+            "description": "活动状态"
+          },
+          "aiSummary": {
+            "type": "string",
+            "nullable": true,
+            "description": "AI 生成的摘要文案"
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "创建时间（ISO8601）"
+          },
+          "matchScore": {
+            "type": "number",
+            "description": "匹配度 0–100（来自融合排序的归一化）"
+          },
+          "matchReason": {
+            "type": "string",
+            "description": "一句话匹配理由",
+            "example": "同在浦东的羽毛球局，时间也顺路"
+          }
+        },
+        "required": [
+          "id",
+          "hostId",
+          "hostNickname",
+          "hostCreditScore",
+          "isOfficial",
+          "title",
+          "coverUrl",
+          "description",
+          "category",
+          "tags",
+          "city",
+          "district",
+          "cityCode",
+          "districtCode",
+          "address",
+          "latitude",
+          "longitude",
+          "scheduledAt",
+          "durationMinutes",
+          "capacity",
+          "enrolledCount",
+          "feeMode",
+          "feeCents",
+          "status",
+          "aiSummary",
+          "createdAt"
+        ]
+      },
+      "DiscoveryIntentDto": {
+        "type": "object",
+        "properties": {
+          "categories": {
+            "description": "识别到的活动类别（大写）",
+            "example": ["SPORTS"],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "categoryMode": {
+            "type": "string",
+            "description": "多个类别之间的关系：all = 全部满足，any = 任一满足",
+            "enum": ["all", "any"]
+          },
+          "cityCode": {
+            "type": "string",
+            "description": "城市行政区划代码（GB/T 2260）—— 结构过滤必选维度",
+            "example": "310000"
+          },
+          "districtCode": {
+            "type": "string",
+            "description": "区域行政区划代码（GB/T 2260）",
+            "example": "310115"
+          },
+          "district": {
+            "type": "string",
+            "description": "区域中文名（展示与日志用）",
+            "example": "浦东"
+          },
+          "budgetCents": {
+            "type": "number",
+            "description": "预算上限（分）",
+            "example": 5000
+          },
+          "earliestHour": {
+            "type": "number",
+            "description": "一天中的最早开始小时（含），0–23",
+            "example": 18
+          },
+          "latestHour": {
+            "type": "number",
+            "description": "一天中的最晚开始小时（含），0–23",
+            "example": 22
+          },
+          "dateFrom": {
+            "type": "string",
+            "description": "绝对日期区间起点（ISO 日期串）",
+            "example": "2026-11-21"
+          },
+          "dateTo": {
+            "type": "string",
+            "description": "绝对日期区间终点（ISO 日期串）",
+            "example": "2026-11-22"
+          }
+        },
+        "required": ["categories"]
+      },
+      "DiscoveryResultDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "description": "匹配到的活动",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscoveryItemDto"
+            }
+          },
+          "summary": {
+            "type": "string",
+            "description": "结果摘要（无结果时给发局引导）",
+            "example": "找到 3 个适合你的局"
+          },
+          "degraded": {
+            "type": "boolean",
+            "description": "true 表示走了降级路径（AI 超时或不可用）"
+          },
+          "coldStart": {
+            "type": "boolean",
+            "description": "是否触发了冷启动排序（候选不足时的官方优先规则）"
+          },
+          "intent": {
+            "description": "结构化意图",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DiscoveryIntentDto"
+              }
+            ]
+          }
+        },
+        "required": ["items", "summary", "degraded", "coldStart", "intent"]
       }
     }
   }

@@ -20,3 +20,62 @@ export class CreateEnrollmentDto {
   @IsBoolean()
   agreementAccepted!: boolean;
 }
+
+/** 入场暗号（响应体）。 */
+export class SecretCodeDto {
+  @ApiProperty({ description: "暗号短语", example: "红色外套" })
+  phrase!: string;
+
+  @ApiProperty({
+    description: "暗号类型",
+    enum: ["outfit", "item", "action"],
+  })
+  kind!: string;
+}
+
+/**
+ * 报名记录响应体。
+ *
+ * **类名必须叫 `EnrollmentDto`** —— 见 `activity.dto.ts` 里 `ActivityDto` 的同一条理由。
+ */
+export class EnrollmentDto {
+  @ApiProperty({ description: "报名记录 ID", format: "uuid" })
+  id!: string;
+
+  @ApiProperty({ description: "活动 ID", format: "uuid" })
+  activityId!: string;
+
+  @ApiProperty({ description: "报名人 ID", format: "uuid" })
+  userId!: string;
+
+  @ApiProperty({ description: "报名人昵称" })
+  userNickname!: string;
+
+  @ApiProperty({
+    description: "报名状态",
+    enum: ["pending", "confirmed", "cancelled", "attended"],
+  })
+  status!: string;
+
+  @ApiProperty({ description: "紧急联系人姓名" })
+  emergencyContactName!: string;
+
+  @ApiProperty({
+    description: "紧急联系人电话 —— **永远返回掩码**，不返回明文",
+    example: "******",
+  })
+  emergencyContactPhone!: string;
+
+  @ApiProperty({ description: "勾选免责协议的时间（ISO8601）" })
+  agreementAcceptedAt!: string;
+
+  @ApiProperty({
+    description: "入场暗号（平台不索取微信号，线下靠暗号相认）",
+    nullable: true,
+    type: SecretCodeDto,
+  })
+  secretCode!: SecretCodeDto | null;
+
+  @ApiProperty({ description: "创建时间（ISO8601）" })
+  createdAt!: string;
+}
