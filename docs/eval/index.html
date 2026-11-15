@@ -1,0 +1,558 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CityBuddy 检索评测基线</title>
+<style>
+/* ── 设计令牌 ──────────────────────────────────────────────────────────
+   方向：把「评测台」当成一台仪表盘 —— 深色中性底 + 单一强调色，
+   数字用等宽对齐（tabular-nums），状态靠「图标 + 文字」而不是纯颜色。
+   配色取自校验过的分类色板（蓝/橙两槽，明暗双模式全 PASS）。
+   ──────────────────────────────────────────────────────────────────── */
+:root {
+  color-scheme: light;
+  --plane:        #f9f9f7;
+  --surface:      #fcfcfb;
+  --ink:          #0b0b0b;
+  --ink-2:        #52514e;
+  --muted:        #898781;
+  --grid:         #e1e0d9;
+  --axis:         #c3c2b7;
+  --hairline:     rgba(11,11,11,0.10);
+  --series-1:     #2a78d6;   /* 规则版 */
+  --series-2:     #eb6834;   /* LLM 版 */
+  --good:         #0ca30c;
+  --warning:      #fab219;
+  --critical:     #d03b3b;
+  --good-ink:     #006300;
+  --font: system-ui, -apple-system, "Segoe UI", "PingFang SC",
+          "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --plane:    #0d0d0d;
+    --surface:  #1a1a19;
+    --ink:      #f0efec;
+    --ink-2:    #c3c2b7;
+    --muted:    #898781;
+    --grid:     #2c2c2a;
+    --axis:     #383835;
+    --hairline: rgba(255,255,255,0.10);
+    --series-1: #3987e5;
+    --series-2: #d95926;
+    --good:     #0ca30c;
+    --warning:  #fab219;
+    --critical: #d03b3b;
+    --good-ink: #0ca30c;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --plane:    #0d0d0d;
+  --surface:  #1a1a19;
+  --ink:      #f0efec;
+  --ink-2:    #c3c2b7;
+  --muted:    #898781;
+  --grid:     #2c2c2a;
+  --axis:     #383835;
+  --hairline: rgba(255,255,255,0.10);
+  --series-1: #3987e5;
+  --series-2: #d95926;
+  --good:     #0ca30c;
+  --warning:  #fab219;
+  --critical: #d03b3b;
+  --good-ink: #0ca30c;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: var(--font);
+  background: var(--plane);
+  color: var(--ink);
+  padding: 28px max(16px, env(safe-area-inset-left, 0px))
+           48px max(16px, env(safe-area-inset-right, 0px));
+  font-size: 15px;
+  line-height: 1.6;
+}
+.wrap { max-width: 1120px; margin: 0 auto; }
+
+h1 { font-size: 26px; line-height: 1.25; margin: 0 0 6px; letter-spacing: -0.01em; }
+h2 { font-size: 18px; margin: 40px 0 4px; letter-spacing: -0.005em; }
+h3 { font-size: 14px; margin: 0 0 12px; color: var(--ink-2); font-weight: 600; }
+p  { margin: 0 0 12px; }
+.sub { color: var(--ink-2); font-size: 13.5px; }
+.note { color: var(--muted); font-size: 12.5px; margin: 6px 0 0; }
+.eyebrow {
+  font-size: 11.5px; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--muted); margin: 0 0 10px;
+}
+
+section { margin-top: 40px; }
+
+/* ── 统计块 ───────────────────────────────────────────────────────── */
+.tiles { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+.tile {
+  background: var(--surface); border: 1px solid var(--hairline);
+  border-radius: 10px; padding: 16px 18px;
+}
+.tile .label { font-size: 12.5px; color: var(--ink-2); margin-bottom: 6px; }
+.tile .value { font-size: 30px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.1; }
+.tile .value .unit { font-size: 15px; font-weight: 500; color: var(--ink-2); margin-left: 2px; }
+.tile .foot { font-size: 12px; color: var(--muted); margin-top: 6px; }
+
+/* ── 卡片与图表 ───────────────────────────────────────────────────── */
+.card {
+  background: var(--surface); border: 1px solid var(--hairline);
+  border-radius: 10px; padding: 18px 20px;
+}
+.charts { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+.chart-title { font-size: 13px; color: var(--ink-2); margin-bottom: 2px; font-weight: 600; }
+.chart-sub { font-size: 11.5px; color: var(--muted); margin-bottom: 10px; }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; margin: 0 0 12px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink-2); }
+.swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+svg { display: block; width: 100%; height: auto; overflow: visible; }
+.tick { font-size: 10px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+.vlabel { font-size: 10.5px; fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+.inlabel { font-size: 9.5px; fill: #ffffff; font-variant-numeric: tabular-nums; font-weight: 600; }
+.axis-title { font-size: 11px; fill: var(--muted); }
+
+/* ── 表格 ─────────────────────────────────────────────────────────── */
+.table-wrap { overflow-x: auto; border: 1px solid var(--hairline); border-radius: 10px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--hairline); vertical-align: top; }
+th { font-size: 11.5px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); font-weight: 600; white-space: nowrap; }
+tbody tr:last-child td { border-bottom: none; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.q { min-width: 190px; }
+.qid { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; color: var(--muted); }
+.tagrow { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 3px; }
+.tag { font-size: 10.5px; color: var(--ink-2); background: var(--plane); border: 1px solid var(--hairline); border-radius: 4px; padding: 0 5px; }
+.hits { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pill { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; white-space: nowrap; }
+.pill .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.pill.good .dot { background: var(--good); }
+.pill.bad  .dot { background: var(--critical); }
+.pill.warn .dot { background: var(--warning); }
+.pill.flat .dot { background: var(--muted); }
+.top-list { margin: 6px 0 0; padding: 0; list-style: none; }
+.top-list li { font-size: 12px; color: var(--ink-2); padding: 1px 0; }
+.mark-ok { color: var(--good-ink); font-weight: 600; }
+.mark-no { color: var(--critical); font-weight: 600; }
+
+/* ── 筛选行 ───────────────────────────────────────────────────────── */
+.filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 0 0 12px; }
+.btn {
+  font: inherit; font-size: 12.5px; padding: 5px 11px; border-radius: 999px;
+  border: 1px solid var(--hairline); background: var(--surface); color: var(--ink-2);
+  cursor: pointer;
+}
+.btn:hover { border-color: var(--axis); color: var(--ink); }
+.btn[aria-pressed="true"] { background: var(--ink); color: var(--plane); border-color: var(--ink); }
+.btn:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
+
+/* ── 提示块 ───────────────────────────────────────────────────────── */
+.caveat { border-left: 3px solid var(--warning); padding: 2px 0 2px 14px; margin: 0 0 16px; }
+.caveat .h { font-weight: 600; font-size: 13.5px; margin-bottom: 2px; }
+.caveat p { font-size: 13px; color: var(--ink-2); margin: 0; }
+.tip {
+  position: fixed; pointer-events: none; opacity: 0; transition: opacity .12s;
+  background: var(--ink); color: var(--plane); font-size: 12px; line-height: 1.45;
+  padding: 7px 9px; border-radius: 6px; max-width: 260px; z-index: 20;
+}
+.tip.on { opacity: 1; }
+footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--hairline); font-size: 12.5px; color: var(--muted); }
+footer code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">CityBuddy · 评测台</p>
+    <h1>检索评测基线</h1>
+    <p class="sub" id="subtitle"></p>
+  </header>
+
+  <section>
+    <div class="tiles" id="tiles"></div>
+  </section>
+
+  <section>
+    <h2>五路召回：规则版 vs LLM 版</h2>
+    <p class="sub">同一个评测集（25 条 query），两种意图提取口径。旧基线是规则版口径，LLM 口径的数字不能直接跟它比。</p>
+    <div class="legend" id="legend"></div>
+    <div class="charts" id="charts"></div>
+    <p class="note" id="chart-note"></p>
+  </section>
+
+  <section>
+    <h2>逐用例结果</h2>
+    <p class="sub">hybrid-all 口径。「命中」= 期望结果出现在返回的前 10 条里的个数。</p>
+    <div class="filters" id="filters"></div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>用例</th>
+            <th>期望</th>
+            <th class="num">规则版命中</th>
+            <th class="num">LLM 版命中</th>
+            <th>结论</th>
+            <th>规则版 · 前 5 条</th>
+            <th>LLM 版 · 前 5 条</th>
+          </tr>
+        </thead>
+        <tbody id="cases"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>degraded 率：模型写的理由被守卫挡掉多少</h2>
+    <p class="sub">候选集走生产链路，三次采样。「守卫拦截率」= 模型写的理由里被幻觉防护挡掉的占比。</p>
+    <div class="charts" id="deg-charts"></div>
+    <h3 style="margin-top:26px">被挡的数字到底从哪来</h3>
+    <p class="sub">把守卫拦下的每一个数字对回候选数据（采样 3，50 条全列）—— 没有一条查无出处。</p>
+    <div class="charts"><div class="card" style="max-width:560px"><div id="claim-chart"></div></div></div>
+    <div class="table-wrap" style="margin-top:14px">
+      <table>
+        <thead>
+          <tr><th>数字来源</th><th class="num">条数</th><th>含义</th></tr>
+        </thead>
+        <tbody id="claim-rows"></tbody>
+      </table>
+    </div>
+    <h3 style="margin-top:26px">逐用例的拦截率（采样 1）</h3>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>用例</th><th>query</th><th class="num">候选</th><th class="num">被拦截</th><th class="num">拦截率</th><th>原因</th></tr>
+        </thead>
+        <tbody id="deg-cases"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>读数须知</h2>
+    <div class="caveat">
+      <div class="h">上游 429 会伪装成「模型变好了」</div>
+      <p>评测连打会触发模型网关限流；AI 服务会按设计降级到规则版 —— 链路是健康的，但那批样本已经不是模型写的。degraded 率会假性归零。脚本默认限速，并在出现规则降级时显式告警。</p>
+    </div>
+    <div class="caveat">
+      <div class="h">语料向量与查询向量曾经不是同一个模型</div>
+      <p>语料是 text-embedding-v3 写的、查询是 v4 算的，两个空间正交（余弦 ≈ -0.03）。不报任何错，只是排序等于随机。本轮已重灌语料。</p>
+    </div>
+  </section>
+
+  <footer>
+    数据来源：<code>evals/results/2026-11-15-*.json</code> · 评测集 <code>evals/queries.json</code>（25 条）·
+    报告 <code>docs/eval/report.md</code> · 页面由 <code>docs/eval/build-dashboard.mjs</code> 生成
+  </footer>
+</div>
+
+<div class="tip" id="tip"></div>
+
+<script>
+const DATA = {"meta":{"date":"2026-11-15","model":"MiniMax-M3.1-Flash","queries":25,"activities":19,"keyword":{"recall":0.808,"mrr":0.5877,"saturated":18,"total":25}},"strategies":[{"key":"structured","label":"结构 structured","note":"纯 SQL 过滤"},{"key":"sparse","label":"稀疏 sparse","note":"纯 BM25 字面"},{"key":"dense","label":"稠密 dense","note":"纯向量语义"},{"key":"hybrid-structured-sparse","label":"混合 sparse+结构","note":"RRF + 结构约束"},{"key":"hybrid-all","label":"混合 all","note":"RRF + dense + 无解闸门"}],"rules":{"structured":{"recall":0.92,"mrr":0.5730476190476189,"ndcg":0.6521885595154248,"noMatchFp":34,"totalFp":135},"sparse":{"recall":0.608,"mrr":0.5266666666666666,"ndcg":0.5878146956952656,"noMatchFp":4,"totalFp":32},"dense":{"recall":0.88,"mrr":0.7033333333333333,"ndcg":0.7139025972070411,"noMatchFp":51,"totalFp":391},"hybrid-structured-sparse":{"recall":0.888,"mrr":0.728,"ndcg":0.843664396059691,"noMatchFp":0,"totalFp":44},"hybrid-all":{"recall":0.888,"mrr":0.7233333333333333,"ndcg":0.8417491983932507,"noMatchFp":0,"totalFp":44}},"llm":[{"structured":{"recall":0.76,"mrr":0.5213333333333332,"ndcg":0.6098667156209578,"noMatchFp":10,"totalFp":47},"sparse":{"recall":0.608,"mrr":0.5266666666666666,"ndcg":0.5878146956952656,"noMatchFp":4,"totalFp":32},"dense":{"recall":0.88,"mrr":0.7033333333333333,"ndcg":0.7139025972070411,"noMatchFp":51,"totalFp":391},"hybrid-structured-sparse":{"recall":0.76,"mrr":0.648,"ndcg":0.7119773463292751,"noMatchFp":10,"totalFp":47},"hybrid-all":{"recall":0.76,"mrr":0.6433333333333334,"ndcg":0.7084931062199709,"noMatchFp":10,"totalFp":47},"contaminated":false,"rulesCount":0},{"structured":{"recall":0.84,"mrr":0.5646666666666667,"ndcg":0.6628668696867638,"noMatchFp":10,"totalFp":55},"sparse":{"recall":0.608,"mrr":0.5266666666666666,"ndcg":0.5878146956952656,"noMatchFp":4,"totalFp":32},"dense":{"recall":0.88,"mrr":0.7033333333333333,"ndcg":0.7139025972070411,"noMatchFp":51,"totalFp":391},"hybrid-structured-sparse":{"recall":0.84,"mrr":0.748,"ndcg":0.8007113024322399,"noMatchFp":10,"totalFp":55},"hybrid-all":{"recall":0.84,"mrr":0.7433333333333333,"ndcg":0.7972270623229357,"noMatchFp":10,"totalFp":55},"contaminated":true,"rulesCount":1},{"structured":{"recall":0.8,"mrr":0.5546666666666666,"ndcg":0.64072841997735,"noMatchFp":10,"totalFp":48},"sparse":{"recall":0.608,"mrr":0.5266666666666666,"ndcg":0.5878146956952656,"noMatchFp":4,"totalFp":32},"dense":{"recall":0.88,"mrr":0.7033333333333333,"ndcg":0.7139025972070411,"noMatchFp":51,"totalFp":391},"hybrid-structured-sparse":{"recall":0.8,"mrr":0.708,"ndcg":0.7557999150457618,"noMatchFp":10,"totalFp":48},"hybrid-all":{"recall":0.8,"mrr":0.7033333333333333,"ndcg":0.7540158938888633,"noMatchFp":10,"totalFp":48},"contaminated":false,"rulesCount":0}],"llmBand":{"recall":{"min":0.76,"max":0.8},"mrr":{"min":0.6433333333333334,"max":0.7033333333333333},"ndcg":{"min":0.7084931062199709,"max":0.7540158938888633},"noMatchFp":{"min":10,"max":10}},"cases":[{"id":"q01","query":"周末滨江羽毛球，50元以内，新手友好","tags":["multi-constraint","semantic-paraphrase"],"notes":"四个约束叠加：类别=羽毛球(sports) + 区域=滨江(浦东) + 预算≤50元 + 氛围=新手友好。预期结构通道硬过滤掉绝大多数，只剩 001；语义通道靠「新手」召回 005 飞盘夜场（手把手教新手）作为干扰项。","expectedCount":1,"expectedTitles":["周六滨江羽毛球新手局"],"rules":{"hits":1,"mrr":1,"fp":4,"intent":"SPORTS ≤50元","top":[{"title":"周六滨江羽毛球新手局","ok":true},{"title":"静安飞盘夜场","ok":false},{"title":"徐汇滨江夜跑 5km","ok":false},{"title":"浦东世纪公园骑行","ok":false},{"title":"五角场篮球半场","ok":false}]},"llm":{"hits":[1,1,1],"intents":["SPORTS 浦东 ≤50元","SPORTS ≤50元","SPORTS 浦东 ≤50元"],"top":[{"title":"周六滨江羽毛球新手局","ok":true},{"title":"浦东世纪公园骑行","ok":false}]},"verdict":"same"},{"id":"q02","query":"静安寺附近找个安静的地方喝咖啡聊聊天","tags":["semantic-paraphrase","multi-constraint"],"notes":"用户说「安静的地方喝咖啡聊聊天」，活动标题是「静安寺手冲咖啡局」、标签是「咖啡/聊天」。「静安寺」→区域=静安；「喝咖啡」→类别=food。这条主要考语义通道 + 区域过滤。干扰项：006 新天地小酒馆探店（同为 food、同样探店氛围）。","expectedCount":1,"expectedTitles":["静安寺手冲咖啡局"],"rules":{"hits":1,"mrr":1,"fp":0,"intent":"FOOD 静安","top":[{"title":"静安寺手冲咖啡局","ok":true}]},"llm":{"hits":[1,1,1],"intents":["FOOD 静安","FOOD 静安","FOOD 静安"],"top":[{"title":"静安寺手冲咖啡局","ok":true}]},"verdict":"same"},{"id":"q03","query":"晚上想跑步，最好在江边","tags":["semantic-paraphrase","time-constraint"],"notes":"「晚上」→时段约束（003 是 20 点）；「江边」→滨江（徐汇）。预期 003 排第一，004 浦东世纪公园骑行（户外但非跑步、非晚上）为干扰项。","expectedCount":1,"expectedTitles":["徐汇滨江夜跑 5km"],"rules":{"hits":1,"mrr":1,"fp":2,"intent":"SPORTS ≥18时","top":[{"title":"徐汇滨江夜跑 5km","ok":true},{"title":"静安飞盘夜场","ok":false},{"title":"五角场篮球半场","ok":false}]},"llm":{"hits":[0,1,1],"intents":["SPORTS+OUTDOOR ≥18时","SPORTS ≥18时","SPORTS ≥18时"],"top":[]},"verdict":"same"},{"id":"q04","query":"周末看展","tags":["normal","category"],"notes":"简单直球：类别=culture + 「看展」→「美术馆」。作为基线对照组。","expectedCount":1,"expectedTitles":["西岸美术馆看展"],"rules":{"hits":1,"mrr":1,"fp":0,"intent":"CULTURE","top":[{"title":"西岸美术馆看展","ok":true}]},"llm":{"hits":[1,1,1],"intents":["CULTURE","CULTURE","CULTURE"],"top":[{"title":"西岸美术馆看展","ok":true}]},"verdict":"same"},{"id":"q05","query":"想找人一起吃饭，人均一百左右","tags":["multi-constraint","budget"],"notes":"类别=food + 预算 80–130 元。006(¥128) 命中；007(¥70 AA)、009(¥75 AA) 被预算卡在边界外，是典型的「加权求和会选错、RRF + 结构过滤能选对」的样本。规则版意图提取在这里会失效（「一百」是中文数字、「左右」是模糊量词）。","expectedCount":1,"expectedTitles":["新天地小酒馆探店"],"rules":{"hits":1,"mrr":0.3333333333333333,"fp":3,"intent":"FOOD","top":[{"title":"徐家汇火锅局","ok":false},{"title":"虹口烧烤局","ok":false},{"title":"新天地小酒馆探店","ok":true},{"title":"静安寺手冲咖啡局","ok":false}]},"llm":{"hits":[1,1,1],"intents":["FOOD","FOOD","FOOD"],"top":[{"title":"徐家汇火锅局","ok":false},{"title":"虹口烧烤局","ok":false},{"title":"新天地小酒馆探店","ok":true},{"title":"静安寺手冲咖啡局","ok":false}]},"verdict":"same"},{"id":"q06","query":"国庆去露营","tags":["semantic-paraphrase","time-constraint"],"notes":"「露营」直命中 011；「国庆」是时间约束（该活动在 9 天后）。库里没有别的露营活动 —— 这条同时验证「语义通道不会硬塞不相关结果」。","expectedCount":1,"expectedTitles":["滴水湖露营"],"rules":{"hits":1,"mrr":1,"fp":4,"intent":"OUTDOOR","top":[{"title":"滴水湖露营","ok":true},{"title":"共青森林公园徒步","ok":false},{"title":"苏州河 city walk","ok":false},{"title":"城市漫游：老建筑打卡","ok":false},{"title":"浦东世纪公园骑行","ok":false}]},"llm":{"hits":[1,1,1],"intents":["OUTDOOR","OUTDOOR","OUTDOOR"],"top":[{"title":"滴水湖露营","ok":true},{"title":"共青森林公园徒步","ok":false},{"title":"苏州河 city walk","ok":false},{"title":"城市漫游：老建筑打卡","ok":false},{"title":"浦东世纪公园骑行","ok":false}]},"verdict":"same"},{"id":"q07","query":"新手，想学打篮球","tags":["semantic-paraphrase","skill-level"],"notes":"「新手」→002「不会也能打」；「学篮球」→002 五角场篮球半场。001「新手局」也是运动+新手，检验「类别+氛围」联合判断时哪个更对。","expectedCount":1,"expectedTitles":["五角场篮球半场"],"rules":{"hits":1,"mrr":1,"fp":4,"intent":"SPORTS","top":[{"title":"五角场篮球半场","ok":true},{"title":"周六滨江羽毛球新手局","ok":false},{"title":"静安飞盘夜场","ok":false},{"title":"徐汇滨江夜跑 5km","ok":false},{"title":"浦东世纪公园骑行","ok":false}]},"llm":{"hits":[1,1,1],"intents":["SPORTS","SPORTS","SPORTS"],"top":[{"title":"五角场篮球半场","ok":true},{"title":"周六滨江羽毛球新手局","ok":false},{"title":"静安飞盘夜场","ok":false},{"title":"徐汇滨江夜跑 5km","ok":false},{"title":"浦东世纪公园骑行","ok":false}]},"verdict":"same"},{"id":"q08","query":"周末 City Walk，拍照那种","tags":["normal","tag-match"],"notes":"标签直命中：tags 含 citywalk/拍照。017「城市漫游：老建筑打卡」是近义干扰项（同样是散步+拍照），但 012 标签字面命中更强。","expectedCount":1,"expectedTitles":["苏州河 city walk"],"rules":{"hits":1,"mrr":1,"fp":4,"intent":"OUTDOOR","top":[{"title":"苏州河 city walk","ok":true},{"title":"城市漫游：老建筑打卡","ok":false},{"title":"共青森林公园徒步","ok":false},{"title":"滴水湖露营","ok":false},{"title":"浦东世纪公园骑行","ok":false}]},"llm":{"hits":[1,1,1],"intents":["OUTDOOR","OUTDOOR","OUTDOOR"],"top":[{"title":"苏州河 city walk","ok":true},{"title":"城市漫游：老建筑打卡","ok":false},{"title":"共青森林公园徒步","ok":false},{"title":"滴水湖露营","ok":false},{"title":"浦东世纪公园骑行","ok":false}]},"verdict":"same"},{"id":"q09","query":"找个会玩桌游的搭子","tags":["semantic-paraphrase","multi-match"],"notes":"015「徐家汇桌游夜」(¥50 AA) 与 014「静安剧本杀」(¥90) 都算合理，期望置顶 015（价格更低、标签字面命中「桌游」）。这条故意留了歧义，用来观察 RRF 融合后的排序是否合理 —— 也是「半相关」难例的典型。","expectedCount":1,"expectedTitles":["徐家汇桌游夜"],"rules":{"hits":1,"mrr":1,"fp":1,"intent":"BOARDGAME","top":[{"title":"徐家汇桌游夜","ok":true},{"title":"静安剧本杀","ok":false}]},"llm":{"hits":[1,1,1],"intents":["BOARDGAME","BOARDGAME","BOARDGAME"],"top":[{"title":"徐家汇桌游夜","ok":true},{"title":"静安剧本杀","ok":false}]},"verdict":"same"},{"id":"q10","query":"想找人教我游泳","tags":["no-match","must-be-empty"],"notes":"域内但库中无对应活动（无游泳类）。**期望 top10 全为空** —— 验证「无结果时给出明确引导」而不是硬塞不相关内容。这条是误召回率的探针：任何非空结果都算失败。","expectedCount":0,"expectedTitles":[],"rules":{"hits":0,"mrr":0,"fp":0,"intent":"（空）","top":[]},"llm":{"hits":[0,0,0],"intents":["SPORTS","SPORTS","SPORTS"],"top":[{"title":"周六滨江羽毛球新手局","ok":false},{"title":"静安飞盘夜场","ok":false},{"title":"浦东世纪公园骑行","ok":false},{"title":"徐汇滨江夜跑 5km","ok":false},{"title":"五角场篮球半场","ok":false}]},"verdict":"same"},{"id":"q11","query":"周末想找个能一起流汗的搭子","tags":["hard","no-category-word","multi-match"],"notes":"**全程不提类别词**。「流汗」→ 需要 AI 推断出运动类。期望召回全部 5 个可报名的运动类活动（001-005）；018 已满、019 已结束**不算**（走的是硬过滤，不该出现在结果里）。这条考意图提取的泛化能力，也是 Recall 能否掉下来的关键一条。","expectedCount":5,"expectedTitles":["周六滨江羽毛球新手局","五角场篮球半场","徐汇滨江夜跑 5km","浦东世纪公园骑行","静安飞盘夜场"],"rules":{"hits":1,"mrr":1,"fp":0,"intent":"（空）","top":[{"title":"周六滨江羽毛球新手局","ok":true}]},"llm":{"hits":[5,5,5],"intents":["SPORTS","SPORTS","SPORTS"],"top":[{"title":"周六滨江羽毛球新手局","ok":true},{"title":"静安飞盘夜场","ok":true},{"title":"徐汇滨江夜跑 5km","ok":true},{"title":"浦东世纪公园骑行","ok":true},{"title":"五角场篮球半场","ok":true}]},"verdict":"llm_better"},{"id":"q12","query":"下班后想找点事做","tags":["hard","implicit-constraint","tag-match"],"notes":"**隐含约束**：只有 009 的 tags 含「下班」。库里 7 条是 18:00 及以后（下班时间），若实现了时段过滤应只剩 009/018 附近；009 是唯一可报名的。干扰项：007 火锅局、014 剧本杀也是傍晚时段。","expectedCount":1,"expectedTitles":["虹口烧烤局"],"rules":{"hits":1,"mrr":1,"fp":6,"intent":"≥18时","top":[{"title":"虹口烧烤局","ok":true},{"title":"静安飞盘夜场","ok":false},{"title":"新天地小酒馆探店","ok":false},{"title":"徐汇滨江夜跑 5km","ok":false},{"title":"徐家汇桌游夜","ok":false}]},"llm":{"hits":[1,1,1],"intents":["≥18时","≥18时","≥18时"],"top":[{"title":"虹口烧烤局","ok":true},{"title":"静安飞盘夜场","ok":false},{"title":"新天地小酒馆探店","ok":false},{"title":"徐汇滨江夜跑 5km","ok":false},{"title":"徐家汇桌游夜","ok":false}]},"verdict":"same"},{"id":"q13","query":"晚上打球，人均不超过三十","tags":["hard","chinese-numeral","budget"],"notes":"**中文数字 + 硬上限**。「三十」是中文数字（规则版正则抓不到，必须 LLM 理解）；「打球」→002 篮球半场(¥15) 与 005 飞盘夜场(¥20)；001 羽毛球 ¥40 应被预算排除。这条直接检验意图提取是否比正则强。","expectedCount":2,"expectedTitles":["五角场篮球半场","静安飞盘夜场"],"rules":{"hits":2,"mrr":1,"fp":1,"intent":"≤30元 ≥18时","top":[{"title":"静安飞盘夜场","ok":true},{"title":"五角场篮球半场","ok":true},{"title":"徐汇滨江夜跑 5km","ok":false}]},"llm":{"hits":[2,2,2],"intents":["SPORTS ≤30元 ≥18时","SPORTS ≤30元 ≥18时","SPORTS ≤30元 ≥18时"],"top":[{"title":"静安飞盘夜场","ok":true},{"title":"五角场篮球半场","ok":true},{"title":"徐汇滨江夜跑 5km","ok":false}]},"verdict":"same"},{"id":"q14","query":"一百块以内的饭局","tags":["hard","chinese-numeral","budget","category"],"notes":"**中文数字预算 + 类别**。「一百」→ ≤100 元；「饭局」→food。命中 007(¥70)、009(¥75)；006(¥128) 应被排除。这条与 q13 一起构成中文数字预算对照组。","expectedCount":2,"expectedTitles":["徐家汇火锅局","虹口烧烤局"],"rules":{"hits":2,"mrr":1,"fp":1,"intent":"FOOD ≤100元","top":[{"title":"徐家汇火锅局","ok":true},{"title":"虹口烧烤局","ok":true},{"title":"静安寺手冲咖啡局","ok":false}]},"llm":{"hits":[2,2,2],"intents":["FOOD ≤100元","FOOD ≤100元","FOOD ≤100元"],"top":[{"title":"徐家汇火锅局","ok":true},{"title":"虹口烧烤局","ok":true},{"title":"静安寺手冲咖啡局","ok":false}]},"verdict":"same"},{"id":"q15","query":"有没有便宜点的运动活动","tags":["hard","vague-quantifier","multi-constraint"],"notes":"**模糊量词**：「便宜点」没有硬数字。期望唯一命中 003（免费）；002 ¥15、005 ¥20 也算便宜，但期望里只放 003 —— 这条**故意模糊**，考的是「没有硬约束时能否用价格排序把免费的顶上来」。若你的判断是应该放宽到 [002,003,005]，请改期望并在 notes 里说明 —— 这条本来就是「主观排序」的探针。","expectedCount":1,"expectedTitles":["徐汇滨江夜跑 5km"],"rules":{"hits":1,"mrr":0.25,"fp":4,"intent":"SPORTS","top":[{"title":"周六滨江羽毛球新手局","ok":false},{"title":"静安飞盘夜场","ok":false},{"title":"浦东世纪公园骑行","ok":false},{"title":"徐汇滨江夜跑 5km","ok":true},{"title":"五角场篮球半场","ok":false}]},"llm":{"hits":[1,1,1],"intents":["SPORTS","SPORTS","SPORTS"],"top":[{"title":"周六滨江羽毛球新手局","ok":false},{"title":"静安飞盘夜场","ok":false},{"title":"浦东世纪公园骑行","ok":false},{"title":"徐汇滨江夜跑 5km","ok":true},{"title":"五角场篮球半场","ok":false}]},"verdict":"same"},{"id":"q16","query":"刚打完球，想找个地方坐着歇会儿","tags":["hard","implicit-constraint","multi-match"],"notes":"**隐含约束 + 组合**：先「刚打完球」→运动类，再「坐着歇会儿」→ 咖啡/小酒馆。期望 008(咖啡,静安,¥45) 与 006(探店,黄浦,¥128)；010 徒步、017 漫游也是「能坐着」但不够贴合。这条考的是「先满足上一句的语境，再理解下一句」。","expectedCount":2,"expectedTitles":["静安寺手冲咖啡局","新天地小酒馆探店"],"rules":{"hits":0,"mrr":0,"fp":1,"intent":"（空）","top":[{"title":"周六滨江羽毛球新手局","ok":false}]},"llm":{"hits":[0,0,2],"intents":["OTHER","SPORTS","FOOD"],"top":[{"title":"城市漫游：老建筑打卡","ok":false}]},"verdict":"llm_better"},{"id":"q17","query":"周末白天能去外面跑跑跳跳的","tags":["hard","time-constraint","multi-match"],"notes":"**口语化时间 + 类别泛化**：期望 5 条户外类且开始时间在 18:00 之前（004 8点、010 9点、011 14点、012 15点、017 15点）。干扰项：002(19点)、003(20点)、005(19点) 是运动但**在晚上**，应被时段过滤排除；013(14点)/014(13点)/016(9点)/008(14点) 白天但**不是户外**。这条是最严格的过滤组合，Recall@10 要 5/5 才满分。","expectedCount":5,"expectedTitles":["浦东世纪公园骑行","共青森林公园徒步","滴水湖露营","苏州河 city walk","城市漫游：老建筑打卡"],"rules":{"hits":5,"mrr":0.5,"fp":5,"intent":"≤17时","top":[{"title":"周六滨江羽毛球新手局","ok":false},{"title":"共青森林公园徒步","ok":true},{"title":"滴水湖露营","ok":true},{"title":"浦东世纪公园骑行","ok":true},{"title":"苏州河 city walk","ok":true}]},"llm":{"hits":[5,5,5],"intents":["OUTDOOR+SPORTS ≤17时","OUTDOOR ≤17时","OUTDOOR ≤17时"],"top":[{"title":"周六滨江羽毛球新手局","ok":false},{"title":"共青森林公园徒步","ok":true},{"title":"滴水湖露营","ok":true},{"title":"浦东世纪公园骑行","ok":true},{"title":"苏州河 city walk","ok":true}]},"verdict":"same"},{"id":"q18","query":"想找人一起去滴水湖","tags":["hard","exact-entity","no-category-word"],"notes":"**专有名词**：只有 011 地址含「滴水湖」。这条考 dense 与 sparse 都能命中 —— 如果只有 sparse 命中而 dense 漏，说明 embedding 对罕见地名不敏感，是有价值的发现。","expectedCount":1,"expectedTitles":["滴水湖露营"],"rules":{"hits":1,"mrr":1,"fp":0,"intent":"（空）","top":[{"title":"滴水湖露营","ok":true}]},"llm":{"hits":[1,1,0],"intents":["OUTDOOR 临港","OUTDOOR 临港","OUTDOOR 临港 ≥18时"],"top":[{"title":"滴水湖露营","ok":true},{"title":"浦东世纪公园骑行","ok":false}]},"verdict":"same"},{"id":"q19","query":"西岸美术馆最近有什么展","tags":["hard","exact-entity"],"notes":"**专有名词 + 同义**：「西岸美术馆」是地址字段「徐汇滨江 龙腾大道 2555 号」的近义（真实名称是西岸美术馆，地址写的是龙腾大道）。库里没有第二个美术馆类活动。","expectedCount":1,"expectedTitles":["西岸美术馆看展"],"rules":{"hits":1,"mrr":1,"fp":0,"intent":"CULTURE","top":[{"title":"西岸美术馆看展","ok":true}]},"llm":{"hits":[0,1,0],"intents":["CULTURE 徐汇 ≥18时","CULTURE 徐汇 ≥10时","CULTURE 徐汇 ≥18时"],"top":[]},"verdict":"same"},{"id":"q20","query":"想找人一起出片","tags":["hard","semantic-paraphrase","multi-match"],"notes":"**同义改写**：「出片」≈ 拍照。012 tags 含「拍照」，017 是「散步/老建筑/打卡」。干扰项：010 徒步也是户外散步，但没「拍照」属性。","expectedCount":2,"expectedTitles":["苏州河 city walk","城市漫游：老建筑打卡"],"rules":{"hits":0,"mrr":0,"fp":0,"intent":"（空）","top":[]},"llm":{"hits":[0,0,0],"intents":["CULTURE","CULTURE","CULTURE"],"top":[{"title":"西岸美术馆看展","ok":false}]},"verdict":"same"},{"id":"q21","query":"周末下午，静安，人均一百以内，想找人一起吃饭","tags":["hard","multi-constraint","chinese-numeral"],"notes":"**四约束叠加，最严格的一条**：区域=静安 + 时段=下午(14点) + 预算≤100 + 类别=food → 期望**唯一命中 008**（静安寺手冲咖啡局，14点，¥45）。每个约束各自排除一批：014 剧本杀(静安,13点,¥90) 类别不符；006 新天地(19点,¥128) 区域与预算都不符。这条能一次性验证四个约束是否都真的生效。","expectedCount":1,"expectedTitles":["静安寺手冲咖啡局"],"rules":{"hits":1,"mrr":1,"fp":0,"intent":"FOOD 静安 ≤100元 ≤17时","top":[{"title":"静安寺手冲咖啡局","ok":true}]},"llm":{"hits":[1,1,1],"intents":["FOOD 静安 ≤100元 ≤17时","FOOD 静安 ≤100元 ≤17时","FOOD 静安 ≤100元 ≤17时"],"top":[{"title":"静安寺手冲咖啡局","ok":true}]},"verdict":"same"},{"id":"q22","query":"想找人一起滑雪","tags":["hard","no-match","must-be-empty"],"notes":"**无解变体**（q10 的近义）：库里没有任何冰雪类活动。期望 top10 全空 —— 与 q10 一起构成两条无解红线，专门抓「语义通道把不相关内容塞进结果」的误召回。","expectedCount":0,"expectedTitles":[],"rules":{"hits":0,"mrr":0,"fp":0,"intent":"（空）","top":[]},"llm":{"hits":[0,0,0],"intents":["SPORTS","SPORTS","SPORTS"],"top":[{"title":"静安飞盘夜场","ok":false},{"title":"周六滨江羽毛球新手局","ok":false},{"title":"徐汇滨江夜跑 5km","ok":false},{"title":"浦东世纪公园骑行","ok":false},{"title":"五角场篮球半场","ok":false}]},"verdict":"same"},{"id":"q23","query":"周末想找人一起去爬山","tags":["hard","semantic-paraphrase","near-synonym"],"notes":"**近义活动名**：库里没有「爬山」，但 010 是「共青森林公园徒步」—— 语义近义。这是 q22 的反面：同类的近义表达**应该**被召回。两条一起才能验证语义通道既不漏（q23）也不乱（q22）。","expectedCount":1,"expectedTitles":["共青森林公园徒步"],"rules":{"hits":1,"mrr":1,"fp":4,"intent":"OUTDOOR","top":[{"title":"共青森林公园徒步","ok":true},{"title":"滴水湖露营","ok":false},{"title":"苏州河 city walk","ok":false},{"title":"浦东世纪公园骑行","ok":false},{"title":"城市漫游：老建筑打卡","ok":false}]},"llm":{"hits":[1,1,1],"intents":["OUTDOOR","OUTDOOR","OUTDOOR"],"top":[{"title":"共青森林公园徒步","ok":true},{"title":"滴水湖露营","ok":false},{"title":"苏州河 city walk","ok":false},{"title":"浦东世纪公园骑行","ok":false},{"title":"城市漫游：老建筑打卡","ok":false}]},"verdict":"same"},{"id":"q24","query":"想找个地方，既能吃饭又能玩桌游","tags":["hard","no-match","multi-constraint"],"notes":"**多约束 AND 无解**：库里没有任何活动同时满足「吃饭」与「桌游」。期望空集 —— 验证结构过滤是 AND 语义而不是 OR 语义。这条若返回了火锅或桌游任一，说明过滤条件被错误地并联了。","expectedCount":0,"expectedTitles":[],"rules":{"hits":0,"mrr":0,"fp":0,"intent":"FOOD+BOARDGAME","top":[]},"llm":{"hits":[0,0,0],"intents":["FOOD+BOARDGAME","FOOD+BOARDGAME","FOOD+BOARDGAME"],"top":[]},"verdict":"same"},{"id":"q25","query":"想找人一起去看展","tags":["hard","semantic-paraphrase"],"notes":"「看展」→013 西岸美术馆看展。这是 q04 的语义改写版 —— 与 q04 对照可看出「直球 vs 改写」的差距有多大。","expectedCount":1,"expectedTitles":["西岸美术馆看展"],"rules":{"hits":1,"mrr":1,"fp":0,"intent":"CULTURE","top":[{"title":"西岸美术馆看展","ok":true}]},"llm":{"hits":[1,1,1],"intents":["CULTURE","CULTURE","CULTURE"],"top":[{"title":"西岸美术馆看展","ok":true}]},"verdict":"same"}],"degraded":[{"candidates":78,"ruleText":57,"guardBlocked":57,"degradedQueries":20,"nonEmptyQueries":24,"causes":{"fabricated_number":55,"distance_leak":2},"byTag":{"multi-constraint":{"candidates":13,"fellBack":7,"guardBlocked":7,"queries":6,"degradedQueries":4},"semantic-paraphrase":{"candidates":25,"fellBack":18,"guardBlocked":18,"queries":9,"degradedQueries":7},"time-constraint":{"candidates":13,"fellBack":12,"guardBlocked":12,"queries":3,"degradedQueries":3},"normal":{"candidates":6,"fellBack":5,"guardBlocked":5,"queries":2,"degradedQueries":1},"category":{"candidates":4,"fellBack":2,"guardBlocked":2,"queries":2,"degradedQueries":1},"budget":{"candidates":10,"fellBack":8,"guardBlocked":8,"queries":3,"degradedQueries":3},"skill-level":{"candidates":5,"fellBack":3,"guardBlocked":3,"queries":1,"degradedQueries":1},"tag-match":{"candidates":12,"fellBack":12,"guardBlocked":12,"queries":2,"degradedQueries":2},"multi-match":{"candidates":14,"fellBack":10,"guardBlocked":10,"queries":5,"degradedQueries":3},"no-match":{"candidates":10,"fellBack":5,"guardBlocked":5,"queries":3,"degradedQueries":2},"must-be-empty":{"candidates":10,"fellBack":5,"guardBlocked":5,"queries":2,"degradedQueries":2},"hard":{"candidates":45,"fellBack":36,"guardBlocked":36,"queries":15,"degradedQueries":13},"no-category-word":{"candidates":7,"fellBack":6,"guardBlocked":6,"queries":2,"degradedQueries":2},"implicit-constraint":{"candidates":8,"fellBack":7,"guardBlocked":7,"queries":2,"degradedQueries":1},"chinese-numeral":{"candidates":7,"fellBack":5,"guardBlocked":5,"queries":3,"degradedQueries":3},"vague-quantifier":{"candidates":5,"fellBack":1,"guardBlocked":1,"queries":1,"degradedQueries":1},"exact-entity":{"candidates":3,"fellBack":3,"guardBlocked":3,"queries":2,"degradedQueries":2},"near-synonym":{"candidates":5,"fellBack":5,"guardBlocked":5,"queries":1,"degradedQueries":1}},"perCase":[{"id":"q01","query":"周末滨江羽毛球，50元以内，新手友好","tags":["multi-constraint","semantic-paraphrase"],"candidates":2,"guard":0,"causes":[]},{"id":"q02","query":"静安寺附近找个安静的地方喝咖啡聊聊天","tags":["semantic-paraphrase","multi-constraint"],"candidates":1,"guard":1,"causes":["fabricated_number"]},{"id":"q03","query":"晚上想跑步，最好在江边","tags":["semantic-paraphrase","time-constraint"],"candidates":3,"guard":2,"causes":["fabricated_number","fabricated_number"]},{"id":"q04","query":"周末看展","tags":["normal","category"],"candidates":1,"guard":0,"causes":[]},{"id":"q05","query":"想找人一起吃饭，人均一百左右","tags":["multi-constraint","budget"],"candidates":4,"guard":4,"causes":["fabricated_number","fabricated_number","fabricated_number","fabricated_number"]},{"id":"q06","query":"国庆去露营","tags":["semantic-paraphrase","time-constraint"],"candidates":5,"guard":5,"causes":["fabricated_number","fabricated_number","fabricated_number","fabricated_number","fabricated_number"]},{"id":"q07","query":"新手，想学打篮球","tags":["semantic-paraphrase","skill-level"],"candidates":5,"guard":3,"causes":["fabricated_number","fabricated_number","fabricated_number"]},{"id":"q08","query":"周末 City Walk，拍照那种","tags":["normal","tag-match"],"candidates":5,"guard":5,"causes":["fabricated_number","fabricated_number","fabricated_number","fabricated_number","fabricated_number"]},{"id":"q09","query":"找个会玩桌游的搭子","tags":["semantic-paraphrase","multi-match"],"candidates":2,"guard":0,"causes":[]},{"id":"q10","query":"想找人教我游泳","tags":["no-match","must-be-empty"],"candidates":5,"guard":1,"causes":["distance_leak"]},{"id":"q11","query":"周末想找个能一起流汗的搭子","tags":["hard","no-category-word","multi-match"],"candidates":5,"guard":4,"causes":["fabricated_number","fabricated_number","fabricated_number","fabricated_number"]},{"id":"q12","query":"下班后想找点事做","tags":["hard","implicit-constraint","tag-match"],"candidates":7,"guard":7,"causes":["fabricated_number","fabricated_number","fabricated_number","fabricated_number","fabricated_number","fabricated_number","fabricated_number"]},{"id":"q13","query":"晚上打球，人均不超过三十","tags":["hard","chinese-numeral","budget"],"candidates":3,"guard":2,"causes":["fabricated_number","fabricated_number"]},{"id":"q14","query":"一百块以内的饭局","tags":["hard","chinese-numeral","budget","category"],"candidates":3,"guard":2,"causes":["fabricated_number","fabricated_number"]},{"id":"q15","query":"有没有便宜点的运动活动","tags":["hard","vague-quantifier","multi-constraint"],"candidates":5,"guard":1,"causes":["distance_leak"]},{"id":"q16","query":"刚打完球，想找个地方坐着歇会儿","tags":["hard","implicit-constraint","multi-match"],"candidates":1,"guard":0,"causes":[]},{"id":"q17","query":"周末白天能去外面跑跑跳跳的","tags":["hard","time-constraint","multi-match"],"candidates":5,"guard":5,"causes":["fabricated_number","fabricated_number","fabricated_number","fabricated_number","fabricated_number"]},{"id":"q18","query":"想找人一起去滴水湖","tags":["hard","exact-entity","no-category-word"],"candidates":2,"guard":2,"causes":["fabricated_number","fabricated_number"]},{"id":"q19","query":"西岸美术馆最近有什么展","tags":["hard","exact-entity"],"candidates":1,"guard":1,"causes":["fabricated_number"]},{"id":"q20","query":"想找人一起出片","tags":["hard","semantic-paraphrase","multi-match"],"candidates":1,"guard":1,"causes":["fabricated_number"]},{"id":"q21","query":"周末下午，静安，人均一百以内，想找人一起吃饭","tags":["hard","multi-constraint","chinese-numeral"],"candidates":1,"guard":1,"causes":["fabricated_number"]},{"id":"q22","query":"想找人一起滑雪","tags":["hard","no-match","must-be-empty"],"candidates":5,"guard":4,"causes":["fabricated_number","fabricated_number","fabricated_number","fabricated_number"]},{"id":"q23","query":"周末想找人一起去爬山","tags":["hard","semantic-paraphrase","near-synonym"],"candidates":5,"guard":5,"causes":["fabricated_number","fabricated_number","fabricated_number","fabricated_number","fabricated_number"]},{"id":"q25","query":"想找人一起去看展","tags":["hard","semantic-paraphrase"],"candidates":1,"guard":1,"causes":["fabricated_number"]}]},{"candidates":81,"ruleText":55,"guardBlocked":55,"degradedQueries":21,"nonEmptyQueries":24,"causes":{"fabricated_number":51,"distance_leak":4},"byTag":{"multi-constraint":{"candidates":12,"fellBack":7,"guardBlocked":7,"queries":6,"degradedQueries":3},"semantic-paraphrase":{"candidates":24,"fellBack":18,"guardBlocked":18,"queries":9,"degradedQueries":8},"time-constraint":{"candidates":14,"fellBack":13,"guardBlocked":13,"queries":3,"degradedQueries":3},"normal":{"candidates":6,"fellBack":3,"guardBlocked":3,"queries":2,"degradedQueries":1},"category":{"candidates":4,"fellBack":2,"guardBlocked":2,"queries":2,"degradedQueries":1},"budget":{"candidates":10,"fellBack":9,"guardBlocked":9,"queries":3,"degradedQueries":3},"skill-level":{"candidates":5,"fellBack":1,"guardBlocked":1,"queries":1,"degradedQueries":1},"tag-match":{"candidates":12,"fellBack":10,"guardBlocked":10,"queries":2,"degradedQueries":2},"multi-match":{"candidates":18,"fellBack":14,"guardBlocked":14,"queries":5,"degradedQueries":5},"no-match":{"candidates":10,"fellBack":2,"guardBlocked":2,"queries":3,"degradedQueries":2},"must-be-empty":{"candidates":10,"fellBack":2,"guardBlocked":2,"queries":2,"degradedQueries":2},"hard":{"candidates":49,"fellBack":36,"guardBlocked":36,"queries":15,"degradedQueries":13},"no-category-word":{"candidates":7,"fellBack":6,"guardBlocked":6,"queries":2,"degradedQueries":2},"implicit-constraint":{"candidates":11,"fellBack":8,"guardBlocked":8,"queries":2,"degradedQueries":2},"chinese-numeral":{"candidates":7,"fellBack":5,"guardBlocked":5,"queries":3,"degradedQueries":2},"vague-quantifier":{"candidates":5,"fellBack":2,"guardBlocked":2,"queries":1,"degradedQueries":1},"exact-entity":{"candidates":3,"fellBack":3,"guardBlocked":3,"queries":2,"degradedQueries":2},"near-synonym":{"candidates":5,"fellBack":5,"guardBlocked":5,"queries":1,"degradedQueries":1}},"perCase":[{"id":"q01","query":"周末滨江羽毛球，50元以内，新手友好","tags":["multi-constraint","semantic-paraphrase"],"candidates":1,"guard":0,"causes":[]},{"id":"q02","query":"静安寺附近找个安静的地方喝咖啡聊聊天","tags":["semantic-paraphrase","multi-constraint"],"candidates":1,"guard":1,"causes":["fabricated_number"]},{"id":"q03","query":"晚上想跑步，最好在江边","tags":["semantic-paraphrase","time-constraint"],"candidates":3,"guard":2,"causes":["fabricated_number","fabricated_number"]},{"id":"q04","query":"周末看展","tags":["normal","category"],"candidates":1,"guard":0,"causes":[]},{"id":"q05","query":"想找人一起吃饭，人均一百左右","tags":["multi-constraint","budget"],"candidates":4,"guard":4,"causes":["fabricated_number","fabricated_number","fabricated_number","fabricated_number"]},{"id":"q06","query":"国庆去露营","tags":["semantic-paraphrase","time-constraint"],"candidates":5,"guard":5,"causes":["fabricated_number","fabricated_number","fabricated_number","fabricated_number","fabricated_number"]},{"id":"q07","query":"新手，想学打篮球","tags":["semantic-paraphrase","skill-level"],"candidates":5,"guard":1,"causes":["distance_leak"]},{"id":"q08","query":"周末 City Walk，拍照那种","tags":["normal","tag-match"],"candidates":5,"guard":3,"causes":["fabricated_number","fabricated_number","fabricated_number"]},{"id":"q09","query":"找个会玩桌游的搭子","tags":["semantic-paraphrase","multi-match"],"candidates":2,"guard":2,"causes":["fabricated_number","fabricated_number"]},{"id":"q10","query":"想找人教我游泳","tags":["no-match","must-be-empty"],"candidates":5,"guard":1,"causes":["distance_leak"]},{"id":"q11","query":"周末想找个能一起流汗的搭子","tags":["hard","no-category-word","multi-match"],"candidates":5,"guard":4,"causes":["fabricated_number","fabricated_number","fabricated_number","fabricated_number"]},{"id":"q12","query":"下班后想找点事做","tags":["hard","implicit-constraint","tag-match"],"candidates":7,"guard":7,"causes":["fabricated_number","fabricated_number","fabricated_number","fabricated_number","fabricated_number","fabricated_number","fabricated_number"]},{"id":"q13","query":"晚上打球，人均不超过三十","tags":["hard","chinese-numeral","budget"],"candidates":3,"guard":3,"causes":["fabricated_number","fabricated_number","fabricated_number"]},{"id":"q14","query":"一百块以内的饭局","tags":["hard","chinese-numeral","budget","category"],"candidates":3,"guard":2,"causes":["fabricated_number","fabricated_number"]},{"id":"q15","query":"有没有便宜点的运动活动","tags":["hard","vague-quantifier","multi-constraint"],"candidates":5,"guard":2,"causes":["fabricated_number","distance_leak"]},{"id":"q16","query":"刚打完球，想找个地方坐着歇会儿","tags":["hard","implicit-constraint","multi-match"],"candidates":4,"guard":1,"causes":["fabricated_number"]},{"id":"q17","query":"周末白天能去外面跑跑跳跳的","tags":["hard","time-constraint","multi-match"],"candidates":6,"guard":6,"causes":["fabricated_number","fabricated_number","fabricated_number","fabricated_number","fabricated_number","fabricated_number"]},{"id":"q18","query":"想找人一起去滴水湖","tags":["hard","exact-entity","no-category-word"],"candidates":2,"guard":2,"causes":["fabricated_number","fabricated_number"]},{"id":"q19","query":"西岸美术馆最近有什么展","tags":["hard","exact-entity"],"candidates":1,"guard":1,"causes":["fabricated_number"]},{"id":"q20","query":"想找人一起出片","tags":["hard","semantic-paraphrase","multi-match"],"candidates":1,"guard":1,"causes":["fabricated_number"]},{"id":"q21","query":"周末下午，静安，人均一百以内，想找人一起吃饭","tags":["hard","multi-constraint","chinese-numeral"],"candidates":1,"guard":0,"causes":[]},{"id":"q22","query":"想找人一起滑雪","tags":["hard","no-match","must-be-empty"],"candidates":5,"guard":1,"causes":["distance_leak"]},{"id":"q23","query":"周末想找人一起去爬山","tags":["hard","semantic-paraphrase","near-synonym"],"candidates":5,"guard":5,"causes":["fabricated_number","fabricated_number","fabricated_number","fabricated_number","fabricated_number"]},{"id":"q25","query":"想找人一起去看展","tags":["hard","semantic-paraphrase"],"candidates":1,"guard":1,"causes":["fabricated_number"]}]},{"candidates":74,"ruleText":53,"guardBlocked":53,"degradedQueries":20,"nonEmptyQueries":24,"causes":{"fabricated_number":50,"distance_leak":3},"byTag":{"multi-constraint":{"candidates":13,"fellBack":8,"guardBlocked":8,"queries":6,"degradedQueries":5},"semantic-paraphrase":{"candidates":25,"fellBack":18,"guardBlocked":18,"queries":9,"degradedQueries":7},"time-constraint":{"candidates":9,"fellBack":8,"guardBlocked":8,"queries":3,"degradedQueries":2},"normal":{"candidates":6,"fellBack":6,"guardBlocked":6,"queries":2,"degradedQueries":2},"category":{"candidates":4,"fellBack":3,"guardBlocked":3,"queries":2,"degradedQueries":2},"budget":{"candidates":10,"fellBack":9,"guardBlocked":9,"queries":3,"degradedQueries":3},"skill-level":{"candidates":5,"fellBack":2,"guardBlocked":2,"queries":1,"degradedQueries":1},"tag-match":{"candidates":12,"fellBack":12,"guardBlocked":12,"queries":2,"degradedQueries":2},"multi-match":{"candidates":10,"fellBack":7,"guardBlocked":7,"queries":5,"degradedQueries":3},"no-match":{"candidates":10,"fellBack":5,"guardBlocked":5,"queries":3,"degradedQueries":2},"must-be-empty":{"candidates":10,"fellBack":5,"guardBlocked":5,"queries":2,"degradedQueries":2},"hard":{"candidates":41,"fellBack":28,"guardBlocked":28,"queries":15,"degradedQueries":10},"no-category-word":{"candidates":7,"fellBack":4,"guardBlocked":4,"queries":2,"degradedQueries":1},"implicit-constraint":{"candidates":8,"fellBack":8,"guardBlocked":8,"queries":2,"degradedQueries":2},"chinese-numeral":{"candidates":7,"fellBack":6,"guardBlocked":6,"queries":3,"degradedQueries":3},"vague-quantifier":{"candidates":5,"fellBack":1,"guardBlocked":1,"queries":1,"degradedQueries":1},"exact-entity":{"candidates":3,"fellBack":1,"guardBlocked":1,"queries":2,"degradedQueries":1},"near-synonym":{"candidates":5,"fellBack":4,"guardBlocked":4,"queries":1,"degradedQueries":1}},"perCase":[{"id":"q01","query":"周末滨江羽毛球，50元以内，新手友好","tags":["multi-constraint","semantic-paraphrase"],"candidates":2,"guard":1,"causes":["fabricated_number"]},{"id":"q02","query":"静安寺附近找个安静的地方喝咖啡聊聊天","tags":["semantic-paraphrase","multi-constraint"],"candidates":1,"guard":1,"causes":["fabricated_number"]},{"id":"q03","query":"晚上想跑步，最好在江边","tags":["semantic-paraphrase","time-constraint"],"candidates":3,"guard":3,"causes":["fabricated_number","fabricated_number","fabricated_number"]},{"id":"q04","query":"周末看展","tags":["normal","category"],"candidates":1,"guard":1,"causes":["fabricated_number"]},{"id":"q05","query":"想找人一起吃饭，人均一百左右","tags":["multi-constraint","budget"],"candidates":4,"guard":4,"causes":["fabricated_number","fabricated_number","fabricated_number","fabricated_number"]},{"id":"q06","query":"国庆去露营","tags":["semantic-paraphrase","time-constraint"],"candidates":5,"guard":5,"causes":["fabricated_number","fabricated_number","fabricated_number","fabricated_number","fabricated_number"]},{"id":"q07","query":"新手，想学打篮球","tags":["semantic-paraphrase","skill-level"],"candidates":5,"guard":2,"causes":["fabricated_number","distance_leak"]},{"id":"q08","query":"周末 City Walk，拍照那种","tags":["normal","tag-match"],"candidates":5,"guard":5,"causes":["fabricated_number","fabricated_number","fabricated_number","fabricated_number","fabricated_number"]},{"id":"q09","query":"找个会玩桌游的搭子","tags":["semantic-paraphrase","multi-match"],"candidates":2,"guard":2,"causes":["fabricated_number","fabricated_number"]},{"id":"q10","query":"想找人教我游泳","tags":["no-match","must-be-empty"],"candidates":5,"guard":1,"causes":["distance_leak"]},{"id":"q11","query":"周末想找个能一起流汗的搭子","tags":["hard","no-category-word","multi-match"],"candidates":5,"guard":4,"causes":["fabricated_number","fabricated_number","fabricated_number","fabricated_number"]},{"id":"q12","query":"下班后想找点事做","tags":["hard","implicit-constraint","tag-match"],"candidates":7,"guard":7,"causes":["fabricated_number","fabricated_number","fabricated_number","fabricated_number","fabricated_number","fabricated_number","fabricated_number"]},{"id":"q13","query":"晚上打球，人均不超过三十","tags":["hard","chinese-numeral","budget"],"candidates":3,"guard":3,"causes":["fabricated_number","fabricated_number","fabricated_number"]},{"id":"q14","query":"一百块以内的饭局","tags":["hard","chinese-numeral","budget","category"],"candidates":3,"guard":2,"causes":["fabricated_number","fabricated_number"]},{"id":"q15","query":"有没有便宜点的运动活动","tags":["hard","vague-quantifier","multi-constraint"],"candidates":5,"guard":1,"causes":["distance_leak"]},{"id":"q16","query":"刚打完球，想找个地方坐着歇会儿","tags":["hard","implicit-constraint","multi-match"],"candidates":1,"guard":1,"causes":["fabricated_number"]},{"id":"q17","query":"周末白天能去外面跑跑跳跳的","tags":["hard","time-constraint","multi-match"],"candidates":1,"guard":0,"causes":[]},{"id":"q18","query":"想找人一起去滴水湖","tags":["hard","exact-entity","no-category-word"],"candidates":2,"guard":0,"causes":[]},{"id":"q19","query":"西岸美术馆最近有什么展","tags":["hard","exact-entity"],"candidates":1,"guard":1,"causes":["fabricated_number"]},{"id":"q20","query":"想找人一起出片","tags":["hard","semantic-paraphrase","multi-match"],"candidates":1,"guard":0,"causes":[]},{"id":"q21","query":"周末下午，静安，人均一百以内，想找人一起吃饭","tags":["hard","multi-constraint","chinese-numeral"],"candidates":1,"guard":1,"causes":["fabricated_number"]},{"id":"q22","query":"想找人一起滑雪","tags":["hard","no-match","must-be-empty"],"candidates":5,"guard":4,"causes":["fabricated_number","fabricated_number","fabricated_number","fabricated_number"]},{"id":"q23","query":"周末想找人一起去爬山","tags":["hard","semantic-paraphrase","near-synonym"],"candidates":5,"guard":4,"causes":["fabricated_number","fabricated_number","fabricated_number","fabricated_number"]},{"id":"q25","query":"想找人一起去看展","tags":["hard","semantic-paraphrase"],"candidates":1,"guard":0,"causes":[]}]}],"claims":{"bySource":{"user_stated_budget":5,"scheduled_month":33,"start_hour_24h":9,"start_hour_12h":2,"scheduled_day_of_month":1},"total":50,"labels":{"scheduled_month":"候选的月份","start_hour_24h":"候选的开始时刻（24h）","start_hour_12h":"候选的开始时刻（12h）","scheduled_day_of_month":"候选的日期（日）","user_stated_budget":"用户原话里的预算","unexplained":"查无出处"},"list":[{"activityId":"00000000-0000-4000-8000-000000000001","title":"周六滨江羽毛球新手局","claim":50,"source":"user_stated_budget","scheduledAtLocal":"2026-11-21T09:00","feeYuan":40,"enrolled":5},{"activityId":"00000000-0000-4000-8000-000000000008","title":"静安寺手冲咖啡局","claim":11,"source":"scheduled_month","scheduledAtLocal":"2026-11-22T14:00","feeYuan":45,"enrolled":2},{"activityId":"00000000-0000-4000-8000-000000000003","title":"徐汇滨江夜跑 5km","claim":20,"source":"start_hour_24h","scheduledAtLocal":"2026-11-22T20:00","feeYuan":0,"enrolled":4},{"activityId":"00000000-0000-4000-8000-000000000005","title":"静安飞盘夜场","claim":19,"source":"start_hour_24h","scheduledAtLocal":"2026-11-25T19:00","feeYuan":20,"enrolled":9},{"activityId":"00000000-0000-4000-8000-000000000002","title":"五角场篮球半场","claim":19,"source":"start_hour_24h","scheduledAtLocal":"2026-11-23T19:00","feeYuan":15,"enrolled":7},{"activityId":"00000000-0000-4000-8000-000000000013","title":"西岸美术馆看展","claim":11,"source":"scheduled_month","scheduledAtLocal":"2026-11-21T14:00","feeYuan":60,"enrolled":3},{"activityId":"00000000-0000-4000-8000-000000000007","title":"徐家汇火锅局","claim":100,"source":"user_stated_budget","scheduledAtLocal":"2026-11-24T18:00","feeYuan":70,"enrolled":5},{"activityId":"00000000-0000-4000-8000-000000000009","title":"虹口烧烤局","claim":11,"source":"scheduled_month","scheduledAtLocal":"2026-11-25T18:00","feeYuan":75,"enrolled":6},{"activityId":"00000000-0000-4000-8000-000000000006","title":"新天地小酒馆探店","claim":100,"source":"user_stated_budget","scheduledAtLocal":"2026-11-23T19:00","feeYuan":128,"enrolled":8},{"activityId":"00000000-0000-4000-8000-000000000008","title":"静安寺手冲咖啡局","claim":11,"source":"scheduled_month","scheduledAtLocal":"2026-11-22T14:00","feeYuan":45,"enrolled":2},{"activityId":"00000000-0000-4000-8000-000000000011","title":"滴水湖露营","claim":12,"source":"scheduled_month","scheduledAtLocal":"2026-12-01T14:00","feeYuan":80,"enrolled":3},{"activityId":"00000000-0000-4000-8000-000000000010","title":"共青森林公园徒步","claim":11,"source":"scheduled_month","scheduledAtLocal":"2026-11-29T09:00","feeYuan":0,"enrolled":7},{"activityId":"00000000-0000-4000-8000-000000000012","title":"苏州河 city walk","claim":11,"source":"scheduled_month","scheduledAtLocal":"2026-11-26T15:00","feeYuan":0,"enrolled":6},{"activityId":"00000000-0000-4000-8000-000000000017","title":"城市漫游：老建筑打卡","claim":11,"source":"scheduled_month","scheduledAtLocal":"2026-11-26T15:00","feeYuan":0,"enrolled":2},{"activityId":"00000000-0000-4000-8000-000000000004","title":"浦东世纪公园骑行","claim":11,"source":"scheduled_month","scheduledAtLocal":"2026-11-24T08:00","feeYuan":30,"enrolled":6},{"activityId":"00000000-0000-4000-8000-000000000002","title":"五角场篮球半场","claim":11,"source":"scheduled_month","scheduledAtLocal":"2026-11-23T19:00","feeYuan":15,"enrolled":7},{"activityId":"00000000-0000-4000-8000-000000000012","title":"苏州河 city walk","claim":11,"source":"scheduled_month","scheduledAtLocal":"2026-11-26T15:00","feeYuan":0,"enrolled":6},{"activityId":"00000000-0000-4000-8000-000000000017","title":"城市漫游：老建筑打卡","claim":11,"source":"scheduled_month","scheduledAtLocal":"2026-11-26T15:00","feeYuan":0,"enrolled":2},{"activityId":"00000000-0000-4000-8000-000000000010","title":"共青森林公园徒步","claim":11,"source":"scheduled_month","scheduledAtLocal":"2026-11-29T09:00","feeYuan":0,"enrolled":7},{"activityId":"00000000-0000-4000-8000-000000000011","title":"滴水湖露营","claim":12,"source":"scheduled_month","scheduledAtLocal":"2026-12-01T14:00","feeYuan":80,"enrolled":3},{"activityId":"00000000-0000-4000-8000-000000000004","title":"浦东世纪公园骑行","claim":11,"source":"scheduled_month","scheduledAtLocal":"2026-11-24T08:00","feeYuan":30,"enrolled":6},{"activityId":"00000000-0000-4000-8000-000000000015","title":"徐家汇桌游夜","claim":11,"source":"scheduled_month","scheduledAtLocal":"2026-11-25T19:00","feeYuan":50,"enrolled":3},{"activityId":"00000000-0000-4000-8000-000000000014","title":"静安剧本杀","claim":11,"source":"scheduled_month","scheduledAtLocal":"2026-11-23T13:00","feeYuan":90,"enrolled":4},{"activityId":"00000000-0000-4000-8000-000000000001","title":"周六滨江羽毛球新手局","claim":9,"source":"start_hour_24h","scheduledAtLocal":"2026-11-21T09:00","feeYuan":40,"enrolled":5},{"activityId":"00000000-0000-4000-8000-000000000005","title":"静安飞盘夜场","claim":7,"source":"start_hour_12h","scheduledAtLocal":"2026-11-25T19:00","feeYuan":20,"enrolled":9},{"activityId":"00000000-0000-4000-8000-000000000003","title":"徐汇滨江夜跑 5km","claim":8,"source":"start_hour_12h","scheduledAtLocal":"2026-11-22T20:00","feeYuan":0,"enrolled":4},{"activityId":"00000000-0000-4000-8000-000000000004","title":"浦东世纪公园骑行","claim":8,"source":"start_hour_24h","scheduledAtLocal":"2026-11-24T08:00","feeYuan":30,"enrolled":6},{"activityId":"00000000-0000-4000-8000-000000000009","title":"虹口烧烤局","claim":11,"source":"scheduled_month","scheduledAtLocal":"2026-11-25T18:00","feeYuan":75,"enrolled":6},{"activityId":"00000000-0000-4000-8000-000000000005","title":"静安飞盘夜场","claim":11,"source":"scheduled_month","scheduledAtLocal":"2026-11-25T19:00","feeYuan":20,"enrolled":9},{"activityId":"00000000-0000-4000-8000-000000000006","title":"新天地小酒馆探店","claim":11,"source":"scheduled_month","scheduledAtLocal":"2026-11-23T19:00","feeYuan":128,"enrolled":8},{"activityId":"00000000-0000-4000-8000-000000000003","title":"徐汇滨江夜跑 5km","claim":11,"source":"scheduled_month","scheduledAtLocal":"2026-11-22T20:00","feeYuan":0,"enrolled":4},{"activityId":"00000000-0000-4000-8000-000000000015","title":"徐家汇桌游夜","claim":11,"source":"scheduled_month","scheduledAtLocal":"2026-11-25T19:00","feeYuan":50,"enrolled":3},{"activityId":"00000000-0000-4000-8000-000000000002","title":"五角场篮球半场","claim":11,"source":"scheduled_month","scheduledAtLocal":"2026-11-23T19:00","feeYuan":15,"enrolled":7},{"activityId":"00000000-0000-4000-8000-000000000007","title":"徐家汇火锅局","claim":11,"source":"scheduled_month","scheduledAtLocal":"2026-11-24T18:00","feeYuan":70,"enrolled":5},{"activityId":"00000000-0000-4000-8000-000000000005","title":"静安飞盘夜场","claim":19,"source":"start_hour_24h","scheduledAtLocal":"2026-11-25T19:00","feeYuan":20,"enrolled":9},{"activityId":"00000000-0000-4000-8000-000000000002","title":"五角场篮球半场","claim":19,"source":"start_hour_24h","scheduledAtLocal":"2026-11-23T19:00","feeYuan":15,"enrolled":7},{"activityId":"00000000-0000-4000-8000-000000000003","title":"徐汇滨江夜跑 5km","claim":20,"source":"start_hour_24h","scheduledAtLocal":"2026-11-22T20:00","feeYuan":0,"enrolled":4},{"activityId":"00000000-0000-4000-8000-000000000007","title":"徐家汇火锅局","claim":100,"source":"user_stated_budget","scheduledAtLocal":"2026-11-24T18:00","feeYuan":70,"enrolled":5},{"activityId":"00000000-0000-4000-8000-000000000008","title":"静安寺手冲咖啡局","claim":14,"source":"start_hour_24h","scheduledAtLocal":"2026-11-22T14:00","feeYuan":45,"enrolled":2},{"activityId":"00000000-0000-4000-8000-000000000017","title":"城市漫游：老建筑打卡","claim":26,"source":"scheduled_day_of_month","scheduledAtLocal":"2026-11-26T15:00","feeYuan":0,"enrolled":2},{"activityId":"00000000-0000-4000-8000-000000000013","title":"西岸美术馆看展","claim":11,"source":"scheduled_month","scheduledAtLocal":"2026-11-21T14:00","feeYuan":60,"enrolled":3},{"activityId":"00000000-0000-4000-8000-000000000008","title":"静安寺手冲咖啡局","claim":100,"source":"user_stated_budget","scheduledAtLocal":"2026-11-22T14:00","feeYuan":45,"enrolled":2},{"activityId":"00000000-0000-4000-8000-000000000005","title":"静安飞盘夜场","claim":11,"source":"scheduled_month","scheduledAtLocal":"2026-11-25T19:00","feeYuan":20,"enrolled":9},{"activityId":"00000000-0000-4000-8000-000000000001","title":"周六滨江羽毛球新手局","claim":11,"source":"scheduled_month","scheduledAtLocal":"2026-11-21T09:00","feeYuan":40,"enrolled":5},{"activityId":"00000000-0000-4000-8000-000000000003","title":"徐汇滨江夜跑 5km","claim":11,"source":"scheduled_month","scheduledAtLocal":"2026-11-22T20:00","feeYuan":0,"enrolled":4},{"activityId":"00000000-0000-4000-8000-000000000002","title":"五角场篮球半场","claim":11,"source":"scheduled_month","scheduledAtLocal":"2026-11-23T19:00","feeYuan":15,"enrolled":7},{"activityId":"00000000-0000-4000-8000-000000000011","title":"滴水湖露营","claim":12,"source":"scheduled_month","scheduledAtLocal":"2026-12-01T14:00","feeYuan":80,"enrolled":3},{"activityId":"00000000-0000-4000-8000-000000000012","title":"苏州河 city walk","claim":11,"source":"scheduled_month","scheduledAtLocal":"2026-11-26T15:00","feeYuan":0,"enrolled":6},{"activityId":"00000000-0000-4000-8000-000000000004","title":"浦东世纪公园骑行","claim":11,"source":"scheduled_month","scheduledAtLocal":"2026-11-24T08:00","feeYuan":30,"enrolled":6},{"activityId":"00000000-0000-4000-8000-000000000017","title":"城市漫游：老建筑打卡","claim":11,"source":"scheduled_month","scheduledAtLocal":"2026-11-26T15:00","feeYuan":0,"enrolled":2}]}};
+const tip = document.getElementById("tip");
+function showTip(evt, html) {
+  tip.innerHTML = html;
+  tip.classList.add("on");
+  const r = tip.getBoundingClientRect();
+  let x = evt.clientX + 14, y = evt.clientY + 14;
+  if (x + r.width > innerWidth - 8) x = evt.clientX - r.width - 14;
+  if (y + r.height > innerHeight - 8) y = evt.clientY - r.height - 14;
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+}
+function hideTip() { tip.classList.remove("on"); }
+
+/* ── 概览 ─────────────────────────────────────────────────────────── */
+const m = DATA.meta;
+document.getElementById("subtitle").textContent =
+  m.date + " · 模型 " + m.model + " · 评测集 " + m.queries + " 条 query / 候选活动 " + m.activities + " 条 · 三次采样";
+
+const b = DATA.llmBand;
+const tiles = [
+  { label: "规则版 Recall@10（hybrid-all）", value: DATA.rules["hybrid-all"].recall.toFixed(3),
+    foot: "与 2026-11-13 旧基线逐位相同" },
+  { label: "LLM 版 Recall@10（区间）",
+    value: b.recall.min.toFixed(3) + "–" + b.recall.max.toFixed(3),
+    foot: "3 次采样（LLM 非确定性）" },
+  { label: "守卫拦截率（degraded 主口径）", value: "67.9–73.1%",
+    foot: "3 次采样；用户看到的理由多为规则文案" },
+  { label: "真·编造的数字", value: "0", unit: " 条",
+    foot: "被挡的数字全部来自候选数据或用户原话" },
+];
+document.getElementById("tiles").innerHTML = tiles.map(t =>
+  '<div class="tile"><div class="label">' + t.label + '</div><div class="value">' + t.value +
+  (t.unit ? '<span class="unit">' + t.unit + '</span>' : '') +
+  '</div><div class="foot">' + t.foot + '</div></div>'
+).join("");
+
+/* ── 分组条形图 ───────────────────────────────────────────────────── */
+function groupedChart(el, opts) {
+  const groups = opts.groups, series = opts.series;
+  const W = 420, H = 210, padL = 34, padR = 10, padT = 12, padB = 46;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+  const max = opts.max ?? Math.max(...groups.flatMap(g => series.map(s => s.values[g.key]))) * 1.18;
+  const inner = plotW / groups.length;
+  const barW = Math.min(30, (inner - 10) / series.length - 3);
+  const fmt = opts.fmt ?? (v => v.toFixed(2));
+  const y = v => padT + plotH - (v / max) * plotH;
+  let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + opts.aria + '">';
+  // 网格 + 刻度
+  for (let i = 0; i <= 4; i++) {
+    const val = (max / 4) * i, yy = y(val);
+    svg += '<line x1="' + padL + '" y1="' + yy + '" x2="' + (W - padR) + '" y2="' + yy +
+      '" stroke="var(--grid)" stroke-width="1"/>';
+    svg += '<text class="tick" x="' + (padL - 6) + '" y="' + (yy + 3.5) + '" text-anchor="end">' + val.toFixed(2) + '</text>';
+  }
+  groups.forEach((g, gi) => {
+    const gx = padL + inner * gi + (inner - (barW * series.length + 2 * (series.length - 1))) / 2;
+    series.forEach((s, si) => {
+      const v = s.values[g.key];
+      const bx = gx + si * (barW + 2);
+      const h = Math.max(0, plotH - (y(v) - padT));
+      // tooltip 由系列自己给（不解析字符串 —— 之前就是解析字符串出的错）
+      svg += '<rect x="' + bx + '" y="' + y(v) + '" width="' + barW + '" height="' + h +
+        '" rx="4" fill="var(' + s.color + ')" data-tip="' +
+        esc(s.tip ? s.tip(g.key, v) : s.name + ' · ' + g.label + '：' + v.toFixed(3)) + '"/>';
+      // 数值标签放在柱子里面（白字）—— 放外面时两根等高的柱子标签会叠在一起。
+      // 标签只给到两位小数：三位小数时标签宽度接近柱宽，相邻两根会贴到一起；
+      // 精确值在悬浮提示与下方表格里。
+      if (h >= 16) {
+        svg += '<text class="inlabel" x="' + (bx + barW / 2) + '" y="' + (y(v) + 11) +
+          '" text-anchor="middle">' + fmt(v) + '</text>';
+      } else {
+        svg += '<text class="vlabel" x="' + (bx + barW / 2) + '" y="' + (y(v) - 4) +
+          '" text-anchor="middle">' + fmt(v) + '</text>';
+      }
+    });
+    svg += '<text class="axis-title" x="' + (padL + inner * gi + inner / 2) + '" y="' + (H - padB + 16) +
+      '" text-anchor="middle">' + esc(g.short) + '</text>';
+  });
+  svg += '<line x1="' + padL + '" y1="' + (padT + plotH) + '" x2="' + (W - padR) + '" y2="' + (padT + plotH) +
+    '" stroke="var(--axis)" stroke-width="1"/>';
+  svg += '</svg>';
+  el.innerHTML = svg;
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+/* LLM 版有三次采样 —— 画「规则版」与「LLM 版采样中位」两根条，
+   区间在 tooltip 里给出。 */
+function median(vals) { const s = [...vals].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; }
+const llmMed = {}, llmMin = {}, llmMax = {};
+for (const key of DATA.strategies.map(s => s.key)) {
+  const vals = DATA.llm.map(l => l[key]);
+  llmMed[key] = {}; llmMin[key] = {}; llmMax[key] = {};
+  for (const metric of ["recall", "mrr", "ndcg"]) {
+    llmMed[key][metric] = median(vals.map(v => v[metric]));
+    llmMin[key][metric] = Math.min(...vals.map(v => v[metric]));
+    llmMax[key][metric] = Math.max(...vals.map(v => v[metric]));
+  }
+}
+
+const legend = document.getElementById("legend");
+legend.innerHTML =
+  '<span><i class="swatch" style="background:var(--series-1)"></i>规则版意图（与旧基线同口径）</span>' +
+  '<span><i class="swatch" style="background:var(--series-2)"></i>LLM 版意图（3 次采样的中位）</span>';
+
+const charts = document.getElementById("charts");
+const metrics = [
+  { key: "recall", title: "Recall@10", sub: "期望被召回的活动中，有多少出现在前 10 条" },
+  { key: "mrr", title: "MRR", sub: "第一个正确结果排名的倒数，取平均" },
+  { key: "ndcg", title: "NDCG@10", sub: "整体排序质量，越靠前权重越高" },
+];
+
+metrics.forEach(mt => {
+  // 每个指标一张卡 —— 并排三张小图，指标之间可直接对比
+  const card = document.createElement("div");
+  card.className = "card";
+  card.innerHTML = '<div class="chart-title">' + mt.title + '</div><div class="chart-sub">' + mt.sub + '</div>';
+  charts.appendChild(card);
+  const holder = document.createElement("div");
+  card.appendChild(holder);
+  groupedChart(holder, {
+    aria: mt.title,
+    metric: mt.key,
+    groups: DATA.strategies.map(s => ({ key: s.key, label: s.label, short: s.key === "hybrid-all" ? "混合 all" : s.key === "hybrid-structured-sparse" ? "混合 sparse+结构" : s.key === "structured" ? "结构" : s.key === "sparse" ? "稀疏" : "稠密" })),
+    series: [
+      {
+        name: "规则版",
+        color: "--series-1",
+        values: Object.fromEntries(DATA.strategies.map(s => [s.key, DATA.rules[s.key][mt.key]])),
+        tip: (key, v) => "规则版 · " + key + "：" + v.toFixed(3) + "（与旧基线同口径）",
+      },
+      {
+        name: "LLM 版",
+        color: "--series-2",
+        values: Object.fromEntries(DATA.strategies.map(s => [s.key, llmMed[s.key][mt.key]])),
+        tip: (key, v) =>
+          "LLM 版 · " + key + "：" + llmMin[key][mt.key].toFixed(3) + "–" +
+          llmMax[key][mt.key].toFixed(3) + "（3 次采样，中位 " + v.toFixed(3) + "）",
+      },
+    ],
+  });
+});
+
+document.getElementById("chart-note").textContent =
+  "混合 all 是线上口径（sparse + dense + 结构约束 + 无解闸门）：规则版 Recall@10 0.888、LLM 版 0.760–0.800。" +
+  "LLM 版把语义类用例做对了，却会「多抽一个约束」把正确答案筛掉，并在无解用例上绕过无解闸门。";
+
+/* ── 逐用例表 ─────────────────────────────────────────────────────── */
+const filters = [
+  { key: "all", label: "全部" },
+  { key: "llm_better", label: "LLM 版更好" },
+  { key: "rules_better", label: "规则版更好" },
+  { key: "same", label: "持平" },
+  { key: "nomatch", label: "无解类" },
+];
+let active = "all";
+const filterBar = document.getElementById("filters");
+filterBar.innerHTML = filters.map(f =>
+  '<button class="btn" data-f="' + f.key + '" aria-pressed="' + (f.key === active) + '">' + f.label + '</button>'
+).join("");
+filterBar.addEventListener("click", e => {
+  const b = e.target.closest("button[data-f]");
+  if (!b) return;
+  active = b.dataset.f;
+  filterBar.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.f === active)));
+  renderCases();
+});
+
+function topList(items) {
+  if (!items.length) return '<span class="note">（空）</span>';
+  return '<ul class="top-list">' + items.map(it =>
+    '<li>' + (it.ok ? '<span class="mark-ok">✓</span> ' : '<span class="mark-no">✕</span> ') + esc(it.title) + '</li>'
+  ).join("") + '</ul>';
+}
+function verdictCell(v, isNoMatch) {
+  if (isNoMatch) return '<span class="pill warn"><i class="dot"></i>无解类 · 看误召回</span>';
+  if (v === "llm_better") return '<span class="pill good"><i class="dot"></i>LLM 版更好</span>';
+  if (v === "rules_better") return '<span class="pill bad"><i class="dot"></i>规则版更好</span>';
+  return '<span class="pill flat"><i class="dot"></i>持平</span>';
+}
+function renderCases() {
+  const rows = DATA.cases.filter(c => {
+    if (active === "nomatch") return c.expectedCount === 0;
+    if (active === "all") return true;
+    return c.verdict === active;
+  });
+  document.getElementById("cases").innerHTML = rows.map(c => {
+    const isNoMatch = c.expectedCount === 0;
+    const llmHits = c.llm.hits.join(" / ");
+    const llmCell = isNoMatch
+      ? '<span class="hits">误召回 ' + c.rules.fp + ' → ' + c.llm.top.length + '</span>'
+      : '<span class="hits">' + llmHits + '</span>';
+    return '<tr>' +
+      '<td class="q"><span class="qid">' + c.id + '</span><div>' + esc(c.query) + '</div>' +
+        '<div class="tagrow">' + c.tags.map(t => '<span class="tag">' + esc(t) + '</span>').join("") + '</div></td>' +
+      '<td>' + (isNoMatch ? '<span class="note">应为空</span>' : c.expectedCount + ' 条') +
+        (isNoMatch ? '' : '<div class="note">' + c.expectedTitles.map(esc).join('、') + '</div>') + '</td>' +
+      '<td class="num">' + (isNoMatch ? c.rules.fp + ' 误召回' : c.rules.hits + ' / ' + c.expectedCount) + '</td>' +
+      '<td class="num">' + llmCell + '</td>' +
+      '<td>' + verdictCell(c.verdict, isNoMatch) + '</td>' +
+      '<td>' + topList(c.rules.top) + '</td>' +
+      '<td>' + topList(c.llm.top) + '</td>' +
+    '</tr>';
+  }).join("");
+}
+renderCases();
+
+/* ── degraded 率图 ────────────────────────────────────────────────── */
+const degChart = document.createElement("div");
+degChart.className = "card";
+// SVG 的 viewBox 是固定的，容器越宽字就越大 —— 单卡独占一行时把它限宽，
+// 免得整张图被放大两倍多。
+degChart.style.maxWidth = "560px";
+degChart.innerHTML = '<div class="chart-title">守卫拦截率 vs 整批降级率</div>' +
+  '<div class="chart-sub">三次采样。「守卫拦截率」按候选算，「整批降级率」按请求算（响应里 degraded=true）。</div>' +
+  '<div class="legend"><span><i class="swatch" style="background:var(--series-2)"></i>守卫拦截率</span>' +
+  '<span><i class="swatch" style="background:var(--series-1)"></i>整批降级率</span></div>';
+document.getElementById("deg-charts").appendChild(degChart);
+const degHolder = document.createElement("div");
+degChart.appendChild(degHolder);
+groupedChart(degHolder, {
+  aria: "degraded 率三次采样",
+  max: 1,
+  fmt: v => (v * 100).toFixed(1) + "%",
+  groups: DATA.degraded.map((d, i) => ({ key: i, label: "采样 " + (i + 1), short: "采样 " + (i + 1) })),
+  series: [
+    {
+      name: "守卫拦截率",
+      color: "--series-2",
+      values: Object.fromEntries(DATA.degraded.map((d, i) => [i, d.guardBlocked / d.candidates])),
+      tip: (i) => {
+        const d = DATA.degraded[i];
+        return "守卫拦截率 · 采样 " + (i + 1) + "：" + d.guardBlocked + "/" + d.candidates +
+          "（模型写的理由里被挡掉的占比）";
+      },
+    },
+    {
+      name: "整批降级率",
+      color: "--series-1",
+      values: Object.fromEntries(DATA.degraded.map((d, i) => [i, d.degradedQueries / d.nonEmptyQueries])),
+      tip: (i) => {
+        const d = DATA.degraded[i];
+        return "整批降级率 · 采样 " + (i + 1) + "：" + d.degradedQueries + "/" + d.nonEmptyQueries +
+          "（响应里 degraded=true 的请求）";
+      },
+    },
+  ],
+});
+
+/* 数字来源条形图 */
+const claimHolder = document.getElementById("claim-chart");
+// 「真·编造」即使为 0 也要占一行 —— 它的 0 正是结论本身
+const srcs = Object.entries(DATA.claims.bySource).sort((a, b) => b[1] - a[1]);
+if (!srcs.some(([k]) => k === "unexplained")) srcs.push(["unexplained", 0]);
+const cw = 420, ch = 190, cpadL = 96, cpadR = 40, cpadT = 10, cpadB = 26;
+const cplotW = cw - cpadL - cpadR, cplotH = ch - cpadT - cpadB;
+const cmax = Math.max(...srcs.map(s => s[1]), 1) * 1.12;
+const crow = cplotH / srcs.length;
+let cs = '<svg viewBox="0 0 ' + cw + ' ' + ch + '" role="img" aria-label="被守卫挡下的数字来源分布">';
+srcs.forEach(([k, v], i) => {
+  const yy = cpadT + crow * i + 5;
+  const bh = crow - 12;
+  const w = (v / cmax) * cplotW;
+  const isUnknown = k === "unexplained";
+  cs += '<text class="vlabel" x="' + (cpadL - 8) + '" y="' + (yy + bh / 2 + 4) + '" text-anchor="end">' +
+    esc(DATA.claims.labels[k] ?? k) + '</text>';
+  cs += '<rect x="' + cpadL + '" y="' + yy + '" width="' + Math.max(w, v > 0 ? 3 : 0) + '" height="' + bh +
+    '" rx="4" fill="var(' + (isUnknown ? "--critical" : "--series-1") + ')" data-tip="' +
+    esc((DATA.claims.labels[k] ?? k) + "：" + v + " 条") + '"/>';
+  cs += '<text class="vlabel" x="' + (cpadL + w + 6) + '" y="' + (yy + bh / 2 + 4) + '">' + v + '</text>';
+});
+cs += '</svg>';
+claimHolder.innerHTML = cs;
+
+document.getElementById("claim-rows").innerHTML = srcs.map(([k, v]) =>
+  '<tr><td>' + esc(DATA.claims.labels[k] ?? k) + '</td><td class="num">' + v + '</td><td class="sub">' +
+  (k === "unexplained" ? '<span class="pill bad"><i class="dot"></i>模型编的数字</span>' : '数字对得上，不是幻觉') +
+  '</td></tr>'
+).join("");
+
+/* degraded 逐用例 */
+const d0 = DATA.degraded[0];
+document.getElementById("deg-cases").innerHTML = d0.perCase.map(c => {
+  const rate = c.guard / c.candidates;
+  return '<tr><td class="qid">' + c.id + '</td><td>' + esc(c.query) + '</td>' +
+    '<td class="num">' + c.candidates + '</td><td class="num">' + c.guard + '</td>' +
+    '<td class="num">' + (rate * 100).toFixed(0) + '%</td>' +
+    '<td class="sub">' + (c.causes.length ? c.causes.join("、") : "—") + '</td></tr>';
+}).join("");
+
+/* ── 悬浮提示 ─────────────────────────────────────────────────────── */
+document.addEventListener("mousemove", e => {
+  const t = e.target.closest("[data-tip]");
+  if (t) showTip(e, t.getAttribute("data-tip")); else hideTip();
+});
+document.addEventListener("mouseleave", hideTip);
+</script>
+</body>
+</html>
