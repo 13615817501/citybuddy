@@ -5,6 +5,14 @@
  *   pnpm --filter @citybuddy/api eval
  *   pnpm --filter @citybuddy/api eval -- --channels=structured,sparse
  *   pnpm --filter @citybuddy/api eval -- --save
+ *   pnpm --filter @citybuddy/api eval -- --intent=llm --save
+ *
+ * **意图提取的口径（--intent=rules|llm，默认 rules）**：
+ *   rules  规则版（`extractIntentByRules`）—— 关键词表 + 正则，不调 AI
+ *   llm    LLM 版（调 AI 服务 `/discovery/intent`，与线上同一条链路）
+ *
+ * 两种口径必须**分别跑、分别标注**：2026-11-12/13 的旧基线是 rules 口径，
+ * 直接拿 llm 口径的数字去比会得出假结论（意图提取换了人，比的却不是同一件事）。
  *
  * 策略定义（与 retrieval.service.ts 的实现一致）：
  *   structured  纯结构过滤（SQL 精确匹配）—— 只有这一路时不做融合，直接按结构命中排
@@ -28,6 +36,11 @@ import { fileURLToPath } from "node:url";
 import { PrismaClient } from "@prisma/client";
 import { RetrievalService } from "../src/modules/discovery/retrieval/retrieval.service";
 import { extractIntentByRules } from "../src/modules/discovery/retrieval/intent";
+import {
+  parseAiIntentResponse,
+  toIntent,
+} from "../src/modules/discovery/ai-contract";
+import { DEFAULT_CITY_CODE } from "../src/common/geo/districts";
 
 // 路径以脚本自身位置推算，不依赖 cwd —— 从仓库根或 apps/api 跑都一样。
 // 注意：本脚本 import 了 TS 模块，必须用 tsx 跑（见 package.json 的 eval 脚本）。
@@ -57,6 +70,114 @@ const districts = [
       .filter(Boolean),
   ),
 ];
+
+// ---------------------------------------------------------------- 意图提取
+
+/**
+ * 意图提取口径。
+ *
+ * `rules` —— 规则版（`extractIntentByRules`）：关键词表 + 正则，不调 AI。
+ * `llm`   —— LLM 版：调 AI 服务 `/discovery/intent`，**与线上同一条链路**
+ *            （同一份 prompt、同一个模型、同一套仲裁规则）。
+ *
+ * 为什么要两种口径各跑一遍：
+ *   旧基线（2026-11-12/13）是 rules 口径。意图提取换了实现（模型层迁移）之后，
+ *   拿 llm 口径的数字直接去比旧基线，比的其实不是同一件事 —— 差异里混着
+ *   「意图提取变强了」和「其它没变」两部分，分不开就只能说假话。
+ *
+ *   所以：两种口径分别跑、分别落盘、分别标注，再各自跟同口径的旧基线比。
+ */
+const INTENT_MODE = argValue("intent") ?? "rules";
+
+/**
+ * 调用间隔（毫秒）—— `--pace=MS`。
+ *
+ * **为什么要限速**：上游模型网关有速率限制，连打 25 次意图提取会被 429 限流，
+ * 而 AI 服务遇到 429 会**自己降级到规则版**（这正是它该做的事）。
+ * 对评测来说，那不是「模型答错了」，是「这条样本根本没走模型」——
+ *   混进 LLM 口径的组里，这组数字就既不是 LLM 的成绩也不是规则版的成绩，
+ *   是两者的加权平均，谁也代表不了。
+ *
+ * 所以：LLM 口径默认限速 2.5 秒一次（`--pace=0` 可关掉，但不建议）。
+ */
+const PACE_MS = Number(argValue("pace") ?? (INTENT_MODE === "llm" ? 2500 : 0));
+
+let lastLlmCallAt = 0;
+
+/** 限速闸：两次模型调用之间至少隔 PACE_MS。 */
+async function throttle() {
+  if (PACE_MS <= 0) return;
+  const wait = PACE_MS - (Date.now() - lastLlmCallAt);
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  lastLlmCallAt = Date.now();
+}
+
+/** 产品定义的 7 类（与 `discovery.service.ts` 传给 AI 服务的白名单一致）。 */
+const INTENT_CATEGORIES = [
+  "sports",
+  "food",
+  "outdoor",
+  "culture",
+  "boardgame",
+  "study",
+  "other",
+];
+
+/**
+ * LLM 版意图提取。
+ *
+ * 返回 `source`（llm / rules）—— AI 服务在模型不可用时会**自己**降级到规则，
+ * 那时候意图其实是规则版的，但这次评测的意图口径仍算 llm，必须标出来，
+ * 否则「LLM 版」这组数字里混着规则版的样本而没人知道。
+ */
+async function extractIntentByLlm(query) {
+  const baseUrl = process.env.AI_SERVICE_URL ?? "http://localhost:8765";
+  const apiKey = process.env.AI_SERVICE_API_KEY ?? "";
+  await throttle();
+  const res = await fetch(`${baseUrl}/api/v1/discovery/intent`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(apiKey ? { "X-API-Key": apiKey } : {}),
+    },
+    body: JSON.stringify({
+      query,
+      known_categories: INTENT_CATEGORIES,
+      known_districts: districts,
+    }),
+  });
+  if (!res.ok) {
+    throw new Error(
+      `ai-service /discovery/intent 返回 ${res.status}（${baseUrl}）—— ` +
+        `LLM 口径的意图提取必须真的走那条链路，测不通就报错，不拿规则版冒充。`,
+    );
+  }
+  const parsed = parseAiIntentResponse(await res.json());
+  return {
+    intent: toIntent(parsed.intent, DEFAULT_CITY_CODE),
+    source: parsed.source,
+    degraded: parsed.degraded,
+  };
+}
+
+/**
+ * 按当前口径提取意图。
+ *
+ * LLM 口径下，**调不通就报错退出**，不静默回落规则版 ——
+ * 「脚本跑通了」不等于「测的是生产路径」：静默回落会让这组数字看着正常，
+ * 实际却是规则版的成绩，标注也就失真了。
+ */
+async function extractIntent(query) {
+  if (INTENT_MODE !== "llm") {
+    return {
+      intent: extractIntentByRules(query, districts),
+      source: "rules",
+      degraded: false,
+    };
+  }
+  const result = await extractIntentByLlm(query);
+  return result;
+}
 
 // ---------------------------------------------------------------- 指标
 
@@ -160,6 +281,13 @@ const STRATEGIES = {
 };
 
 const requested = argValue("channels");
+
+/**
+ * 采样编号（`--sample=N`）—— LLM 口径那条链路不是确定性的，
+ * 单次跑出来的数字没有意义，要连跑几次看**波动区间**。
+ * 带编号落盘，多次采样互不覆盖。
+ */
+const SAMPLE = argValue("sample") ? `s${argValue("sample")}` : "";
 const strategies = requested
   ? Object.fromEntries(
       requested.split(",").map((name) => {
@@ -180,13 +308,39 @@ const queryVectors = needsDense
   ? await embedQueries(QUERIES.map((q) => q.query))
   : [];
 if (needsDense) {
-  console.log(`查询向量：已向量化 ${queryVectors.length} 条 query（dim=${queryVectors[0]?.length ?? 0}）`);
+  console.log(
+    `查询向量：已向量化 ${queryVectors.length} 条 query（dim=${queryVectors[0]?.length ?? 0}）`,
+  );
+}
+
+// 意图先统一提取一次 —— 5 组策略比的是**召回通道**，不是意图提取。
+// 意图一变，所有策略一起变；逐策略重提既慢（LLM 口径要调 5×25 次）又不公平
+//（同一组策略之间甚至可能拿到不同的意图）。
+const intents = [];
+for (const q of QUERIES) {
+  intents.push(await extractIntent(q.query));
+}
+const intentSourceCounts = intents.reduce((acc, i) => {
+  acc[i.source] = (acc[i.source] ?? 0) + 1;
+  return acc;
+}, {});
+console.log(
+  `意图提取口径：${INTENT_MODE}　来源分布：${Object.entries(intentSourceCounts)
+    .map(([k, v]) => `${k}=${v}`)
+    .join(" ")}`,
+);
+if (INTENT_MODE === "llm" && (intentSourceCounts.rules ?? 0) > 0) {
+  console.warn(
+    `⚠️ 有 ${intentSourceCounts.rules} 条用例的意图提取走了**规则降级**（模型不可用/被限流），` +
+      `不是 LLM 的成绩 —— 这组数字是「LLM + 规则」的加权平均，不能当 LLM 基线用。` +
+      `先看限速（--pace）能不能避开上游 429。`,
+  );
 }
 
 for (const [name, spec] of Object.entries(strategies)) {
   const rows = [];
   for (const [index, q] of QUERIES.entries()) {
-    const intent = extractIntentByRules(q.query, districts);
+    const intent = intents[index].intent;
 
     let rankedIds;
     if (spec.filterOnly) {
@@ -207,12 +361,21 @@ for (const [name, spec] of Object.entries(strategies)) {
     }
 
     const metrics = evaluate(rankedIds, q.expectedActivityIds);
-    rows.push({ id: q.id, ...metrics, rankedIds });
+    rows.push({
+      id: q.id,
+      ...metrics,
+      rankedIds,
+      intent,
+      intentSource: intents[index].source,
+      intentDegraded: intents[index].degraded,
+    });
   }
 
   const n = rows.length;
   const avg = (k) => rows.reduce((s, r) => s + r[k], 0) / n;
-  const noMatchCases = QUERIES.filter((q) => q.expectedActivityIds.length === 0);
+  const noMatchCases = QUERIES.filter(
+    (q) => q.expectedActivityIds.length === 0,
+  );
   const noMatchFalsePositive = noMatchCases.reduce((s, q) => {
     const row = rows.find((r) => r.id === q.id);
     return s + (row ? row.falsePositives : 0);
@@ -230,9 +393,13 @@ for (const [name, spec] of Object.entries(strategies)) {
 
 // ---------------------------------------------------------------- 报告
 
-const noMatchCount = QUERIES.filter((q) => !q.expectedActivityIds.length).length;
+const noMatchCount = QUERIES.filter(
+  (q) => !q.expectedActivityIds.length,
+).length;
 
-console.log("\n检索策略对比（评测集 " + QUERIES.length + " 条）\n");
+console.log(
+  `\n检索策略对比（评测集 ${QUERIES.length} 条，意图提取口径：${INTENT_MODE}）\n`,
+);
 console.log(
   "  策略                    Recall@10   MRR     NDCG@10   无解误召回   总误召回",
 );
@@ -267,7 +434,8 @@ for (const [tag, s] of Object.entries(tagStats).sort(
 console.log("\n  无解用例明细:");
 for (const q of QUERIES.filter((x) => x.expectedActivityIds.length === 0)) {
   const parts = Object.entries(perCase).map(
-    ([name, rows]) => `${name}=${rows.find((r) => r.id === q.id)?.falsePositives ?? "?"}`,
+    ([name, rows]) =>
+      `${name}=${rows.find((r) => r.id === q.id)?.falsePositives ?? "?"}`,
   );
   console.log(`    ${q.id} ${q.query.padEnd(18)} ${parts.join("  ")}`);
 }
@@ -277,11 +445,25 @@ if (args.includes("--save")) {
   const stamp = new Date().toISOString().slice(0, 10);
   const dir = join(REPO_ROOT, "evals", "results");
   mkdirSync(dir, { recursive: true });
-  const file = join(dir, `${stamp}-retrieval.json`);
+  // **两种口径落两个文件** —— 名字里必须带口径，否则过两天就分不清
+  // 哪个文件是规则版、哪个是 LLM 版（这正是本轮要避免的混比）。
+  const file = join(
+    dir,
+    INTENT_MODE === "llm"
+      ? `${stamp}-retrieval-llm-intent${SAMPLE ? `-${SAMPLE}` : ""}.json`
+      : `${stamp}-retrieval${SAMPLE ? `-${SAMPLE}` : ""}.json`,
+  );
   writeFileSync(
     file,
     JSON.stringify(
-      { date: stamp, strategies, results, cases: perCase },
+      {
+        date: stamp,
+        intentMode: INTENT_MODE,
+        intentSourceCounts,
+        strategies,
+        results,
+        cases: perCase,
+      },
       null,
       2,
     ),

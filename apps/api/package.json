@@ -18,6 +18,7 @@
     "eval": "tsx scripts/eval-retrieval.mjs",
     "eval:baseline": "tsx scripts/eval-baseline.mjs",
     "eval:check": "tsx scripts/check-eval-queries.mjs",
+    "eval:degraded": "tsx scripts/eval-degraded.mjs",
     "smoke": "node scripts/smoke-discovery.mjs"
   },
   "dependencies": {
