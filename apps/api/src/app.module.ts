@@ -10,6 +10,7 @@ import { ActivityModule } from "./modules/activity/activity.module";
 import { AdminModule } from "./modules/admin/admin.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { DiscoveryModule } from "./modules/discovery/discovery.module";
+import { EmergencyContactModule } from "./modules/emergency-contact/emergency-contact.module";
 import { EnrollmentModule } from "./modules/enrollment/enrollment.module";
 import { HealthModule } from "./modules/health/health.module";
 
@@ -28,6 +29,7 @@ import { HealthModule } from "./modules/health/health.module";
     AuthModule,
     ActivityModule,
     EnrollmentModule,
+    EmergencyContactModule,
     DiscoveryModule,
     AdminModule,
     HealthModule,

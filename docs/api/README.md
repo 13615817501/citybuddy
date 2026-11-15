@@ -45,6 +45,7 @@
 | `WECHAT_AUTH_FAILED`          | 401  | 微信授权凭证无效 / 已过期 / 已用过              |
 | `WECHAT_SERVICE_UNAVAILABLE`  | 503  | 微信授权服务不可用（上游错误或超时）            |
 | `PHONE_IN_USE`                | 422  | 手机号已归属其他账号                            |
+| `EMERGENCY_CONTACT_NOT_FOUND` | 404  | 本人尚未填写紧急联系人                          |
 | `ACTIVITY_NOT_FOUND`          | 404  | 活动不存在或已下架                              |
 | `ACTIVITY_FULL`               | 409  | 名额已满                                        |
 | `ACTIVITY_CANCELLED`          | 409  | 活动已取消                                      |
@@ -79,21 +80,24 @@
 | POST | `/api/v1/enrollments/activities/{id}`  | 报名                                                           | 是   |
 | GET  | `/api/v1/enrollments/mine`             | 我参与的活动                                                   | 是   |
 | GET  | `/api/v1/enrollments/{id}/secret-code` | 查看入场暗号                                                   | 是   |
+| GET  | `/api/v1/emergency-contacts/me`        | 我的紧急联系人（**仅本人可见**，返回明文）                     | 是   |
+| PUT  | `/api/v1/emergency-contacts/me`        | 设置 / 更新我的紧急联系人（加密存储，仅本人可写）              | 是   |
 
 ### B 端（operator / admin）
 
-| 方法     | 路径                                    | 说明                                  |
-| -------- | --------------------------------------- | ------------------------------------- |
-| GET      | `/api/v1/admin/dashboard`               | 看板：日活、发布量、AI 成功率与降级率 |
-| GET      | `/api/v1/admin/activities`              | 活动审核列表                          |
-| POST     | `/api/v1/admin/activities/{id}/offline` | 强制下架                              |
-| GET      | `/api/v1/admin/users`                   | 用户列表                              |
-| POST     | `/api/v1/admin/users/{id}/ban`          | 封禁用户                              |
-| POST     | `/api/v1/admin/users/{id}/credit-score` | 调整信用分                            |
-| GET      | `/api/v1/admin/reports`                 | 举报列表                              |
-| POST     | `/api/v1/admin/reports/{id}/resolve`    | 处理举报                              |
-| GET/POST | `/api/v1/admin/sensitive-words`         | 敏感词库                              |
-| GET      | `/api/v1/admin/ai-debug`                | AI 调试台：意图提取与三路召回打分     |
+| 方法     | 路径                                         | 说明                                  |
+| -------- | -------------------------------------------- | ------------------------------------- |
+| GET      | `/api/v1/admin/dashboard`                    | 看板：日活、发布量、AI 成功率与降级率 |
+| GET      | `/api/v1/admin/activities`                   | 活动审核列表                          |
+| POST     | `/api/v1/admin/activities/{id}/offline`      | 强制下架                              |
+| GET      | `/api/v1/admin/users`                        | 用户列表                              |
+| POST     | `/api/v1/admin/users/{id}/ban`               | 封禁用户                              |
+| POST     | `/api/v1/admin/users/{id}/credit-score`      | 调整信用分                            |
+| GET      | `/api/v1/admin/users/{id}/emergency-contact` | 按用户查询紧急联系人（平台可见）      |
+| GET      | `/api/v1/admin/reports`                      | 举报列表                              |
+| POST     | `/api/v1/admin/reports/{id}/resolve`         | 处理举报                              |
+| GET/POST | `/api/v1/admin/sensitive-words`              | 敏感词库                              |
+| GET      | `/api/v1/admin/ai-debug`                     | AI 调试台：意图提取与三路召回打分     |
 
 ### AI 微服务（apps/ai-service，服务间调用）
 
@@ -102,6 +106,19 @@
 | POST | `/api/v1/discovery`             | 自然语言找局    |
 | POST | `/api/v1/discovery/copywriting` | AI 帮写活动文案 |
 | GET  | `/health`                       | 健康检查        |
+
+## 紧急联系人（加密 + 可见性）
+
+紧急联系人**只对本人与平台可见**（PRD 硬约束）。落到实现上是三件事：
+
+| 层             | 做法                                                                                              |
+| -------------- | ------------------------------------------------------------------------------------------------- |
+| **存储**       | 姓名与电话都是**密文**（`v1.` 前缀）；紧急联系人用自己的 HKDF 子密钥                              |
+| **明文出口**   | 只有两个：`GET /emergency-contacts/me`（本人）、`GET /admin/users/{id}/emergency-contact`（平台） |
+| **报名记录里** | 电话**恒为掩码** `******`；姓名**只在本人视角**返回，其它视角为 `null`                            |
+
+> **报名名单拿不到紧急联系人**：报名记录的映射函数默认不带姓名
+> （安全默认值），所以「按活动列报名人」的接口**不改代码**也看不到它。
 
 ## 封面图直传（对象存储）
 

@@ -28,8 +28,15 @@ export const EnrollmentSchema = z.object({
   userId: z.string().uuid(),
   userNickname: z.string().min(1).max(50),
   status: z.enum(EnrollmentStatus),
-  emergencyContactName: z.string().min(1).max(30),
-  /** 加密存储，不回传明文 */
+  /**
+   * 紧急联系人姓名 —— **仅本人视角返回**，他人视角为 `null`。
+   *
+   * 为什么可空：紧急联系人只对本人与平台可见（`0004b`）。
+   * 报名记录是会被发起人与其他报名者看到的对象，所以姓名默认**不带**
+   * （见 `enrollment.service.ts` 的 `toEnrollment`）。
+   */
+  emergencyContactName: z.string().min(1).max(30).nullable().default(null),
+  /** 加密存储，不回传明文 —— 任何视角都只返回掩码 */
   emergencyContactPhone: z.string().min(1).max(20),
   /** 已勾选《线下活动安全免责协议》的时间 */
   agreementAcceptedAt: z.string(),

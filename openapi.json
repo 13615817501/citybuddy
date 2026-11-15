@@ -485,6 +485,64 @@
         "tags": ["enrollments"]
       }
     },
+    "/emergency-contacts/me": {
+      "get": {
+        "operationId": "EmergencyContactController_mine",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "紧急联系人",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmergencyContactDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "查看我的紧急联系人（仅本人可见）",
+        "tags": ["emergency-contacts"]
+      },
+      "put": {
+        "operationId": "EmergencyContactController_save",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateEmergencyContactDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "保存后的紧急联系人",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmergencyContactDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "设置 / 更新我的紧急联系人（仅本人可写）",
+        "tags": ["emergency-contacts"]
+      }
+    },
     "/discovery": {
       "post": {
         "description": "自然语言描述需求，返回匹配活动与匹配理由；AI 不可用时自动降级为条件筛选。",
@@ -691,6 +749,40 @@
           }
         ],
         "summary": "调整信用分",
+        "tags": ["admin"]
+      }
+    },
+    "/admin/users/{userId}/emergency-contact": {
+      "get": {
+        "operationId": "AdminController_emergencyContact",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "紧急联系人",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmergencyContactDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "按用户查询紧急联系人（平台可见；仅本人与平台可查）",
         "tags": ["admin"]
       }
     },
@@ -1488,7 +1580,8 @@
           },
           "emergencyContactName": {
             "type": "string",
-            "description": "紧急联系人姓名"
+            "nullable": true,
+            "description": "紧急联系人姓名 —— **仅本人视角可见**，其它视角为 null（紧急联系人只对本人与平台可见）"
           },
           "emergencyContactPhone": {
             "type": "string",
@@ -1525,6 +1618,38 @@
           "secretCode",
           "createdAt"
         ]
+      },
+      "EmergencyContactDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "紧急联系人姓名（仅本人与平台可见）"
+          },
+          "phone": {
+            "type": "string",
+            "description": "紧急联系人电话（仅本人与平台可见）"
+          }
+        },
+        "required": ["name", "phone"]
+      },
+      "UpdateEmergencyContactDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 30,
+            "description": "紧急联系人姓名（加密存储）"
+          },
+          "phone": {
+            "type": "string",
+            "minLength": 6,
+            "maxLength": 20,
+            "description": "紧急联系人电话（加密存储）"
+          }
+        },
+        "required": ["name", "phone"]
       },
       "DiscoverDto": {
         "type": "object",

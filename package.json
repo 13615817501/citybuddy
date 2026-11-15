@@ -26,6 +26,7 @@
     "db:studio": "prisma studio --schema apps/api/prisma/schema.prisma",
     "db:seed": "tsx apps/api/prisma/seed.ts",
     "db:backfill-phone": "tsx apps/api/prisma/backfill-phone.ts",
+    "db:backfill-emergency-contact": "tsx apps/api/prisma/backfill-emergency-contact.ts",
     "spec:validate": "node scripts/spec-validate.mjs",
     "plan": "node scripts/plan-status.mjs",
     "test:hooks": "node .claude/hooks/guard-boundaries.test.mjs && node .claude/hooks/format-check.test.mjs",

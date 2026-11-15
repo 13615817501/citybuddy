@@ -4,6 +4,7 @@ import { CoverUploadUrlResponseDto } from "../src/modules/activity/dto/activity.
 import { toActivity } from "../src/modules/activity/activity.service";
 import { EnrollmentDto } from "../src/modules/enrollment/dto/enrollment.dto";
 import { toEnrollment } from "../src/modules/enrollment/enrollment.service";
+import { EmergencyContactDto } from "../src/modules/emergency-contact/dto/emergency-contact.dto";
 import { UserProfileDto } from "../src/modules/auth/dto/user.dto";
 import { toUser } from "../src/modules/auth/user.mapper";
 
@@ -98,6 +99,14 @@ describe("DTO 与实际返回值不漂移", () => {
 
     expect(Object.keys(toEnrollment(row as never)).sort()).toEqual(
       dtoProperties(EnrollmentDto),
+    );
+  });
+
+  it("紧急联系人：返回的字段与 EmergencyContactDto 声明的一致", () => {
+    const contact = { name: "妈妈", phone: "13800138000" };
+
+    expect(Object.keys(contact).sort()).toEqual(
+      dtoProperties(EmergencyContactDto),
     );
   });
 

@@ -79,6 +79,35 @@ export type C01PreferenceTag = keyof typeof C01_PREFERENCE_TAG_MAP;
  * 供 `0008a`（C 端偏好设置页）决定去向 —— 届时若要落库，
  * 需要**新增**一个时间/氛围维度的字段与契约，而不是往 `PreferenceTag` 里塞。
  */
+/**
+ * 紧急联系人 —— 账号级的一处记录（**仅本人与平台可见**）。
+ *
+ * **为什么放在 `user.ts` 而不是报名契约里**：紧急联系人是**账号的属性**，
+ * 它跨报名复用、被本人回读、被平台按用户查询（见 `0004b` 的 design.md D2）。
+ * 报名记录里那份只是**快照**，不是它的家。
+ *
+ * **明文只出现在两个地方**：本人查自己的紧急联系人、平台按用户查。
+ * 其余场合（列表、他人视角）一律不返回 —— 见 `EmergencyContact` 的使用说明。
+ */
+export const EmergencyContactSchema = z.object({
+  /** 紧急联系人姓名 */
+  name: z.string().min(1).max(30),
+  /** 紧急联系人电话 */
+  phone: z.string().min(6).max(20),
+});
+export type EmergencyContact = z.infer<typeof EmergencyContactSchema>;
+
+/**
+ * 设置 / 更新紧急联系人的请求体。
+ *
+ * 与 `EmergencyContactSchema` 同字段，但**单独一个名字** ——
+ * 请求与响应分开命名，跨端调用方不会把「能写」误当成「能读别人的」。
+ */
+export const UpdateEmergencyContactSchema = EmergencyContactSchema;
+export type UpdateEmergencyContact = z.infer<
+  typeof UpdateEmergencyContactSchema
+>;
+
 export const C01_NON_CATEGORY_TAGS = [
   "AA制透明",
   "工作日下班后",

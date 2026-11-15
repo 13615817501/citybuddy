@@ -433,6 +433,17 @@ export interface DiscoveryResultDto {
   intent: DiscoveryIntentDto;
 }
 
+export interface EmergencyContactDto {
+  /**
+   * 紧急联系人姓名（仅本人与平台可见）
+   */
+  name: string;
+  /**
+   * 紧急联系人电话（仅本人与平台可见）
+   */
+  phone: string;
+}
+
 export interface EnrollmentDto {
   /**
    * 报名记录 ID
@@ -455,9 +466,9 @@ export interface EnrollmentDto {
    */
   status: "pending" | "confirmed" | "cancelled" | "attended";
   /**
-   * 紧急联系人姓名
+   * 紧急联系人姓名 —— **仅本人视角可见**，其它视角为 null（紧急联系人只对本人与平台可见）
    */
-  emergencyContactName: string;
+  emergencyContactName: string | null;
   /**
    * 紧急联系人电话 —— **永远返回掩码**，不返回明文
    */
@@ -518,6 +529,17 @@ export interface SecretCodeDto {
    * 暗号类型
    */
   kind: "outfit" | "item" | "action";
+}
+
+export interface UpdateEmergencyContactDto {
+  /**
+   * 紧急联系人姓名（加密存储）
+   */
+  name: string;
+  /**
+   * 紧急联系人电话（加密存储）
+   */
+  phone: string;
 }
 
 export interface UserProfileDto {

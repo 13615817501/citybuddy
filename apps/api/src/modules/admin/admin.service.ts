@@ -1,9 +1,13 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service";
+import { EmergencyContactService } from "../emergency-contact/emergency-contact.service";
 
 @Injectable()
 export class AdminService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly emergencyContacts: EmergencyContactService,
+  ) {}
 
   // ---------------------------------------------------------- 看板
 
@@ -124,6 +128,20 @@ export class AdminService {
     ]);
 
     return { creditScore, reason, userId: updated.id };
+  }
+
+  // ---------------------------------------------------------- 紧急联系人（平台可见）
+
+  /**
+   * 按用户查紧急联系人 —— **平台可见**（design.md D7）。
+   *
+   * 「仅本人与平台可查」里的「平台」这一半就落在这里：
+   * 控制器整类标了 `@Roles("operator", "admin")`，普通用户进不来。
+   *
+   * **审计留痕本期不做** —— 风控台账归 `0007`（见 design.md 的 Non-Goals）。
+   */
+  async emergencyContact(userId: string) {
+    return this.emergencyContacts.forPlatform(userId);
   }
 
   // ---------------------------------------------------------- 举报

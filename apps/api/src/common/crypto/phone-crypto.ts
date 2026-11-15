@@ -1,5 +1,5 @@
 /**
- * 手机号加密与摘要。
+ * 手机号与紧急联系人的加密与摘要。
  *
  * **为什么要「密文 + 摘要」两列**（design.md D1）：
  * AES-GCM 每次加密的密文都不同 —— 同一个手机号两次加密得到两个不同密文。
@@ -19,6 +19,15 @@
  * **密钥怎么管**：一个主密钥（环境变量 `PHONE_ENCRYPTION_KEY`）经 HKDF-SHA256
  * 派生出两个子密钥（加密 / 摘要）—— 同一把密钥干两件事是要避免的。
  * 派生用 Node 内置的 `crypto.hkdfSync`，**零新依赖**。
+ *
+ * **紧急联系人（`0004b`）也用这里**：算法一样，但**用另一组派生参数**
+ * （独立 salt + 独立 info）⇒ 紧急联系人的子密钥与手机号的**完全无关**。
+ * 一处泄露不会连坐另一处（design.md D1）。
+ *
+ * ⚠️ **手机号那组的 salt 与 info 一个字都不能改** ——
+ * 改了 salt，库里所有 `users.phone` 密文都解不开，`phone_hash` 也会全变
+ * （唯一索引与「按手机号查人」一起报废）。新增用途就**新增一组参数**，
+ * 不要把既有参数改成可配置的。
  */
 
 import {
@@ -37,10 +46,18 @@ const IV_BYTES = 12;
 const CIPHER_VERSION = "v1";
 /** HKDF 的盐 —— 可以公开（不是秘密），固定值保证同一主密钥派生出同样的子密钥。 */
 const HKDF_SALT = "citybuddy.phone.v1";
+/**
+ * 紧急联系人域的盐 —— 与手机号域**分开**。
+ *
+ * salt 与 info 一起决定派生出的子密钥：两边都换 ⇒ 两把完全独立的密钥。
+ */
+const HKDF_SALT_EMERGENCY = "citybuddy.emergency.v1";
 
 /** 主密钥 → 子密钥的用途标识。 */
 const KEY_INFO_ENCRYPT = "phone-encrypt";
 const KEY_INFO_HASH = "phone-hash";
+/** 紧急联系人域的用途标识 —— 与手机号域分开。 */
+const KEY_INFO_EMERGENCY_ENCRYPT = "emergency-contact-encrypt";
 
 /**
  * 从 base64 主密钥派生子密钥。
@@ -48,27 +65,36 @@ const KEY_INFO_HASH = "phone-hash";
  * 主密钥长度不足 32 字节直接抛错 —— **不返回半成品**。
  * 上层（envSchema）也会挡一道，这里是第二道。
  */
-function deriveKey(masterKeyBase64: string, info: string): Buffer {
+function deriveKey(
+  masterKeyBase64: string,
+  salt: string,
+  info: string,
+): Buffer {
   const master = Buffer.from(masterKeyBase64, "base64");
   if (master.length < KEY_BYTES) {
     throw new Error(
       `主密钥长度不足：解码后 ${master.length} 字节，至少需要 ${KEY_BYTES} 字节`,
     );
   }
-  return Buffer.from(hkdfSync("sha256", master, HKDF_SALT, info, KEY_BYTES));
+  return Buffer.from(hkdfSync("sha256", master, salt, info, KEY_BYTES));
 }
 
 /**
- * 加密手机号。
+ * 加密的通用内核。
  *
  * 密文格式：`v1.<iv>.<ciphertext>.<authTag>`（各段 base64url）。
  * base64url 的字母表里没有 `.`，所以按 `.` 切分是安全的。
  */
-export function encryptPhone(plain: string, masterKeyBase64: string): string {
+function encryptWith(
+  plain: string,
+  masterKeyBase64: string,
+  salt: string,
+  info: string,
+): string {
   if (!plain) {
     throw new Error("待加密内容为空");
   }
-  const key = deriveKey(masterKeyBase64, KEY_INFO_ENCRYPT);
+  const key = deriveKey(masterKeyBase64, salt, info);
   const iv = randomBytes(IV_BYTES);
   const cipher = createCipheriv("aes-256-gcm", key, iv);
   const ciphertext = Buffer.concat([
@@ -84,18 +110,23 @@ export function encryptPhone(plain: string, masterKeyBase64: string): string {
 }
 
 /**
- * 解密手机号。
+ * 解密的通用内核。
  *
  * 认证标签对不上会抛错（GCM 自带的完整性校验）—— 不吞异常，
  * 也绝不返回半解出来的内容。
  */
-export function decryptPhone(cipher: string, masterKeyBase64: string): string {
+function decryptWith(
+  cipher: string,
+  masterKeyBase64: string,
+  salt: string,
+  info: string,
+): string {
   const parts = cipher.split(".");
   if (parts.length !== 4 || parts[0] !== CIPHER_VERSION) {
     throw new Error("密文格式不正确");
   }
   const [, ivPart, ciphertextPart, tagPart] = parts;
-  const key = deriveKey(masterKeyBase64, KEY_INFO_ENCRYPT);
+  const key = deriveKey(masterKeyBase64, salt, info);
   const decipher = createDecipheriv(
     "aes-256-gcm",
     key,
@@ -109,6 +140,25 @@ export function decryptPhone(cipher: string, masterKeyBase64: string): string {
 }
 
 /**
+ * 加密手机号。
+ *
+ * 密文格式：`v1.<iv>.<ciphertext>.<authTag>`（各段 base64url）。
+ */
+export function encryptPhone(plain: string, masterKeyBase64: string): string {
+  return encryptWith(plain, masterKeyBase64, HKDF_SALT, KEY_INFO_ENCRYPT);
+}
+
+/**
+ * 解密手机号。
+ *
+ * 认证标签对不上会抛错（GCM 自带的完整性校验）—— 不吞异常，
+ * 也绝不返回半解出来的内容。
+ */
+export function decryptPhone(cipher: string, masterKeyBase64: string): string {
+  return decryptWith(cipher, masterKeyBase64, HKDF_SALT, KEY_INFO_ENCRYPT);
+}
+
+/**
  * 手机号的确定性摘要 —— 唯一索引与查用户都靠它。
  *
  * 同一个手机号 + 同一把主密钥 ⇒ 同一个摘要（这正是它能做唯一键的原因）。
@@ -117,11 +167,51 @@ export function hashPhone(plain: string, masterKeyBase64: string): string {
   if (!plain) {
     throw new Error("待摘要内容为空");
   }
-  const key = deriveKey(masterKeyBase64, KEY_INFO_HASH);
+  const key = deriveKey(masterKeyBase64, HKDF_SALT, KEY_INFO_HASH);
   return createHmac("sha256", key).update(plain, "utf8").digest("hex");
+}
+
+/**
+ * 加密紧急联系人（姓名或电话）。
+ *
+ * **与手机号用不同的子密钥** —— 派生参数（salt + info）都不同。
+ * 密文格式与手机号一致（`v1.` 前缀），这样回填脚本能用同一套判断识别「已加密」。
+ */
+export function encryptEmergencyContact(
+  plain: string,
+  masterKeyBase64: string,
+): string {
+  return encryptWith(
+    plain,
+    masterKeyBase64,
+    HKDF_SALT_EMERGENCY,
+    KEY_INFO_EMERGENCY_ENCRYPT,
+  );
+}
+
+/** 解密紧急联系人（姓名或电话）。 */
+export function decryptEmergencyContact(
+  cipher: string,
+  masterKeyBase64: string,
+): string {
+  return decryptWith(
+    cipher,
+    masterKeyBase64,
+    HKDF_SALT_EMERGENCY,
+    KEY_INFO_EMERGENCY_ENCRYPT,
+  );
 }
 
 /** 判断一个值是不是本模块产出的密文（回填脚本据此做到幂等）。 */
 export function isEncryptedPhone(value: string): boolean {
   return value.startsWith(`${CIPHER_VERSION}.`);
+}
+
+/**
+ * 判断一个值是不是密文 —— 手机号与紧急联系人**通用**。
+ *
+ * 两边用的是同一套密文格式（只是密钥不同），所以回填脚本用这一个判断就够。
+ */
+export function isEncryptedSecret(value: string): boolean {
+  return isEncryptedPhone(value);
 }

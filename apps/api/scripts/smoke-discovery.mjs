@@ -19,6 +19,7 @@ import { createHmac } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { PrismaClient } from "@prisma/client";
 
 const BASE =
   process.env.API_BASE_URL ?? "http://localhost:3000/api/v1";
@@ -285,6 +286,9 @@ if (jwtSecret) {
 //
 // 取上传地址 → 直传对象存储 → 带 coverKey 发局 → 读回封面图地址 → 公开地址可访问。
 // 关键点：**文件直传对象存储，不经过业务后端** —— 冒烟脚本自己 PUT。
+//
+// 发局成功后的活动 id 留给第 14 节（紧急联系人要报名才有报名记录）。
+let createdActivityId = null;
 const uploadRes = await post(
   "/activities/cover-upload-url",
   { fileName: "cover.jpg", contentType: "image/jpeg", size: 1024 },
@@ -351,6 +355,10 @@ if (typeof uploadUrl === "string") {
     `coverUrl=${createRes.body?.coverUrl}`,
   );
 
+  if (typeof createRes.body?.id === "string") {
+    createdActivityId = createRes.body.id;
+  }
+
   if (typeof coverUrl === "string") {
     const imgRes = await fetch(coverUrl);
     check("封面图公开地址可访问", imgRes.ok, `status=${imgRes.status}`);
@@ -379,6 +387,164 @@ check(
 );
 check("回访登录更新了资料（昵称）", againUser.nickname === "冒烟搭子改了昵称", `nickname=${againUser.nickname}`);
 
+// ---- 14. 紧急联系人（0004b）：加密落库 + 仅本人与平台可查
+//
+// 这一节打的是**真 HTTP 边界**：
+//   · 本人保存 → 本人回读得到明文；
+//   · 普通用户查平台端点 → 403；
+//   · 平台角色（operator）查得到明文；
+//   · 报名之后**直接查库**，确认两列都是密文。
+// 最后两条是本模块的核心断言 —— 「加密」不能只在文档里成立。
+const EMERGENCY_CONTACT = { name: "冒烟家人", phone: "13800138000" };
+
+const saveContact = await request("/emergency-contacts/me", {
+  method: "PUT",
+  body: JSON.stringify(EMERGENCY_CONTACT),
+  token: wechatToken,
+});
+check(
+  "保存紧急联系人返回 2xx",
+  saveContact.status >= 200 && saveContact.status < 300,
+  `status=${saveContact.status} body=${JSON.stringify(saveContact.body).slice(0, 120)}`,
+);
+check(
+  "保存后回显的是明文",
+  saveContact.body?.name === EMERGENCY_CONTACT.name &&
+    saveContact.body?.phone === EMERGENCY_CONTACT.phone,
+  JSON.stringify(saveContact.body),
+);
+
+const mineContact = await get("/emergency-contacts/me", wechatToken);
+check(
+  "本人回读紧急联系人得到明文",
+  mineContact.body?.phone === EMERGENCY_CONTACT.phone,
+  JSON.stringify(mineContact.body),
+);
+
+const anonContact = await get("/emergency-contacts/me");
+check(
+  "未登录读紧急联系人 → 401",
+  anonContact.status === 401,
+  `status=${anonContact.status}`,
+);
+
+const targetUserId = wechatUser.id;
+const memberPlatform = await get(
+  `/admin/users/${targetUserId}/emergency-contact`,
+  wechatToken,
+);
+check(
+  "普通用户查平台端点 → 403",
+  memberPlatform.status === 403,
+  `status=${memberPlatform.status}`,
+);
+const memberBody = JSON.stringify(memberPlatform.body ?? {});
+check(
+  "403 的响应体不含姓名与电话",
+  !memberBody.includes(EMERGENCY_CONTACT.name) &&
+    !memberBody.includes(EMERGENCY_CONTACT.phone),
+  memberBody.slice(0, 120),
+);
+
+if (jwtSecret) {
+  const now = Math.floor(Date.now() / 1000);
+  const operatorToken = signJwt(
+    { sub: targetUserId, roles: ["operator"], iat: now - 60, exp: now + 900 },
+    jwtSecret,
+  );
+  const platformContact = await get(
+    `/admin/users/${targetUserId}/emergency-contact`,
+    operatorToken,
+  );
+  check(
+    "平台角色查紧急联系人 → 2xx",
+    platformContact.status >= 200 && platformContact.status < 300,
+    `status=${platformContact.status}`,
+  );
+  check(
+    "平台看到的是明文",
+    platformContact.body?.phone === EMERGENCY_CONTACT.phone,
+    JSON.stringify(platformContact.body),
+  );
+} else {
+  check("拿得到 JWT_SECRET（用来造平台令牌）", false, "平台可见性没测到");
+}
+
+// ---- 15. 报名后查库：紧急联系人**落库的是密文**
+//
+// 「加密」这件事不能只在文档里成立 —— 必须真的看一眼数据库。
+if (createdActivityId) {
+  const enrollRes = await post(
+    `/enrollments/activities/${createdActivityId}`,
+    {
+      emergencyContactName: EMERGENCY_CONTACT.name,
+      emergencyContactPhone: EMERGENCY_CONTACT.phone,
+      agreementAccepted: true,
+    },
+    wechatToken,
+  );
+  check(
+    "报名返回 2xx",
+    enrollRes.status >= 200 && enrollRes.status < 300,
+    `status=${enrollRes.status} body=${JSON.stringify(enrollRes.body).slice(0, 160)}`,
+  );
+  check(
+    "报名记录里电话是掩码",
+    enrollRes.body?.emergencyContactPhone === "******",
+    `phone=${enrollRes.body?.emergencyContactPhone}`,
+  );
+  check(
+    "报名记录里姓名是本人视角的明文",
+    enrollRes.body?.emergencyContactName === EMERGENCY_CONTACT.name,
+    `name=${enrollRes.body?.emergencyContactName}`,
+  );
+} else {
+  check("有可报名的活动（冒烟没建出活动，跳过报名检查）", false);
+}
+
+const dbUrl = readRootEnvValue("DATABASE_URL");
+if (dbUrl) {
+  const prisma = new PrismaClient({ datasources: { db: { url: dbUrl } } });
+  try {
+    const rows = await prisma.enrollment.findMany({
+      where: { userId: targetUserId },
+      orderBy: { createdAt: "desc" },
+      take: 1,
+    });
+    const row = rows[0];
+    check(
+      "报名记录里紧急联系人姓名是密文",
+      typeof row?.emergencyContactName === "string" &&
+        row.emergencyContactName.startsWith("v1.") &&
+        !row.emergencyContactName.includes(EMERGENCY_CONTACT.name),
+      `name=${String(row?.emergencyContactName).slice(0, 16)}...`,
+    );
+    check(
+      "报名记录里紧急联系人电话是密文",
+      typeof row?.emergencyContactPhone === "string" &&
+        row.emergencyContactPhone.startsWith("v1.") &&
+        !row.emergencyContactPhone.includes(EMERGENCY_CONTACT.phone),
+      `phone=${String(row?.emergencyContactPhone).slice(0, 16)}...`,
+    );
+
+    const account = await prisma.userEmergencyContact.findUnique({
+      where: { userId: targetUserId },
+    });
+    check(
+      "账号上的紧急联系人也是密文",
+      typeof account?.name === "string" &&
+        account.name.startsWith("v1.") &&
+        typeof account?.phone === "string" &&
+        account.phone.startsWith("v1."),
+      `name=${String(account?.name).slice(0, 16)}...`,
+    );
+  } finally {
+    await prisma.$disconnect();
+  }
+} else {
+  check("拿得到 DATABASE_URL（用来查库验证密文）", false, "落库形态没测到");
+}
+
 console.log("");
 if (failures.length > 0) {
   console.error(`冒烟失败 ${failures.length} 项：`);
@@ -386,5 +552,5 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(
-  "冒烟通过：登录 → AI 找局 → 意图 → 理由 → 鉴权（含坏令牌 401）→ 微信建号 → 偏好与区域落库 → 封面图直传，全链路 OK。",
+  "冒烟通过：登录 → AI 找局 → 意图 → 理由 → 鉴权（含坏令牌 401）→ 微信建号 → 偏好与区域落库 → 封面图直传 → 紧急联系人（加密落库 + 仅本人与平台可查），全链路 OK。",
 );

@@ -1,6 +1,12 @@
 import { Body, Controller, Get, Param, Post, Query } from "@nestjs/common";
-import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
+import {
+  ApiBearerAuth,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from "@nestjs/swagger";
 import { Roles } from "../../common/decorators/roles.decorator";
+import { EmergencyContactDto } from "../emergency-contact/dto/emergency-contact.dto";
 import { AdminService } from "./admin.service";
 
 @ApiTags("admin")
@@ -50,6 +56,15 @@ export class AdminController {
     @Body() body: { delta: number; reason: string },
   ) {
     return this.adminService.adjustCreditScore(id, body.delta, body.reason);
+  }
+
+  @Get("users/:userId/emergency-contact")
+  @ApiOperation({
+    summary: "按用户查询紧急联系人（平台可见；仅本人与平台可查）",
+  })
+  @ApiOkResponse({ description: "紧急联系人", type: EmergencyContactDto })
+  emergencyContact(@Param("userId") userId: string) {
+    return this.adminService.emergencyContact(userId);
   }
 
   @Get("reports")

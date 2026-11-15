@@ -120,6 +120,8 @@ model User {
   enrollments      Enrollment[]
   reports          Report[]     @relation("ReportAuthor")
   matchLogs        MatchLog[]
+  /// 账号级的紧急联系人（一人一条）—— 0004b
+  emergencyContact UserEmergencyContact? @relation("UserEmergencyContact")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -198,9 +200,10 @@ model Enrollment {
   activityId String    @map("activity_id") @db.Uuid
   userId    String     @map("user_id") @db.Uuid
   status    EnrollmentStatus @default(PENDING)
-  /// 紧急联系人
-  emergencyContactName  String @map("emergency_contact_name") @db.VarChar(30)
-  /// 加密存储，不回传明文
+  /// 紧急联系人姓名 —— **密文**（0004b）。
+  /// 列宽 200：30 个中文字 ≈ 90 字节，AES-256-GCM + base64url 后 ≈ 160 字符。
+  emergencyContactName  String @map("emergency_contact_name") @db.VarChar(200)
+  /// 紧急联系人电话 —— **密文**（0004b）。不回传明文。
   emergencyContactPhone String @map("emergency_contact_phone") @db.VarChar(200)
   /// 勾选《线下活动安全免责协议》的时间
   agreementAcceptedAt DateTime @map("agreement_accepted_at")
@@ -218,6 +221,29 @@ model Enrollment {
   @@unique([activityId, userId])
   @@index([userId])
   @@map("enrollments")
+}
+
+/// 账号级的紧急联系人（一人一条）—— 0004b。
+///
+/// **为什么单独一张表，而不是只靠 `enrollments` 的两列**：
+/// 紧急联系人是**账号的属性** —— 它跨报名复用、被本人回读、被平台按用户查询
+/// （design.md D2）。`enrollments` 里那份只是**每次报名的快照**。
+///
+/// **两列都是密文**：姓名与电话都用紧急联系人域的子密钥加密
+/// （与手机号的子密钥分开，见 common/crypto/phone-crypto.ts）。
+model UserEmergencyContact {
+  userId String @id @map("user_id") @db.Uuid
+  /// 紧急联系人姓名（密文）
+  name  String @map("name") @db.VarChar(200)
+  /// 紧急联系人电话（密文）
+  phone String @map("phone") @db.VarChar(200)
+
+  user User @relation("UserEmergencyContact", fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("user_emergency_contacts")
 }
 
 model Report {

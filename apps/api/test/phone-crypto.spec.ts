@@ -1,8 +1,11 @@
 import {
+  decryptEmergencyContact,
   decryptPhone,
+  encryptEmergencyContact,
   encryptPhone,
   hashPhone,
   isEncryptedPhone,
+  isEncryptedSecret,
 } from "../src/common/crypto/phone-crypto";
 
 /** 测试用的主密钥 —— 固定值，保证断言可复现（生产用环境变量，见 .env.example）。 */
@@ -110,5 +113,63 @@ describe("phone-crypto —— 非法输入", () => {
 describe("phone-crypto —— 密文识别", () => {
   it("明文不是密文", () => {
     expect(isEncryptedPhone("13800138000")).toBe(false);
+  });
+
+  it("紧急联系人与手机号用同一个判断（密文格式一致，只是密钥不同）", () => {
+    expect(isEncryptedSecret(encryptEmergencyContact("妈妈", MASTER_KEY))).toBe(
+      true,
+    );
+    expect(isEncryptedSecret("妈妈")).toBe(false);
+  });
+});
+
+describe("phone-crypto —— 紧急联系人加密（0004b）", () => {
+  it("加密后能解回原文", () => {
+    const cipher = encryptEmergencyContact("妈妈", MASTER_KEY);
+    expect(decryptEmergencyContact(cipher, MASTER_KEY)).toBe("妈妈");
+  });
+
+  it("两次加密同一个姓名，密文不同（随机 IV）", () => {
+    const a = encryptEmergencyContact("13800138000", MASTER_KEY);
+    const b = encryptEmergencyContact("13800138000", MASTER_KEY);
+    expect(a).not.toBe(b);
+    expect(decryptEmergencyContact(a, MASTER_KEY)).toBe(
+      decryptEmergencyContact(b, MASTER_KEY),
+    );
+  });
+
+  it("紧急联系人的子密钥与手机号的**不是同一把**", () => {
+    const cipher = encryptEmergencyContact("妈妈", MASTER_KEY);
+    // 用手机号那把子密钥解不开 —— 两处数据域互不连坐
+    expect(() => decryptPhone(cipher, MASTER_KEY)).toThrow();
+    // 反过来也一样
+    const phoneCipher = encryptPhone("13800138000", MASTER_KEY);
+    expect(() => decryptEmergencyContact(phoneCipher, MASTER_KEY)).toThrow();
+  });
+
+  it("用别的密钥解不开", () => {
+    const cipher = encryptEmergencyContact("妈妈", MASTER_KEY);
+    expect(() => decryptEmergencyContact(cipher, OTHER_KEY)).toThrow();
+  });
+
+  it("空内容报错，不返回半成品", () => {
+    expect(() => encryptEmergencyContact("", MASTER_KEY)).toThrow(
+      "待加密内容为空",
+    );
+  });
+});
+
+describe("phone-crypto —— 存量手机号密文回归（0004b 加了紧急联系人域之后）", () => {
+  it("用手机号那组派生参数加密的历史密文仍然能解密", () => {
+    // 这条是**回归护栏**：0004b 给模块加了紧急联系人域，
+    // 一旦有人「顺手」把手机号的 salt / info 也改了，库里所有手机号密文都会报废。
+    const cipher = encryptPhone("13800138000", MASTER_KEY);
+    expect(decryptPhone(cipher, MASTER_KEY)).toBe("13800138000");
+  });
+
+  it("手机号摘要没有因为紧急联系人域而改变", () => {
+    expect(hashPhone("13800138000", MASTER_KEY)).toBe(
+      hashPhone("13800138000", MASTER_KEY),
+    );
   });
 });

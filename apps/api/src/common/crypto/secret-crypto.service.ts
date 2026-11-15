@@ -1,0 +1,60 @@
+import {
+  Injectable,
+  InternalServerErrorException,
+  Logger,
+} from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import {
+  decryptEmergencyContact,
+  encryptEmergencyContact,
+} from "./phone-crypto";
+
+/**
+ * 敏感字段的加密服务 —— **主密钥的持有者**。
+ *
+ * **为什么单独一层**：`phone-crypto.ts` 里的函数是**纯函数**（主密钥由调用方传入），
+ * 这样它可以被回填脚本、单测直接复用；而 Nest 的业务代码需要有人负责
+ * 「从哪拿主密钥」与「密钥缺失时怎么办」—— 这件事只该有一个地方做。
+ *
+ * **不新增环境变量**：沿用 `0004a` 的 `PHONE_ENCRYPTION_KEY`。
+ * 紧急联系人与手机号**用同一把主密钥**，但 HKDF 派生出**不同的子密钥**
+ * （独立 salt + 独立 info，见 `phone-crypto.ts`）⇒ 两个数据域互不连坐。
+ *
+ * **为什么密钥缺失抛 500 而不是 400**：`envSchema` 已经挡了一道（缺失即启动失败），
+ * 这里是兜底 —— 说明配置绕过了校验（比如单测里手动构造了 ConfigService）。
+ * 这种情况对用户来说是「服务暂时不可用」，不是「你的请求有问题」。
+ */
+@Injectable()
+export class SecretCryptoService {
+  private readonly logger = new Logger(SecretCryptoService.name);
+
+  constructor(private readonly config: ConfigService) {}
+
+  /** 加密紧急联系人（姓名或电话）。 */
+  encryptEmergencyContact(plain: string): string {
+    return encryptEmergencyContact(plain, this.key());
+  }
+
+  /** 解密紧急联系人（姓名或电话）。 */
+  decryptEmergencyContact(cipher: string): string {
+    return decryptEmergencyContact(cipher, this.key());
+  }
+
+  /**
+   * 主密钥。
+   *
+   * 缺失即抛错 —— **不返回空串**，否则下游会拿着空密钥「加密成功」，
+   * 写进去的是一串永远解不开的乱码，而且**不报任何错**。
+   */
+  private key(): string {
+    const key = this.config.get<string>("app.phoneEncryptionKey", "");
+    if (!key) {
+      this.logger.error("PHONE_ENCRYPTION_KEY 未配置");
+      throw new InternalServerErrorException({
+        code: "INTERNAL_ERROR",
+        message: "服务暂时不可用，请稍后重试",
+      });
+    }
+    return key;
+  }
+}

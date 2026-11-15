@@ -57,8 +57,12 @@ export class EnrollmentDto {
   })
   status!: string;
 
-  @ApiProperty({ description: "紧急联系人姓名" })
-  emergencyContactName!: string;
+  @ApiProperty({
+    description:
+      "紧急联系人姓名 —— **仅本人视角可见**，其它视角为 null（紧急联系人只对本人与平台可见）",
+    nullable: true,
+  })
+  emergencyContactName!: string | null;
 
   @ApiProperty({
     description: "紧急联系人电话 —— **永远返回掩码**，不返回明文",
