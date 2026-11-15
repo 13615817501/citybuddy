@@ -127,7 +127,10 @@ function checkRequirements(file, content, { requireDeltaHeader }) {
 function validateChange(dir) {
   const id = dir.split(/[\\/]/).pop();
 
-  if (!/^\d{4}-[a-z0-9]+(-[a-z0-9]+)*$/.test(id)) {
+  // 序号允许**一位字母后缀**：四位数字（0003-）+ 可选子模块字母（0004a- / 0005a- / 0010a-）。
+  // 项目的模块 id 本来就带子模块后缀（见 docs/plan/roadmap.md 的模块总表），
+  // 只认四位数字会把它们全判成非法。
+  if (!/^\d{4}[a-z]?-[a-z0-9]+(-[a-z0-9]+)*$/.test(id)) {
     fail(dir, `change id "${id}" 不符合 <四位序号>-<kebab-case> 格式`);
   }
 
