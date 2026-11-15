@@ -62,11 +62,7 @@ def _service(payload: dict | None = None, error: Exception | None = None) -> Rea
 @pytest.mark.asyncio
 async def test_generates_reason_for_candidate() -> None:
     service = _service(
-        payload={
-            "reasons": [
-                {"activity_id": "a1", "reason": "浦东滨江羽毛球新手局，50元符合预算"}
-            ]
-        }
+        payload={"reasons": [{"activity_id": "a1", "reason": "浦东滨江羽毛球新手局，50元符合预算"}]}
     )
 
     result = await service.generate(

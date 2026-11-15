@@ -143,6 +143,4 @@ class EmbeddingService:
                     actual=len(vector),
                     index=index,
                 )
-                raise ValidationError(
-                    f"向量化维度不符：期望 {expected}，实际 {len(vector)}"
-                )
+                raise ValidationError(f"向量化维度不符：期望 {expected}，实际 {len(vector)}")

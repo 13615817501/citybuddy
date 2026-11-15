@@ -9,9 +9,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-ActivityCategory = Literal[
-    "sports", "food", "outdoor", "culture", "boardgame", "study", "other"
-]
+ActivityCategory = Literal["sports", "food", "outdoor", "culture", "boardgame", "study", "other"]
 
 
 class CopywritingRequest(BaseModel):

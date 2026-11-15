@@ -47,9 +47,7 @@ def client() -> TestClient:
 
 def test_intent_endpoint_returns_snake_case_shape(client: TestClient) -> None:
     service = IntentService(  # type: ignore[arg-type]
-        llm=FakeLLM(
-            payload={"categories": ["sports"], "district": "浦东", "budget_cents": 5000}
-        )
+        llm=FakeLLM(payload={"categories": ["sports"], "district": "浦东", "budget_cents": 5000})
     )
     client.app.dependency_overrides[get_intent_service] = lambda: service
 
