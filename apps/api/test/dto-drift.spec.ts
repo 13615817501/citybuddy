@@ -1,5 +1,6 @@
 import { DECORATORS } from "@nestjs/swagger/dist/constants";
 import { ActivityDto } from "../src/modules/activity/dto/activity.dto";
+import { CoverUploadUrlResponseDto } from "../src/modules/activity/dto/activity.dto";
 import { toActivity } from "../src/modules/activity/activity.service";
 import { EnrollmentDto } from "../src/modules/enrollment/dto/enrollment.dto";
 import { toEnrollment } from "../src/modules/enrollment/enrollment.service";
@@ -38,6 +39,7 @@ describe("DTO 与实际返回值不漂移", () => {
       isOfficial: false,
       title: "活动",
       coverUrl: null,
+      coverKey: null,
       description: "",
       category: "SPORTS",
       tags: [],
@@ -50,6 +52,7 @@ describe("DTO 与实际返回值不漂移", () => {
       longitude: 121.47,
       scheduledAt: new Date("2026-12-01T09:00:00Z"),
       durationMinutes: 120,
+      endsAt: new Date("2026-12-01T11:00:00Z"),
       capacity: 10,
       enrolledCount: 3,
       feeMode: "FREE",
@@ -61,6 +64,20 @@ describe("DTO 与实际返回值不漂移", () => {
 
     expect(Object.keys(toActivity(row as never)).sort()).toEqual(
       dtoProperties(ActivityDto),
+    );
+  });
+
+  it("封面图上传地址：返回的字段与 CoverUploadUrlResponseDto 声明的一致", () => {
+    const result = {
+      uploadUrl:
+        "http://localhost:9000/citybuddy/activities/2026/11/x.jpg?sig=abc",
+      coverKey: "activities/2026/11/x.jpg",
+      coverUrl: "http://localhost:9000/citybuddy/activities/2026/11/x.jpg",
+      expiresIn: 900,
+    };
+
+    expect(Object.keys(result).sort()).toEqual(
+      dtoProperties(CoverUploadUrlResponseDto),
     );
   });
 

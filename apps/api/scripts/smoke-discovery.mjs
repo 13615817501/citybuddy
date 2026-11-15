@@ -15,10 +15,51 @@
  *   cd apps/ai-service && uv run uvicorn app.main:app --port 8765
  */
 
+import { createHmac } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
 const BASE =
   process.env.API_BASE_URL ?? "http://localhost:3000/api/v1";
 const PHONE = process.env.SMOKE_PHONE ?? "13800000000";
 const CODE = process.env.SMOKE_CODE ?? "123456";
+
+/**
+ * 从根目录 `.env` 里读一个变量（**只读不打印**）。
+ *
+ * 用途只有一个：造一个**已过期**的令牌 —— 它必须用真密钥签，
+ * 否则测的就不是「过期」而是「签名不对」了。
+ */
+function readRootEnvValue(key) {
+  const here = dirname(fileURLToPath(import.meta.url));
+  for (const candidate of [
+    resolve(here, "../../.env"),
+    resolve(here, "../.env"),
+    resolve(process.cwd(), ".env"),
+    resolve(process.cwd(), "../../.env"),
+  ]) {
+    if (!existsSync(candidate)) continue;
+    for (const line of readFileSync(candidate, "utf8").split("\n")) {
+      const match = line.match(new RegExp(`^${key}\\s*=\\s*(.*)$`));
+      if (!match) continue;
+      return match[1].trim().replace(/^["']|["']$/g, "");
+    }
+  }
+  return undefined;
+}
+
+/** 用 HS256 手工签一个 JWT（与 jsonwebtoken 的输出格式一致）。 */
+function signJwt(payload, secret) {
+  const encode = (obj) =>
+    Buffer.from(JSON.stringify(obj)).toString("base64url");
+  const head = encode({ alg: "HS256", typ: "JWT" });
+  const body = encode(payload);
+  const signature = createHmac("sha256", secret)
+    .update(`${head}.${body}`)
+    .digest("base64url");
+  return `${head}.${body}.${signature}`;
+}
 
 /**
  * 微信授权登录用的开发期 code。
@@ -196,7 +237,127 @@ check(
   JSON.stringify(unauthed.body).slice(0, 120),
 );
 
-// ---- 11. 回访登录不动偏好标签与常住区域（0004a 的关键不变量）
+// ---- 11. 带坏令牌 → 401（技术债⑫）
+//
+// 守卫的 401 有两条腿：**没带令牌**、**带了但令牌无效**。
+// 之前只测了第一条 —— 第二条从来没打过，守卫的 401 分支只走了一半。
+// 这里补两种坏令牌：① 伪造签名 ② 已过期（用真密钥签，exp 在过去）。
+const forgedToken = `${Buffer.from(
+  JSON.stringify({ alg: "HS256", typ: "JWT" }),
+).toString("base64url")}.${Buffer.from(
+  JSON.stringify({ sub: "someone", roles: ["member"] }),
+).toString("base64url")}.not-a-real-signature`;
+const forgedRes = await get("/activities", forgedToken);
+check(
+  "伪造签名的令牌 → 401",
+  forgedRes.status === 401,
+  `status=${forgedRes.status}`,
+);
+check(
+  "坏令牌的 401 响应体不含资源内容",
+  !("items" in (forgedRes.body ?? {})) && !("data" in (forgedRes.body ?? {})),
+  JSON.stringify(forgedRes.body).slice(0, 120),
+);
+
+const jwtSecret = readRootEnvValue("JWT_SECRET");
+check("拿得到 JWT_SECRET（用来造过期令牌）", typeof jwtSecret === "string" && jwtSecret.length > 0);
+if (jwtSecret) {
+  const past = Math.floor(Date.now() / 1000) - 3600;
+  const expiredToken = signJwt(
+    { sub: "someone", roles: ["member"], iat: past - 60, exp: past },
+    jwtSecret,
+  );
+  const expiredRes = await get("/activities", expiredToken);
+  check(
+    "已过期的令牌 → 401",
+    expiredRes.status === 401,
+    `status=${expiredRes.status}`,
+  );
+  check(
+    "过期令牌的 401 响应体不含资源内容",
+    !("items" in (expiredRes.body ?? {})) &&
+      !("data" in (expiredRes.body ?? {})),
+    JSON.stringify(expiredRes.body).slice(0, 120),
+  );
+}
+
+// ---- 12. 封面图全链路（0005a）
+//
+// 取上传地址 → 直传对象存储 → 带 coverKey 发局 → 读回封面图地址 → 公开地址可访问。
+// 关键点：**文件直传对象存储，不经过业务后端** —— 冒烟脚本自己 PUT。
+const uploadRes = await post(
+  "/activities/cover-upload-url",
+  { fileName: "cover.jpg", contentType: "image/jpeg", size: 1024 },
+  wechatToken,
+);
+check(
+  "获取封面图上传地址返回 2xx",
+  uploadRes.status >= 200 && uploadRes.status < 300,
+  `status=${uploadRes.status} body=${JSON.stringify(uploadRes.body).slice(0, 160)}`,
+);
+
+const uploadBody = uploadRes.body ?? {};
+const { uploadUrl, coverKey, coverUrl } = uploadBody;
+check(
+  "返回了对象标识 coverKey",
+  typeof coverKey === "string" && coverKey.startsWith("activities/"),
+  `coverKey=${coverKey}`,
+);
+check(
+  "返回了公开地址 coverUrl",
+  typeof coverUrl === "string" && coverUrl.startsWith("http"),
+  `coverUrl=${coverUrl}`,
+);
+
+if (typeof uploadUrl === "string") {
+  // 签名里带了 Content-Type，所以客户端必须原样带上 —— 这正是「类型限制落在对象存储那一层」
+  const putRes = await fetch(uploadUrl, {
+    method: "PUT",
+    headers: { "Content-Type": "image/jpeg" },
+    body: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46]),
+  });
+  check(
+    "文件直传对象存储成功（不经业务后端）",
+    putRes.ok,
+    `status=${putRes.status}`,
+  );
+
+  const createRes = await post(
+    "/activities",
+    {
+      title: "冒烟封面图",
+      category: "sports",
+      city: "上海",
+      district: "浦东",
+      latitude: 31.23,
+      longitude: 121.47,
+      scheduledAt: new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString(),
+      durationMinutes: 120,
+      capacity: 8,
+      feeMode: "free",
+      coverKey,
+    },
+    wechatToken,
+  );
+  check(
+    "带 coverKey 发局成功",
+    createRes.status >= 200 && createRes.status < 300,
+    `status=${createRes.status} body=${JSON.stringify(createRes.body).slice(0, 160)}`,
+  );
+  check(
+    "活动读回了封面图地址",
+    typeof createRes.body?.coverUrl === "string" &&
+      createRes.body.coverUrl.includes(coverKey),
+    `coverUrl=${createRes.body?.coverUrl}`,
+  );
+
+  if (typeof coverUrl === "string") {
+    const imgRes = await fetch(coverUrl);
+    check("封面图公开地址可访问", imgRes.ok, `status=${imgRes.status}`);
+  }
+}
+
+// ---- 13. 回访登录不动偏好标签与常住区域（0004a 的关键不变量）
 const again = await post("/auth/login/wechat", {
   code: WECHAT_CODE,
   nickname: "冒烟搭子改了昵称",
@@ -225,5 +386,5 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(
-  "冒烟通过：登录 → AI 找局 → 意图 → 理由 → 鉴权 → 微信建号 → 偏好与区域落库，全链路 OK。",
+  "冒烟通过：登录 → AI 找局 → 意图 → 理由 → 鉴权（含坏令牌 401）→ 微信建号 → 偏好与区域落库 → 封面图直传，全链路 OK。",
 );

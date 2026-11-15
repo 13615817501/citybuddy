@@ -4,6 +4,7 @@ import {
   type ActivityRow,
 } from "../src/modules/activity/activity.repository";
 import { ActivityService } from "../src/modules/activity/activity.service";
+import { StorageService } from "../src/modules/storage/storage.service";
 import {
   EMBEDDING_DIM,
   EmbeddingService,
@@ -229,6 +230,7 @@ describe("ActivityService 发布后触发向量化", () => {
     isOfficial: false,
     title: "周末爬山",
     coverUrl: null,
+    coverKey: null,
     description: "轻松路线",
     category: "OUTDOOR",
     tags: ["爬山"],
@@ -239,6 +241,7 @@ describe("ActivityService 发布后触发向量化", () => {
     longitude: 121.47,
     scheduledAt: new Date(Date.now() + 3600_000),
     durationMinutes: 120,
+    endsAt: new Date(Date.now() + 3600_000 + 120 * 60_000),
     capacity: 8,
     enrolledCount: 0,
     feeMode: "FREE",
@@ -252,8 +255,16 @@ describe("ActivityService 发布后触发向量化", () => {
     const repository = {
       create: jest.fn().mockResolvedValue(row),
     } as unknown as ActivityRepository;
+    // StorageService 只在「签上传地址 / 派生公开地址」时用得上，这里给个假实现
+    const storage = {
+      publicBaseUrl: "http://localhost:9000/citybuddy",
+      publicUrlOf: (key: string) => `http://localhost:9000/citybuddy/${key}`,
+    } as unknown as StorageService;
     const embedding = { syncActivity } as unknown as EmbeddingService;
-    return { service: new ActivityService(repository, embedding), repository };
+    return {
+      service: new ActivityService(repository, storage, embedding),
+      repository,
+    };
   };
 
   it("创建成功后应触发一次向量化，且不等待它完成", async () => {

@@ -1,7 +1,75 @@
 import { Test } from "@nestjs/testing";
-import { BadRequestException } from "@nestjs/common";
-import { ActivityService } from "../src/modules/activity/activity.service";
+import {
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+  ServiceUnavailableException,
+  UnprocessableEntityException,
+} from "@nestjs/common";
+import {
+  ActivityService,
+  deriveActivityStatus,
+  toActivity,
+} from "../src/modules/activity/activity.service";
 import { ActivityRepository } from "../src/modules/activity/activity.repository";
+import { StorageService } from "../src/modules/storage/storage.service";
+import { createValidationPipe } from "../src/common/pipes/validation.pipe";
+import { CreateActivityDto } from "../src/modules/activity/dto/activity.dto";
+import { CoverUploadUrlRequestDto } from "../src/modules/activity/dto/activity.dto";
+
+/** 取异常里的业务错误码与 HTTP 状态码。 */
+function errorShape(error: unknown): { status: number; code: string } {
+  const response = (
+    error as { getResponse?: () => { code?: string } }
+  ).getResponse?.();
+  const status = (error as { getStatus?: () => number }).getStatus?.() ?? 0;
+  return { status, code: response?.code ?? "" };
+}
+
+/** 造一个活动行（字段与 Prisma payload 对齐）。 */
+function makeRow(overrides: Record<string, unknown> = {}) {
+  const scheduledAt = new Date(Date.now() + 3600_000);
+  return {
+    id: "activity-1",
+    hostId: "host-1",
+    host: { nickname: "阿明", creditScore: 70 },
+    isOfficial: false,
+    title: "周末爬山",
+    coverUrl: null,
+    coverKey: null,
+    description: "",
+    category: "OUTDOOR",
+    tags: [],
+    city: "上海",
+    district: "浦东",
+    cityCode: "310000",
+    districtCode: "310115",
+    address: null,
+    latitude: 31.23,
+    longitude: 121.47,
+    scheduledAt,
+    durationMinutes: 120,
+    endsAt: new Date(scheduledAt.getTime() + 120 * 60_000),
+    capacity: 8,
+    enrolledCount: 0,
+    feeMode: "FREE",
+    feeCents: null,
+    status: "OPEN",
+    aiSummary: null,
+    createdAt: new Date(),
+    ...overrides,
+  };
+}
+
+const validDto = {
+  title: "周末爬山",
+  category: "outdoor" as never,
+  city: "上海",
+  latitude: 31.23,
+  longitude: 121.47,
+  scheduledAt: new Date(Date.now() + 3600_000).toISOString(),
+  capacity: 8,
+};
 
 describe("ActivityService", () => {
   let service: ActivityService;
@@ -10,47 +78,503 @@ describe("ActivityService", () => {
     search: jest.fn(),
     findById: jest.fn(),
     findMany: jest.fn(),
+    create: jest.fn(),
+    cancel: jest.fn(),
   } as unknown as ActivityRepository;
+
+  const storage = {
+    publicBaseUrl: "http://localhost:9000/citybuddy",
+    publicUrlOf: jest.fn(
+      (key: string) => `http://localhost:9000/citybuddy/${key}`,
+    ),
+    createCoverUploadUrl: jest.fn(),
+  } as unknown as StorageService;
 
   beforeEach(async () => {
     jest.resetAllMocks();
+    (storage.publicUrlOf as jest.Mock).mockImplementation(
+      (key: string) => `http://localhost:9000/citybuddy/${key}`,
+    );
     const moduleRef = await Test.createTestingModule({
       providers: [
         ActivityService,
         { provide: ActivityRepository, useValue: repository },
+        { provide: StorageService, useValue: storage },
       ],
     }).compile();
 
     service = moduleRef.get(ActivityService);
   });
 
-  it("开始时间早于当前时间时应拒绝发布", async () => {
-    await expect(
-      service.create("host-1", {
-        title: "过期活动",
-        category: "sports" as never,
-        city: "上海",
-        latitude: 31.23,
-        longitude: 121.47,
-        scheduledAt: new Date(Date.now() - 60_000).toISOString(),
-        capacity: 8,
-      }),
-    ).rejects.toBeInstanceOf(BadRequestException);
+  // ---------------------------------------------------------------- P1 发局必填校验
+
+  describe("发局必填校验（3.1 错误码口径）", () => {
+    it("开始时间早于当前时间时应拒绝发布，且是 422 ACTIVITY_ALREADY_STARTED", async () => {
+      const error = await service
+        .create("host-1", {
+          ...validDto,
+          scheduledAt: new Date(Date.now() - 60_000).toISOString(),
+        })
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(UnprocessableEntityException);
+      expect(errorShape(error)).toEqual({
+        status: 422,
+        code: "ACTIVITY_ALREADY_STARTED",
+      });
+      expect(repository.create as jest.Mock).not.toHaveBeenCalled();
+    });
+
+    it("固定费用模式未填金额时应拒绝发布，且是 422 VALIDATION_ERROR", async () => {
+      const error = await service
+        .create("host-1", {
+          ...validDto,
+          feeMode: "fixed" as never,
+          feeCents: 0,
+        })
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(UnprocessableEntityException);
+      expect(errorShape(error)).toEqual({
+        status: 422,
+        code: "VALIDATION_ERROR",
+      });
+      expect(repository.create as jest.Mock).not.toHaveBeenCalled();
+    });
+
+    it("固定费用模式完全没填金额字段时也应拒绝发布", async () => {
+      const error = await service
+        .create("host-1", { ...validDto, feeMode: "fixed" as never })
+        .catch((e: unknown) => e);
+
+      expect(errorShape(error)).toEqual({
+        status: 422,
+        code: "VALIDATION_ERROR",
+      });
+    });
+
+    it("免费与 AA 模式不要求金额，应正常发布", async () => {
+      (repository.create as jest.Mock).mockResolvedValue(makeRow());
+
+      for (const feeMode of ["free", "aa"]) {
+        const result = await service.create("host-1", {
+          ...validDto,
+          feeMode: feeMode as never,
+        });
+        expect(result.id).toBe("activity-1");
+      }
+      expect(repository.create as jest.Mock).toHaveBeenCalledTimes(2);
+    });
   });
 
-  it("固定费用模式未填金额时应拒绝发布", async () => {
-    await expect(
-      service.create("host-1", {
-        title: "固定费用",
-        category: "sports" as never,
-        city: "上海",
-        latitude: 31.23,
-        longitude: 121.47,
-        scheduledAt: new Date(Date.now() + 3600_000).toISOString(),
-        capacity: 8,
-        feeMode: "fixed" as never,
-        feeCents: 0,
-      }),
-    ).rejects.toBeInstanceOf(BadRequestException);
+  describe("发局 DTO 校验（3.2 响应要指明字段）", () => {
+    const pipe = createValidationPipe();
+
+    async function reject(body: Record<string, unknown>) {
+      const error = await pipe
+        .transform(body, { type: "body", metatype: CreateActivityDto })
+        .catch((e: unknown) => e);
+      const shape = errorShape(error);
+      const details = (
+        error as { getResponse?: () => { details?: { field: string }[] } }
+      ).getResponse?.().details;
+      return { shape, fields: (details ?? []).map((d) => d.field) };
+    }
+
+    it("缺标题时错误码是 422 VALIDATION_ERROR，且 details 指明 title", async () => {
+      const { shape, fields } = await reject({
+        ...validDto,
+        title: undefined,
+      });
+
+      expect(shape).toEqual({ status: 422, code: "VALIDATION_ERROR" });
+      expect(fields).toContain("title");
+    });
+
+    it("缺开始时间时 details 指明 scheduledAt", async () => {
+      const { shape, fields } = await reject({
+        ...validDto,
+        scheduledAt: undefined,
+      });
+
+      expect(shape).toEqual({ status: 422, code: "VALIDATION_ERROR" });
+      expect(fields).toContain("scheduledAt");
+    });
+
+    it("人数上限越界时 details 指明 capacity", async () => {
+      const { shape, fields } = await reject({ ...validDto, capacity: 1 });
+
+      expect(shape).toEqual({ status: 422, code: "VALIDATION_ERROR" });
+      expect(fields).toContain("capacity");
+    });
+
+    it("上传地址请求体只收三个字段：多带一个字段就被拒（文件不经后端）", async () => {
+      const pipe = createValidationPipe();
+      const error = await pipe
+        .transform(
+          {
+            fileName: "cover.jpg",
+            contentType: "image/jpeg",
+            size: 1024,
+            // 多余字段：forbidNonWhitelisted 会拒掉
+            file: "base64-blob",
+          },
+          { type: "body", metatype: CoverUploadUrlRequestDto },
+        )
+        .catch((e: unknown) => e);
+
+      expect(errorShape(error)).toEqual({
+        status: 422,
+        code: "VALIDATION_ERROR",
+      });
+    });
+  });
+
+  // ---------------------------------------------------------------- P5 状态惰性判定
+
+  describe("活动状态随时间自动流转（4.1）", () => {
+    const scheduledAt = new Date("2026-12-01T09:00:00Z");
+    const endsAt = new Date("2026-12-01T11:00:00Z");
+
+    it("未开始时状态是库里的 open", () => {
+      const status = deriveActivityStatus(
+        { status: "OPEN", scheduledAt, endsAt },
+        new Date("2026-12-01T08:59:59Z"),
+      );
+      expect(status).toBe("open");
+    });
+
+    it("到达开始时刻判为进行中", () => {
+      const status = deriveActivityStatus(
+        { status: "OPEN", scheduledAt, endsAt },
+        new Date("2026-12-01T09:00:00Z"),
+      );
+      expect(status).toBe("ongoing");
+    });
+
+    it("到达结束时刻判为已结束", () => {
+      const status = deriveActivityStatus(
+        { status: "OPEN", scheduledAt, endsAt },
+        new Date("2026-12-01T11:00:00Z"),
+      );
+      expect(status).toBe("completed");
+    });
+
+    it("已取消的状态优先于时间判定（活动开始后仍是已取消）", () => {
+      const status = deriveActivityStatus(
+        { status: "CANCELLED", scheduledAt, endsAt },
+        new Date("2026-12-02T09:00:00Z"),
+      );
+      expect(status).toBe("cancelled");
+    });
+
+    it("已下架的状态优先于时间判定", () => {
+      const status = deriveActivityStatus(
+        { status: "OFFLINE", scheduledAt, endsAt },
+        new Date("2026-12-02T09:00:00Z"),
+      );
+      expect(status).toBe("offline");
+    });
+
+    it("库里存的仍是 OPEN，对外状态才是 ongoing（状态不落库）", () => {
+      const row = makeRow({
+        scheduledAt: new Date(Date.now() - 1000),
+        endsAt: new Date(Date.now() + 3600_000),
+        status: "OPEN",
+      });
+      const activity = toActivity(row as never);
+      expect(row.status).toBe("OPEN");
+      expect(activity.status).toBe("ongoing");
+    });
+
+    it("对外状态为 completed 时，库里不会出现 COMPLETED", () => {
+      const row = makeRow({
+        scheduledAt: new Date(Date.now() - 7200_000),
+        endsAt: new Date(Date.now() - 3600_000),
+        status: "OPEN",
+      });
+      const activity = toActivity(row as never);
+      expect(activity.status).toBe("completed");
+      expect(row.status).toBe("OPEN");
+    });
+
+    it("已结束的活动仍能按 id 查到详情，状态显示为已结束", async () => {
+      (repository.findById as jest.Mock).mockResolvedValue(
+        makeRow({
+          scheduledAt: new Date(Date.now() - 7200_000),
+          endsAt: new Date(Date.now() - 3600_000),
+        }),
+      );
+
+      const activity = await service.detail("activity-1");
+
+      expect(activity.id).toBe("activity-1");
+      expect(activity.status).toBe("completed");
+    });
+  });
+
+  // ---------------------------------------------------------------- P4 取消规则
+
+  describe("取消规则（5.1 / 5.2 / 5.3）", () => {
+    it("非发起人取消返回 403 ACTIVITY_NOT_HOST，且活动状态不变", async () => {
+      (repository.findById as jest.Mock).mockResolvedValue(makeRow());
+
+      const error = await service
+        .cancel("activity-1", "someone-else", { reason: "不去了" })
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(ForbiddenException);
+      expect(errorShape(error)).toEqual({
+        status: 403,
+        code: "ACTIVITY_NOT_HOST",
+      });
+      expect(repository.cancel as jest.Mock).not.toHaveBeenCalled();
+    });
+
+    it("活动不存在返回 404", async () => {
+      (repository.findById as jest.Mock).mockResolvedValue(null);
+
+      const error = await service
+        .cancel("activity-1", "host-1", {})
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(NotFoundException);
+      expect(errorShape(error).status).toBe(404);
+    });
+
+    it("重复取消返回 409 ACTIVITY_CANCELLED", async () => {
+      (repository.findById as jest.Mock).mockResolvedValue(
+        makeRow({ status: "CANCELLED" }),
+      );
+
+      const error = await service
+        .cancel("activity-1", "host-1", {})
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(ConflictException);
+      expect(errorShape(error)).toEqual({
+        status: 409,
+        code: "ACTIVITY_CANCELLED",
+      });
+    });
+
+    it("已下架的活动取消返回 409 ACTIVITY_OFFLINE", async () => {
+      (repository.findById as jest.Mock).mockResolvedValue(
+        makeRow({ status: "OFFLINE" }),
+      );
+
+      const error = await service
+        .cancel("activity-1", "host-1", {})
+        .catch((e: unknown) => e);
+
+      expect(errorShape(error)).toEqual({
+        status: 409,
+        code: "ACTIVITY_OFFLINE",
+      });
+    });
+
+    it("活动已开始后取消返回 422 ACTIVITY_ALREADY_STARTED", async () => {
+      (repository.findById as jest.Mock).mockResolvedValue(
+        makeRow({ scheduledAt: new Date(Date.now() - 1000) }),
+      );
+
+      const error = await service
+        .cancel("activity-1", "host-1", {})
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(UnprocessableEntityException);
+      expect(errorShape(error)).toEqual({
+        status: 422,
+        code: "ACTIVITY_ALREADY_STARTED",
+      });
+      expect(repository.cancel as jest.Mock).not.toHaveBeenCalled();
+    });
+
+    it("发起人取消成功，活动状态变为已取消", async () => {
+      (repository.findById as jest.Mock).mockResolvedValue(makeRow());
+      (repository.cancel as jest.Mock).mockResolvedValue(
+        makeRow({ status: "CANCELLED" }),
+      );
+
+      const activity = await service.cancel("activity-1", "host-1", {});
+
+      expect(activity.status).toBe("cancelled");
+    });
+
+    it("取消原因会传给 repository（不再被丢弃）", async () => {
+      (repository.findById as jest.Mock).mockResolvedValue(makeRow());
+      (repository.cancel as jest.Mock).mockResolvedValue(
+        makeRow({ status: "CANCELLED" }),
+      );
+
+      await service.cancel("activity-1", "host-1", { reason: "临时有事" });
+
+      expect(repository.cancel as jest.Mock).toHaveBeenCalledWith(
+        "activity-1",
+        "临时有事",
+      );
+    });
+
+    it("没填取消原因时传 undefined（该字段保持 null）", async () => {
+      (repository.findById as jest.Mock).mockResolvedValue(makeRow());
+      (repository.cancel as jest.Mock).mockResolvedValue(
+        makeRow({ status: "CANCELLED" }),
+      );
+
+      await service.cancel("activity-1", "host-1", {});
+
+      expect(repository.cancel as jest.Mock).toHaveBeenCalledWith(
+        "activity-1",
+        undefined,
+      );
+    });
+
+    it("同一时刻：状态判为进行中，取消也被拒（口径一致）", async () => {
+      const scheduledAt = new Date(Date.now() + 60_000);
+      const row = makeRow({
+        scheduledAt,
+        endsAt: new Date(scheduledAt.getTime() + 120 * 60_000),
+      });
+      (repository.findById as jest.Mock).mockResolvedValue(row);
+
+      // 用「恰好等于开始时刻」的时刻来判定两处口径
+      const atStart = scheduledAt;
+      const status = deriveActivityStatus(
+        { status: "OPEN", scheduledAt, endsAt: row.endsAt },
+        atStart,
+      );
+      expect(status).toBe("ongoing");
+
+      // 而取消的判断用的是「now >= scheduledAt」—— 把 now 推到开始时刻之后
+      jest.spyOn(Date, "now").mockReturnValue(scheduledAt.getTime());
+      const error = await service
+        .cancel("activity-1", "host-1", {})
+        .catch((e: unknown) => e);
+      expect(errorShape(error).code).toBe("ACTIVITY_ALREADY_STARTED");
+      jest.restoreAllMocks();
+    });
+  });
+
+  // ---------------------------------------------------------------- 封面图直传
+
+  describe("封面图直传（6.3 / 6.4）", () => {
+    const coverKey =
+      "activities/2026/11/1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed.jpg";
+
+    it("内容类型不在允许范围时返回 422 VALIDATION_ERROR", async () => {
+      const error = await service
+        .createCoverUploadUrl({
+          fileName: "a.gif",
+          contentType: "image/gif",
+          size: 1024,
+        })
+        .catch((e: unknown) => e);
+
+      expect(errorShape(error)).toEqual({
+        status: 422,
+        code: "VALIDATION_ERROR",
+      });
+      expect(storage.createCoverUploadUrl as jest.Mock).not.toHaveBeenCalled();
+    });
+
+    it("体积超限时返回 422 VALIDATION_ERROR 并说明上限", async () => {
+      const error = await service
+        .createCoverUploadUrl({
+          fileName: "big.jpg",
+          contentType: "image/jpeg",
+          size: 6 * 1024 * 1024,
+        })
+        .catch((e: unknown) => e);
+
+      expect(errorShape(error)).toEqual({
+        status: 422,
+        code: "VALIDATION_ERROR",
+      });
+      expect(
+        (error as { getResponse: () => { message: string } }).getResponse()
+          .message,
+      ).toContain("MB");
+    });
+
+    it("正常请求时透传存储层的结果", async () => {
+      (storage.createCoverUploadUrl as jest.Mock).mockResolvedValue({
+        uploadUrl: "http://localhost:9000/citybuddy/activities/x?sig=...",
+        coverKey,
+        coverUrl: `http://localhost:9000/citybuddy/${coverKey}`,
+        expiresIn: 900,
+      });
+
+      const result = await service.createCoverUploadUrl({
+        fileName: "cover.jpg",
+        contentType: "image/jpeg",
+        size: 1024,
+      });
+
+      expect(result.coverKey).toBe(coverKey);
+      expect(result.expiresIn).toBe(900);
+    });
+
+    it("对象存储不可用时返回 503 STORAGE_SERVICE_UNAVAILABLE", async () => {
+      (storage.createCoverUploadUrl as jest.Mock).mockRejectedValue(
+        new ServiceUnavailableException({
+          code: "STORAGE_SERVICE_UNAVAILABLE",
+          message: "对象存储暂时不可用，请稍后再试",
+        }),
+      );
+
+      const error = await service
+        .createCoverUploadUrl({
+          fileName: "cover.jpg",
+          contentType: "image/jpeg",
+          size: 1024,
+        })
+        .catch((e: unknown) => e);
+
+      expect(errorShape(error)).toEqual({
+        status: 503,
+        code: "STORAGE_SERVICE_UNAVAILABLE",
+      });
+    });
+
+    it("对象标识不合法时拒绝发布，且不创建活动", async () => {
+      const error = await service
+        .create("host-1", { ...validDto, coverKey: "../../etc/passwd" })
+        .catch((e: unknown) => e);
+
+      expect(errorShape(error)).toEqual({
+        status: 422,
+        code: "VALIDATION_ERROR",
+      });
+      expect(repository.create as jest.Mock).not.toHaveBeenCalled();
+    });
+
+    it("合法的对象标识会落库 cover_key 并写入派生的 cover_url", async () => {
+      (repository.create as jest.Mock).mockResolvedValue(
+        makeRow({
+          coverKey,
+          coverUrl: `http://localhost:9000/citybuddy/${coverKey}`,
+        }),
+      );
+
+      await service.create("host-1", { ...validDto, coverKey });
+
+      expect(repository.create as jest.Mock).toHaveBeenCalledWith(
+        "host-1",
+        expect.objectContaining({ coverKey }),
+        { key: coverKey, url: `http://localhost:9000/citybuddy/${coverKey}` },
+      );
+    });
+
+    it("不传封面图时 cover_key 与 cover_url 都为 null", async () => {
+      (repository.create as jest.Mock).mockResolvedValue(makeRow());
+
+      await service.create("host-1", validDto);
+
+      expect(repository.create as jest.Mock).toHaveBeenCalledWith(
+        "host-1",
+        expect.anything(),
+        { key: null, url: null },
+      );
+    });
   });
 });

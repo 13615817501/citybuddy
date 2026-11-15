@@ -92,10 +92,65 @@ export const ActivityListSchema = z.object({
 });
 export type ActivityList = z.infer<typeof ActivityListSchema>;
 
+/** 封面图允许的内容类型 —— 跨端唯一事实源。 */
+export const CoverContentType = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+] as const;
+export type CoverContentType = (typeof CoverContentType)[number];
+
+/**
+ * 封面图体积上限（字节）—— 5 MiB。跨端唯一事实源。
+ *
+ * 用 `as const` 把类型钉成字面量：后端可以靠 `typeof CoverUploadMaxBytes`
+ * 做**编译期**的一致性断言（shared 改值 → 后端编译不过），不必在运行时 import shared。
+ */
+export const CoverUploadMaxBytes = 5_242_880 as const;
+
+/**
+ * 请求封面图上传地址。
+ *
+ * 客户端把 `fileName` / `contentType` / `size` 一并报上来，
+ * 后端据此校验限制，并把 `contentType` 签进预签名 URL ——
+ * 预签名本身限制不了文件大小，只能在签发前拦。
+ */
+export const CoverUploadUrlRequestSchema = z.object({
+  /** 原始文件名 —— 只用于取扩展名，不参与对象 key 的拼接（防路径穿越） */
+  fileName: z.string().min(1).max(255),
+  contentType: z.enum(CoverContentType),
+  /** 文件大小（字节） */
+  size: z.number().int().positive().max(CoverUploadMaxBytes),
+});
+export type CoverUploadUrlRequest = z.infer<typeof CoverUploadUrlRequestSchema>;
+
+/** 封面图上传地址。 */
+export const CoverUploadUrlResponseSchema = z.object({
+  /** 预签名 PUT 地址 —— 客户端把文件直传到这里，文件不经过业务后端 */
+  uploadUrl: z.string().url(),
+  /** 对象存储中的对象标识 —— 发局时回传它 */
+  coverKey: z.string().min(1).max(300),
+  /** 该对象的可访问地址 —— 由后端派生，客户端不得自行指定 */
+  coverUrl: z.string().url(),
+  /** 上传地址有效期（秒） */
+  expiresIn: z.number().int().positive(),
+});
+export type CoverUploadUrlResponse = z.infer<
+  typeof CoverUploadUrlResponseSchema
+>;
+
 /** 发局请求。 */
 export const CreateActivitySchema = z.object({
   title: z.string().min(1).max(60),
-  coverUrl: z.string().url().nullable().default(null),
+  /**
+   * 封面图的对象标识（对象存储 key）—— 空表示无封面图。
+   *
+   * **刻意不接受外链地址**：客户端提交 `coverUrl` 就能塞任意外链（别人的图、
+   * 甚至内网地址），后端无从判断它是不是平台托管的。改成提交对象 key 之后，
+   * 「这张封面图是不是我们的」变成一个可校验的事实。
+   * key 的**具体格式由后端校验**（后端是唯一签发方），这里只约束它是字符串。
+   */
+  coverKey: z.string().max(300).nullable().default(null),
   description: z.string().max(2000).default(""),
   category: z.enum(ActivityCategory),
   tags: z.array(z.string().max(20)).max(10).default([]),

@@ -17,6 +17,10 @@ export class ActivityRepository {
   ): Promise<{ rows: ActivityRow[]; total: number }> {
     const where: Prisma.ActivityWhereInput = {
       status: { in: ["OPEN", "FULL"] },
+      // 已结束的活动不进广场列表。
+      // 结束时刻是**落库的列**（ends_at = scheduled_at + duration_minutes），
+      // 因为 Prisma 的 where 表达不了「列 + 列」；状态本身仍然不落库（读取时算）。
+      endsAt: { gt: new Date() },
       ...(query.category
         ? { category: query.category.toUpperCase() as ActivityCategory }
         : {}),
@@ -88,7 +92,17 @@ export class ActivityRepository {
     });
   }
 
-  async create(hostId: string, dto: CreateActivityDto): Promise<ActivityRow> {
+  /**
+   * 写入一个新活动。
+   *
+   * `cover` 里的 `key` 是**事实源**（对象存储的对象 key），
+   * `url` 是由它派生出的公开地址（镜像列，换部署地址时读路径会现算，不依赖它）。
+   */
+  async create(
+    hostId: string,
+    dto: CreateActivityDto,
+    cover: { key: string | null; url: string | null },
+  ): Promise<ActivityRow> {
     // 行政区划编码在这里补（Repository 边界）——
     // 名字到编码的转换只在这里发生，各端不必各自实现一套。
     // 区域名统一归一成字典里的短名（「浦东新区」→「浦东」），
@@ -96,11 +110,15 @@ export class ActivityRepository {
     const districtName = districtNameOf(dto.district);
     const districtCode = districtCodeOf(dto.district);
 
+    const scheduledAt = new Date(dto.scheduledAt);
+    const durationMinutes = dto.durationMinutes ?? 120;
+
     return this.prisma.activity.create({
       data: {
         hostId,
         title: dto.title,
-        coverUrl: dto.coverUrl ?? null,
+        coverKey: cover.key,
+        coverUrl: cover.url,
         description: dto.description ?? "",
         category: dto.category.toUpperCase() as ActivityCategory,
         tags: dto.tags ?? [],
@@ -111,8 +129,11 @@ export class ActivityRepository {
         address: dto.address ?? null,
         latitude: dto.latitude,
         longitude: dto.longitude,
-        scheduledAt: new Date(dto.scheduledAt),
-        durationMinutes: dto.durationMinutes ?? 120,
+        scheduledAt,
+        durationMinutes,
+        // 结束时刻：开始时间 + 时长。**时刻落库、状态不落库** ——
+        // 状态（进行中 / 已结束）仍然是在读取时拿它跟当前时间比出来的。
+        endsAt: new Date(scheduledAt.getTime() + durationMinutes * 60_000),
         capacity: dto.capacity,
         feeMode: (dto.feeMode?.toUpperCase() ?? "FREE") as FeeMode,
         feeCents: dto.feeCents ?? null,

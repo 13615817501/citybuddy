@@ -63,6 +63,29 @@ export const envSchema = z.object({
     .int()
     .positive()
     .default(60_000),
+  // ---- 对象存储（封面图直传用，S3 兼容：本地 MinIO / 生产 S3·OSS·COS）----
+  /// 端点。本地是 http://localhost:9000（docker-compose 的 cb-minio）
+  S3_ENDPOINT: z.string().url(),
+  S3_REGION: z.string().min(1),
+  /// 密钥**不给默认值** —— 缺了就启动失败，而不是运行到上传时才炸
+  /// （与 PHONE_ENCRYPTION_KEY 的既有约定一致）
+  S3_ACCESS_KEY: z.string().min(1),
+  S3_SECRET_KEY: z.string().min(1),
+  S3_BUCKET: z.string().min(1),
+  /**
+   * path-style 寻址。
+   *
+   * **不能用 `z.coerce.boolean()`** —— `Boolean("false")` 是 `true`，
+   * 环境变量里的 "false" 会被当成 true。用 enum + transform 才是对的。
+   */
+  S3_FORCE_PATH_STYLE: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((v) => v === "true"),
+  /// 公开访问地址前缀（含桶名）—— 封面图地址由它派生
+  S3_PUBLIC_BASE_URL: z.string().url(),
+  /// 预签名上传地址的有效期（秒）
+  S3_UPLOAD_URL_TTL_SECONDS: z.coerce.number().int().positive().default(900),
 });
 
 /**
@@ -126,6 +149,16 @@ export const appConfig = registerAs("app", () => ({
   discoveryRateLimitWindowMs: Number(
     process.env.DISCOVERY_RATE_LIMIT_WINDOW_MS ?? 60_000,
   ),
+  // ---- 对象存储（封面图直传）----
+  s3Endpoint: process.env.S3_ENDPOINT ?? "",
+  s3Region: process.env.S3_REGION ?? "",
+  s3AccessKey: process.env.S3_ACCESS_KEY ?? "",
+  s3SecretKey: process.env.S3_SECRET_KEY ?? "",
+  s3Bucket: process.env.S3_BUCKET ?? "",
+  s3ForcePathStyle: process.env.S3_FORCE_PATH_STYLE === "true",
+  /// 公开访问地址前缀（含桶名）—— 封面图地址由它派生
+  s3PublicBaseUrl: process.env.S3_PUBLIC_BASE_URL ?? "",
+  s3UploadUrlTtlSeconds: Number(process.env.S3_UPLOAD_URL_TTL_SECONDS ?? 900),
   nodeEnv: process.env.NODE_ENV ?? "development",
   validationSchema: envSchema,
 }));

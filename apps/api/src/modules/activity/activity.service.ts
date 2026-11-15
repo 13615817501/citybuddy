@@ -1,22 +1,72 @@
 import {
-  BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
   Optional,
+  UnprocessableEntityException,
 } from "@nestjs/common";
 import type { Activity } from "@citybuddy/shared";
+import {
+  COVER_CONTENT_TYPES,
+  COVER_MAX_BYTES,
+} from "../../common/constants/cover-content-types";
+import { coverUrlOf, isCoverKey } from "../../common/constants/cover-keys";
+import { StorageService } from "../storage/storage.service";
 import { ActivityRepository, type ActivityRow } from "./activity.repository";
 import { EmbeddingService } from "./embedding.service";
 import type {
   ActivityQueryDto,
   CancelActivityDto,
+  CoverUploadUrlRequestDto,
   CreateActivityDto,
 } from "./dto/activity.dto";
 
+/** 映射成对外活动时的可选项。 */
+export interface ToActivityOptions {
+  /** 判定「进行中 / 已结束」的基准时刻，默认现在 */
+  now?: Date;
+  /** 公开访问地址前缀（含桶名）—— 给了就用它从 coverKey 现算封面图地址 */
+  publicBaseUrl?: string;
+}
+
+/**
+ * 算出活动的**对外状态**。
+ *
+ * 「进行中 / 已结束」是**时间的函数** —— 在读取时算出来，
+ * **不落库、不靠定时任务刷新**（主规格 P5 的 Scenario 明写「状态判定不依赖定时任务」：
+ * 系统停机期间活动也该正确显示为进行中 / 已结束）。
+ *
+ * 「已取消 / 已下架」是活动**自身携带的**、不会因时间推移而改变的状态，
+ * 所以它们**优先于**时间判定 —— 活动在开始前被取消了，到点后它仍然是「已取消」。
+ *
+ * 库里永远不会出现 `ONGOING` / `COMPLETED`：状态不落库，只有时刻落库（`ends_at`）。
+ */
+export function deriveActivityStatus(
+  row: Pick<ActivityRow, "status" | "scheduledAt" | "endsAt">,
+  now: Date = new Date(),
+): Activity["status"] {
+  if (row.status === "CANCELLED") return "cancelled";
+  if (row.status === "OFFLINE") return "offline";
+  const at = now.getTime();
+  if (at >= row.endsAt.getTime()) return "completed";
+  if (at >= row.scheduledAt.getTime()) return "ongoing";
+  return row.status.toLowerCase() as Activity["status"];
+}
+
 /** 把 Prisma 行映射成跨端契约类型（snake_case → camelCase 只发生在这里）。 */
-export function toActivity(row: ActivityRow): Activity {
+export function toActivity(
+  row: ActivityRow,
+  options: ToActivityOptions = {},
+): Activity {
+  const now = options.now ?? new Date();
+  // 封面图地址**现算**：公开地址会随部署变化（本地端口 → 生产域名/CDN），
+  // 对象 key 不会 —— 库里存 key、地址现算，换地址不用改库。
+  const coverUrl =
+    options.publicBaseUrl && row.coverKey
+      ? coverUrlOf(options.publicBaseUrl, row.coverKey)
+      : row.coverUrl;
   return {
     id: row.id,
     hostId: row.hostId,
@@ -24,7 +74,7 @@ export function toActivity(row: ActivityRow): Activity {
     hostCreditScore: row.host.creditScore,
     isOfficial: row.isOfficial,
     title: row.title,
-    coverUrl: row.coverUrl,
+    coverUrl,
     description: row.description,
     category: row.category.toLowerCase() as Activity["category"],
     tags: row.tags,
@@ -41,7 +91,7 @@ export function toActivity(row: ActivityRow): Activity {
     enrolledCount: row.enrolledCount,
     feeMode: row.feeMode.toLowerCase() as Activity["feeMode"],
     feeCents: row.feeCents,
-    status: row.status.toLowerCase() as Activity["status"],
+    status: deriveActivityStatus(row, now),
     aiSummary: row.aiSummary,
     createdAt: row.createdAt.toISOString(),
   };
@@ -53,6 +103,7 @@ export class ActivityService {
 
   constructor(
     private readonly repository: ActivityRepository,
+    private readonly storage: StorageService,
     /**
      * 向量化是可选依赖：活动发布不依赖它（规格要求 embedding 失败不能影响发布），
      * 因此用 @Optional() 让本服务在没装向量化能力的部署下也能工作。
@@ -67,8 +118,10 @@ export class ActivityService {
     total: number;
   }> {
     const { rows, total } = await this.repository.findMany(query);
+    const now = new Date();
+    const publicBaseUrl = this.storage.publicBaseUrl;
     return {
-      items: rows.map(toActivity),
+      items: rows.map((row) => toActivity(row, { now, publicBaseUrl })),
       page: query.page ?? 1,
       pageSize: query.pageSize ?? 20,
       total,
@@ -83,27 +136,72 @@ export class ActivityService {
         message: "活动不存在或已下架",
       });
     }
-    return toActivity(row);
+    return toActivity(row, { publicBaseUrl: this.storage.publicBaseUrl });
+  }
+
+  /**
+   * 签发封面图上传地址。
+   *
+   * **文件流不经过业务后端** —— 这里只返回一个有时效的 PUT 地址，
+   * 客户端把文件直传对象存储，再把对象 key 回传给发局接口。
+   */
+  async createCoverUploadUrl(dto: CoverUploadUrlRequestDto): Promise<{
+    uploadUrl: string;
+    coverKey: string;
+    coverUrl: string;
+    expiresIn: number;
+  }> {
+    if (!(COVER_CONTENT_TYPES as readonly string[]).includes(dto.contentType)) {
+      throw new UnprocessableEntityException({
+        code: "VALIDATION_ERROR",
+        message: `封面图仅支持 ${COVER_CONTENT_TYPES.join("、")}`,
+      });
+    }
+    if (dto.size > COVER_MAX_BYTES) {
+      throw new UnprocessableEntityException({
+        code: "VALIDATION_ERROR",
+        message: `封面图不能超过 ${Math.floor(COVER_MAX_BYTES / 1024 / 1024)} MB`,
+      });
+    }
+    return this.storage.createCoverUploadUrl({
+      fileName: dto.fileName,
+      contentType: dto.contentType,
+    });
   }
 
   async create(hostId: string, dto: CreateActivityDto): Promise<Activity> {
+    // 错误码按 docs/api/README.md 的错误码表来：
+    // 参数类 → 422 VALIDATION_ERROR；「开始时间已过」是业务规则 → 422 ACTIVITY_ALREADY_STARTED。
+    // （之前这里抛的是 BadRequestException = 400，与错误码表对不上。）
     if (new Date(dto.scheduledAt).getTime() <= Date.now()) {
-      throw new BadRequestException({
+      throw new UnprocessableEntityException({
         code: "ACTIVITY_ALREADY_STARTED",
         message: "活动开始时间必须晚于当前时间",
       });
     }
     if (dto.feeMode === "fixed" && (dto.feeCents ?? 0) <= 0) {
-      throw new BadRequestException({
+      throw new UnprocessableEntityException({
         code: "VALIDATION_ERROR",
         message: "固定费用模式必须填写费用金额",
       });
     }
 
-    const row = await this.repository.create(hostId, dto);
+    const coverKey = dto.coverKey?.trim() ? dto.coverKey.trim() : null;
+    if (coverKey && !isCoverKey(coverKey)) {
+      throw new UnprocessableEntityException({
+        code: "VALIDATION_ERROR",
+        message: "封面图对象标识不合法",
+      });
+    }
+    const coverUrl = coverKey ? this.storage.publicUrlOf(coverKey) : null;
+
+    const row = await this.repository.create(hostId, dto, {
+      key: coverKey,
+      url: coverUrl,
+    });
     // 发布成功即返回，向量化在后台跑（不阻塞响应、失败不影响发布）。
     this.scheduleEmbedding(row.id);
-    return toActivity(row);
+    return toActivity(row, { publicBaseUrl: this.storage.publicBaseUrl });
   }
 
   /**
@@ -132,7 +230,7 @@ export class ActivityService {
   async cancel(
     id: string,
     hostId: string,
-    _dto: CancelActivityDto,
+    dto: CancelActivityDto,
   ): Promise<Activity> {
     const row = await this.repository.findById(id);
     if (!row) {
@@ -142,19 +240,36 @@ export class ActivityService {
       });
     }
     if (row.hostId !== hostId) {
+      // 不是「角色不匹配」，是「不是这个活动的发起人」—— 资源归属问题，用专属错误码。
       throw new ForbiddenException({
-        code: "ROLE_REQUIRED",
+        code: "ACTIVITY_NOT_HOST",
         message: "只有发起人可以取消该活动",
       });
     }
-    if (row.status === "CANCELLED" || row.status === "OFFLINE") {
-      throw new BadRequestException({
+    if (row.status === "CANCELLED") {
+      throw new ConflictException({
         code: "ACTIVITY_CANCELLED",
-        message: "活动已取消或已下架",
+        message: "活动已取消",
+      });
+    }
+    if (row.status === "OFFLINE") {
+      throw new ConflictException({
+        code: "ACTIVITY_OFFLINE",
+        message: "活动已下架",
+      });
+    }
+    // 活动开始后不可取消。
+    // 边界与状态判定**完全一致**（`now >= scheduledAt` 就算「已开始」），
+    // 否则会出现「显示进行中却还能取消」这种自相矛盾的状态。
+    // 理由：MVP 没有站内消息也没有微信服务通知，开始后取消 = 让报名者白跑一趟。
+    if (Date.now() >= row.scheduledAt.getTime()) {
+      throw new UnprocessableEntityException({
+        code: "ACTIVITY_ALREADY_STARTED",
+        message: "活动已开始，无法取消",
       });
     }
 
-    const cancelled = await this.repository.cancel(id);
-    return toActivity(cancelled);
+    const cancelled = await this.repository.cancel(id, dto.reason);
+    return toActivity(cancelled, { publicBaseUrl: this.storage.publicBaseUrl });
   }
 }

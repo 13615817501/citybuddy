@@ -159,9 +159,43 @@ export interface CancelActivityDto {
   reason?: string;
 }
 
+export interface CoverUploadUrlRequestDto {
+  fileName: string;
+  /**
+   * 图片内容类型（image/jpeg / image/png / image/webp）
+   */
+  contentType: string;
+  /**
+   * 文件大小（字节）
+   */
+  size: number;
+}
+
+export interface CoverUploadUrlResponseDto {
+  /**
+   * 预签名 PUT 地址 —— 客户端把文件直传到这里，文件不经过业务后端
+   */
+  uploadUrl: string;
+  /**
+   * 对象存储中的对象标识 —— 发局时回传它
+   */
+  coverKey: string;
+  /**
+   * 该封面图的可访问地址（由后端派生）
+   */
+  coverUrl: string;
+  /**
+   * 上传地址有效期（秒）
+   */
+  expiresIn: number;
+}
+
 export interface CreateActivityDto {
   title: string;
-  coverUrl?: string;
+  /**
+   * 封面图的对象标识（对象存储 key，由上传地址接口取得）—— 不是可访问地址
+   */
+  coverKey?: string;
   description?: string;
   category:
     "sports" | "food" | "outdoor" | "culture" | "boardgame" | "study" | "other";

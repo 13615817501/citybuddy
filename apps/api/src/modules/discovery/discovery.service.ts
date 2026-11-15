@@ -5,6 +5,7 @@ import type { Activity } from "@citybuddy/shared";
 import { PrismaService } from "../../prisma/prisma.service";
 import { DEFAULT_CITY_CODE } from "../../common/geo/districts";
 import { toActivity } from "../activity/activity.service";
+import { StorageService } from "../storage/storage.service";
 import type { ActivityRow } from "../activity/activity.repository";
 import {
   parseAiEmbeddingResponse,
@@ -102,6 +103,7 @@ export class DiscoveryService {
     private readonly prisma: PrismaService,
     private readonly retrieval: RetrievalService,
     private readonly rateLimiter: DiscoveryRateLimiter,
+    private readonly storage: StorageService,
   ) {}
 
   async discover(
@@ -235,7 +237,7 @@ export class DiscoveryService {
       const matchScore =
         maxRrf > 0 ? Math.round((rrf / maxRrf) * 100) : 100 - index;
       return {
-        ...toActivity(row),
+        ...toActivity(row, { publicBaseUrl: this.storage.publicBaseUrl }),
         matchScore,
         matchReason: reasonResult.reasons[row.id],
       };

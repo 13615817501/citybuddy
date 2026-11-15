@@ -110,11 +110,14 @@ export class CreateActivityDto {
   @MaxLength(60)
   title!: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({
+    description:
+      "封面图的对象标识（对象存储 key，由上传地址接口取得）—— 不是可访问地址",
+  })
   @IsOptional()
   @IsString()
-  @MaxLength(500)
-  coverUrl?: string;
+  @MaxLength(300)
+  coverKey?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -199,6 +202,56 @@ export class CancelActivityDto {
   @IsString()
   @MaxLength(200)
   reason?: string;
+}
+
+/**
+ * 请求封面图上传地址。
+ *
+ * **只收三个字段，不收文件** —— 文件由客户端直传对象存储，
+ * 不经过业务后端（那是发局链路上唯一有意义的做法：大文件流经后端会打爆带宽）。
+ */
+export class CoverUploadUrlRequestDto {
+  @ApiProperty({ maxLength: 255 })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(255)
+  fileName!: string;
+
+  @ApiProperty({
+    description: "图片内容类型（image/jpeg / image/png / image/webp）",
+    example: "image/jpeg",
+  })
+  @IsString()
+  @MinLength(1)
+  contentType!: string;
+
+  @ApiProperty({ description: "文件大小（字节）", minimum: 1 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  size!: number;
+}
+
+/** 封面图上传地址。 */
+export class CoverUploadUrlResponseDto {
+  @ApiProperty({
+    description:
+      "预签名 PUT 地址 —— 客户端把文件直传到这里，文件不经过业务后端",
+  })
+  uploadUrl!: string;
+
+  @ApiProperty({
+    description: "对象存储中的对象标识 —— 发局时回传它",
+  })
+  coverKey!: string;
+
+  @ApiProperty({
+    description: "该封面图的可访问地址（由后端派生）",
+  })
+  coverUrl!: string;
+
+  @ApiProperty({ description: "上传地址有效期（秒）" })
+  expiresIn!: number;
 }
 
 /**

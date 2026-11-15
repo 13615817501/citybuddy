@@ -290,6 +290,45 @@
         "tags": ["activities"]
       }
     },
+    "/activities/cover-upload-url": {
+      "post": {
+        "description": "返回有时效的预签名 PUT 地址；客户端把文件直传对象存储，再把 coverKey 回传给发局接口",
+        "operationId": "ActivityController_coverUploadUrl",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CoverUploadUrlRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "封面图上传地址",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoverUploadUrlResponseDto"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "获取封面图上传地址",
+        "tags": ["activities"]
+      }
+    },
     "/activities/{id}/cancel": {
       "post": {
         "operationId": "ActivityController_cancel",
@@ -1243,9 +1282,10 @@
             "minLength": 1,
             "maxLength": 60
           },
-          "coverUrl": {
+          "coverKey": {
             "type": "string",
-            "maxLength": 500
+            "maxLength": 300,
+            "description": "封面图的对象标识（对象存储 key，由上传地址接口取得）—— 不是可访问地址"
           },
           "description": {
             "type": "string",
@@ -1323,6 +1363,50 @@
           "scheduledAt",
           "capacity"
         ]
+      },
+      "CoverUploadUrlRequestDto": {
+        "type": "object",
+        "properties": {
+          "fileName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "contentType": {
+            "type": "string",
+            "minLength": 1,
+            "description": "图片内容类型（image/jpeg / image/png / image/webp）",
+            "example": "image/jpeg"
+          },
+          "size": {
+            "type": "number",
+            "minimum": 1,
+            "description": "文件大小（字节）"
+          }
+        },
+        "required": ["fileName", "contentType", "size"]
+      },
+      "CoverUploadUrlResponseDto": {
+        "type": "object",
+        "properties": {
+          "uploadUrl": {
+            "type": "string",
+            "description": "预签名 PUT 地址 —— 客户端把文件直传到这里，文件不经过业务后端"
+          },
+          "coverKey": {
+            "type": "string",
+            "description": "对象存储中的对象标识 —— 发局时回传它"
+          },
+          "coverUrl": {
+            "type": "string",
+            "description": "该封面图的可访问地址（由后端派生）"
+          },
+          "expiresIn": {
+            "type": "number",
+            "description": "上传地址有效期（秒）"
+          }
+        },
+        "required": ["uploadUrl", "coverKey", "coverUrl", "expiresIn"]
       },
       "CancelActivityDto": {
         "type": "object",

@@ -3,6 +3,7 @@ import { DiscoveryRateLimiter } from "../src/modules/discovery/rate-limit.servic
 import { RetrievalService } from "../src/modules/discovery/retrieval/retrieval.service";
 import type { ActivityRow as RetrievalActivityRow } from "../src/modules/discovery/retrieval/retrieval.service";
 import { PrismaService } from "../src/prisma/prisma.service";
+import { StorageService } from "../src/modules/storage/storage.service";
 import { ConfigService } from "@nestjs/config";
 
 /**
@@ -47,6 +48,7 @@ function fullRow(id: string, overrides: Record<string, unknown> = {}) {
     isOfficial: false,
     title: `活动 ${id}`,
     coverUrl: null,
+    coverKey: null,
     description: "",
     category: "SPORTS",
     tags: [],
@@ -59,6 +61,7 @@ function fullRow(id: string, overrides: Record<string, unknown> = {}) {
     longitude: 121.47,
     scheduledAt: new Date(Date.now() + 3 * 24 * 3600 * 1000),
     durationMinutes: 120,
+    endsAt: new Date(Date.now() + 3 * 24 * 3600 * 1000 + 120 * 60_000),
     capacity: 10,
     enrolledCount: 0,
     feeMode: "FREE",
@@ -173,6 +176,10 @@ function makeService(options?: {
     } as unknown as PrismaService,
     { retrieve } as unknown as RetrievalService,
     { check: rateLimitCheck } as unknown as DiscoveryRateLimiter,
+    // 封面图公开地址前缀（匹配结果里的封面图地址由它 + 对象 key 现算）
+    {
+      publicBaseUrl: "http://localhost:9000/citybuddy",
+    } as unknown as StorageService,
   );
 
   return {

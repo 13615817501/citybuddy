@@ -505,6 +505,9 @@ async function main(): Promise<void> {
       longitude: a.longitude,
       scheduledAt,
       durationMinutes: a.durationMinutes,
+      // 结束时刻 = 开始时间 + 时长。
+      // **时刻落库、状态不落库** —— 「进行中 / 已结束」是读取时按当前时间算出来的。
+      endsAt: new Date(scheduledAt.getTime() + a.durationMinutes * 60_000),
       capacity: a.capacity,
       enrolledCount: a.enrolledCount,
       feeCents: a.feeCents,

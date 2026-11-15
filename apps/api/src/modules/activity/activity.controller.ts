@@ -13,6 +13,8 @@ import {
   ActivityListDto,
   ActivityQueryDto,
   CancelActivityDto,
+  CoverUploadUrlRequestDto,
+  CoverUploadUrlResponseDto,
   CreateActivityDto,
 } from "./dto/activity.dto";
 
@@ -41,6 +43,23 @@ export class ActivityController {
   @ApiOkResponse({ description: "已创建的活动", type: ActivityDto })
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateActivityDto) {
     return this.activityService.create(user.id, dto);
+  }
+
+  @Post("cover-upload-url")
+  @ApiOperation({
+    summary: "获取封面图上传地址",
+    description:
+      "返回有时效的预签名 PUT 地址；客户端把文件直传对象存储，再把 coverKey 回传给发局接口",
+  })
+  @ApiOkResponse({
+    description: "封面图上传地址",
+    type: CoverUploadUrlResponseDto,
+  })
+  coverUploadUrl(
+    @CurrentUser() _user: AuthUser,
+    @Body() dto: CoverUploadUrlRequestDto,
+  ) {
+    return this.activityService.createCoverUploadUrl(dto);
   }
 
   @Post(":id/cancel")

@@ -463,3 +463,121 @@ openapi.json 里找不到 Activity schema 时，它打一句警告就继续了 �
 
 **教训**：**错误码表是契约的一部分**，它与实现不一致时，
 「契约」是错的那一方。文档不会自己更新 —— 得有人在写代码时顺手对一遍。
+
+---
+
+### 2026-11-15 · service 层抛 `BadRequestException`：同一个错误码，400 与 422 混着来
+
+**现象**：0004a 把框架层的参数校验失败改成了 **422 / `VALIDATION_ERROR`**，
+但 `activity.service.ts` 里自己抛的 `BadRequestException` **仍然是 400** ——
+同一个 `VALIDATION_ERROR` 码，缺字段时是 422、service 判重时是 400。
+前端按 `error.code` 分支没影响，按状态码兜底就会漏。
+
+**原因**：0004a 改的是 `main.ts` 里的**全局 ValidationPipe**（框架层），
+而 service 层是**手写抛异常**的 —— 那条路没人统一，文档里的错误码表也就没人对着改。
+**改了一半**比不改更危险：契约看起来已经统一了。
+
+**如何定位**：写 0005a 的发局校验时，按错误码表逐条核对实现，
+发现 `BadRequestException`（400）与表里的 422 对不上 —— 表是 0004a 之前就写的。
+
+**如何修复**：service 层改成**按错误码表选异常类型**
+（`UnprocessableEntityException` 422 / `ConflictException` 409 / `ForbiddenException` 403），
+并让单测**断言状态码**而不只是断言异常类型。
+**教训**：**统一要统一到底** —— 只改框架层不改业务层，等于给同一个码造出两种状态码。
+
+---
+
+### 2026-11-15 · `cancel(id, reason?)` 的 reason 形参没人传 —— 用户填的取消原因被静默丢弃
+
+**现象**：`CancelActivityDto.reason` 收得到、DB 里也有 `cancel_reason` 列，
+但取消成功后**原因永远是 null**。原因是 service 调的是 `this.repository.cancel(id)`，
+而 repository 的签名是 `cancel(id, reason?)` —— **`reason` 形参根本没人传**。
+
+**原因**：TypeScript 的**可选参数**让「传不传」在编译期完全合法，
+`reason?: string` 既不报错也不提示 —— 「有形参但没人用」这种烂味编译器不管。
+
+**如何定位**：写取消边界用例时顺手看了一眼 repository 的签名，发现 `reason?` 一直没人用。
+
+**如何修复**：service 把 `dto.reason` 传下去，并加单测断言
+「取消后 `cancelReason` 等于提交的原因；未填时为 null」。
+**教训**：**可选形参是最容易藏 bug 的地方** ——
+`grep` 一下「有默认值的形参有没有被传」比读代码快。
+
+---
+
+### 2026-11-15 · Prisma 给有数据的表加必填列：先给默认值、回填、再去掉默认值
+
+**现象**：`activities` 要加一列 NOT NULL 的 `ends_at`，`prisma migrate dev` 直接拒绝：
+「Added the required column `ends_at` to the `activities` table without a default value.
+There are 19 rows in this table, it is not possible to execute this step.」
+
+**原因**：PostgreSQL 的 `ADD COLUMN ... NOT NULL` 对**已有行**没有默认值就等于把 NULL 写进去 → 直接失败。
+Prisma 只认「schema 里有没有默认值」，不会替你写回填。
+
+**如何定位**：错误信息里直接写了行数与原因（`There are 19 rows`）—— 一次就定位到是「存量行」问题。
+
+**如何修复**：三步 —— ① schema 里临时给 `@default(now())`，让 `ADD COLUMN` 能过；
+② 在**同一个迁移文件**里追加 `UPDATE ... SET ends_at = scheduled_at + duration_minutes * INTERVAL '1 minute'`；
+③ 迁移跑完把默认值去掉（`ALTER COLUMN ... DROP DEFAULT` 在同一条迁移里做）。
+**附带一个坑**：`--create-only` 第一次失败时**已经写下了迁移文件**（旧版、没有默认值），
+改完文件再跑会撞 checksum —— 需要把 `_prisma_migrations` 里那条 rolled-back 记录删掉再重放。
+**教训**：**给有数据的表加必填列，本质是「加可空列 → 回填 → 改必填」三步**，
+别指望一条 DDL 解决。
+
+---
+
+### 2026-11-15 · `jest.resetAllMocks()` 会把 `jest.mock` 工厂里的实现一起清掉
+
+**现象**：单测里 `jest.resetAllMocks()` 之后，模块工厂里写的 mock 实现**全部失效**：
+`new S3Client()` 返回 undefined、`getSignedUrl` 返回 undefined，
+报错却是「Cannot read properties of undefined (reading 'replace')」—— 指向业务代码，看不出是 mock 的问题。
+
+**原因**：`resetAllMocks` 复位**所有** mock 的实现，包括 `jest.mock("...", () => ({ x: jest.fn(...) }))`
+工厂里刚创建的那些 —— 工厂只在模块被加载时跑一次，之后工厂里的 `jest.fn` 也被复位了。
+
+**如何定位**：错误信息里的 undefined 来自**配置读取**，顺着往回看发现 `configGet` 返回 undefined ——
+而它的实现正是被 reset 掉的。
+
+**如何修复**：`beforeEach` 里 reset 之后**把实现重新装回去**
+（`configGet.mockImplementation(...)`、SDK 的 mock 也要重新 `mockImplementation`）。
+**教训**：**`resetAllMocks` 与模块工厂是两种生命周期** ——
+用了模块工厂就要意识到 reset 之后得自己装回去；否则用 `clearAllMocks`（只清调用记录）。
+
+---
+
+### 2026-11-15 · MinIO 新建的桶默认私有 → 封面图公开地址 403
+
+**现象**：封面图直传全链路（取地址 → 直传 → 发局 → 读回）都通，
+只有最后一步「公开地址能取到图」是 **403**。直传本身是 200，说明不是签名问题。
+
+**原因**：MinIO（与 S3 一样）新建的桶**默认私有**，对象没有匿名读权限。
+预签名 PUT 能上传，但公开 GET 需要桶策略放开 `GetObject`。
+
+**如何定位**：403 而不是 404（对象确实在），说明是**权限**不是**不存在**；
+把 403 的来源缩小到「匿名读被拒」。
+
+**如何修复**：`ensureBucket()` 里在确认桶存在后，
+若桶**没有策略**（`GetBucketPolicy` 报 `NoSuchBucketPolicy`）就补一份
+「只放开 `s3:GetObject`」的公开读策略；**已有策略一律不碰**
+（生产的策略可能是 CDN OAC 或更严的，由代码覆盖它是越权）。
+**教训**：**「上传成功」不等于「能访问」** —— 端到端冒烟要一直走到「匿名 GET 拿到内容」才算通。
+
+---
+
+### 2026-11-15 · `z.coerce.boolean()` 把环境变量里的 `"false"` 当成 `true`
+
+**现象**：准备给 `S3_FORCE_PATH_STYLE` 加环境变量校验时差点写成
+`z.coerce.boolean().default(true)` —— 那会让 `.env` 里写 `S3_FORCE_PATH_STYLE=false`
+**变成 true**（`Boolean("false")` 是 `true`）。
+
+**原因**：`z.coerce.boolean()` 走的是 JS 的 `Boolean()` 转换，
+而**字符串 `"false"` 是非空字符串 → truthy**。这是 JS 里的经典坑，
+Zod 的 `coerce` 不会替你识别字符串语义。
+
+**如何定位**：写 `enum + transform` 之前先在脑子里跑了一遍
+`Boolean("false")` —— 结果是 `true`，于是改掉了写法。
+
+**如何修复**：`z.enum(["true","false"]).default("true").transform((v) => v === "true")`，
+并补了一条断言「`S3_FORCE_PATH_STYLE=false` 被解析为 false」。
+**教训**：**环境变量没有类型** —— 布尔值要么用 `1/0`、要么显式解析字符串，
+别指望 `coerce` 懂你的意思。

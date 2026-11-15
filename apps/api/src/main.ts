@@ -1,9 +1,4 @@
-import {
-  HttpStatus,
-  Logger,
-  UnprocessableEntityException,
-  ValidationPipe,
-} from "@nestjs/common";
+import { Logger } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { ConfigService } from "@nestjs/config";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
@@ -12,6 +7,7 @@ import { AppModule } from "./app.module";
 import { AllExceptionsFilter } from "./common/filters/all-exceptions.filter";
 import { HttpExceptionFilter } from "./common/filters/http-exception.filter";
 import { RequestLoggingInterceptor } from "./common/interceptors/request-logging.interceptor";
+import { createValidationPipe } from "./common/pipes/validation.pipe";
 
 async function bootstrap(): Promise<void> {
   const logger = new Logger("Bootstrap");
@@ -21,29 +17,7 @@ async function bootstrap(): Promise<void> {
 
   // 2. 安全与解析
   app.use(helmet());
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: true,
-      transform: true,
-      transformOptions: { enableImplicitConversion: true },
-      // 参数校验失败返回 **422 / VALIDATION_ERROR**。
-      // Nest 的默认值是 400 / BAD_REQUEST —— 而 `docs/api/README.md` 的错误码表
-      // 写的是「VALIDATION_ERROR → 422」。前端按 error.code 分支，
-      // 写成 400 的话前端根本不会写那个分支，契约就断在这里。
-      // 统一的代价是所有接口的校验失败状态码一起变（没有前端消费方，改动安全）。
-      errorHttpStatusCode: HttpStatus.UNPROCESSABLE_ENTITY,
-      exceptionFactory: (errors) =>
-        new UnprocessableEntityException({
-          code: "VALIDATION_ERROR",
-          message: "请求参数不合法",
-          details: errors.map((error) => ({
-            field: error.property,
-            constraints: Object.values(error.constraints ?? {}),
-          })),
-        }),
-    }),
-  );
+  app.useGlobalPipes(createValidationPipe());
 
   // 3. 全局过滤器与拦截器
   app.useGlobalFilters(new HttpExceptionFilter(), new AllExceptionsFilter());

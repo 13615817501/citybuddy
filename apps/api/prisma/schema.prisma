@@ -133,6 +133,9 @@ model Activity {
   hostId   String     @map("host_id") @db.Uuid
   title    String     @db.VarChar(60)
   coverUrl String?    @map("cover_url") @db.VarChar(500)
+  /// 封面图在对象存储里的对象 key —— **事实源**。
+  /// cover_url 是由它派生出来的公开地址（公开地址会随部署变化，key 不会）。
+  coverKey String?    @map("cover_key") @db.VarChar(300)
   description String  @db.Text
   category ActivityCategory
   tags     String[]   @default([])
@@ -147,6 +150,12 @@ model Activity {
   longitude Decimal   @db.Decimal(10, 7)
   scheduledAt DateTime @map("scheduled_at")
   durationMinutes Int  @default(120) @map("duration_minutes")
+  /// 活动结束时刻（= scheduled_at + duration_minutes）。
+  /// **冗余列**：开始时间与时长在 MVP 期不可改（没有「编辑活动 / 改期」能力），
+  /// 所以这两个值一变，冗余列就错不了。
+  /// 它是「时刻」不是「状态」——「进行中 / 已结束」**不落库**，
+  /// 仍然是在读取时按 now 与它比较算出来的（主规格 P5：状态判定不依赖定时任务）。
+  endsAt DateTime @map("ends_at")
   capacity  Int
   enrolledCount Int   @default(0) @map("enrolled_count")
   feeMode   FeeMode   @default(FREE) @map("fee_mode")
@@ -172,6 +181,8 @@ model Activity {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@index([status, scheduledAt])
+  /// 广场列表按「未结束」过滤走这条索引（status + ends_at）
+  @@index([status, endsAt])
   @@index([city, category])
   @@index([hostId])
   // 注：向量列 embedding 未建 HNSW 索引。
