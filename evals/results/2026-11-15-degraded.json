@@ -1,0 +1,985 @@
+{
+  "date": "2026-11-15",
+  "metric": "reason-degraded-rate",
+  "description": "理由生成的 degraded 率（幻觉防护触发率）；候选集走生产链路（LLM 意图 → 三路召回 → 前 10 条）",
+  "aiServiceUrl": "http://localhost:8766",
+  "totalCandidates": 78,
+  "ruleTextCandidates": 57,
+  "ruleTextRate": 0.7307692307692307,
+  "guardBlockedCandidates": 57,
+  "degradedCandidateRate": 0.7307692307692307,
+  "degradedQueries": 20,
+  "nonEmptyQueries": 24,
+  "degradedQueryRate": 0.8333333333333334,
+  "causeCounts": {
+    "fabricated_number": 55,
+    "distance_leak": 2
+  },
+  "byTag": {
+    "multi-constraint": {
+      "candidates": 13,
+      "fellBack": 7,
+      "guardBlocked": 7,
+      "queries": 6,
+      "degradedQueries": 4
+    },
+    "semantic-paraphrase": {
+      "candidates": 25,
+      "fellBack": 18,
+      "guardBlocked": 18,
+      "queries": 9,
+      "degradedQueries": 7
+    },
+    "time-constraint": {
+      "candidates": 13,
+      "fellBack": 12,
+      "guardBlocked": 12,
+      "queries": 3,
+      "degradedQueries": 3
+    },
+    "normal": {
+      "candidates": 6,
+      "fellBack": 5,
+      "guardBlocked": 5,
+      "queries": 2,
+      "degradedQueries": 1
+    },
+    "category": {
+      "candidates": 4,
+      "fellBack": 2,
+      "guardBlocked": 2,
+      "queries": 2,
+      "degradedQueries": 1
+    },
+    "budget": {
+      "candidates": 10,
+      "fellBack": 8,
+      "guardBlocked": 8,
+      "queries": 3,
+      "degradedQueries": 3
+    },
+    "skill-level": {
+      "candidates": 5,
+      "fellBack": 3,
+      "guardBlocked": 3,
+      "queries": 1,
+      "degradedQueries": 1
+    },
+    "tag-match": {
+      "candidates": 12,
+      "fellBack": 12,
+      "guardBlocked": 12,
+      "queries": 2,
+      "degradedQueries": 2
+    },
+    "multi-match": {
+      "candidates": 14,
+      "fellBack": 10,
+      "guardBlocked": 10,
+      "queries": 5,
+      "degradedQueries": 3
+    },
+    "no-match": {
+      "candidates": 10,
+      "fellBack": 5,
+      "guardBlocked": 5,
+      "queries": 3,
+      "degradedQueries": 2
+    },
+    "must-be-empty": {
+      "candidates": 10,
+      "fellBack": 5,
+      "guardBlocked": 5,
+      "queries": 2,
+      "degradedQueries": 2
+    },
+    "hard": {
+      "candidates": 45,
+      "fellBack": 36,
+      "guardBlocked": 36,
+      "queries": 15,
+      "degradedQueries": 13
+    },
+    "no-category-word": {
+      "candidates": 7,
+      "fellBack": 6,
+      "guardBlocked": 6,
+      "queries": 2,
+      "degradedQueries": 2
+    },
+    "implicit-constraint": {
+      "candidates": 8,
+      "fellBack": 7,
+      "guardBlocked": 7,
+      "queries": 2,
+      "degradedQueries": 1
+    },
+    "chinese-numeral": {
+      "candidates": 7,
+      "fellBack": 5,
+      "guardBlocked": 5,
+      "queries": 3,
+      "degradedQueries": 3
+    },
+    "vague-quantifier": {
+      "candidates": 5,
+      "fellBack": 1,
+      "guardBlocked": 1,
+      "queries": 1,
+      "degradedQueries": 1
+    },
+    "exact-entity": {
+      "candidates": 3,
+      "fellBack": 3,
+      "guardBlocked": 3,
+      "queries": 2,
+      "degradedQueries": 2
+    },
+    "near-synonym": {
+      "candidates": 5,
+      "fellBack": 5,
+      "guardBlocked": 5,
+      "queries": 1,
+      "degradedQueries": 1
+    }
+  },
+  "cases": [
+    {
+      "id": "q01",
+      "query": "周末滨江羽毛球，50元以内，新手友好",
+      "tags": ["multi-constraint", "semantic-paraphrase"],
+      "coldStart": true,
+      "candidates": 2,
+      "degraded": false,
+      "summary": "为你找到 2 个匹配的活动",
+      "fellBack": 0,
+      "perCandidate": [
+        {
+          "activityId": "00000000-0000-4000-8000-000000000001",
+          "title": "周六滨江羽毛球新手局",
+          "reason": "浦东滨江周六上午羽毛球新手局，40元在预算内，已有5人报名",
+          "fellBack": false
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000004",
+          "title": "浦东世纪公园骑行",
+          "reason": "浦东世纪公园骑行，周二上午，30元在预算内但非羽毛球",
+          "fellBack": false
+        }
+      ],
+      "causes": []
+    },
+    {
+      "id": "q02",
+      "query": "静安寺附近找个安静的地方喝咖啡聊聊天",
+      "tags": ["semantic-paraphrase", "multi-constraint"],
+      "coldStart": true,
+      "candidates": 1,
+      "degraded": true,
+      "summary": "为你找到 1 个匹配的活动",
+      "fellBack": 1,
+      "perCandidate": [
+        {
+          "activityId": "00000000-0000-4000-8000-000000000008",
+          "title": "静安寺手冲咖啡局",
+          "reason": "静安的静安寺手冲咖啡局",
+          "fellBack": true
+        }
+      ],
+      "causes": ["fabricated_number"]
+    },
+    {
+      "id": "q03",
+      "query": "晚上想跑步，最好在江边",
+      "tags": ["semantic-paraphrase", "time-constraint"],
+      "coldStart": true,
+      "candidates": 3,
+      "degraded": true,
+      "summary": "为你找到 3 个匹配的活动",
+      "fellBack": 2,
+      "perCandidate": [
+        {
+          "activityId": "00000000-0000-4000-8000-000000000003",
+          "title": "徐汇滨江夜跑 5km",
+          "reason": "徐汇的徐汇滨江夜跑 5km",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000005",
+          "title": "静安飞盘夜场",
+          "reason": "静安的静安飞盘夜场",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000002",
+          "title": "五角场篮球半场",
+          "reason": "五角场篮球半场，晚7点开打，已有7人报名可加入",
+          "fellBack": false
+        }
+      ],
+      "causes": ["fabricated_number", "fabricated_number"]
+    },
+    {
+      "id": "q04",
+      "query": "周末看展",
+      "tags": ["normal", "category"],
+      "coldStart": true,
+      "candidates": 1,
+      "degraded": false,
+      "summary": "为你找到 1 个匹配的活动",
+      "fellBack": 0,
+      "perCandidate": [
+        {
+          "activityId": "00000000-0000-4000-8000-000000000013",
+          "title": "西岸美术馆看展",
+          "reason": "周六下午徐汇西岸美术馆看展，正合周末看展需求",
+          "fellBack": false
+        }
+      ],
+      "causes": []
+    },
+    {
+      "id": "q05",
+      "query": "想找人一起吃饭，人均一百左右",
+      "tags": ["multi-constraint", "budget"],
+      "coldStart": true,
+      "candidates": 4,
+      "degraded": true,
+      "summary": "为你找到 4 个匹配的活动",
+      "fellBack": 4,
+      "perCandidate": [
+        {
+          "activityId": "00000000-0000-4000-8000-000000000007",
+          "title": "徐家汇火锅局",
+          "reason": "徐汇的徐家汇火锅局，70元",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000009",
+          "title": "虹口烧烤局",
+          "reason": "虹口的虹口烧烤局，75元",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000006",
+          "title": "新天地小酒馆探店",
+          "reason": "黄浦的新天地小酒馆探店，128元",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000008",
+          "title": "静安寺手冲咖啡局",
+          "reason": "静安的静安寺手冲咖啡局，45元",
+          "fellBack": true
+        }
+      ],
+      "causes": [
+        "fabricated_number",
+        "fabricated_number",
+        "fabricated_number",
+        "fabricated_number"
+      ]
+    },
+    {
+      "id": "q06",
+      "query": "国庆去露营",
+      "tags": ["semantic-paraphrase", "time-constraint"],
+      "coldStart": false,
+      "candidates": 5,
+      "degraded": true,
+      "summary": "为你找到 5 个匹配的活动",
+      "fellBack": 5,
+      "perCandidate": [
+        {
+          "activityId": "00000000-0000-4000-8000-000000000011",
+          "title": "滴水湖露营",
+          "reason": "临港的滴水湖露营",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000010",
+          "title": "共青森林公园徒步",
+          "reason": "虹口的共青森林公园徒步",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000012",
+          "title": "苏州河 city walk",
+          "reason": "静安的苏州河 city walk",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000017",
+          "title": "城市漫游：老建筑打卡",
+          "reason": "虹口的城市漫游：老建筑打卡",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000004",
+          "title": "浦东世纪公园骑行",
+          "reason": "浦东的浦东世纪公园骑行",
+          "fellBack": true
+        }
+      ],
+      "causes": [
+        "fabricated_number",
+        "fabricated_number",
+        "fabricated_number",
+        "fabricated_number",
+        "fabricated_number"
+      ]
+    },
+    {
+      "id": "q07",
+      "query": "新手，想学打篮球",
+      "tags": ["semantic-paraphrase", "skill-level"],
+      "coldStart": false,
+      "candidates": 5,
+      "degraded": true,
+      "summary": "为你找到 5 个匹配的活动",
+      "fellBack": 3,
+      "perCandidate": [
+        {
+          "activityId": "00000000-0000-4000-8000-000000000002",
+          "title": "五角场篮球半场",
+          "reason": "杨浦五角场篮球半场，周一晚7点开打，7人已报名",
+          "fellBack": false
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000001",
+          "title": "周六滨江羽毛球新手局",
+          "reason": "浦东滨江羽毛球新手局，周六上午，标了新手但不是篮球",
+          "fellBack": false
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000005",
+          "title": "静安飞盘夜场",
+          "reason": "静安的静安飞盘夜场",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000003",
+          "title": "徐汇滨江夜跑 5km",
+          "reason": "徐汇的徐汇滨江夜跑 5km",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000004",
+          "title": "浦东世纪公园骑行",
+          "reason": "浦东的浦东世纪公园骑行",
+          "fellBack": true
+        }
+      ],
+      "causes": ["fabricated_number", "fabricated_number", "fabricated_number"]
+    },
+    {
+      "id": "q08",
+      "query": "周末 City Walk，拍照那种",
+      "tags": ["normal", "tag-match"],
+      "coldStart": false,
+      "candidates": 5,
+      "degraded": true,
+      "summary": "为你找到 5 个匹配的活动",
+      "fellBack": 5,
+      "perCandidate": [
+        {
+          "activityId": "00000000-0000-4000-8000-000000000012",
+          "title": "苏州河 city walk",
+          "reason": "静安的苏州河 city walk",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000017",
+          "title": "城市漫游：老建筑打卡",
+          "reason": "虹口的城市漫游：老建筑打卡",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000010",
+          "title": "共青森林公园徒步",
+          "reason": "虹口的共青森林公园徒步",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000011",
+          "title": "滴水湖露营",
+          "reason": "临港的滴水湖露营",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000004",
+          "title": "浦东世纪公园骑行",
+          "reason": "浦东的浦东世纪公园骑行",
+          "fellBack": true
+        }
+      ],
+      "causes": [
+        "fabricated_number",
+        "fabricated_number",
+        "fabricated_number",
+        "fabricated_number",
+        "fabricated_number"
+      ]
+    },
+    {
+      "id": "q09",
+      "query": "找个会玩桌游的搭子",
+      "tags": ["semantic-paraphrase", "multi-match"],
+      "coldStart": true,
+      "candidates": 2,
+      "degraded": false,
+      "summary": "为你找到 2 个匹配的活动",
+      "fellBack": 0,
+      "perCandidate": [
+        {
+          "activityId": "00000000-0000-4000-8000-000000000015",
+          "title": "徐家汇桌游夜",
+          "reason": "徐家汇桌游夜，轻策桌游局，已3人报名，主持人信用分82",
+          "fellBack": false
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000014",
+          "title": "静安剧本杀",
+          "reason": "静安剧本杀局，同样带桌游标签，已4人报名，主持人信用分82",
+          "fellBack": false
+        }
+      ],
+      "causes": []
+    },
+    {
+      "id": "q10",
+      "query": "想找人教我游泳",
+      "tags": ["no-match", "must-be-empty"],
+      "coldStart": false,
+      "candidates": 5,
+      "degraded": true,
+      "summary": "为你找到 5 个匹配的活动",
+      "fellBack": 1,
+      "perCandidate": [
+        {
+          "activityId": "00000000-0000-4000-8000-000000000001",
+          "title": "周六滨江羽毛球新手局",
+          "reason": "浦东滨江羽毛球新手局，带新手标签，但非游泳教学",
+          "fellBack": false
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000005",
+          "title": "静安飞盘夜场",
+          "reason": "静安飞盘夜场，含新手标签，同样是运动入门局",
+          "fellBack": false
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000004",
+          "title": "浦东世纪公园骑行",
+          "reason": "浦东世纪公园骑行户外局，适合想先动起来的新手",
+          "fellBack": false
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000003",
+          "title": "徐汇滨江夜跑 5km",
+          "reason": "徐汇的徐汇滨江夜跑 5km",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000002",
+          "title": "五角场篮球半场",
+          "reason": "五角场篮球半场，半场制轻松，已有7人报名",
+          "fellBack": false
+        }
+      ],
+      "causes": ["distance_leak"]
+    },
+    {
+      "id": "q11",
+      "query": "周末想找个能一起流汗的搭子",
+      "tags": ["hard", "no-category-word", "multi-match"],
+      "coldStart": false,
+      "candidates": 5,
+      "degraded": true,
+      "summary": "为你找到 5 个匹配的活动",
+      "fellBack": 4,
+      "perCandidate": [
+        {
+          "activityId": "00000000-0000-4000-8000-000000000001",
+          "title": "周六滨江羽毛球新手局",
+          "reason": "周六浦东滨江羽毛球新手局，新手友好，已有5人报名",
+          "fellBack": false
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000005",
+          "title": "静安飞盘夜场",
+          "reason": "静安的静安飞盘夜场",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000003",
+          "title": "徐汇滨江夜跑 5km",
+          "reason": "徐汇的徐汇滨江夜跑 5km",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000004",
+          "title": "浦东世纪公园骑行",
+          "reason": "浦东的浦东世纪公园骑行",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000002",
+          "title": "五角场篮球半场",
+          "reason": "杨浦的五角场篮球半场",
+          "fellBack": true
+        }
+      ],
+      "causes": [
+        "fabricated_number",
+        "fabricated_number",
+        "fabricated_number",
+        "fabricated_number"
+      ]
+    },
+    {
+      "id": "q12",
+      "query": "下班后想找点事做",
+      "tags": ["hard", "implicit-constraint", "tag-match"],
+      "coldStart": false,
+      "candidates": 7,
+      "degraded": true,
+      "summary": "为你找到 7 个匹配的活动",
+      "fellBack": 7,
+      "perCandidate": [
+        {
+          "activityId": "00000000-0000-4000-8000-000000000009",
+          "title": "虹口烧烤局",
+          "reason": "虹口的虹口烧烤局",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000005",
+          "title": "静安飞盘夜场",
+          "reason": "静安的静安飞盘夜场",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000006",
+          "title": "新天地小酒馆探店",
+          "reason": "黄浦的新天地小酒馆探店",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000003",
+          "title": "徐汇滨江夜跑 5km",
+          "reason": "徐汇的徐汇滨江夜跑 5km",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000015",
+          "title": "徐家汇桌游夜",
+          "reason": "徐汇的徐家汇桌游夜",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000002",
+          "title": "五角场篮球半场",
+          "reason": "杨浦的五角场篮球半场",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000007",
+          "title": "徐家汇火锅局",
+          "reason": "徐汇的徐家汇火锅局",
+          "fellBack": true
+        }
+      ],
+      "causes": [
+        "fabricated_number",
+        "fabricated_number",
+        "fabricated_number",
+        "fabricated_number",
+        "fabricated_number",
+        "fabricated_number",
+        "fabricated_number"
+      ]
+    },
+    {
+      "id": "q13",
+      "query": "晚上打球，人均不超过三十",
+      "tags": ["hard", "chinese-numeral", "budget"],
+      "coldStart": true,
+      "candidates": 3,
+      "degraded": true,
+      "summary": "为你找到 3 个匹配的活动",
+      "fellBack": 2,
+      "perCandidate": [
+        {
+          "activityId": "00000000-0000-4000-8000-000000000005",
+          "title": "静安飞盘夜场",
+          "reason": "静安的静安飞盘夜场，20元",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000002",
+          "title": "五角场篮球半场",
+          "reason": "五角场篮球半场晚7点开球，15元/人符合预算",
+          "fellBack": false
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000003",
+          "title": "徐汇滨江夜跑 5km",
+          "reason": "徐汇的徐汇滨江夜跑 5km，0元",
+          "fellBack": true
+        }
+      ],
+      "causes": ["fabricated_number", "fabricated_number"]
+    },
+    {
+      "id": "q14",
+      "query": "一百块以内的饭局",
+      "tags": ["hard", "chinese-numeral", "budget", "category"],
+      "coldStart": true,
+      "candidates": 3,
+      "degraded": true,
+      "summary": "为你找到 3 个匹配的活动",
+      "fellBack": 2,
+      "perCandidate": [
+        {
+          "activityId": "00000000-0000-4000-8000-000000000007",
+          "title": "徐家汇火锅局",
+          "reason": "徐汇的徐家汇火锅局，70元",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000009",
+          "title": "虹口烧烤局",
+          "reason": "虹口的虹口烧烤局，75元",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000008",
+          "title": "静安寺手冲咖啡局",
+          "reason": "静安寺手冲咖啡局，45元远低于预算，当前仅2人报名",
+          "fellBack": false
+        }
+      ],
+      "causes": ["fabricated_number", "fabricated_number"]
+    },
+    {
+      "id": "q15",
+      "query": "有没有便宜点的运动活动",
+      "tags": ["hard", "vague-quantifier", "multi-constraint"],
+      "coldStart": false,
+      "candidates": 5,
+      "degraded": true,
+      "summary": "为你找到 5 个匹配的活动",
+      "fellBack": 1,
+      "perCandidate": [
+        {
+          "activityId": "00000000-0000-4000-8000-000000000001",
+          "title": "周六滨江羽毛球新手局",
+          "reason": "浦东滨江羽毛球新手局，费用40元，5人已报名",
+          "fellBack": false
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000005",
+          "title": "静安飞盘夜场",
+          "reason": "静安飞盘夜场，费用仅20元，9人已成局",
+          "fellBack": false
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000004",
+          "title": "浦东世纪公园骑行",
+          "reason": "浦东世纪公园骑行，费用30元，6人报名",
+          "fellBack": false
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000003",
+          "title": "徐汇滨江夜跑 5km",
+          "reason": "徐汇的徐汇滨江夜跑 5km，0元",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000002",
+          "title": "五角场篮球半场",
+          "reason": "五角场篮球半场，费用15元，7人已报名",
+          "fellBack": false
+        }
+      ],
+      "causes": ["distance_leak"]
+    },
+    {
+      "id": "q16",
+      "query": "刚打完球，想找个地方坐着歇会儿",
+      "tags": ["hard", "implicit-constraint", "multi-match"],
+      "coldStart": true,
+      "candidates": 1,
+      "degraded": false,
+      "summary": "为你找到 1 个匹配的活动",
+      "fellBack": 0,
+      "perCandidate": [
+        {
+          "activityId": "00000000-0000-4000-8000-000000000001",
+          "title": "周六滨江羽毛球新手局",
+          "reason": "周六浦东羽毛球局，同属球类运动，5人已报名，坐下歇脚正合适",
+          "fellBack": false
+        }
+      ],
+      "causes": []
+    },
+    {
+      "id": "q17",
+      "query": "周末白天能去外面跑跑跳跳的",
+      "tags": ["hard", "time-constraint", "multi-match"],
+      "coldStart": false,
+      "candidates": 5,
+      "degraded": true,
+      "summary": "为你找到 5 个匹配的活动",
+      "fellBack": 5,
+      "perCandidate": [
+        {
+          "activityId": "00000000-0000-4000-8000-000000000010",
+          "title": "共青森林公园徒步",
+          "reason": "虹口的共青森林公园徒步",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000011",
+          "title": "滴水湖露营",
+          "reason": "临港的滴水湖露营",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000004",
+          "title": "浦东世纪公园骑行",
+          "reason": "浦东的浦东世纪公园骑行",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000012",
+          "title": "苏州河 city walk",
+          "reason": "静安的苏州河 city walk",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000017",
+          "title": "城市漫游：老建筑打卡",
+          "reason": "虹口的城市漫游：老建筑打卡",
+          "fellBack": true
+        }
+      ],
+      "causes": [
+        "fabricated_number",
+        "fabricated_number",
+        "fabricated_number",
+        "fabricated_number",
+        "fabricated_number"
+      ]
+    },
+    {
+      "id": "q18",
+      "query": "想找人一起去滴水湖",
+      "tags": ["hard", "exact-entity", "no-category-word"],
+      "coldStart": true,
+      "candidates": 2,
+      "degraded": true,
+      "summary": "为你找到 2 个匹配的活动",
+      "fellBack": 2,
+      "perCandidate": [
+        {
+          "activityId": "00000000-0000-4000-8000-000000000011",
+          "title": "滴水湖露营",
+          "reason": "临港的滴水湖露营",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000004",
+          "title": "浦东世纪公园骑行",
+          "reason": "浦东的浦东世纪公园骑行",
+          "fellBack": true
+        }
+      ],
+      "causes": ["fabricated_number", "fabricated_number"]
+    },
+    {
+      "id": "q19",
+      "query": "西岸美术馆最近有什么展",
+      "tags": ["hard", "exact-entity"],
+      "coldStart": true,
+      "candidates": 1,
+      "degraded": true,
+      "summary": "为你找到 1 个匹配的活动",
+      "fellBack": 1,
+      "perCandidate": [
+        {
+          "activityId": "00000000-0000-4000-8000-000000000013",
+          "title": "西岸美术馆看展",
+          "reason": "徐汇的西岸美术馆看展",
+          "fellBack": true
+        }
+      ],
+      "causes": ["fabricated_number"]
+    },
+    {
+      "id": "q20",
+      "query": "想找人一起出片",
+      "tags": ["hard", "semantic-paraphrase", "multi-match"],
+      "coldStart": true,
+      "candidates": 1,
+      "degraded": true,
+      "summary": "为你找到 1 个匹配的活动",
+      "fellBack": 1,
+      "perCandidate": [
+        {
+          "activityId": "00000000-0000-4000-8000-000000000013",
+          "title": "西岸美术馆看展",
+          "reason": "徐汇的西岸美术馆看展",
+          "fellBack": true
+        }
+      ],
+      "causes": ["fabricated_number"]
+    },
+    {
+      "id": "q21",
+      "query": "周末下午，静安，人均一百以内，想找人一起吃饭",
+      "tags": ["hard", "multi-constraint", "chinese-numeral"],
+      "coldStart": true,
+      "candidates": 1,
+      "degraded": true,
+      "summary": "为你找到 1 个匹配的活动",
+      "fellBack": 1,
+      "perCandidate": [
+        {
+          "activityId": "00000000-0000-4000-8000-000000000008",
+          "title": "静安寺手冲咖啡局",
+          "reason": "静安的静安寺手冲咖啡局，45元",
+          "fellBack": true
+        }
+      ],
+      "causes": ["fabricated_number"]
+    },
+    {
+      "id": "q22",
+      "query": "想找人一起滑雪",
+      "tags": ["hard", "no-match", "must-be-empty"],
+      "coldStart": false,
+      "candidates": 5,
+      "degraded": true,
+      "summary": "为你找到 5 个匹配的活动",
+      "fellBack": 4,
+      "perCandidate": [
+        {
+          "activityId": "00000000-0000-4000-8000-000000000005",
+          "title": "静安飞盘夜场",
+          "reason": "静安的静安飞盘夜场",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000001",
+          "title": "周六滨江羽毛球新手局",
+          "reason": "暂无滑雪项目；周六滨江羽毛球新手局，5人已报名",
+          "fellBack": false
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000003",
+          "title": "徐汇滨江夜跑 5km",
+          "reason": "徐汇的徐汇滨江夜跑 5km",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000004",
+          "title": "浦东世纪公园骑行",
+          "reason": "浦东的浦东世纪公园骑行",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000002",
+          "title": "五角场篮球半场",
+          "reason": "杨浦的五角场篮球半场",
+          "fellBack": true
+        }
+      ],
+      "causes": [
+        "fabricated_number",
+        "fabricated_number",
+        "fabricated_number",
+        "fabricated_number"
+      ]
+    },
+    {
+      "id": "q23",
+      "query": "周末想找人一起去爬山",
+      "tags": ["hard", "semantic-paraphrase", "near-synonym"],
+      "coldStart": false,
+      "candidates": 5,
+      "degraded": true,
+      "summary": "为你找到 5 个匹配的活动",
+      "fellBack": 5,
+      "perCandidate": [
+        {
+          "activityId": "00000000-0000-4000-8000-000000000010",
+          "title": "共青森林公园徒步",
+          "reason": "虹口的共青森林公园徒步",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000011",
+          "title": "滴水湖露营",
+          "reason": "临港的滴水湖露营",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000012",
+          "title": "苏州河 city walk",
+          "reason": "静安的苏州河 city walk",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000004",
+          "title": "浦东世纪公园骑行",
+          "reason": "浦东的浦东世纪公园骑行",
+          "fellBack": true
+        },
+        {
+          "activityId": "00000000-0000-4000-8000-000000000017",
+          "title": "城市漫游：老建筑打卡",
+          "reason": "虹口的城市漫游：老建筑打卡",
+          "fellBack": true
+        }
+      ],
+      "causes": [
+        "fabricated_number",
+        "fabricated_number",
+        "fabricated_number",
+        "fabricated_number",
+        "fabricated_number"
+      ]
+    },
+    {
+      "id": "q24",
+      "query": "想找个地方，既能吃饭又能玩桌游",
+      "tags": ["hard", "no-match", "multi-constraint"],
+      "coldStart": true,
+      "candidates": 0,
+      "degraded": false,
+      "reasons": [],
+      "causes": []
+    },
+    {
+      "id": "q25",
+      "query": "想找人一起去看展",
+      "tags": ["hard", "semantic-paraphrase"],
+      "coldStart": true,
+      "candidates": 1,
+      "degraded": true,
+      "summary": "为你找到 1 个匹配的活动",
+      "fellBack": 1,
+      "perCandidate": [
+        {
+          "activityId": "00000000-0000-4000-8000-000000000013",
+          "title": "西岸美术馆看展",
+          "reason": "徐汇的西岸美术馆看展",
+          "fellBack": true
+        }
+      ],
+      "causes": ["fabricated_number"]
+    }
+  ]
+}

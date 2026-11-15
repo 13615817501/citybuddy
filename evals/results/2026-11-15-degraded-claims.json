@@ -1,0 +1,465 @@
+{
+  "date": "2026-11-15",
+  "sample": "s3",
+  "note": "守卫拦截的每一个数字的来源归因（采样 3）；source≠unexplained 即「这个数字在候选数据（scheduled_at / 费用 / 人数）或用户原话里能对上」—— 不是模型编的",
+  "total": 50,
+  "bySource": {
+    "user_stated_budget": 5,
+    "scheduled_month": 33,
+    "start_hour_24h": 9,
+    "start_hour_12h": 2,
+    "scheduled_day_of_month": 1
+  },
+  "claims": [
+    {
+      "activityId": "00000000-0000-4000-8000-000000000001",
+      "title": "周六滨江羽毛球新手局",
+      "claim": 50,
+      "source": "user_stated_budget",
+      "scheduledAtLocal": "2026-11-21T09:00",
+      "feeYuan": 40,
+      "enrolled": 5
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000008",
+      "title": "静安寺手冲咖啡局",
+      "claim": 11,
+      "source": "scheduled_month",
+      "scheduledAtLocal": "2026-11-22T14:00",
+      "feeYuan": 45,
+      "enrolled": 2
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000003",
+      "title": "徐汇滨江夜跑 5km",
+      "claim": 20,
+      "source": "start_hour_24h",
+      "scheduledAtLocal": "2026-11-22T20:00",
+      "feeYuan": 0,
+      "enrolled": 4
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000005",
+      "title": "静安飞盘夜场",
+      "claim": 19,
+      "source": "start_hour_24h",
+      "scheduledAtLocal": "2026-11-25T19:00",
+      "feeYuan": 20,
+      "enrolled": 9
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000002",
+      "title": "五角场篮球半场",
+      "claim": 19,
+      "source": "start_hour_24h",
+      "scheduledAtLocal": "2026-11-23T19:00",
+      "feeYuan": 15,
+      "enrolled": 7
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000013",
+      "title": "西岸美术馆看展",
+      "claim": 11,
+      "source": "scheduled_month",
+      "scheduledAtLocal": "2026-11-21T14:00",
+      "feeYuan": 60,
+      "enrolled": 3
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000007",
+      "title": "徐家汇火锅局",
+      "claim": 100,
+      "source": "user_stated_budget",
+      "scheduledAtLocal": "2026-11-24T18:00",
+      "feeYuan": 70,
+      "enrolled": 5
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000009",
+      "title": "虹口烧烤局",
+      "claim": 11,
+      "source": "scheduled_month",
+      "scheduledAtLocal": "2026-11-25T18:00",
+      "feeYuan": 75,
+      "enrolled": 6
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000006",
+      "title": "新天地小酒馆探店",
+      "claim": 100,
+      "source": "user_stated_budget",
+      "scheduledAtLocal": "2026-11-23T19:00",
+      "feeYuan": 128,
+      "enrolled": 8
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000008",
+      "title": "静安寺手冲咖啡局",
+      "claim": 11,
+      "source": "scheduled_month",
+      "scheduledAtLocal": "2026-11-22T14:00",
+      "feeYuan": 45,
+      "enrolled": 2
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000011",
+      "title": "滴水湖露营",
+      "claim": 12,
+      "source": "scheduled_month",
+      "scheduledAtLocal": "2026-12-01T14:00",
+      "feeYuan": 80,
+      "enrolled": 3
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000010",
+      "title": "共青森林公园徒步",
+      "claim": 11,
+      "source": "scheduled_month",
+      "scheduledAtLocal": "2026-11-29T09:00",
+      "feeYuan": 0,
+      "enrolled": 7
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000012",
+      "title": "苏州河 city walk",
+      "claim": 11,
+      "source": "scheduled_month",
+      "scheduledAtLocal": "2026-11-26T15:00",
+      "feeYuan": 0,
+      "enrolled": 6
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000017",
+      "title": "城市漫游：老建筑打卡",
+      "claim": 11,
+      "source": "scheduled_month",
+      "scheduledAtLocal": "2026-11-26T15:00",
+      "feeYuan": 0,
+      "enrolled": 2
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000004",
+      "title": "浦东世纪公园骑行",
+      "claim": 11,
+      "source": "scheduled_month",
+      "scheduledAtLocal": "2026-11-24T08:00",
+      "feeYuan": 30,
+      "enrolled": 6
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000002",
+      "title": "五角场篮球半场",
+      "claim": 11,
+      "source": "scheduled_month",
+      "scheduledAtLocal": "2026-11-23T19:00",
+      "feeYuan": 15,
+      "enrolled": 7
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000012",
+      "title": "苏州河 city walk",
+      "claim": 11,
+      "source": "scheduled_month",
+      "scheduledAtLocal": "2026-11-26T15:00",
+      "feeYuan": 0,
+      "enrolled": 6
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000017",
+      "title": "城市漫游：老建筑打卡",
+      "claim": 11,
+      "source": "scheduled_month",
+      "scheduledAtLocal": "2026-11-26T15:00",
+      "feeYuan": 0,
+      "enrolled": 2
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000010",
+      "title": "共青森林公园徒步",
+      "claim": 11,
+      "source": "scheduled_month",
+      "scheduledAtLocal": "2026-11-29T09:00",
+      "feeYuan": 0,
+      "enrolled": 7
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000011",
+      "title": "滴水湖露营",
+      "claim": 12,
+      "source": "scheduled_month",
+      "scheduledAtLocal": "2026-12-01T14:00",
+      "feeYuan": 80,
+      "enrolled": 3
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000004",
+      "title": "浦东世纪公园骑行",
+      "claim": 11,
+      "source": "scheduled_month",
+      "scheduledAtLocal": "2026-11-24T08:00",
+      "feeYuan": 30,
+      "enrolled": 6
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000015",
+      "title": "徐家汇桌游夜",
+      "claim": 11,
+      "source": "scheduled_month",
+      "scheduledAtLocal": "2026-11-25T19:00",
+      "feeYuan": 50,
+      "enrolled": 3
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000014",
+      "title": "静安剧本杀",
+      "claim": 11,
+      "source": "scheduled_month",
+      "scheduledAtLocal": "2026-11-23T13:00",
+      "feeYuan": 90,
+      "enrolled": 4
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000001",
+      "title": "周六滨江羽毛球新手局",
+      "claim": 9,
+      "source": "start_hour_24h",
+      "scheduledAtLocal": "2026-11-21T09:00",
+      "feeYuan": 40,
+      "enrolled": 5
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000005",
+      "title": "静安飞盘夜场",
+      "claim": 7,
+      "source": "start_hour_12h",
+      "scheduledAtLocal": "2026-11-25T19:00",
+      "feeYuan": 20,
+      "enrolled": 9
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000003",
+      "title": "徐汇滨江夜跑 5km",
+      "claim": 8,
+      "source": "start_hour_12h",
+      "scheduledAtLocal": "2026-11-22T20:00",
+      "feeYuan": 0,
+      "enrolled": 4
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000004",
+      "title": "浦东世纪公园骑行",
+      "claim": 8,
+      "source": "start_hour_24h",
+      "scheduledAtLocal": "2026-11-24T08:00",
+      "feeYuan": 30,
+      "enrolled": 6
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000009",
+      "title": "虹口烧烤局",
+      "claim": 11,
+      "source": "scheduled_month",
+      "scheduledAtLocal": "2026-11-25T18:00",
+      "feeYuan": 75,
+      "enrolled": 6
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000005",
+      "title": "静安飞盘夜场",
+      "claim": 11,
+      "source": "scheduled_month",
+      "scheduledAtLocal": "2026-11-25T19:00",
+      "feeYuan": 20,
+      "enrolled": 9
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000006",
+      "title": "新天地小酒馆探店",
+      "claim": 11,
+      "source": "scheduled_month",
+      "scheduledAtLocal": "2026-11-23T19:00",
+      "feeYuan": 128,
+      "enrolled": 8
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000003",
+      "title": "徐汇滨江夜跑 5km",
+      "claim": 11,
+      "source": "scheduled_month",
+      "scheduledAtLocal": "2026-11-22T20:00",
+      "feeYuan": 0,
+      "enrolled": 4
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000015",
+      "title": "徐家汇桌游夜",
+      "claim": 11,
+      "source": "scheduled_month",
+      "scheduledAtLocal": "2026-11-25T19:00",
+      "feeYuan": 50,
+      "enrolled": 3
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000002",
+      "title": "五角场篮球半场",
+      "claim": 11,
+      "source": "scheduled_month",
+      "scheduledAtLocal": "2026-11-23T19:00",
+      "feeYuan": 15,
+      "enrolled": 7
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000007",
+      "title": "徐家汇火锅局",
+      "claim": 11,
+      "source": "scheduled_month",
+      "scheduledAtLocal": "2026-11-24T18:00",
+      "feeYuan": 70,
+      "enrolled": 5
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000005",
+      "title": "静安飞盘夜场",
+      "claim": 19,
+      "source": "start_hour_24h",
+      "scheduledAtLocal": "2026-11-25T19:00",
+      "feeYuan": 20,
+      "enrolled": 9
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000002",
+      "title": "五角场篮球半场",
+      "claim": 19,
+      "source": "start_hour_24h",
+      "scheduledAtLocal": "2026-11-23T19:00",
+      "feeYuan": 15,
+      "enrolled": 7
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000003",
+      "title": "徐汇滨江夜跑 5km",
+      "claim": 20,
+      "source": "start_hour_24h",
+      "scheduledAtLocal": "2026-11-22T20:00",
+      "feeYuan": 0,
+      "enrolled": 4
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000007",
+      "title": "徐家汇火锅局",
+      "claim": 100,
+      "source": "user_stated_budget",
+      "scheduledAtLocal": "2026-11-24T18:00",
+      "feeYuan": 70,
+      "enrolled": 5
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000008",
+      "title": "静安寺手冲咖啡局",
+      "claim": 14,
+      "source": "start_hour_24h",
+      "scheduledAtLocal": "2026-11-22T14:00",
+      "feeYuan": 45,
+      "enrolled": 2
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000017",
+      "title": "城市漫游：老建筑打卡",
+      "claim": 26,
+      "source": "scheduled_day_of_month",
+      "scheduledAtLocal": "2026-11-26T15:00",
+      "feeYuan": 0,
+      "enrolled": 2
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000013",
+      "title": "西岸美术馆看展",
+      "claim": 11,
+      "source": "scheduled_month",
+      "scheduledAtLocal": "2026-11-21T14:00",
+      "feeYuan": 60,
+      "enrolled": 3
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000008",
+      "title": "静安寺手冲咖啡局",
+      "claim": 100,
+      "source": "user_stated_budget",
+      "scheduledAtLocal": "2026-11-22T14:00",
+      "feeYuan": 45,
+      "enrolled": 2
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000005",
+      "title": "静安飞盘夜场",
+      "claim": 11,
+      "source": "scheduled_month",
+      "scheduledAtLocal": "2026-11-25T19:00",
+      "feeYuan": 20,
+      "enrolled": 9
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000001",
+      "title": "周六滨江羽毛球新手局",
+      "claim": 11,
+      "source": "scheduled_month",
+      "scheduledAtLocal": "2026-11-21T09:00",
+      "feeYuan": 40,
+      "enrolled": 5
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000003",
+      "title": "徐汇滨江夜跑 5km",
+      "claim": 11,
+      "source": "scheduled_month",
+      "scheduledAtLocal": "2026-11-22T20:00",
+      "feeYuan": 0,
+      "enrolled": 4
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000002",
+      "title": "五角场篮球半场",
+      "claim": 11,
+      "source": "scheduled_month",
+      "scheduledAtLocal": "2026-11-23T19:00",
+      "feeYuan": 15,
+      "enrolled": 7
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000011",
+      "title": "滴水湖露营",
+      "claim": 12,
+      "source": "scheduled_month",
+      "scheduledAtLocal": "2026-12-01T14:00",
+      "feeYuan": 80,
+      "enrolled": 3
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000012",
+      "title": "苏州河 city walk",
+      "claim": 11,
+      "source": "scheduled_month",
+      "scheduledAtLocal": "2026-11-26T15:00",
+      "feeYuan": 0,
+      "enrolled": 6
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000004",
+      "title": "浦东世纪公园骑行",
+      "claim": 11,
+      "source": "scheduled_month",
+      "scheduledAtLocal": "2026-11-24T08:00",
+      "feeYuan": 30,
+      "enrolled": 6
+    },
+    {
+      "activityId": "00000000-0000-4000-8000-000000000017",
+      "title": "城市漫游：老建筑打卡",
+      "claim": 11,
+      "source": "scheduled_month",
+      "scheduledAtLocal": "2026-11-26T15:00",
+      "feeYuan": 0,
+      "enrolled": 2
+    }
+  ]
+}
