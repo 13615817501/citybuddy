@@ -66,7 +66,14 @@ let handoffBlock = "";
 if (existsSync(handoffDir)) {
   const notes = readdirSync(handoffDir, { withFileTypes: true })
     .filter(
-      (d) => d.isFile() && d.name.endsWith(".md") && d.name !== "README.md",
+      (d) =>
+        d.isFile() &&
+        d.name.endsWith(".md") &&
+        // 排除 README 与**下划线开头的文件**（_template.md 是模板，不是交接单）。
+        // 排序是倒序取第一个，而 "_" 的码位比 "2"（日期开头）大 ——
+        // 不排除的话，钩子永远指向模板，新会话读不到真正的交接单。
+        d.name !== "README.md" &&
+        !d.name.startsWith("_"),
     )
     .map((d) => d.name)
     .sort()
