@@ -11,6 +11,7 @@ from app.core.config import Settings, get_settings
 from app.core.errors import AIUnavailableError, UpstreamError
 from app.core.llm import LLMClient
 from app.core.logging import get_logger
+from app.core.parsing import strip_json_fence
 from app.core.prompts import load_prompt
 from app.schemas.activity import CopywritingRequest, CopywritingResponse
 
@@ -37,11 +38,8 @@ class CopywritingService:
                 system=system,
                 user_content=json.dumps(req.model_dump(), ensure_ascii=False),
             )
-            text = "".join(
-                block.text
-                for block in getattr(response, "content", []) or []
-                if getattr(block, "type", None) == "text"
-            )
+            # 正文在 choices[0].message.content；模型常自带 ```json 围栏，先剥掉。
+            text = strip_json_fence(self._llm.extract_text(response))
             data = json.loads(text)
             return CopywritingResponse(
                 title=str(data.get("title", req.title)),

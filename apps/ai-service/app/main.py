@@ -22,7 +22,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     logger.info(
         "service.starting",
         env=settings.environment,
-        model=settings.ai_model,
+        model=settings.openai_model,
     )
     yield
     logger.info("service.stopped")

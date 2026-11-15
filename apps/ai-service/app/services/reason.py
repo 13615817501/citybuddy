@@ -35,25 +35,32 @@ REASON_PROMPT_NAME = "generate-reason"
 #: 理由长度上限（中文字符）。
 MAX_REASON_CHARS = 40
 
+#: 理由生成的函数名 —— 与 prompt 文件里写的「调用 `match_reasons` 工具」一致。
+REASON_TOOL_NAME = "match_reasons"
+
+#: OpenAI 兼容的 function calling 定义（形状说明见 intent.py 的同名常量）。
 REASON_TOOL: dict[str, Any] = {
-    "name": "match_reasons",
-    "description": "为候选活动生成人类可读的匹配理由。",
-    "input_schema": {
-        "type": "object",
-        "properties": {
-            "reasons": {
-                "type": "array",
-                "items": {
-                    "type": "object",
-                    "properties": {
-                        "activity_id": {"type": "string"},
-                        "reason": {"type": "string"},
+    "type": "function",
+    "function": {
+        "name": REASON_TOOL_NAME,
+        "description": "为候选活动生成人类可读的匹配理由。",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "reasons": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "activity_id": {"type": "string"},
+                            "reason": {"type": "string"},
+                        },
+                        "required": ["activity_id", "reason"],
                     },
-                    "required": ["activity_id", "reason"],
-                },
-            }
+                }
+            },
+            "required": ["reasons"],
         },
-        "required": ["reasons"],
     },
 }
 
@@ -151,7 +158,7 @@ class ReasonService:
             user_content=user_content,
             tools=[REASON_TOOL],
         )
-        payload = self._llm.extract_tool_input(response, REASON_TOOL["name"])
+        payload = self._llm.extract_tool_input(response, REASON_TOOL_NAME)
         return self._collect(payload, {c.activity_id for c in req.candidates})
 
     @staticmethod

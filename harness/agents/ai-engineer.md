@@ -25,7 +25,7 @@ apps/ai-service/app/
 │  ├─ config.py        # pydantic-settings，读 env
 │  ├─ logging.py
 │  ├─ errors.py        # 统一异常与错误码
-│  └─ llm.py           # Anthropic client 单例封装
+│  └─ llm.py           # OpenAI 兼容 client 单例封装（换供应商只改 env）
 ├─ api/v1/             # 路由层：只做入参校验 → 调 service → 返回 schema
 ├─ schemas/            # Pydantic v2 模型（请求/响应）
 ├─ services/           # 业务编排（找局、文案生成）

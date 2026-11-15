@@ -23,20 +23,20 @@ class Settings(BaseSettings):
     log_level: str = "info"
     api_key: str = Field(default="", alias="AI_SERVICE_API_KEY")
 
-    # 模型
-    anthropic_api_key: str = Field(default="", alias="ANTHROPIC_API_KEY")
-    ai_model: str = Field(default="claude-sonnet-5", alias="AI_MODEL")
+    # 模型（OpenAI 兼容接口：OpenAI / MiniMax / 通义 / vLLM …）
+    #:
+    #: **变量名带厂商前缀**（`OPENAI_*`），与下面 embedding 那套同风格：
+    #: 一眼能看出「这个端点是谁的」，换供应商只改这三个变量。
+    openai_api_key: str = Field(default="", alias="OPENAI_API_KEY")
+    openai_model: str = Field(default="gpt-4o-mini", alias="OPENAI_MODEL")
+    #: LLM 接口地址（OpenAI 兼容的 `/v1` 根路径，不含 `/chat/completions`）。
+    #:
+    #: SDK 自己也会读 `OPENAI_BASE_URL` 环境变量 —— 但我们**显式传进去**，
+    #: 所以「谁的 shell 里跑就调谁的网关」这件事不会发生（显式参数优先于环境变量）。
+    openai_base_url: str = Field(default="https://api.openai.com/v1", alias="OPENAI_BASE_URL")
     ai_max_tokens: int = Field(default=4096, alias="AI_MAX_TOKENS")
     ai_timeout_seconds: float = Field(default=60.0, alias="AI_TIMEOUT_SECONDS")
     ai_max_retries: int = 2
-    #: LLM 接口地址。
-    #:
-    #: **故意不叫 `ANTHROPIC_BASE_URL`**：Anthropic SDK 会自动读那个环境变量
-    #: （kwarg > `ANTHROPIC_BASE_URL` > profile 配置），而它读的是**进程的环境**——
-    #: 谁的 shell 里跑就调谁的网关。本地开发时表现为「填了 Anthropic 的 key 却 401」，
-    #: 因为某个 shell 残留了别的厂商的 base_url。
-    #: 用自己的变量名 + 显式传进 SDK，环境变量就劫持不了。
-    ai_base_url: str = Field(default="https://api.anthropic.com", alias="AI_BASE_URL")
 
     # 向量化（OpenAI 兼容接口，换供应商只改 base_url / api_key / model）
     embedding_provider: str = Field(default="dashscope", alias="EMBEDDING_PROVIDER")
@@ -75,6 +75,16 @@ class Settings(BaseSettings):
     def _validate_embedding_base_url(cls, value: str) -> str:
         if not value.strip():
             raise ValueError("EMBEDDING_BASE_URL 不能为空")
+        return value.rstrip("/")
+
+    @field_validator("openai_base_url")
+    @classmethod
+    def _validate_openai_base_url(cls, value: str) -> str:
+        """端点不能为空，且**不带结尾斜杠** ——
+        SDK 会自己拼 `/chat/completions`，多一个斜杠就变成 `//chat/completions`。
+        """
+        if not value.strip():
+            raise ValueError("OPENAI_BASE_URL 不能为空")
         return value.rstrip("/")
 
     # 缓存

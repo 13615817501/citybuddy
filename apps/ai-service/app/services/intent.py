@@ -109,47 +109,57 @@ DAYTIME_LAST_HOUR = EVENING_START_HOUR - 1
 #: 「或」类标记 —— 类别之间是**任一满足**。与 apps/api 的同名正则一致。
 OR_MARKERS = re.compile(r"或者|或是|都行|均可|或$")
 
+#: 意图提取的函数名 —— 与 prompt 文件里写的「调用 `extract_intent` 工具」一致。
+INTENT_TOOL_NAME = "extract_intent"
+
+#: OpenAI 兼容的 function calling 定义。
+#:
+#: 形状与 Anthropic 的 tool use 不同：多一层 `type: "function"`，
+#: 且 JSON Schema 放在 `parameters` 里（Anthropic 叫 `input_schema`）。
 INTENT_TOOL: dict[str, Any] = {
-    "name": "extract_intent",
-    "description": "输出用户找局意图的结构化字段：类别、区域、预算上限、时间窗。",
-    "input_schema": {
-        "type": "object",
-        "properties": {
-            "categories": {
-                "type": "array",
-                "items": {"type": "string"},
-                "description": "活动类别；只能取 known_categories 里的值。",
+    "type": "function",
+    "function": {
+        "name": INTENT_TOOL_NAME,
+        "description": "输出用户找局意图的结构化字段：类别、区域、预算上限、时间窗。",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "categories": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "活动类别；只能取 known_categories 里的值。",
+                },
+                "category_mode": {
+                    "type": "string",
+                    "enum": ["all", "any"],
+                    "description": (
+                        "多个类别之间的关系：all = 每个类别都要满足（默认）；"
+                        "any = 任一类别满足即可（「或者」「或」）。"
+                    ),
+                },
+                "district": {
+                    "type": ["string", "null"],
+                    "description": "区域；只能取 known_districts 里的值，识别不到填 null。",
+                },
+                "budget_cents": {
+                    "type": ["integer", "null"],
+                    "description": "预算上限（分）；没有硬数字填 null。",
+                },
+                "earliest_hour": {
+                    "type": ["integer", "null"],
+                    "description": (
+                        "一天中的最早开始小时（0-23，含）；无信息填 null。「晚上」→ 18。"
+                    ),
+                },
+                "latest_hour": {
+                    "type": ["integer", "null"],
+                    "description": (
+                        "一天中的最晚开始小时（0-23，含）；无信息填 null。「白天」→ 17。"
+                    ),
+                },
             },
-            "category_mode": {
-                "type": "string",
-                "enum": ["all", "any"],
-                "description": (
-                    "多个类别之间的关系：all = 每个类别都要满足（默认）；"
-                    "any = 任一类别满足即可（「或者」「或」）。"
-                ),
-            },
-            "district": {
-                "type": ["string", "null"],
-                "description": "区域；只能取 known_districts 里的值，识别不到填 null。",
-            },
-            "budget_cents": {
-                "type": ["integer", "null"],
-                "description": "预算上限（分）；没有硬数字填 null。",
-            },
-            "earliest_hour": {
-                "type": ["integer", "null"],
-                "description": (
-                    "一天中的最早开始小时（0-23，含）；无信息填 null。「晚上」→ 18。"
-                ),
-            },
-            "latest_hour": {
-                "type": ["integer", "null"],
-                "description": (
-                    "一天中的最晚开始小时（0-23，含）；无信息填 null。「白天」→ 17。"
-                ),
-            },
+            "required": ["categories"],
         },
-        "required": ["categories"],
     },
 }
 
@@ -229,7 +239,7 @@ class IntentService:
             user_content=user_content,
             tools=[INTENT_TOOL],
         )
-        payload = self._llm.extract_tool_input(response, INTENT_TOOL["name"])
+        payload = self._llm.extract_tool_input(response, INTENT_TOOL_NAME)
         output = self._parse_tool_output(payload)
         return self._sanitize(output, req)
 

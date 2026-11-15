@@ -221,3 +221,21 @@ def extract_numeric_claims(text: str) -> list[float]:
         if len(token.text) >= 2 or has_unit:
             claims.append(token.value)
     return claims
+
+
+#: JSON 代码块的围栏 —— ```json … ```。
+_JSON_FENCE = re.compile(r"^```[a-zA-Z0-9_-]*[ \t]*\n(.*?)\n?```\s*$", re.DOTALL)
+
+
+def strip_json_fence(text: str) -> str:
+    """剥掉 ```json … ``` 的围栏，只留里面的 JSON 文本。
+
+    模型被要求「只输出一段 JSON」时，经常**自带代码块围栏**（提示词里给了例子就会这样）。
+    不剥掉的话 `json.loads` 直接炸 —— 而炸的位置往往在降级路径的前一步，
+    表现是「接口 200 但理由全变成规则文案」，很难一眼看出原因。
+    """
+    stripped = text.strip()
+    match = _JSON_FENCE.match(stripped)
+    if match:
+        return match.group(1).strip()
+    return stripped

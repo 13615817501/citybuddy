@@ -29,9 +29,9 @@ class FakeStatusError(Exception):
 
 def _client() -> LLMClient:
     settings = Settings(
-        anthropic_api_key="test-key",
-        ai_base_url="http://localhost:9",
-        ai_model="claude-sonnet-5",
+        openai_api_key="test-key",
+        openai_base_url="http://localhost:9",
+        openai_model="test-model",
     )
     return LLMClient(settings)
 
@@ -40,7 +40,7 @@ def _patch_create(client: LLMClient, error: Exception) -> None:
     async def _raise(**_: Any) -> None:
         raise error
 
-    client._client.messages.create = _raise  # type: ignore[method-assign]
+    client._client.chat.completions.create = _raise  # type: ignore[method-assign]
 
 
 @pytest.mark.asyncio
