@@ -14,44 +14,52 @@
 
 ## 1. 契约（`packages/shared`）
 
-- [ ] 1.1 新增 `ReviewSchema` / `Review`：
+- [x] 1.1 新增 `ReviewSchema` / `Review`：
       `id` / `activityId` / `revieweeId` / `revieweeNickname` / `rating`（1–5，可空）/
       `comment`（≤200，可空）/ `attended`（boolean）/ `createdAt`；
       注释写明「短评只在给出的人与收到的人两端可见」。
       **验证**：`pnpm --filter @citybuddy/shared test` 通过，
       新增断言：缺 `rating` 但 `attended=false` 时 schema 仍校验通过。
-- [ ] 1.2 新增 `RatingSummarySchema` / `RatingSummary`：
+- [x] 1.2 新增 `RatingSummarySchema` / `RatingSummary`：
       `average`（number \| null）/ `count`（number）——
       注释写明「`average` 为 `null` 表示暂无评价，前端显示「暂无评价」而不是 0」。
       **验证**：shared 单测断言字段集合恰好两项。
-- [ ] 1.3 新增 `UserCreditProfileSchema` / `UserCreditProfile`：
+- [x] 1.3 新增 `UserCreditProfileSchema` / `UserCreditProfile`：
       `creditScore`（有效信用分）/ `ratingAverage` / `ratingCount` /
       `fulfillmentRate` / `attendedCount` / `absentCount`。
       **验证**：shared 单测断言字段集合。
-- [ ] 1.4 `ActivitySchema` 新增 `hostRatingAverage`（number \| null）与
+- [x] 1.4 `ActivitySchema` 新增 `hostRatingAverage`（number \| null）与
       `hostRatingCount`（number）—— **纯新增字段，非破坏性**。
       **验证**：`pnpm --filter @citybuddy/shared test` 通过；
       `apps/api/test/dto-drift.spec.ts` 补一条断言（字段集合与 DTO 一致）。
-- [ ] 1.5 `ErrorCode` 新增 `ACTIVITY_NOT_ENDED`（422）、
+- [x] 1.5 `ErrorCode` 新增 `ACTIVITY_NOT_ENDED`（422）、
       `REVIEW_TARGET_NOT_ENROLLED`（422）、`REVIEW_NOT_FOUND`（404），
       注释写明各自的触发场景。
       **验证**：shared 单测通过。
 
 ## 2. 数据模型与迁移（`apps/api/prisma`）
 
-- [ ] 2.1 `schema.prisma` 新增 `Review` / `CreditAdjustment` / `CreditRecord`
+- [x] 2.1 `schema.prisma` 新增 `Review` / `CreditAdjustment` / `CreditRecord`
       三张表与 `CreditChangeSource` 枚举（`AUTO` / `MANUAL`），
       字段与关系按 `design.md` D1。
       ⚠️ **只改 `schema.prisma`，不手写 DDL**。
       **验证**：`pnpm --filter @citybuddy/api prisma validate` 通过。
-- [ ] 2.2 **生成 Prisma 迁移**：`pnpm --filter @citybuddy/api prisma migrate dev`
-      （名字形如 `add_review_and_credit`），确认生成的 SQL 只建这三张表 +
-      一个枚举 + 必要的外键与索引。
-      **验证**：`apps/api/prisma/migrations/` 下新增一个迁移目录；
-      `git diff` 确认**没有改动任何已合并的迁移文件**。
-- [ ] 2.3 `User` 模型补上反向关系（`reviews` / `creditAdjustments` / `creditRecords` /
+- [x] 2.2 **生成 Prisma 迁移**：`pnpm exec prisma migrate dev --name add_review_and_credit --schema apps/api/prisma/schema.prisma`
+      （在**仓库根**跑 —— `.env` 在根目录，Prisma 从 cwd 读它），
+      确认生成的 SQL 只建这三张表 + 一个枚举 + 必要的外键与索引。
+      ⚠️ **本次先做了 baseline**：本地库的迁移历史是空的（当初用 `db push` 建的），
+      `migrate dev` 一上来就要 **reset 整个库**（会丢 14 个用户 / 39 个活动 / 14 条报名）——
+      用 `prisma migrate resolve --applied <迁移>` 把已有 7 个迁移标成已应用，
+      再跑 `migrate dev` 就只生成新增这一个。详见 `docs/notes/pitfalls.md`
+      「本地库是用 `db push` 建的，`migrate dev` 会要求重置库」。
+      **验证**：`apps/api/prisma/migrations/20261116123255_add_review_and_credit/migration.sql`
+      只含三张表的 CREATE + 一个枚举 + 索引 + 外键，**没有 ALTER 任何已有表**；
+      `git diff` 确认**没有改动任何已合并的迁移文件**；库内数据条数不变。
+- [x] 2.3 `User` 模型补上反向关系（`reviews` / `creditAdjustments` / `creditRecords` /
       作为评价人 / 作为操作员），`Activity` 补 `reviews`。
-      **验证**：`prisma generate` 通过，`pnpm --filter @citybuddy/api build` 不报类型错。
+      **验证**：`prisma generate` 通过（⚠️ 需要**先停掉正在跑的 API** ——
+      Prisma Client 的 query engine DLL 被进程占着，`generate` 会报 EPERM），
+      `pnpm --filter @citybuddy/api build` 不报类型错。
 
 ## 3. 后端 —— 评价采集（`apps/api/src/modules/activity-feedback/`）
 
@@ -145,7 +153,8 @@
       **验证**：单测断言七个样例值逐一相等。
 - [ ] 7.3 人工纠偏：有效期内优先 / 过期后回归 / 绝对值语义 / 0–100 clamp。
       **验证**：单测逐条断言。
-- [ ] 7.4 `packages/shared/test/` 补契约断言（新 schema 的字段集合、`rating` 可空规则）。
+- [x] 7.4 `packages/shared/test/feedback.spec.ts` 补契约断言（新 schema 的字段集合、
+      `rating` 可空规则、「到场却没打分」非法、短评长度、三个新错误码）。
       **验证**：`pnpm --filter @citybuddy/shared test` 全绿。
 
 ## 8. 信用分变动历史（F4）—— ⏳ **顺延点**
