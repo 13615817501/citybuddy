@@ -31,6 +31,28 @@ export class EnrollmentRepository {
    * **原子地**生效 —— 报名被拒时，账号上已保存的紧急联系人**不能**被改动
    * （design.md D2 / 规格的「报名被拒时不改动已保存的紧急联系人」）。
    * 两处写入分开做就会出现「报名失败但联系人被改了」这种脏状态。
+   *
+   * ⚠️ **占名额是「一条带护栏的语句」，不是「先查后写」**（design.md D1）：
+   *
+   * ```sql
+   * UPDATE activity
+   *    SET enrolled_count = enrolled_count + 1
+   *  WHERE id = :id
+   *    AND status NOT IN ('CANCELLED','OFFLINE')   -- 活动不可报名
+   *    AND scheduled_at > :now                      -- 报名未截止
+   *    AND enrolled_count < :capacity               -- 名额未满
+   * ```
+   *
+   * 「先查后写」是典型的 lost update：两个并发请求读到同一个 `enrolledCount`、
+   * 写出同一个数 —— 报名记录建了两条，人数却只加了一次。
+   * Postgres 在 `READ COMMITTED` 下，`UPDATE` 撞上并发更新的行会
+   * **等对方提交，然后按新版本重新判定 `WHERE`** ——
+   * 所以「护栏 + 自增同一条语句」天然是 compare-and-swap：
+   * 抢不到的那个更新 0 行。
+   *
+   * 判定与写入放在**同一条语句**里还顺手堵掉了一个窗口：
+   * 若把「资格判定」与「占名额」分成两段，发起人在这两段之间取消活动，
+   * 报名仍会成功 —— 而「已取消的活动不可报名」是 activity-publishing 的 P5 承诺。
    */
   async enrollWithQuota(
     activityId: string,
@@ -45,49 +67,129 @@ export class EnrollmentRepository {
       secretCodeKind: "OUTFIT" | "ITEM" | "ACTION";
     },
   ): Promise<{ enrollment: EnrollmentRow; enrolledCount: number }> {
-    return this.prisma.$transaction(async (tx) => {
-      const activity = await tx.activity.findUnique({
-        where: { id: activityId },
-        select: { capacity: true, enrolledCount: true, status: true },
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        // ⚠️ 用 `Date.now()` 而不是 `new Date()`：
+        // 「恰好等于开始时刻」这个边界要能测 —— `Date.now()` 可以被 jest 冻结，
+        // `new Date()` 冻不住。边界口径与取消侧（`ActivityService.cancel`）完全一致。
+        const nowMs = Date.now();
+        const now = new Date(nowMs);
+        const activity = await tx.activity.findUnique({
+          where: { id: activityId },
+          select: { capacity: true, enrolledCount: true, status: true },
+        });
+        if (!activity) {
+          throw new Error("ACTIVITY_NOT_FOUND");
+        }
+
+        // 资格判定 + 占名额 —— 同一条语句（护栏见上面的说明）
+        const claimed = await tx.activity.updateMany({
+          where: {
+            id: activityId,
+            // 活动不可报名：已取消 / 已强制下架
+            status: { notIn: ["CANCELLED", "OFFLINE"] },
+            // 报名截止：以**活动的开始时刻**判定（不是派生状态 —— 状态不落库）
+            scheduledAt: { gt: now },
+            // 名额未满
+            enrolledCount: { lt: activity.capacity },
+          },
+          data: { enrolledCount: { increment: 1 } },
+        });
+
+        if (claimed.count === 0) {
+          // 护栏没命中 —— 重新读一次来区分「为什么不行」（design.md D3）。
+          // 这一步**只用于给原因**，不参与放行判定。
+          throw new Error(
+            await this.reasonOf(tx, activityId, activity.capacity, nowMs),
+          );
+        }
+
+        const enrollment = await tx.enrollment.create({
+          data: { activityId, userId, ...data },
+          include: { user: { select: { nickname: true } } },
+        });
+
+        // 账号级紧急联系人：以本次填写为准（一行覆盖）。
+        // 存的是**同一份密文** —— 两个域解出来是同一个值，不必再加密一次。
+        await tx.userEmergencyContact.upsert({
+          where: { userId },
+          update: {
+            name: data.emergencyContactName,
+            phone: data.emergencyContactPhone,
+          },
+          create: {
+            userId,
+            name: data.emergencyContactName,
+            phone: data.emergencyContactPhone,
+          },
+        });
+
+        // 名额占满 → 活动转 full。
+        // ⚠️ **同样要带 status 护栏**：否则发起人在这两次更新之间取消活动，
+        // 这一句会把 CANCELLED 覆盖回 FULL —— 取消被悄悄撤销了。
+        await tx.activity.updateMany({
+          where: {
+            id: activityId,
+            status: { notIn: ["CANCELLED", "OFFLINE"] },
+            enrolledCount: { gte: activity.capacity },
+          },
+          data: { status: "FULL" },
+        });
+
+        const current = await tx.activity.findUnique({
+          where: { id: activityId },
+          select: { enrolledCount: true },
+        });
+
+        return { enrollment, enrolledCount: current?.enrolledCount ?? 0 };
       });
-      if (!activity) {
-        throw new Error("ACTIVITY_NOT_FOUND");
+    } catch (error) {
+      // 同一用户并发重复报名时，服务层的预检会被穿过 ——
+      // 兜住的是数据库的唯一约束（同一活动 + 同一用户）。
+      // **映射必须放在 $transaction 之外**：事务里一条语句失败后事务已 aborted，
+      // 在事务内 catch 住再往下查只会拿到一个更让人困惑的错误。
+      if (isUniqueConstraintViolation(error)) {
+        throw new Error("ENROLLMENT_DUPLICATED");
       }
-      if (activity.enrolledCount >= activity.capacity) {
-        throw new Error("ACTIVITY_FULL");
-      }
+      throw error;
+    }
+  }
 
-      const enrollment = await tx.enrollment.create({
-        data: { activityId, userId, ...data },
-        include: { user: { select: { nickname: true } } },
-      });
-
-      // 账号级紧急联系人：以本次填写为准（一行覆盖）。
-      // 存的是**同一份密文** —— 两个域解出来是同一个值，不必再加密一次。
-      await tx.userEmergencyContact.upsert({
-        where: { userId },
-        update: {
-          name: data.emergencyContactName,
-          phone: data.emergencyContactPhone,
-        },
-        create: {
-          userId,
-          name: data.emergencyContactName,
-          phone: data.emergencyContactPhone,
-        },
-      });
-
-      const enrolledCount = activity.enrolledCount + 1;
-      await tx.activity.update({
-        where: { id: activityId },
-        data: {
-          enrolledCount,
-          status: enrolledCount >= activity.capacity ? "FULL" : activity.status,
-        },
-      });
-
-      return { enrollment, enrolledCount };
+  /**
+   * 报名没抢到名额时，判定「为什么」—— 重新读一次活动（design.md D3）。
+   *
+   * 护栏把四种拒绝合并成「更新 0 行」这一个信号；不重新读的话，
+   * 一个**已经被取消**的活动会回一句「名额已满」—— 用户看到的是假原因。
+   */
+  private async reasonOf(
+    tx: Prisma.TransactionClient,
+    activityId: string,
+    capacity: number,
+    nowMs: number,
+  ): Promise<string> {
+    const current = await tx.activity.findUnique({
+      where: { id: activityId },
+      select: { status: true, scheduledAt: true, enrolledCount: true },
     });
+    if (!current) {
+      return "ACTIVITY_NOT_FOUND";
+    }
+    // 取消 / 下架**优先于**时间判定（与活动状态判定的口径一致）
+    if (current.status === "CANCELLED") {
+      return "ACTIVITY_CANCELLED";
+    }
+    if (current.status === "OFFLINE") {
+      return "ACTIVITY_OFFLINE";
+    }
+    if (current.scheduledAt.getTime() <= nowMs) {
+      return "ENROLLMENT_CLOSED";
+    }
+    if (current.enrolledCount >= capacity) {
+      return "ACTIVITY_FULL";
+    }
+    // 理论上到不了这里（护栏不成立说明上面某个条件成立）；
+    // 兜底按「名额已满」处理 —— 宁可报保守的错，也不放行。
+    return "ACTIVITY_FULL";
   }
 
   async findById(id: string): Promise<EnrollmentRow | null> {
@@ -104,8 +206,61 @@ export class EnrollmentRepository {
       orderBy: { createdAt: "desc" },
     });
   }
+
+  /**
+   * 按活动列报名人（活动详情页的「已报名搭子头像」）。
+   *
+   * ⚠️ **已取消的报名不在名单里** —— 名单是「当前参加的人」，不是报名历史。
+   *
+   * ⚠️ **走独立的 `include`**：名单要头像，而 `EnrollmentRow` 只 select 了昵称。
+   * 这里**不改** `EnrollmentRow`，`toEnrollment` 一行都不动 ——
+   * 0004b 的安全默认值（紧急联系人默认不带）因此原封不动。
+   */
+  async listByActivity(
+    activityId: string,
+  ): Promise<EnrollmentParticipantRow[]> {
+    return this.prisma.enrollment.findMany({
+      where: { activityId, status: { not: "CANCELLED" } },
+      include: { user: { select: { nickname: true, avatarUrl: true } } },
+      orderBy: { createdAt: "asc" },
+    });
+  }
+
+  /** 活动是否存在 —— 名单接口的 404 判定。 */
+  async activityExists(activityId: string): Promise<boolean> {
+    const activity = await this.prisma.activity.findUnique({
+      where: { id: activityId },
+      select: { id: true },
+    });
+    return activity !== null;
+  }
+}
+
+/**
+ * 唯一约束冲突（`P2002`）—— 同一活动 + 同一用户重复报名。
+ *
+ * **为什么自己判而不是 `instanceof Prisma.PrismaClientKnownRequestError`**：
+ * 那个类要从 `@prisma/client` 引**值**（不是类型），而本文件只需要认一个码。
+ * 这里用鸭子类型判 `code`，避免为了一个错误码多引一个运行时依赖。
+ */
+function isUniqueConstraintViolation(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    (error as { code?: unknown }).code === "P2002"
+  );
 }
 
 export type EnrollmentRow = Prisma.EnrollmentGetPayload<{
   include: { user: { select: { nickname: true } } };
+}>;
+
+/**
+ * 名单用的行类型 —— 额外带了头像。
+ *
+ * 它**兼容** `EnrollmentRow`（多一个字段不影响结构化赋值），
+ * 所以名单仍然可以走 `toEnrollment(row)` 的默认参数。
+ */
+export type EnrollmentParticipantRow = Prisma.EnrollmentGetPayload<{
+  include: { user: { select: { nickname: true; avatarUrl: true } } };
 }>;

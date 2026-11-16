@@ -1,14 +1,15 @@
 import {
-  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
+  UnprocessableEntityException,
 } from "@nestjs/common";
-import type { Enrollment } from "@citybuddy/shared";
+import type { ActivityParticipant, Enrollment } from "@citybuddy/shared";
 import { EmergencyContactService } from "../emergency-contact/emergency-contact.service";
 import {
   EnrollmentRepository,
+  type EnrollmentParticipantRow,
   type EnrollmentRow,
 } from "./enrollment.repository";
 import type { CreateEnrollmentDto } from "./dto/enrollment.dto";
@@ -87,9 +88,9 @@ export class EnrollmentService {
     userId: string,
     dto: CreateEnrollmentDto,
   ): Promise<Enrollment> {
-    // 1. 免责协议是硬门槛
+    // 1. 免责协议是硬门槛（422 —— 与错误码表一致）
     if (dto.agreementAccepted !== true) {
-      throw new BadRequestException({
+      throw new UnprocessableEntityException({
         code: "AGREEMENT_REQUIRED",
         message: "需先阅读并勾选《线下活动安全免责协议》",
       });
@@ -107,24 +108,25 @@ export class EnrollmentService {
       });
     }
 
-    // 3. 暗号随机分配
+    // 3. 紧急联系人：本次填了就用本次的，没填就复用账号上已保存的
+    //    （主规格 E2「供后续报名复用」；见 design.md D4）
+    const contact = await this.resolveEmergencyContact(userId, dto);
+
+    // 4. 暗号随机分配
     const secret =
       SECRET_CODE_POOL[Math.floor(Math.random() * SECRET_CODE_POOL.length)];
 
-    // 4. **先加密再落库** —— 明文不进 repository 的参数（design.md D6）
-    const contact = this.emergencyContact.encryptContact({
-      name: dto.emergencyContactName,
-      phone: dto.emergencyContactPhone,
-    });
+    // 5. **先加密再落库** —— 明文不进 repository 的参数（design.md D6）
+    const encrypted = this.emergencyContact.encryptContact(contact);
 
-    // 5. 报名 + 占名额 + 写账号级紧急联系人（同事务，名额校验在里面）
+    // 6. 报名 + 占名额 + 写账号级紧急联系人（同事务，资格判定与占名额在里面）
     try {
       const { enrollment } = await this.repository.enrollWithQuota(
         activityId,
         userId,
         {
-          emergencyContactName: contact.name,
-          emergencyContactPhone: contact.phone,
+          emergencyContactName: encrypted.name,
+          emergencyContactPhone: encrypted.phone,
           agreementAcceptedAt: new Date(),
           secretCode: secret.phrase,
           secretCodeKind: secret.kind,
@@ -132,24 +134,105 @@ export class EnrollmentService {
       );
       // 报名人是本人视角 ⇒ 姓名带出（电话仍是掩码）
       return toEnrollment(enrollment, {
-        emergencyContactName: dto.emergencyContactName,
+        emergencyContactName: contact.name,
       });
     } catch (error) {
-      if (error instanceof Error) {
-        if (error.message === "ACTIVITY_NOT_FOUND") {
-          throw new NotFoundException({
-            code: "ACTIVITY_NOT_FOUND",
-            message: "活动不存在或已下架",
-          });
-        }
-        if (error.message === "ACTIVITY_FULL") {
-          throw new ConflictException({
-            code: "ACTIVITY_FULL",
-            message: "活动名额已满",
-          });
-        }
+      throw this.toHttpError(error);
+    }
+  }
+
+  /**
+   * 紧急联系人的取值 —— 三种情形（design.md D4）。
+   *
+   * | 请求里带了什么   | 行为                                                       |
+   * | ---------------- | ---------------------------------------------------------- |
+   * | 两个都带         | 用本次填的，并**以本次为准**更新账号上已保存的             |
+   * | 两个都不带       | **复用**账号上已保存的；一个都没存过 → 拒绝并指明缺失项   |
+   * | **只带一个**     | **拒绝**并指明缺的是哪一个                                 |
+   *
+   * ⚠️ **只带一个为什么不拼**：拼出来的是「新名字 + 旧电话」这种半新半旧的
+   * 紧急联系人 —— 真出事时打过去的是旧号码，界面上显示的却是新名字。
+   * **宁可让用户重填两个字段，也不要给一个说不清来源的联系人。**
+   */
+  private async resolveEmergencyContact(
+    userId: string,
+    dto: CreateEnrollmentDto,
+  ): Promise<{ name: string; phone: string }> {
+    const name = dto.emergencyContactName;
+    const phone = dto.emergencyContactPhone;
+
+    // 两个都没带 → 复用账号上已保存的
+    if (!name && !phone) {
+      const saved = await this.emergencyContact.saved(userId);
+      if (!saved) {
+        throw new UnprocessableEntityException({
+          code: "EMERGENCY_CONTACT_REQUIRED",
+          message: "请填写紧急联系人姓名与电话",
+          details: {
+            missing: ["emergencyContactName", "emergencyContactPhone"],
+          },
+        });
       }
-      throw error;
+      return saved;
+    }
+
+    // 只带一个 → 拒绝，不拼
+    if (!name || !phone) {
+      const missing = !name
+        ? ["emergencyContactName"]
+        : ["emergencyContactPhone"];
+      throw new UnprocessableEntityException({
+        code: "EMERGENCY_CONTACT_REQUIRED",
+        message: !name ? "请补充紧急联系人姓名" : "请补充紧急联系人电话",
+        details: { missing },
+      });
+    }
+
+    return { name, phone };
+  }
+
+  /**
+   * 数据层的哨兵错误 → HTTP 异常（design.md D9 的错误码表）。
+   *
+   * **不认识的错误原样抛出** —— 静默兜底成 500 会把真因藏起来。
+   */
+  private toHttpError(error: unknown): unknown {
+    if (!(error instanceof Error)) {
+      return error;
+    }
+    switch (error.message) {
+      case "ACTIVITY_NOT_FOUND":
+        return new NotFoundException({
+          code: "ACTIVITY_NOT_FOUND",
+          message: "活动不存在或已下架",
+        });
+      case "ACTIVITY_CANCELLED":
+        return new ConflictException({
+          code: "ACTIVITY_CANCELLED",
+          message: "活动已取消",
+        });
+      case "ACTIVITY_OFFLINE":
+        return new ConflictException({
+          code: "ACTIVITY_OFFLINE",
+          message: "活动已被强制下架",
+        });
+      case "ENROLLMENT_CLOSED":
+        return new UnprocessableEntityException({
+          code: "ENROLLMENT_CLOSED",
+          message: "报名已截止",
+        });
+      case "ACTIVITY_FULL":
+        return new ConflictException({
+          code: "ACTIVITY_FULL",
+          message: "活动名额已满",
+        });
+      case "ENROLLMENT_DUPLICATED":
+        return new ConflictException({
+          code: "ENROLLMENT_DUPLICATED",
+          message: "你已报名过该活动",
+        });
+      default:
+        return error;
     }
   }
 
@@ -198,4 +281,48 @@ export class EnrollmentService {
       }),
     );
   }
+
+  /**
+   * 按活动列报名人 —— 活动详情页的「已报名搭子头像」。
+   *
+   * **活动不存在 → 404**：名单为空与活动不存在是两回事（design.md D5）。
+   */
+  async listByActivity(activityId: string): Promise<ActivityParticipant[]> {
+    const exists = await this.repository.activityExists(activityId);
+    if (!exists) {
+      throw new NotFoundException({
+        code: "ACTIVITY_NOT_FOUND",
+        message: "活动不存在",
+      });
+    }
+    const rows = await this.repository.listByActivity(activityId);
+    return rows.map(toActivityParticipant);
+  }
+}
+
+/**
+ * 报名记录 → **名单项**。
+ *
+ * ⚠️ **走一遍 `toEnrollment(row)` 的默认参数**（design.md D5）：
+ * 不传 opts 就拿不到紧急联系人姓名（恒为 `null`）、电话恒为掩码 ——
+ * 这是 0004b 留的**安全默认值**，名单接口靠「不传」继承它，
+ * 而不是靠「每个调用方都记得脱敏」。
+ *
+ * ⚠️ **暗号不取**：`toEnrollment` 会把 `row.secretCode` 原样带出来，
+ * 而暗号是**本人可见**的（`GET /enrollments/{id}/secret-code` 有 403 守卫）——
+ * 名单里带出去等于绕过那道守卫，把每个人的暗号公开。
+ *
+ * 名单**结构上**就不含联系方式类字段（spec：「名单 SHALL NOT 包含…」）。
+ */
+export function toActivityParticipant(
+  row: EnrollmentParticipantRow,
+): ActivityParticipant {
+  const enrollment = toEnrollment(row);
+  return {
+    userId: enrollment.userId,
+    userNickname: enrollment.userNickname,
+    userAvatarUrl: row.user.avatarUrl,
+    status: enrollment.status,
+    createdAt: enrollment.createdAt,
+  };
 }

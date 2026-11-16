@@ -4,6 +4,7 @@ import { CopywritingResponseDto } from "../src/modules/activity/dto/activity.dto
 import { CoverUploadUrlResponseDto } from "../src/modules/activity/dto/activity.dto";
 import { toActivity } from "../src/modules/activity/activity.service";
 import { EnrollmentDto } from "../src/modules/enrollment/dto/enrollment.dto";
+import { ActivityParticipantDto } from "../src/modules/enrollment/dto/enrollment.dto";
 import { toEnrollment } from "../src/modules/enrollment/enrollment.service";
 import { EmergencyContactDto } from "../src/modules/emergency-contact/dto/emergency-contact.dto";
 import { UserProfileDto } from "../src/modules/auth/dto/user.dto";
@@ -122,6 +123,20 @@ describe("DTO 与实际返回值不漂移", () => {
 
     expect(Object.keys(contact).sort()).toEqual(
       dtoProperties(EmergencyContactDto),
+    );
+  });
+
+  it("报名人名单：返回的字段与 ActivityParticipantDto 声明的一致", () => {
+    const participant = {
+      userId: "u-1",
+      userNickname: "搭子",
+      userAvatarUrl: null,
+      status: "confirmed",
+      createdAt: "2026-11-01T09:00:00.000Z",
+    };
+
+    expect(Object.keys(participant).sort()).toEqual(
+      dtoProperties(ActivityParticipantDto),
     );
   });
 

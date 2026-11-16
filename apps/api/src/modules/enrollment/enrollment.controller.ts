@@ -8,6 +8,7 @@ import {
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
 import type { AuthUser } from "../../common/decorators/current-user.decorator";
 import {
+  ActivityParticipantDto,
   CreateEnrollmentDto,
   EnrollmentDto,
   SecretCodeDto,
@@ -29,6 +30,21 @@ export class EnrollmentController {
     @Body() dto: CreateEnrollmentDto,
   ) {
     return this.enrollmentService.enroll(activityId, user.id, dto);
+  }
+
+  /**
+   * 按活动列报名人 —— 与报名**同路径不同方法**。
+   *
+   * ⚠️ 必须声明在 `:id/secret-code` **之前** —— 两条路由都是两段，
+   * 靠声明顺序保证先匹配到字面量 `activities`。
+   *
+   * 名单**不含**紧急联系人与入场暗号（见 `ActivityParticipantDto`）。
+   */
+  @Get("activities/:activityId")
+  @ApiOperation({ summary: "按活动列报名人（不含紧急联系人与入场暗号）" })
+  @ApiOkResponse({ description: "报名人列表", type: [ActivityParticipantDto] })
+  listByActivity(@Param("activityId") activityId: string) {
+    return this.enrollmentService.listByActivity(activityId);
   }
 
   @Get("mine")

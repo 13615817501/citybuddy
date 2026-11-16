@@ -332,8 +332,12 @@ describe("EnrollmentRepository —— 报名与账号级紧急联系人原子写
           capacity: 10,
           enrolledCount: options.full ? 10 : 1,
           status: "OPEN",
+          scheduledAt: new Date(Date.now() + 3600_000),
         }),
-        update: jest.fn().mockResolvedValue({}),
+        // 护栏命中 0 行 = 没抢到名额（0006a 起是「资格判定 + 占名额」同一条语句）
+        updateMany: jest
+          .fn()
+          .mockResolvedValue({ count: options.full ? 0 : 1 }),
       },
       enrollment: {
         create: jest.fn().mockResolvedValue({
