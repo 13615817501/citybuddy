@@ -4,25 +4,25 @@
 > **「别改回去」永远保留**；已写进 `design.md` / `pitfalls.md` 的内容只写「见 xxx」，不重抄。
 
 **状态**：分支 `feat/0005b-compliance-and-copy`（基于 main，未推送）。
-**下一步第一件事**：`openspec validate --all && /opsx:archive 0005b-compliance-and-copy`。
+**下一步第一件事**：开分支 `feat/0006a-enrollment-core` → **先读** `openspec/changes/0006a-enrollment-core/tasks.md` 的 **0.5**（0004b 留的 Action Item）。
 
 ## 0. 三十秒版
 
-| 项      | 内容                                                                                                    |
-| ------- | ------------------------------------------------------------------------------------------------------- |
-| 分支    | `feat/0005b-compliance-and-copy`（基于 main，未推送）                                                   |
-| 状态    | 0005b **已实现**，待归档（`openspec/changes/0005b-compliance-and-copy/`，含 qa-report.md）              |
-| 交付    | 发局前拦违规文案与**违规封面图**（视觉模型判二维码 / 微信号）；AI 帮写可用，失败时**回显用户输入**      |
-| 下一步  | **0006a**（报名核心）→ 再 0006c；本模块的 Action Item 全部移交 **0007**（敏感词库、审核留痕、风控台账） |
-| ⚠️ 顺序 | 0005b 已先于 0006a 落地。**0006a 接「按活动列报名人」时仍要复用 `toEnrollment(row)` 默认参数**          |
-| 验证    | typecheck / lint 全绿 · api 281 条 · ai-service 64 条 · smoke 全绿（含真二维码封面图被拦）· 无 P0       |
+| 项      | 内容                                                                                                        |
+| ------- | ----------------------------------------------------------------------------------------------------------- |
+| 分支    | `feat/0005b-compliance-and-copy`（基于 main，未推送）                                                       |
+| 状态    | 0005b **已实现并归档**（`openspec/changes/archive/2026-11-16-0005b-compliance-and-copy/`，含 qa-report.md） |
+| 交付    | 发局前拦违规文案与**违规封面图**（视觉模型判二维码 / 微信号）；AI 帮写可用，失败时**回显用户输入**          |
+| 下一步  | **0006a**（报名核心）→ 再 0006c；本模块的 Action Item 全部移交 **0007**（敏感词库、审核留痕、风控台账）     |
+| ⚠️ 顺序 | 0005b 已先于 0006a 落地。**0006a 接「按活动列报名人」时仍要复用 `toEnrollment(row)` 默认参数**              |
+| 验证    | typecheck / lint 全绿 · api 281 条 · ai-service 64 条 · smoke 全绿（含真二维码封面图被拦）· 无 P0           |
 
 ## 1. 执行顺序
 
-1. `openspec validate --all` → 应 8 项全绿
-2. `/opsx:archive 0005b-compliance-and-copy` → 规格并入 `openspec/specs/activity-publishing/spec.md`
-3. 归档后更新 `docs/plan/roadmap.md`（模块总表第 5 行已标记完成，缺口台账②已关闭）与 `docs/handoff/README.md` 索引
-4. 下一个模块：`0006a-enrollment-core` —— **先读它 tasks.md 的 0.5**（0004b 留的 Action Item）
+1. 开分支 `feat/0006a-enrollment-core` → 读 `openspec/changes/0006a-enrollment-core/tasks.md` 的 **0.5**
+2. `/opsx:propose` 出 0006a 的四件产物 → 实现 → `openspec validate --all`
+3. 归档 → `/opsx:archive 0006a-enrollment-core`
+4. 归档后更新 `docs/plan/roadmap.md` 与 `docs/handoff/README.md` 索引，写下一份交接单
 
 ## 2. 6 条别改回去（踩过的 / 预防性的，标清）
 
