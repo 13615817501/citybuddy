@@ -207,16 +207,16 @@
       `REVIEW_TARGET_NOT_ENROLLED`、`REVIEW_NOT_FOUND`；
       **信用分调整接口的入参变更（增量 → 绝对值 + 有效期）单独标注**。
       **验证**：清单与控制器路由逐条核对一致。
-- [ ] 11.2 `docs/plan/roadmap.md`：模块总表第 7 行标成「✅ 已实现并归档」+ 一句话结果；
+- [x] 11.2 `docs/plan/roadmap.md`：模块总表第 7 行标成「✅ 已实现并归档」+ 一句话结果；
       可顺延表第 194 行的 `0006c` 行更新为已完成（若第 8 组顺延，在这里写明顺延了什么）。
       **验证**：改动在文件里且与实现一致。
-- [ ] 11.3 归档前自测（`harness/conventions/pre-archive-qa.md`）：
+- [x] 11.3 归档前自测（`harness/conventions/pre-archive-qa.md`）：
       逐条对 spec 的 Scenario 核，写 `qa-report.md`（贴真实输出；
       缺覆盖的 Scenario 如实列为 Action Item，**不临时补测试**）。
       **验证**：报告里每条 Scenario 都有结论，且有真实的命令输出。
-- [ ] 11.4 踩坑当场记入 `docs/notes/pitfalls.md`（**当场**记，不事后补写）。
+- [x] 11.4 踩坑当场记入 `docs/notes/pitfalls.md`（**当场**记，不事后补写）。
       **验证**：本次踩到的坑都有「现象 / 原因 / 如何定位 / 如何修复」四段。
-- [ ] 11.5 写收尾交接单 `docs/handoff/YYYY-MM-DD-0006c-rating-and-credit-收尾交接.md`
+- [x] 11.5 写收尾交接单 `docs/handoff/YYYY-MM-DD-0006c-rating-and-credit-收尾交接.md`
       （按 `_template.md` 的 6 节；「别改回去」每条带**为什么**并标清「踩过 / 预防」），
       并在 `docs/handoff/README.md` 登记一行 + 更新顶部「当前模块」。
       **验证**：索引里能查到这份交接单。
