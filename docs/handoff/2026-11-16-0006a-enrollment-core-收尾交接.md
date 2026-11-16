@@ -4,15 +4,15 @@
 > 正文 **800–1200 字**（中文 + 英文词计），**上限 1500**；超了先删「易错点」与「环境坑」，
 > **「别改回去」永远保留**。验证结果压成一行。已写进 `design.md` / `pitfalls.md` 的内容只写「见 xxx」，不重抄。
 
-**状态**：分支 `feat/0006a-enrollment-core`，**已实现、已归档**
-（`openspec/changes/archive/2026-11-16-0006a-enrollment-core/`，含 qa-report.md），
-**未合并进 `main`、未推送**。
-**下一步第一件事**：合并进 `main` 并推送 → 然后开分支 `feat/0006c-rating-and-credit`
-（下一个模块是 **0006c 评价与信用分**；`0006b` 团长联系方式排在 W4，roadmap 第 52 行）。
+**状态**：**已合并进 `main` 并推送**（`main` @ `c3752a4`，squash 合并）；本地 feature 分支已删，
+远程 `origin/feat/0006a-enrollment-core` **保留作开发留痕**（不删，含合并前的 5 个细粒度提交）。
+0006a **已实现并归档**（`openspec/changes/archive/2026-11-16-0006a-enrollment-core/`，含 qa-report.md）。
+**下一步第一件事**：开分支 `feat/0006c-rating-and-credit` → 读 `docs/plan/roadmap.md`
+模块总表第 7 行（下一个模块是 **0006c 评价与信用分**；`0006b` 团长联系方式排在 W4，roadmap 第 52 行）。
 
 ## 1. 执行顺序
 
-1. 合并 `feat/0006a-enrollment-core` 进 `main` 并推送 → `git log --oneline -3`
+1. ~~合并 `feat/0006a-enrollment-core` 进 `main` 并推送~~ —— **已完成**（`main` @ `c3752a4`）
 2. 开分支 `feat/0006c-rating-and-credit` → 读 `docs/plan/roadmap.md` 模块总表第 7 行
 3. `/opsx:propose` 出 0006c 的四件产物 → 实现 → `openspec validate --all && /opsx:archive`
 4. 归档后更新 `docs/plan/roadmap.md` 与 `docs/handoff/README.md` 索引，写下一份交接单
@@ -57,6 +57,9 @@
   （从仓库根跑会 `MODULE_NOT_FOUND` —— dist 路径是相对包目录的）。
 - **API（3000）与 AI 服务（8765）仍在后台跑**，跑的是含本次改动的构建，可直接接着用。
 - 冒烟需要库里有种子活动，否则「召回到活动」会红 → `pnpm db:seed` + 向量回填。
+- **库里现在混着冒烟造出来的活动**（「冒烟已开始的局」「冒烟只剩一个名额的局」等，
+  状态有 CANCELLED / OFFLINE / FULL）—— 它们是 0006a 冒烟直接写库造的，
+  调试报名链路时**正好当现成的用例**；但演示前要清掉，否则广场里会出现「冒烟XX局」。
 
 ## 5. 外部依赖（缺了会阻塞演示）
 
