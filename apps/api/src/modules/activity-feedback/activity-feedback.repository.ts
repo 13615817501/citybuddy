@@ -211,7 +211,7 @@ export class ActivityFeedbackRepository {
 }
 
 /** 均分保留一位小数；没有评分时是 `null`（「暂无评价」不是 0）。 */
-function toAverage(value: number | null): number | null {
+export function toAverage(value: number | null): number | null {
   return value === null ? null : Math.round(value * 10) / 10;
 }
 

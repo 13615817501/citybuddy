@@ -6,6 +6,7 @@ import {
 } from "@nestjs/common";
 import {
   ActivityFeedbackRepository,
+  toAverage,
   type ReviewRow,
 } from "../src/modules/activity-feedback/activity-feedback.repository";
 import {
@@ -399,6 +400,20 @@ describe("ActivityFeedbackService.submit —— 评价资格判定（design.md D
       { rating: null, comment: null, attended: false },
     );
   });
+
+  it("**取消未到场标记**：改提交评分 → 覆盖成「已到场 + 评分」", async () => {
+    const { service, repository } = makeService();
+    // 先标记未到场
+    await service.submit(ACTIVITY_ID, HOST_ID, USER_ID, { attended: false });
+    // 再改成评分（attended 默认 true）
+    await service.submit(ACTIVITY_ID, HOST_ID, USER_ID, { rating: 4 });
+    expect(repository.upsertReview).toHaveBeenLastCalledWith(
+      ACTIVITY_ID,
+      USER_ID,
+      HOST_ID,
+      { rating: 4, comment: null, attended: true },
+    );
+  });
 });
 
 describe("toReview —— 评价行的映射", () => {
@@ -408,6 +423,16 @@ describe("toReview —— 评价行的映射", () => {
     );
     expect(mapped.rating).toBeNull();
     expect(mapped.attended).toBe(false);
+  });
+});
+
+describe("评价均分 —— 保留一位小数（「暂无评价」不是 0）", () => {
+  it("4.25 → 4.3", () => {
+    expect(toAverage(4.25)).toBe(4.3);
+  });
+
+  it("没有评分 → null（不是 0）", () => {
+    expect(toAverage(null)).toBeNull();
   });
 });
 

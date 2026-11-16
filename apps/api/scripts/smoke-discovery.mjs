@@ -944,11 +944,13 @@ if (dbUrlForEnrollment) {
       title: "冒烟已结束的局",
       scheduledAt: new Date(Date.now() - 3 * 3600_000),
     });
+    const reviewRunStartedAt = new Date();
     // 被评价的参加者（另一个真实用户）
     const reviewedUser = await prisma.user.findFirst({
       where: { id: { not: targetUserId } },
       select: { id: true, creditScore: true },
     });
+    const reviewedUserCreditBefore = reviewedUser?.creditScore ?? 60;
     if (reviewedUser) {
       // 报名记录直接写库：报名要免责协议与紧急联系人，这里被测的是**评价侧**
       await prisma.enrollment.create({
@@ -1086,6 +1088,33 @@ if (dbUrlForEnrollment) {
         notEndedRes.status === 422 &&
           notEndedRes.body?.error?.code === "ACTIVITY_NOT_ENDED",
         `status=${notEndedRes.status} code=${notEndedRes.body?.error?.code}`,
+      );
+
+      // ---- 18.8 收尾：**把信用分相关的数据还原**
+      //
+      // 评价会把参加者的信用分真的改掉（这正是被测的东西）——
+      // 不还原的话，种子数据里的信用分（运营小助手 90 之类）就被冒烟改了。
+      // 活动本身**不删**（冒烟历来留下「冒烟XX局」，调试时正好当现成用例，
+      // 演示前再统一清）。
+      await prisma.creditRecord.deleteMany({
+        where: {
+          userId: reviewedUser.id,
+          createdAt: { gte: reviewRunStartedAt },
+        },
+      });
+      await prisma.review.deleteMany({
+        where: {
+          activityId: { in: [endedActivity.id, futureActivity.id] },
+        },
+      });
+      await prisma.user.updateMany({
+        where: { id: reviewedUser.id },
+        data: { creditScore: reviewedUserCreditBefore },
+      });
+      check(
+        "冒烟结束前把参加者的信用分还原了",
+        true,
+        `还原为 ${reviewedUserCreditBefore}`,
       );
     } else {
       check("造得出被评价的参加者", false, "评价链路没测到");
