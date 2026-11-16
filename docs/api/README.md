@@ -36,28 +36,30 @@
 
 见 `packages/shared/src/contracts/common.ts` 的 `ErrorCode`。前端**按 code 分支**，不按 HTTP 状态猜。
 
-| 码                            | HTTP | 含义                                            |
-| ----------------------------- | ---- | ----------------------------------------------- |
-| `UNAUTHORIZED`                | 401  | 未登录或令牌失效                                |
-| `ROLE_REQUIRED`               | 403  | 角色不匹配 / 无权访问该资源                     |
-| `VALIDATION_ERROR`            | 422  | 参数校验失败                                    |
-| `STORAGE_SERVICE_UNAVAILABLE` | 503  | 对象存储不可用（封面图直传）                    |
-| `WECHAT_AUTH_FAILED`          | 401  | 微信授权凭证无效 / 已过期 / 已用过              |
-| `WECHAT_SERVICE_UNAVAILABLE`  | 503  | 微信授权服务不可用（上游错误或超时）            |
-| `PHONE_IN_USE`                | 422  | 手机号已归属其他账号                            |
-| `EMERGENCY_CONTACT_NOT_FOUND` | 404  | 本人尚未填写紧急联系人                          |
-| `ACTIVITY_NOT_FOUND`          | 404  | 活动不存在或已下架                              |
-| `ACTIVITY_FULL`               | 409  | 名额已满                                        |
-| `ACTIVITY_CANCELLED`          | 409  | 活动已取消                                      |
-| `ACTIVITY_OFFLINE`            | 409  | 活动已被强制下架                                |
-| `ACTIVITY_ALREADY_STARTED`    | 422  | 开始时间必须晚于当前时间 / 活动已开始，取消被拒 |
-| `ACTIVITY_NOT_HOST`           | 403  | 不是该活动的发起人（资源归属，非角色不匹配）    |
-| `ENROLLMENT_DUPLICATED`       | 409  | 重复报名                                        |
-| `ENROLLMENT_NOT_FOUND`        | 404  | 报名记录不存在                                  |
-| `AGREEMENT_REQUIRED`          | 422  | 未勾选《线下活动安全免责协议》                  |
-| `MODERATION_REJECTED`         | 422  | 内容未通过合规检测                              |
-| `USER_BANNED`                 | 403  | 账号被封禁                                      |
-| `AI_UNAVAILABLE`              | 503  | AI 服务不可用（通常已降级，不会直接返回）       |
+| 码                            | HTTP | 含义                                                   |
+| ----------------------------- | ---- | ------------------------------------------------------ |
+| `UNAUTHORIZED`                | 401  | 未登录或令牌失效                                       |
+| `ROLE_REQUIRED`               | 403  | 角色不匹配 / 无权访问该资源                            |
+| `VALIDATION_ERROR`            | 422  | 参数校验失败                                           |
+| `STORAGE_SERVICE_UNAVAILABLE` | 503  | 对象存储不可用（封面图直传）                           |
+| `WECHAT_AUTH_FAILED`          | 401  | 微信授权凭证无效 / 已过期 / 已用过                     |
+| `WECHAT_SERVICE_UNAVAILABLE`  | 503  | 微信授权服务不可用（上游错误或超时）                   |
+| `PHONE_IN_USE`                | 422  | 手机号已归属其他账号                                   |
+| `EMERGENCY_CONTACT_NOT_FOUND` | 404  | 本人尚未填写紧急联系人                                 |
+| `ACTIVITY_NOT_FOUND`          | 404  | 活动不存在或已下架                                     |
+| `ACTIVITY_FULL`               | 409  | 名额已满                                               |
+| `ACTIVITY_CANCELLED`          | 409  | 活动已取消                                             |
+| `ACTIVITY_OFFLINE`            | 409  | 活动已被强制下架                                       |
+| `ACTIVITY_ALREADY_STARTED`    | 422  | 开始时间必须晚于当前时间 / 活动已开始，取消被拒        |
+| `ACTIVITY_NOT_HOST`           | 403  | 不是该活动的发起人（资源归属，非角色不匹配）           |
+| `ENROLLMENT_DUPLICATED`       | 409  | 重复报名                                               |
+| `ENROLLMENT_NOT_FOUND`        | 404  | 报名记录不存在                                         |
+| `ENROLLMENT_CLOSED`           | 422  | 报名已截止（活动已开始）                               |
+| `AGREEMENT_REQUIRED`          | 422  | 未勾选《线下活动安全免责协议》                         |
+| `EMERGENCY_CONTACT_REQUIRED`  | 422  | 缺紧急联系人姓名或电话（`details.missing` 指明缺哪项） |
+| `MODERATION_REJECTED`         | 422  | 内容未通过合规检测                                     |
+| `USER_BANNED`                 | 403  | 账号被封禁                                             |
+| `AI_UNAVAILABLE`              | 503  | AI 服务不可用（通常已降级，不会直接返回）              |
 
 > **参数校验失败统一 422 / `VALIDATION_ERROR`**（Nest 默认是 400 / `BAD_REQUEST`，
 > 与这张表对不上）。前端按 `error.code` 分支，不按 HTTP 状态猜。
@@ -79,6 +81,7 @@
 | POST | `/api/v1/activities/{id}/cancel`       | 取消活动（仅发起人；活动开始后不可取消）                       | 是   |
 | POST | `/api/v1/discovery`                    | AI 找局（自然语言）                                            | 是   |
 | POST | `/api/v1/enrollments/activities/{id}`  | 报名                                                           | 是   |
+| GET  | `/api/v1/enrollments/activities/{id}`  | 按活动列报名人（**不含**紧急联系人与入场暗号）                 | 是   |
 | GET  | `/api/v1/enrollments/mine`             | 我参与的活动                                                   | 是   |
 | GET  | `/api/v1/enrollments/{id}/secret-code` | 查看入场暗号                                                   | 是   |
 | GET  | `/api/v1/emergency-contacts/me`        | 我的紧急联系人（**仅本人可见**，返回明文）                     | 是   |
@@ -122,6 +125,68 @@
 
 > **报名名单拿不到紧急联系人**：报名记录的映射函数默认不带姓名
 > （安全默认值），所以「按活动列报名人」的接口**不改代码**也看不到它。
+
+## 报名（0006a）
+
+### 报名资格：什么时候能报
+
+`POST /api/v1/enrollments/activities/{id}` 报名时，四道门槛依次判：
+
+| 门槛           | 判定依据                                   | 拒绝时的错误码                                  |
+| -------------- | ------------------------------------------ | ----------------------------------------------- |
+| **免责协议**   | `agreementAccepted` 必须是 `true`          | `AGREEMENT_REQUIRED` (422)                      |
+| **紧急联系人** | 见下                                       | `EMERGENCY_CONTACT_REQUIRED` (422)              |
+| **活动状态**   | 库里存的 `status` 不是 `CANCELLED/OFFLINE` | `ACTIVITY_CANCELLED` / `ACTIVITY_OFFLINE` (409) |
+| **报名截止**   | **活动的开始时刻**还没到                   | `ENROLLMENT_CLOSED` (422)                       |
+| **名额**       | 已报名人数 < 名额上限                      | `ACTIVITY_FULL` (409)                           |
+
+> ⚠️ **截止按「活动的开始时刻」判，不按活动状态判** ——
+> 活动状态不落库（「进行中 / 已结束」是读取时算出来的），
+> 按状态判等于没判。边界与「活动开始后不可取消」完全一致：
+> **恰好等于开始时刻**就算已开始。
+
+被拒的报名**不产生报名记录**，也**不改动**账号上已保存的紧急联系人。
+
+### 紧急联系人：必填，但不必重填
+
+| 请求里带了什么 | 行为                                                      |
+| -------------- | --------------------------------------------------------- |
+| 两个都带       | 用本次填的，并**以本次为准**更新账号上已保存的            |
+| 两个都不带     | **复用**账号上已保存的；账号上也没存过 → 拒绝并指明缺失项 |
+| **只带一个**   | **拒绝**并指明缺的是哪一个（`details.missing`）           |
+
+> ⚠️ **只给一个不成立**：拼出来的是「新名字 + 旧电话」这种半新半旧的联系人 ——
+> 真出事时打过去的是旧号码，界面上显示的却是新名字。
+> 宁可让用户重填两个字段，也不要给一个说不清来源的联系人。
+
+复用时写进报名记录的是**报名当时的那一份**（快照）——
+事后改账号上的联系人，不改历史报名记录。
+
+### 名额是原子的
+
+「校验剩余名额」与「占用名额」是**同一条带护栏的语句**
+（护栏 = 活动未取消 / 未下架 / 未开始 / 名额未满），
+所以同时到达的多个请求**只接受一个**，报名人数不会超占。
+
+### 报名人名单
+
+`GET /api/v1/enrollments/activities/{id}` →
+
+```json
+[
+  {
+    "userId": "…",
+    "userNickname": "搭子",
+    "userAvatarUrl": null,
+    "status": "pending",
+    "createdAt": "…"
+  }
+]
+```
+
+- **不含**紧急联系人姓名 / 电话，**不含**入场暗号（暗号是本人可见的）；
+- **已取消的报名不在名单里**（名单是「当前参加的人」，不是报名历史）；
+- 活动不存在 → 404 `ACTIVITY_NOT_FOUND`（与「名单为空」区分开）。
 
 ## 封面图直传（对象存储）
 

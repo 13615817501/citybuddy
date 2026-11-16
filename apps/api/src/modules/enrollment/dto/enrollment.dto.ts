@@ -1,18 +1,34 @@
-import { ApiProperty } from "@nestjs/swagger";
-import { IsBoolean, IsString, MaxLength, MinLength } from "class-validator";
+import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
+import {
+  IsBoolean,
+  IsOptional,
+  IsString,
+  MaxLength,
+  MinLength,
+} from "class-validator";
 
 export class CreateEnrollmentDto {
-  @ApiProperty({ maxLength: 30, description: "紧急联系人姓名" })
+  @ApiPropertyOptional({
+    maxLength: 30,
+    description:
+      "紧急联系人姓名 —— **可省略**，省略时复用账号上已保存的紧急联系人（都省且从未存过才拒绝）",
+  })
+  @IsOptional()
   @IsString()
   @MinLength(1)
   @MaxLength(30)
-  emergencyContactName!: string;
+  emergencyContactName?: string;
 
-  @ApiProperty({ maxLength: 20, description: "紧急联系人电话（加密存储）" })
+  @ApiPropertyOptional({
+    maxLength: 20,
+    description:
+      "紧急联系人电话（加密存储）—— **可省略**，语义同紧急联系人姓名；⚠️ 只给一个不成立",
+  })
+  @IsOptional()
   @IsString()
   @MinLength(6)
   @MaxLength(20)
-  emergencyContactPhone!: string;
+  emergencyContactPhone?: string;
 
   @ApiProperty({
     description: "必须为 true —— 未勾选《线下活动安全免责协议》不得报名",
@@ -81,5 +97,41 @@ export class EnrollmentDto {
   secretCode!: SecretCodeDto | null;
 
   @ApiProperty({ description: "创建时间（ISO8601）" })
+  createdAt!: string;
+}
+
+/**
+ * 报名人名单项 —— 活动详情页的「已报名搭子头像」。
+ *
+ * ⚠️ **刻意不含**紧急联系人姓名 / 电话与入场暗号：
+ * - 紧急联系人只对本人与平台可见（PRD 硬约束）；
+ * - 入场暗号是**本人可见**的（`GET /enrollments/{id}/secret-code` 有越权守卫）。
+ *
+ * 名单是给多方看的对象，联系方式不该挂在它上面 —— 不是「记得别带出去」，
+ * 而是**结构上就装不下**。
+ *
+ * **类名必须叫 `ActivityParticipantDto`** —— api-client 的生成器拿 schema 名当类型名。
+ */
+export class ActivityParticipantDto {
+  @ApiProperty({ description: "报名人 ID", format: "uuid" })
+  userId!: string;
+
+  @ApiProperty({ description: "报名人昵称" })
+  userNickname!: string;
+
+  @ApiProperty({
+    description: "报名人头像 —— 没有上传过就是 null",
+    nullable: true,
+    type: String,
+  })
+  userAvatarUrl!: string | null;
+
+  @ApiProperty({
+    description: "报名状态",
+    enum: ["pending", "confirmed", "cancelled", "attended"],
+  })
+  status!: string;
+
+  @ApiProperty({ description: "报名时间（ISO8601）" })
   createdAt!: string;
 }

@@ -47,8 +47,20 @@ export type Enrollment = z.infer<typeof EnrollmentSchema>;
 
 /** 报名请求。 */
 export const CreateEnrollmentSchema = z.object({
-  emergencyContactName: z.string().min(1).max(30),
-  emergencyContactPhone: z.string().min(6).max(20),
+  /**
+   * 紧急联系人姓名 —— **可省略**。
+   *
+   * 省略时服务端复用账号上已保存的紧急联系人（主规格 E2「供后续报名复用」）。
+   * 账号上也没存过时才拒绝，并指明缺失项。
+   */
+  emergencyContactName: z.string().min(1).max(30).optional(),
+  /**
+   * 紧急联系人电话 —— **可省略**，语义同 {@link CreateEnrollmentSchema.emergencyContactName}。
+   *
+   * ⚠️ **只给一个不成立**：姓名与电话要么都填、要么都不填。
+   * 半个新的半个旧的拼在一起，比让用户重填一遍更危险。
+   */
+  emergencyContactPhone: z.string().min(6).max(20).optional(),
   /** 必须为 true —— 未勾选免责协议不得报名 */
   agreementAccepted: z.literal(true),
 });
@@ -64,3 +76,24 @@ export const EnrollmentQuotaSchema = z.object({
   isFull: z.boolean(),
 });
 export type EnrollmentQuota = z.infer<typeof EnrollmentQuotaSchema>;
+
+/**
+ * 报名人名单项 —— 活动详情页的「已报名搭子头像」。
+ *
+ * ⚠️ **刻意不含**紧急联系人姓名 / 电话与入场暗号：
+ * - 紧急联系人只对本人与平台可见（PRD 硬约束）；
+ * - 入场暗号是**本人可见**的（`GET /enrollments/{id}/secret-code` 有越权守卫）。
+ *
+ * 这不是「记得别带出去」，而是**结构上就装不下** ——
+ * 名单接口是给多方看的对象，联系方式不该挂在它上面。
+ */
+export const ActivityParticipantSchema = z.object({
+  userId: z.string().uuid(),
+  userNickname: z.string().min(1).max(50),
+  /** 头像 —— 没有上传过就是 null */
+  userAvatarUrl: z.string().url().nullable().default(null),
+  status: z.enum(EnrollmentStatus),
+  /** 报名时间（ISO8601） */
+  createdAt: z.string(),
+});
+export type ActivityParticipant = z.infer<typeof ActivityParticipantSchema>;

@@ -513,6 +513,12 @@ if (dbUrl) {
     });
     const row = rows[0];
     check(
+      "报名记录里**记下了同意免责协议的时间**",
+      row?.agreementAcceptedAt instanceof Date &&
+        row.agreementAcceptedAt.getTime() > 0,
+      `agreementAcceptedAt=${String(row?.agreementAcceptedAt)}`,
+    );
+    check(
       "报名记录里紧急联系人姓名是密文",
       typeof row?.emergencyContactName === "string" &&
         row.emergencyContactName.startsWith("v1.") &&
@@ -681,6 +687,257 @@ if (dbUrlForCompliance) {
   check("拿得到 DATABASE_URL（用来确认违规内容没落库）", false, "落库形态没测到");
 }
 
+// ---- 17. 报名资格判定与名额（0006a）
+//
+// 这一节打的是**真 HTTP + 真库**上的报名约束：
+//   · 活动已开始 / 已取消 / 已下架 → 报名被拒，且错误码说的是**真正的原因**；
+//   · 只剩一个名额时**真并发**两个请求 → 只成功一个，且人数**没有超占**；
+//   · 名单接口返回报名人，但**不含**紧急联系人与入场暗号。
+//
+// 为什么这些场景**直接写库**造：发局接口会拒掉「开始时间在过去」的活动
+// （ACTIVITY_ALREADY_STARTED），也没法把容量精确造到「只剩一个名额」。
+// 冒烟本来就在查库，直接写库造场景不算越界 —— 被测的是**报名侧**。
+const dbUrlForEnrollment = readRootEnvValue("DATABASE_URL");
+if (dbUrlForEnrollment) {
+  const prisma = new PrismaClient({
+    datasources: { db: { url: dbUrlForEnrollment } },
+  });
+
+  /** 造一个用于测报名资格的局。 */
+  const makeActivity = (overrides = {}) => {
+    const scheduledAt =
+      overrides.scheduledAt ?? new Date(Date.now() + 7 * 24 * 3600 * 1000);
+    return prisma.activity.create({
+      data: {
+        hostId: targetUserId,
+        title: overrides.title ?? "冒烟报名资格局",
+        description: "冒烟用",
+        category: "SPORTS",
+        city: "上海",
+        latitude: 31.23,
+        longitude: 121.47,
+        scheduledAt,
+        durationMinutes: 120,
+        endsAt: new Date(scheduledAt.getTime() + 120 * 60_000),
+        capacity: overrides.capacity ?? 4,
+        enrolledCount: overrides.enrolledCount ?? 0,
+        feeMode: "FREE",
+        status: overrides.status ?? "OPEN",
+      },
+    });
+  };
+
+  /** 报名的请求体 —— 紧急联系人直接带上（新用户没存过）。 */
+  const enrollmentBody = {
+    emergencyContactName: "冒烟家人",
+    emergencyContactPhone: "13800138000",
+    agreementAccepted: true,
+  };
+
+  try {
+    // ---- 17.1 活动已开始 → 报名已截止
+    const startedActivity = await makeActivity({
+      title: "冒烟已开始的局",
+      scheduledAt: new Date(Date.now() - 3600_000),
+    });
+    const startedRes = await post(
+      `/enrollments/activities/${startedActivity.id}`,
+      enrollmentBody,
+      token,
+    );
+    check(
+      "活动已开始 → 报名被拒",
+      startedRes.status === 422,
+      `status=${startedRes.status} body=${JSON.stringify(startedRes.body).slice(0, 160)}`,
+    );
+    check(
+      "活动已开始 → 错误码是 ENROLLMENT_CLOSED",
+      startedRes.body?.error?.code === "ENROLLMENT_CLOSED",
+      JSON.stringify(startedRes.body).slice(0, 160),
+    );
+
+    // ---- 17.2 活动已取消 → 报名被拒
+    const cancelledActivity = await makeActivity({
+      title: "冒烟已取消的局",
+      status: "CANCELLED",
+    });
+    const cancelledRes = await post(
+      `/enrollments/activities/${cancelledActivity.id}`,
+      enrollmentBody,
+      token,
+    );
+    check(
+      "活动已取消 → 报名被拒（409）",
+      cancelledRes.status === 409,
+      `status=${cancelledRes.status} body=${JSON.stringify(cancelledRes.body).slice(0, 160)}`,
+    );
+    check(
+      "活动已取消 → 错误码是 ACTIVITY_CANCELLED",
+      cancelledRes.body?.error?.code === "ACTIVITY_CANCELLED",
+      JSON.stringify(cancelledRes.body).slice(0, 160),
+    );
+
+    // ---- 17.3 活动已被强制下架 → 报名被拒
+    const offlineActivity = await makeActivity({
+      title: "冒烟已下架的局",
+      status: "OFFLINE",
+    });
+    const offlineRes = await post(
+      `/enrollments/activities/${offlineActivity.id}`,
+      enrollmentBody,
+      token,
+    );
+    check(
+      "活动已下架 → 报名被拒（409）",
+      offlineRes.status === 409,
+      `status=${offlineRes.status} body=${JSON.stringify(offlineRes.body).slice(0, 160)}`,
+    );
+    check(
+      "活动已下架 → 错误码是 ACTIVITY_OFFLINE",
+      offlineRes.body?.error?.code === "ACTIVITY_OFFLINE",
+      JSON.stringify(offlineRes.body).slice(0, 160),
+    );
+
+    // ---- 17.4 被拒的报名**没有落库**
+    const rejectedEnrollments = await prisma.enrollment.findMany({
+      where: { activityId: { in: [startedActivity.id, cancelledActivity.id, offlineActivity.id] } },
+      select: { id: true },
+    });
+    check(
+      "被拒的报名没有产生报名记录",
+      rejectedEnrollments.length === 0,
+      `落库 ${rejectedEnrollments.length} 条`,
+    );
+
+    // ---- 17.5 只剩一个名额 → **真并发**两个请求
+    // 单测用假的 tx 证明不了并发（$transaction 就是 fn(tx)，天然串行）——
+    // 真并发只有真 HTTP + 真库才测得出来。
+    const raceActivity = await makeActivity({
+      title: "冒烟只剩一个名额的局",
+      capacity: 2,
+      enrolledCount: 1,
+    });
+    // 补上那「已经占掉的一个名额」
+    await prisma.enrollment.create({
+      data: {
+        activityId: raceActivity.id,
+        userId: targetUserId,
+        status: "CONFIRMED",
+        emergencyContactName: "v1.smoke.smoke.smoke",
+        emergencyContactPhone: "v1.smoke.smoke.smoke",
+        agreementAcceptedAt: new Date(),
+        secretCode: "红色外套",
+        secretCodeKind: "OUTFIT",
+      },
+    });
+
+    // 两个**不同的**用户（否则撞的是「重复报名」而不是「抢名额」）
+    const raceTokens = [];
+    for (const phone of ["13900000001", "13900000002"]) {
+      const res = await post("/auth/login/sms", { phone, code: CODE });
+      raceTokens.push(res.body?.accessToken);
+    }
+
+    if (raceTokens.every((t) => typeof t === "string")) {
+      const [raceA, raceB] = await Promise.all([
+        post(
+          `/enrollments/activities/${raceActivity.id}`,
+          enrollmentBody,
+          raceTokens[0],
+        ),
+        post(
+          `/enrollments/activities/${raceActivity.id}`,
+          enrollmentBody,
+          raceTokens[1],
+        ),
+      ]);
+      const okCount = [raceA, raceB].filter(
+        (r) => r.status >= 200 && r.status < 300,
+      ).length;
+      const fullCount = [raceA, raceB].filter(
+        (r) => r.body?.error?.code === "ACTIVITY_FULL",
+      ).length;
+      check(
+        "只剩一个名额时并发报名 → **只有一个成功**",
+        okCount === 1,
+        `成功 ${okCount} 个（status=${raceA.status}/${raceB.status}）`,
+      );
+      check(
+        "抢不到名额的那个 → 409 ACTIVITY_FULL",
+        fullCount === 1,
+        `ACTIVITY_FULL ${fullCount} 个`,
+      );
+
+      const raceActivityAfter = await prisma.activity.findUnique({
+        where: { id: raceActivity.id },
+        select: { enrolledCount: true, status: true },
+      });
+      check(
+        "并发之后**没有超占**名额",
+        raceActivityAfter?.enrolledCount === 2,
+        `enrolledCount=${raceActivityAfter?.enrolledCount} status=${raceActivityAfter?.status}`,
+      );
+      check(
+        "名额占满后活动转 full",
+        raceActivityAfter?.status === "FULL",
+        `status=${raceActivityAfter?.status}`,
+      );
+    } else {
+      check("造得出两个并发报名的账号", false, "并发名额没测到");
+    }
+
+    // ---- 17.6 报名人名单
+    if (createdActivityId) {
+      const rosterRes = await get(
+        `/enrollments/activities/${createdActivityId}`,
+        token,
+      );
+      check(
+        "按活动列报名人 → 2xx",
+        rosterRes.status >= 200 && rosterRes.status < 300,
+        `status=${rosterRes.status} body=${JSON.stringify(rosterRes.body).slice(0, 160)}`,
+      );
+      const roster = Array.isArray(rosterRes.body) ? rosterRes.body : [];
+      check(
+        "名单里能看到已报名的人",
+        roster.some((p) => p?.userId === targetUserId),
+        `名单 ${roster.length} 人`,
+      );
+      const rosterText = JSON.stringify(roster);
+      check(
+        "名单**不含**紧急联系人姓名",
+        !rosterText.includes(EMERGENCY_CONTACT.name),
+        rosterText.slice(0, 160),
+      );
+      check(
+        "名单**不含**紧急联系人电话",
+        !rosterText.includes(EMERGENCY_CONTACT.phone),
+        rosterText.slice(0, 160),
+      );
+      check(
+        "名单**不含**入场暗号",
+        !rosterText.includes("红色外套"),
+        rosterText.slice(0, 160),
+      );
+
+      const rosterAnon = await get(
+        `/enrollments/activities/${createdActivityId}`,
+      );
+      check(
+        "未登录看名单 → 401",
+        rosterAnon.status === 401,
+        `status=${rosterAnon.status}`,
+      );
+    } else {
+      check("有可报名的活动（冒烟没建出活动，跳过名单检查）", false);
+    }
+  } finally {
+    await prisma.$disconnect();
+  }
+} else {
+  check("拿得到 DATABASE_URL（用来造报名资格场景）", false, "报名约束没测到");
+}
+
 console.log("");
 if (failures.length > 0) {
   console.error(`冒烟失败 ${failures.length} 项：`);
@@ -688,5 +945,5 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(
-  "冒烟通过：登录 → AI 找局 → 意图 → 理由 → 鉴权（含坏令牌 401）→ 微信建号 → 偏好与区域落库 → 封面图直传 → 紧急联系人（加密落库 + 仅本人与平台可查）→ 内容合规（违规文案与伪装封面图被拒且未落库）→ AI 帮写，全链路 OK。",
+  "冒烟通过：登录 → AI 找局 → 意图 → 理由 → 鉴权（含坏令牌 401）→ 微信建号 → 偏好与区域落库 → 封面图直传 → 紧急联系人（加密落库 + 仅本人与平台可查）→ 内容合规（违规文案与伪装封面图被拒且未落库）→ AI 帮写 → 报名资格（已开始/已取消/已下架均被拒）+ 真并发名额（只成功一个、不超占）+ 报名人名单（不含紧急联系人与暗号），全链路 OK。",
 );

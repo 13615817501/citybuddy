@@ -467,6 +467,41 @@
         ],
         "summary": "报名活动（含免责协议与紧急联系人）",
         "tags": ["enrollments"]
+      },
+      "get": {
+        "operationId": "EnrollmentController_listByActivity",
+        "parameters": [
+          {
+            "name": "activityId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "报名人列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ActivityParticipantDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "按活动列报名人（不含紧急联系人与入场暗号）",
+        "tags": ["enrollments"]
       }
     },
     "/enrollments/mine": {
@@ -1642,24 +1677,20 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 30,
-            "description": "紧急联系人姓名"
+            "description": "紧急联系人姓名 —— **可省略**，省略时复用账号上已保存的紧急联系人（都省且从未存过才拒绝）"
           },
           "emergencyContactPhone": {
             "type": "string",
             "minLength": 6,
             "maxLength": 20,
-            "description": "紧急联系人电话（加密存储）"
+            "description": "紧急联系人电话（加密存储）—— **可省略**，语义同紧急联系人姓名；⚠️ 只给一个不成立"
           },
           "agreementAccepted": {
             "type": "boolean",
             "description": "必须为 true —— 未勾选《线下活动安全免责协议》不得报名"
           }
         },
-        "required": [
-          "emergencyContactName",
-          "emergencyContactPhone",
-          "agreementAccepted"
-        ]
+        "required": ["agreementAccepted"]
       },
       "SecretCodeDto": {
         "type": "object",
@@ -1742,6 +1773,41 @@
           "emergencyContactPhone",
           "agreementAcceptedAt",
           "secretCode",
+          "createdAt"
+        ]
+      },
+      "ActivityParticipantDto": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "description": "报名人 ID",
+            "format": "uuid"
+          },
+          "userNickname": {
+            "type": "string",
+            "description": "报名人昵称"
+          },
+          "userAvatarUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "报名人头像 —— 没有上传过就是 null"
+          },
+          "status": {
+            "type": "string",
+            "description": "报名状态",
+            "enum": ["pending", "confirmed", "cancelled", "attended"]
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "报名时间（ISO8601）"
+          }
+        },
+        "required": [
+          "userId",
+          "userNickname",
+          "userAvatarUrl",
+          "status",
           "createdAt"
         ]
       },

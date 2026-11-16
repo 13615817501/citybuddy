@@ -81,6 +81,24 @@ export class EmergencyContactService {
   }
 
   /**
+   * 已保存的紧急联系人（**明文**）—— 报名路径「复用已保存的」时用。
+   *
+   * **与 `mine()` 的区别**：`mine()` 是「本人回读」，没存过就抛 404；
+   * 报名路径要的是「**没有就是 null**」—— 报名还没发生，
+   * 不该因为「还没填过紧急联系人」就抛一个 404。
+   *
+   * 返回**明文**：报名路径拿到后仍然走 {@link encryptContact} 加密 ——
+   * 加解密只有 `SecretCryptoService` 一个入口，绝不出现「某个调用点忘了加密」。
+   */
+  async saved(userId: string): Promise<{ name: string; phone: string } | null> {
+    const row = await this.repository.findByUserId(userId);
+    if (!row) {
+      return null;
+    }
+    return this.decrypt(row.name, row.phone);
+  }
+
+  /**
    * 加密一对紧急联系人字段 —— 给报名路径用（写报名快照）。
    *
    * **为什么报名路径不自己加密**：加解密只该有一个入口

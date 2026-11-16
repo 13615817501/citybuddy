@@ -140,6 +140,29 @@ export interface ActivityListDto {
   total: number;
 }
 
+export interface ActivityParticipantDto {
+  /**
+   * 报名人 ID
+   */
+  userId: string;
+  /**
+   * 报名人昵称
+   */
+  userNickname: string;
+  /**
+   * 报名人头像 —— 没有上传过就是 null
+   */
+  userAvatarUrl: string | null;
+  /**
+   * 报名状态
+   */
+  status: "pending" | "confirmed" | "cancelled" | "attended";
+  /**
+   * 报名时间（ISO8601）
+   */
+  createdAt: string;
+}
+
 export interface AuthTokensDto {
   /**
    * 访问令牌（放在 Authorization 头里）
@@ -261,13 +284,13 @@ export interface CreateActivityDto {
 
 export interface CreateEnrollmentDto {
   /**
-   * 紧急联系人姓名
+   * 紧急联系人姓名 —— **可省略**，省略时复用账号上已保存的紧急联系人（都省且从未存过才拒绝）
    */
-  emergencyContactName: string;
+  emergencyContactName?: string;
   /**
-   * 紧急联系人电话（加密存储）
+   * 紧急联系人电话（加密存储）—— **可省略**，语义同紧急联系人姓名；⚠️ 只给一个不成立
    */
-  emergencyContactPhone: string;
+  emergencyContactPhone?: string;
   /**
    * 必须为 true —— 未勾选《线下活动安全免责协议》不得报名
    */
