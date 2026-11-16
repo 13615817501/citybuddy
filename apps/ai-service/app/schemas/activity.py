@@ -16,6 +16,8 @@ class CopywritingRequest(BaseModel):
     """AI 帮写活动文案请求。"""
 
     title: str = Field(min_length=1, max_length=60)
+    #: 用户已写的描述 —— **帮写失败时原样回显**（规格：AI 不可用时保留用户输入）
+    description: str = Field(default="", max_length=2000)
     category: ActivityCategory = "other"
     city: str = Field(default="", max_length=50)
     scheduled_at: str = ""

@@ -42,16 +42,22 @@ class CopywritingService:
             text = strip_json_fence(self._llm.extract_text(response))
             data = json.loads(text)
             return CopywritingResponse(
-                title=str(data.get("title", req.title)),
-                description=str(data.get("description", "")),
+                # 模型漏字段时**回落到用户输入**，而不是给出空标题 / 空描述
+                title=str(data.get("title") or req.title),
+                description=str(data.get("description") or req.description),
                 tags=[str(tag) for tag in data.get("tags", [])][:10],
                 engine="ai",
             )
         except (UpstreamError, AIUnavailableError, json.JSONDecodeError) as exc:
             logger.warning("ai.copywriting.degraded", error=str(exc))
+            # **回显用户自己的输入，不编造**。
+            # 规格要求「AI 不可用时保留用户输入」——
+            # 之前这里回一句 "快来一起参加吧！"，那是**替用户编了一段他没写的文案**，
+            # 用户不看 engine 字段就会直接发出去。
+            # tags 同理：空数组（不猜），由调用方保留用户自己填的标签。
             return CopywritingResponse(
                 title=req.title,
-                description=req.extra_notes or "快来一起参加吧！",
-                tags=[req.category],
+                description=req.description,
+                tags=[],
                 engine="fallback",
             )

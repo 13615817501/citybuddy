@@ -73,7 +73,8 @@ class LLMClient:
         self,
         *,
         system: str,
-        user_content: str,
+        user_content: str = "",
+        content_blocks: list[dict[str, Any]] | None = None,
         tools: list[dict[str, Any]] | None = None,
         max_tokens: int | None = None,
     ) -> Any:
@@ -81,11 +82,19 @@ class LLMClient:
 
         **system 提示词是 messages 里的第一条**（OpenAI 兼容协议没有独立的
         `system` 参数 —— Anthropic 那种「顶层 system 字段」是它自己家的形状）。
+
+        `content_blocks` 传**内容块数组**时，用户消息的 `content` 变成数组
+        （OpenAI 兼容协议的标准形状：`[{"type":"text"}, {"type":"image_url"}]`），
+        用来做多模态调用（封面图合规判定）；此时 `user_content` 被它整体取代。
+        **不传时 `content` 仍是字符串**，既有调用点行为完全不变。
         """
         messages: list[dict[str, Any]] = []
         if system:
             messages.append({"role": "system", "content": system})
-        messages.append({"role": "user", "content": user_content})
+        user_message_content: str | list[dict[str, Any]] = (
+            content_blocks if content_blocks is not None else user_content
+        )
+        messages.append({"role": "user", "content": user_message_content})
 
         try:
             response = await self._client.chat.completions.create(

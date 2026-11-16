@@ -10,6 +10,7 @@ from app.core.config import Settings, get_settings
 from app.services.copywriting import CopywritingService
 from app.services.embedding import EmbeddingService
 from app.services.intent import IntentService
+from app.services.moderation import ModerationService
 from app.services.reason import ReasonService
 
 SettingsDep = Annotated[Settings, Depends(get_settings)]
@@ -41,7 +42,12 @@ def get_copywriting_service() -> CopywritingService:
     return CopywritingService()
 
 
+def get_moderation_service() -> ModerationService:
+    return ModerationService()
+
+
 IntentServiceDep = Annotated[IntentService, Depends(get_intent_service)]
 ReasonServiceDep = Annotated[ReasonService, Depends(get_reason_service)]
 EmbeddingServiceDep = Annotated[EmbeddingService, Depends(get_embedding_service)]
 CopywritingServiceDep = Annotated[CopywritingService, Depends(get_copywriting_service)]
+ModerationServiceDep = Annotated[ModerationService, Depends(get_moderation_service)]

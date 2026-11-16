@@ -139,6 +139,47 @@ export type CoverUploadUrlResponse = z.infer<
   typeof CoverUploadUrlResponseSchema
 >;
 
+/**
+ * AI 帮写活动文案的请求。
+ *
+ * **`description` 是必填语义上的「用户已写的内容」**：
+ * AI 服务不可用时，服务端要**原样回显**用户填的标题与描述（规格要求
+ * 「AI 不可用时保留用户输入」），不回显就没有「保留」可言。
+ */
+export const CopywritingRequestSchema = z.object({
+  /** 用户已填的标题 —— 帮写失败时原样返回 */
+  title: z.string().min(1).max(60),
+  /** 用户已填的描述 —— 帮写失败时原样返回 */
+  description: z.string().max(2000).default(""),
+  category: z.enum(ActivityCategory).default("other"),
+  city: z.string().max(50).default(""),
+  /** 开始时间 ISO8601 */
+  scheduledAt: z.string().default(""),
+  capacity: z.number().int().min(2).max(500).default(10),
+  feeMode: z.enum(FeeMode).default("free"),
+  feeCents: z.number().int().min(0).nullable().default(null),
+});
+export type CopywritingRequest = z.infer<typeof CopywritingRequestSchema>;
+
+/**
+ * AI 帮写活动文案的响应。
+ *
+ * `engine` 表达**这份文案是谁写的**：
+ * - `"ai"` —— 模型生成的；
+ * - `"fallback"` —— 帮写失败，返回的是**用户自己的输入**（不是编造的文案）。
+ *
+ * `degraded` 为 true 时前端应当提示「生成失败」，而不是把内容当成生成结果。
+ */
+export const CopywritingResponseSchema = z.object({
+  title: z.string().min(1).max(60),
+  description: z.string().max(2000),
+  tags: z.array(z.string().max(20)).max(10).default([]),
+  engine: z.enum(["ai", "fallback"]).default("ai"),
+  /** 是否走了降级路径（帮写失败，保留了用户输入） */
+  degraded: z.boolean().default(false),
+});
+export type CopywritingResponse = z.infer<typeof CopywritingResponseSchema>;
+
 /** 发局请求。 */
 export const CreateActivitySchema = z.object({
   title: z.string().min(1).max(60),

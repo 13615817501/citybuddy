@@ -76,3 +76,45 @@ async def test_rate_limit_is_retryable_upstream_error() -> None:
         await client.create_message(system="s", user_content="u")
 
     assert excinfo.value.retryable is True
+
+
+@pytest.mark.asyncio
+async def test_content_blocks_are_sent_as_content_array() -> None:
+    """多模态调用：用户消息的 `content` 变成内容块数组。"""
+    client = _client()
+    captured: dict[str, Any] = {}
+
+    async def _capture(**kwargs: Any) -> None:
+        captured.update(kwargs)
+
+    client._client.chat.completions.create = _capture  # type: ignore[method-assign]
+
+    await client.create_message(
+        system="s",
+        user_content="u",
+        content_blocks=[
+            {"type": "text", "text": "看这张图"},
+            {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAA"}},
+        ],
+    )
+
+    content = captured["messages"][-1]["content"]
+    assert isinstance(content, list)
+    assert content[0]["type"] == "text"
+    assert content[1]["type"] == "image_url"
+
+
+@pytest.mark.asyncio
+async def test_without_content_blocks_content_stays_a_string() -> None:
+    """不传内容块时行为完全不变 —— 既有调用点一个字都不用改。"""
+    client = _client()
+    captured: dict[str, Any] = {}
+
+    async def _capture(**kwargs: Any) -> None:
+        captured.update(kwargs)
+
+    client._client.chat.completions.create = _capture  # type: ignore[method-assign]
+
+    await client.create_message(system="s", user_content="u")
+
+    assert captured["messages"][-1]["content"] == "u"
