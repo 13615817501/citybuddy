@@ -4,17 +4,20 @@
 > 正文 **800–1200 字**（中文 + 英文词计），**上限 1500**；超了先删「易错点」与「环境坑」，
 > **「别改回去」永远保留**。验证结果压成一行。已写进 `design.md` / `pitfalls.md` 的内容只写「见 xxx」，不重抄。
 
-**状态**：**已实现并归档**（`openspec/changes/archive/2026-11-16-0006c-rating-and-credit/`，
-含 `qa-report.md`）；分支 `feat/0006c-rating-and-credit` 6 个提交，**待合并进 `main` 并推送**。
-**下一步第一件事**：合并进 `main` 并推送 → 然后开 `feat/0008a-c-auth-and-discovery`
-（C 端入口与 AI 找局，roadmap 模块总表第 8 行；`0006b` 团长联系方式排在 W4）。
+**状态**：**已实现、已归档、已合并进 `main` 并推送**（`main` @ `f04616a`，squash 合并）；
+本地 feature 分支已删，远程 `origin/feat/0006c-rating-and-credit` **保留作开发留痕**
+（含合并前的 8 个细粒度提交）。归档目录：
+`openspec/changes/archive/2026-11-16-0006c-rating-and-credit/`（含 `qa-report.md`）。
+**下一步第一件事**：开分支 `feat/0008a-c-auth-and-discovery` → 读 `docs/plan/roadmap.md`
+模块总表第 8 行（C 端入口与 AI 找局；`0006b` 团长联系方式排在 W4）。
 
 ## 1. 执行顺序
 
 1. ~~开分支 `feat/0006c-rating-and-credit` → 读 roadmap 第 7 行~~ —— **已完成**
 2. ~~`/opsx:propose` 出四件产物（proposal / 两份 delta / design / tasks）~~ —— **已完成**
 3. ~~实现：契约 → 迁移 → 评价采集 → 算分 → 展示 → 排序闭环 → codegen → 冒烟~~ —— **已完成**
-4. 归档 → `openspec validate --all && /opsx:archive 0006c-rating-and-credit` —— **已完成**
+4. ~~归档 → `openspec validate --all && /opsx:archive 0006c-rating-and-credit`~~ —— **已完成**
+5. ~~合并进 `main` 并推送（squash）~~ —— **已完成**（`main` @ `f04616a`）
 
 ## 2. 6 条别改回去（踩过的 / 预防性的，标清）
 
