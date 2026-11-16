@@ -78,10 +78,12 @@ export type UserCreditProfile = z.infer<typeof UserCreditProfileSchema>;
  *
  * **「到场」与「未到场」是同一个动作的两面**（design.md D1/D2）：
  * - `attended: true`（默认）→ **必须给星**（1–5），这是一次「评价」；
- * - `attended: false` → 可以不给星，这是一次「标记未到场」。
+ * - `attended: false` → **不能给星**，这是一次「标记未到场」。
  *
- * 规则用 `superRefine` 写死在契约里，而不是散在各个调用点 ——
- * 「到场却没打分」在契约层就是非法的。
+ * 两条规则用 `superRefine` 写死在契约里，而不是散在各个调用点 ——
+ * 「到场却没打分」与「没到场却打了分」在契约层就是非法的。
+ * 第二条同样重要：一条「没到场但给了 3 星」的记录会让
+ * 「有评价」与「已到场」两套计数对不上（评了分却不算到场）。
  */
 export const SubmitReviewSchema = z
   .object({
@@ -98,6 +100,13 @@ export const SubmitReviewSchema = z
         code: z.ZodIssueCode.custom,
         path: ["rating"],
         message: "确认到场时必须给出 1–5 星评分",
+      });
+    }
+    if (!value.attended && value.rating !== null) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["rating"],
+        message: "标记未到场时不能给评分",
       });
     }
   });

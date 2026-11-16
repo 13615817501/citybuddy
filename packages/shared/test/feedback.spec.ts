@@ -153,6 +153,11 @@ describe("SubmitReviewSchema —— 提交评价契约（0006c）", () => {
     expect(result.success).toBe(false);
   });
 
+  it("**没到场却打了分 → 非法**（评了分却不算到场，两套计数会对不上）", () => {
+    const result = SubmitReviewSchema.safeParse({ attended: false, rating: 3 });
+    expect(result.success).toBe(false);
+  });
+
   it("未到场的评价不能带评分之外的花活：星级越界非法", () => {
     expect(
       SubmitReviewSchema.safeParse({ attended: false, rating: 6 }).success,
