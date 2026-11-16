@@ -63,27 +63,27 @@
 
 ## 3. 后端 —— 评价采集（`apps/api/src/modules/activity-feedback/`）
 
-- [ ] 3.1 新建模块骨架：`activity-feedback.module.ts` / `.service.ts` / `.repository.ts`
+- [x] 3.1 新建模块骨架：`activity-feedback.module.ts` / `.service.ts` / `.repository.ts`
       / `dto/`，并在 `app.module.ts` 注册。
       **验证**：`pnpm --filter @citybuddy/api build` 通过，服务能起。
-- [ ] 3.2 `ReviewRepository` 实现：
+- [x] 3.2 `ReviewRepository` 实现：
       `upsertReview()`（一活动一人一条，**靠 `@@unique` 兜底并发**，不「先查后写」）、
       `findByActivityAndReviewee()`、`listByReviewee()`、
       `listByReviewerAndActivity()`、`statsByReviewee()`（均分 / 条数 / 到场 / 未到场）。
       **验证**：单测断言 `upsert` 走的是唯一键而不是「查了再写」。
-- [ ] 3.3 `ActivityFeedbackService.submit()` —— **资格判定**按 `design.md` D5：
+- [x] 3.3 `ActivityFeedbackService.submit()` —— **资格判定**按 `design.md` D5：
       非团长 → `ACTIVITY_NOT_HOST`（403）；`now < endsAt` → `ACTIVITY_NOT_ENDED`（422）；
       活动 `CANCELLED` / `OFFLINE` → 对应 409；
       目标无报名记录或 `status = CANCELLED` → `REVIEW_TARGET_NOT_ENROLLED`（422）。
       ⚠️ 「已结束」用 **`endsAt`**（`now >= endsAt` 即已结束，**恰好相等也算**），
       与 `deriveActivityStatus()` 的 completed 判定同一套口径。
       **验证**：单测逐条构造五种拒绝，断言「状态码 + 错误码」二元组。
-- [ ] 3.4 提交语义：`attended` 默认 `true`；`attended=true` 时 `rating` 必填（1–5），
+- [x] 3.4 提交语义：`attended` 默认 `true`；`attended=true` 时 `rating` 必填（1–5），
       `attended=false` 时 `rating` 可省略（标记未到场）。
       **验证**：单测断言「打星 + 未到场」两种组合都能落库，且互斥规则被守住。
-- [ ] 3.5 **评价提交后同步触发一次信用分重算**（不引队列，见 `design.md` D8）。
+- [x] 3.5 **评价提交后同步触发一次信用分重算**（不引队列，见 `design.md` D8）。
       **验证**：单测断言提交评价后 `users.credit_score` 被更新。
-- [ ] 3.6 控制器：
+- [x] 3.6 控制器：
       `PUT /activities/:activityId/reviews/:revieweeId`（提交 / 覆盖评价）、
       `GET /activities/:activityId/reviews`（团长视角：自己给出的评价列表）、
       `GET /users/me/ratings`（本人视角：自己收到的评价列表）。
@@ -92,66 +92,66 @@
 
 ## 4. 后端 —— 信用分计算与人工纠偏（`apps/api/src/modules/activity-feedback/credit.service.ts`）
 
-- [ ] 4.1 实现 `CreditService.computeAutoScore()`：**严格按 `design.md` D3 的公式**
+- [x] 4.1 实现 `CreditService.computeAutoScore()`：**严格按 `design.md` D3 的公式**
       （基准分 60、评价项 `(R-3)*10*confidence`、履约项 `(F-1)*25`、
       报名项 `min(N_join,10)`、`clamp(0,100)`；零评价零未到场 → 恒 60）。
       ⚠️ **`N_join` 是「已确认到场次数」，不是报名记录条数** ——
       写成报名条数会让「爽约的人分数反而高」。
       **验证**：单测**逐行断言 `design.md` D3 的样例表**（60 / 63 / 90 / 50 / 62 / 42 / 35）。
-- [ ] 4.2 `CreditService.effectiveScore(userId)` / `effectiveScores(userIds)`：
+- [x] 4.2 `CreditService.effectiveScore(userId)` / `effectiveScores(userIds)`：
       有效信用分 = 有效期内的人工调整 ?? `users.credit_score`（`design.md` D4）。
       ⚠️ **口径只有这一处实现** —— 排序、活动详情、个人中心、运营后台都调它，
       不许在调用点各写一遍「取调整再判过期」。
       **验证**：单测覆盖「调整在有效期内 → 用调整值」「已过期 → 用自动分」两条路径。
-- [ ] 4.3 `AdminService.adjustCreditScore()` 改造：
+- [x] 4.3 `AdminService.adjustCreditScore()` 改造：
       入参从 `{ delta, reason }` 改为 `{ score, reason, expiresInDays? }`
       （**绝对值**，clamp 到 0–100），写入 `credit_adjustments`（带 `expiresAt`），
       **不再直接改 `users.credit_score`**。
       **验证**：单测断言「调整 85 → 有效信用分 85（不是 60+85）」，
       并断言 `users.credit_score` 未被改动。
-- [ ] 4.4 `AdminService.listUsers()` / 看板返回的信用分改用**有效信用分**。
+- [x] 4.4 `AdminService.listUsers()` / 看板返回的信用分改用**有效信用分**。
       **验证**：单测断言有效期内的人工调整会出现在列表里。
-- [ ] 4.5 `admin.controller.ts` 的调整接口补 DTO 与 `@ApiProperty` 注解
+- [x] 4.5 `admin.controller.ts` 的调整接口补 DTO 与 `@ApiProperty` 注解
       （现在用的是内联 `{ delta, reason }` 字面量，Swagger 里没有字段说明）。
       **验证**：启动后端打开 `http://localhost:3000/api/docs`，该接口的字段有中文说明。
 
 ## 5. 后端 —— 展示（活动详情 / 个人中心 / 他人档案）
 
-- [ ] 5.1 `ActivityRepository` 查询活动时**顺带取团长的评价汇总**（均分 / 条数），
+- [x] 5.1 `ActivityRepository` 查询活动时**顺带取团长的评价汇总**（均分 / 条数），
       `toActivity()` 映射出 `hostRatingAverage` / `hostRatingCount`。
       ⚠️ 均分**保留一位小数**、`null` 表示暂无评价。
       **验证**：单测断言「无评价 → `null` 而非 0」。
-- [ ] 5.2 新增 `apps/api/src/modules/user/`：
+- [x] 5.2 新增 `apps/api/src/modules/user/`：
       `GET /users/me`（个人中心：资料 + 有效信用分 + 评价汇总 + 履约率）与
       `GET /users/:id`（他人档案：昵称 / 头像 / 有效信用分 / 评价均分 / 条数，
       **不含手机号、紧急联系人、偏好标签**）。
       **验证**：单测断言 `/users/:id` 的响应里**没有**任何联系方式类字段。
-- [ ] 5.3 DTO 与 Swagger 注解补齐；`packages/shared` 的契约与 DTO 字段集合对齐。
+- [x] 5.3 DTO 与 Swagger 注解补齐；`packages/shared` 的契约与 DTO 字段集合对齐。
       **验证**：`apps/api/test/dto-drift.spec.ts` 全绿。
 
 ## 6. 后端 —— 排序闭环（`apps/api/src/modules/discovery/retrieval/`）
 
-- [ ] 6.1 `loadCorpus()` 额外拉一次**当前有效的人工调整**（一条查询 + 一个 Map），
+- [x] 6.1 `loadCorpus()` 额外拉一次**当前有效的人工调整**（一条查询 + 一个 Map），
       用它**覆盖**语料里的 `hostCreditScore`（`design.md` D6）。
       **验证**：`apps/api/test/retrieval.service.spec.ts` 补一条：
       两位局长自动分相同、其中一位被人工上调 → 上调那位的活动排更前。
-- [ ] 6.2 **不改** `rrfFuse()` / `sortStructured()` 的排序结构
+- [x] 6.2 **不改** `rrfFuse()` / `sortStructured()` 的排序结构
       （信用分本来就在重排信号里，改结构是 `0003` 的事）。
       **验证**：既有 retrieval 单测全绿。
-- [ ] 6.3 活动详情里团长的信用分改用**有效信用分**（人工纠偏在有效期内时展示调整值）。
+- [x] 6.3 活动详情里团长的信用分改用**有效信用分**（人工纠偏在有效期内时展示调整值）。
       **验证**：单测断言有效期内 / 过期后两种情况。
 
 ## 7. 测试（`apps/api/test/`）
 
-- [ ] 7.1 新建 `apps/api/test/activity-feedback.spec.ts`：
+- [x] 7.1 新建 `apps/api/test/activity-feedback.spec.ts`：
       资格判定五种拒绝、重复评价覆盖、标记未到场、取消未到场标记（改评分即覆盖）、
       均分保留一位小数、`clamp` 边界（0 与 100）。
       **验证**：`pnpm --filter @citybuddy/api test` 全绿。
-- [ ] 7.2 信用分公式的**样例表逐行断言**（`design.md` D3 那张表直接抄成用例）。
+- [x] 7.2 信用分公式的**样例表逐行断言**（`design.md` D3 那张表直接抄成用例）。
       ⚠️ 「10 次报名全未到场 → 35」这一行必须钉住 ——
       它是「报名数 = 到场次数」这个口径的护栏。
       **验证**：单测断言七个样例值逐一相等。
-- [ ] 7.3 人工纠偏：有效期内优先 / 过期后回归 / 绝对值语义 / 0–100 clamp。
+- [x] 7.3 人工纠偏：有效期内优先 / 过期后回归 / 绝对值语义 / 0–100 clamp。
       **验证**：单测逐条断言。
 - [x] 7.4 `packages/shared/test/feedback.spec.ts` 补契约断言（新 schema 的字段集合、
       `rating` 可空规则、「到场却没打分」非法、短评长度、三个新错误码）。
@@ -170,20 +170,20 @@
 > ③ 在交接单的「别改回去」里留一条：**不要以为变动历史已经实现了**。
 > 否则就是「归档时声称已实现，代码里没有」。
 
-- [ ] 8.1 自动重算时写一条 `credit_records`（`source = AUTO`，含前后值、变动值、原因、时间）。
+- [x] 8.1 自动重算时写一条 `credit_records`（`source = AUTO`，含前后值、变动值、原因、时间）。
       **验证**：单测断言重算后多了一条 AUTO 记录且前后值正确。
-- [ ] 8.2 人工调整时写一条 `credit_records`（`source = MANUAL`，含原因与到期时刻）。
+- [x] 8.2 人工调整时写一条 `credit_records`（`source = MANUAL`，含原因与到期时刻）。
       **验证**：单测断言 MANUAL 记录带 `expiresAt`。
-- [ ] 8.3 `GET /users/me/credit-records`（本人看自己的变动历史，倒序）。
+- [x] 8.3 `GET /users/me/credit-records`（本人看自己的变动历史，倒序）。
       **验证**：单测断言倒序与字段完整性。
 
 ## 9. 契约生成与跨端产物
 
-- [ ] 9.1 跑 `pnpm codegen` 重新生成 `openapi.json` 与 `packages/api-client`
+- [x] 9.1 跑 `pnpm codegen` 重新生成 `openapi.json` 与 `packages/api-client`
       （**禁止手改生成物**），连跑两遍确认没有漂移。
       **验证**：`git diff --exit-code` 对 `openapi.json` 与
       `packages/api-client/src/generated` 都为空。
-- [ ] 9.2 确认 `packages/api-client` 的新增路径常量与 `apps/admin`（B 端）
+- [x] 9.2 确认 `packages/api-client` 的新增路径常量与 `apps/admin`（B 端）
       没有因为「信用分调整接口入参变更」而编译失败。
       **验证**：`pnpm build` 全仓通过。
 
@@ -201,7 +201,7 @@
 
 ## 11. 文档与收尾
 
-- [ ] 11.1 `docs/api/README.md`：
+- [x] 11.1 `docs/api/README.md`：
       接口清单补 5 个新端点（评价提交 / 团长的评价列表 / 我收到的评价 /
       `/users/me` / `/users/:id`）；错误码表补 `ACTIVITY_NOT_ENDED`、
       `REVIEW_TARGET_NOT_ENROLLED`、`REVIEW_NOT_FOUND`；

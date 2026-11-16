@@ -24,6 +24,14 @@ export interface ActivityDto {
    */
   hostCreditScore: number;
   /**
+   * 发起人的评价均分（保留一位小数）；无评价时为 null（前端显示「暂无评价」）
+   */
+  hostRatingAverage: number | null;
+  /**
+   * 发起人的评价条数（不含「未到场」标记）
+   */
+  hostRatingCount: number;
+  /**
    * 是否为官方种子活动（冷启动期优先推荐）
    */
   isOfficial: boolean;
@@ -163,6 +171,21 @@ export interface ActivityParticipantDto {
   createdAt: string;
 }
 
+export interface AdjustCreditScoreDto {
+  /**
+   * 调整后的信用分（**绝对值**，0–100）；不是增量
+   */
+  score: number;
+  /**
+   * 调整原因（必填，会进信用分变动历史）
+   */
+  reason: string;
+  /**
+   * 人工纠偏的有效期天数（默认 30 天）；过期后自动回归自动算分
+   */
+  expiresInDays?: number;
+}
+
 export interface AuthTokensDto {
   /**
    * 访问令牌（放在 Authorization 头里）
@@ -297,6 +320,52 @@ export interface CreateEnrollmentDto {
   agreementAccepted: boolean;
 }
 
+export interface CreditRecordDto {
+  /**
+   * 变动记录 ID
+   */
+  id: string;
+  /**
+   * 用户 ID
+   */
+  userId: string;
+  /**
+   * 变动值（正负都记）
+   */
+  delta: number;
+  /**
+   * 变动前的信用分
+   */
+  scoreBefore: number;
+  /**
+   * 变动后的信用分
+   */
+  scoreAfter: number;
+  /**
+   * 变动来源：auto = 自动重算；manual = 人工调整
+   */
+  source: "auto" | "manual";
+  /**
+   * 变动原因
+   */
+  reason: string;
+  /**
+   * 人工调整的到期时刻（自动重算为空）
+   */
+  expiresAt: string | null;
+  /**
+   * 发生时间
+   */
+  createdAt: string;
+}
+
+export interface CreditRecordListDto {
+  /**
+   * 信用分变动记录
+   */
+  items: CreditRecordDto[];
+}
+
 export interface DiscoverDto {
   /**
    * 自然语言描述，如「周末滨江羽毛球，50元以内，新手友好」
@@ -368,6 +437,14 @@ export interface DiscoveryItemDto {
    * 发起人信用分（0–100）
    */
   hostCreditScore: number;
+  /**
+   * 发起人的评价均分（保留一位小数）；无评价时为 null（前端显示「暂无评价」）
+   */
+  hostRatingAverage: number | null;
+  /**
+   * 发起人的评价条数（不含「未到场」标记）
+   */
+  hostRatingCount: number;
   /**
    * 是否为官方种子活动（冷启动期优先推荐）
    */
@@ -584,6 +661,142 @@ export interface LoginBySmsDto {
   code: string;
 }
 
+export interface MeProfileDto {
+  /**
+   * 用户 ID
+   */
+  id: string;
+  /**
+   * 昵称
+   */
+  nickname: string;
+  /**
+   * 头像地址
+   */
+  avatarUrl: string | null;
+  /**
+   * 有效信用分（0–100）：人工纠偏有效期内为调整值，否则为自动算分
+   */
+  creditScore: number;
+  /**
+   * 评价均分（保留一位小数）；无评价时为 null（前端显示「暂无评价」）
+   */
+  ratingAverage: number | null;
+  /**
+   * 评价条数
+   */
+  ratingCount: number;
+  /**
+   * 履约率 0–1（没有明确结论时为 1 —— 没有证据就不惩罚）
+   */
+  fulfillmentRate: number;
+  /**
+   * 已确认到场次数
+   */
+  attendedCount: number;
+  /**
+   * 明确未到场次数
+   */
+  absentCount: number;
+  /**
+   * 常住城市（中文名）
+   */
+  city: string | null;
+  /**
+   * 常住区域（中文名）
+   */
+  district: string | null;
+  /**
+   * 常住城市（行政区划代码）
+   */
+  cityCode: string | null;
+  /**
+   * 常住区域（行政区划代码）
+   */
+  districtCode: string | null;
+  /**
+   * 偏好标签（活动类别）
+   */
+  preferenceTags: string[];
+}
+
+export interface PublicProfileDto {
+  /**
+   * 用户 ID
+   */
+  id: string;
+  /**
+   * 昵称
+   */
+  nickname: string;
+  /**
+   * 头像地址
+   */
+  avatarUrl: string | null;
+  /**
+   * 有效信用分（0–100）
+   */
+  creditScore: number;
+  /**
+   * 评价均分（保留一位小数）；无评价时为 null
+   */
+  ratingAverage: number | null;
+  /**
+   * 评价条数
+   */
+  ratingCount: number;
+}
+
+export interface ReviewDto {
+  /**
+   * 评价记录 ID
+   */
+  id: string;
+  /**
+   * 活动 ID
+   */
+  activityId: string;
+  /**
+   * 活动标题
+   */
+  activityTitle: string;
+  /**
+   * 评价人（团长）的昵称
+   */
+  reviewerNickname: string;
+  /**
+   * 被评价人 ID
+   */
+  revieweeId: string;
+  /**
+   * 被评价人（参加者）的昵称
+   */
+  revieweeNickname: string;
+  /**
+   * 评分 1–5 星；标记「未到场」时为 null
+   */
+  rating: number | null;
+  /**
+   * 短评，可选
+   */
+  comment: string | null;
+  /**
+   * 是否到场（履约率的输入）
+   */
+  attended: boolean;
+  /**
+   * 评价时间
+   */
+  createdAt: string;
+}
+
+export interface ReviewListDto {
+  /**
+   * 评价列表
+   */
+  items: ReviewDto[];
+}
+
 export interface SecretCodeDto {
   /**
    * 暗号短语
@@ -593,6 +806,21 @@ export interface SecretCodeDto {
    * 暗号类型
    */
   kind: "outfit" | "item" | "action";
+}
+
+export interface SubmitReviewDto {
+  /**
+   * 评分 1–5 星；确认到场时必填，标记未到场时不能填
+   */
+  rating?: number | null;
+  /**
+   * 短评，可选（≤200 字）；只在给出的人与收到的人两端可见
+   */
+  comment?: string | null;
+  /**
+   * 是否到场，默认 true；为 false 表示「标记未到场」（不计入评价条数，但计入履约率）
+   */
+  attended?: boolean;
 }
 
 export interface UpdateEmergencyContactDto {

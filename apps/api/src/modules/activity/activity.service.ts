@@ -17,6 +17,8 @@ import { coverUrlOf, isCoverKey } from "../../common/constants/cover-keys";
 import { ModerationService } from "../moderation/moderation.service";
 import { matchSensitiveWords } from "../moderation/sensitive-words";
 import { StorageService } from "../storage/storage.service";
+import { ActivityFeedbackRepository } from "../activity-feedback/activity-feedback.repository";
+import { CreditService } from "../activity-feedback/credit.service";
 import { ActivityRepository, type ActivityRow } from "./activity.repository";
 import { EmbeddingService } from "./embedding.service";
 import type {
@@ -59,6 +61,11 @@ export interface ToActivityOptions {
    * 缺省值与「真的没有评价」是同一个意思，**不编造数值**。
    */
   hostRating?: { average: number | null; count: number };
+  /**
+   * 团长的**有效信用分**（人工纠偏有效期内是调整值）——
+   * 缺省时用库里那一列（自动算分）。
+   */
+  hostCreditScore?: number;
 }
 
 /**
@@ -100,7 +107,7 @@ export function deriveActivityStatus(
     id: row.id,
     hostId: row.hostId,
     hostNickname: row.host.nickname,
-    hostCreditScore: row.host.creditScore,
+    hostCreditScore: options.hostCreditScore ?? row.host.creditScore,
     // 团长的评价汇总 —— 缺省即「暂无评价」（null 而不是 0）
     hostRatingAverage: options.hostRating?.average ?? null,
     hostRatingCount: options.hostRating?.count ?? 0,
@@ -141,8 +148,14 @@ export class ActivityService {
     /**
      * 向量化是可选依赖：活动发布不依赖它（规格要求 embedding 失败不能影响发布），
      * 因此用 @Optional() 让本服务在没装向量化能力的部署下也能工作。
+     *
+     * ⚠️ 类型写成 `| undefined` 而不是 `?` —— 可选参数不能排在必选参数后面。
      */
-    @Optional() private readonly embedding?: EmbeddingService,
+    @Optional() private readonly embedding: EmbeddingService | undefined,
+    /** 评价汇总 —— 活动详情要展示团长的评价均分与条数 */
+    private readonly feedbackRepository: ActivityFeedbackRepository,
+    /** 有效信用分（人工纠偏有效期内优先） */
+    private readonly creditService: CreditService,
   ) {}
 
   async list(query: ActivityQueryDto): Promise<{
@@ -154,8 +167,21 @@ export class ActivityService {
     const { rows, total } = await this.repository.findMany(query);
     const now = new Date();
     const publicBaseUrl = this.storage.publicBaseUrl;
+    // 评价汇总与有效信用分**一次查完**，不按活动循环查（列表里 N 个团长 = N+1 次查询）
+    const hostIds = [...new Set(rows.map((row) => row.hostId))];
+    const [ratings, credits] = await Promise.all([
+      this.feedbackRepository.statsOfMany(hostIds),
+      this.creditService.effectiveScores(hostIds),
+    ]);
     return {
-      items: rows.map((row) => toActivity(row, { now, publicBaseUrl })),
+      items: rows.map((row) =>
+        toActivity(row, {
+          now,
+          publicBaseUrl,
+          hostRating: ratings.get(row.hostId),
+          hostCreditScore: credits.get(row.hostId),
+        }),
+      ),
       page: query.page ?? 1,
       pageSize: query.pageSize ?? 20,
       total,
@@ -170,7 +196,15 @@ export class ActivityService {
         message: "活动不存在或已下架",
       });
     }
-    return toActivity(row, { publicBaseUrl: this.storage.publicBaseUrl });
+    const [rating, creditScore] = await Promise.all([
+      this.feedbackRepository.statsOf(row.hostId),
+      this.creditService.effectiveScore(row.hostId),
+    ]);
+    return toActivity(row, {
+      publicBaseUrl: this.storage.publicBaseUrl,
+      hostRating: { average: rating.average, count: rating.count },
+      hostCreditScore: creditScore,
+    });
   }
 
   /**

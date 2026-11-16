@@ -58,6 +58,9 @@
 | `AGREEMENT_REQUIRED`          | 422  | 未勾选《线下活动安全免责协议》                         |
 | `EMERGENCY_CONTACT_REQUIRED`  | 422  | 缺紧急联系人姓名或电话（`details.missing` 指明缺哪项） |
 | `MODERATION_REJECTED`         | 422  | 内容未通过合规检测                                     |
+| `ACTIVITY_NOT_ENDED`          | 422  | 活动尚未结束，不能评价                                 |
+| `REVIEW_TARGET_NOT_ENROLLED`  | 422  | 评价目标未报名（含**已取消报名**的人）                 |
+| `REVIEW_NOT_FOUND`            | 404  | 评价记录不存在                                         |
 | `USER_BANNED`                 | 403  | 账号被封禁                                             |
 | `AI_UNAVAILABLE`              | 503  | AI 服务不可用（通常已降级，不会直接返回）              |
 
@@ -68,40 +71,62 @@
 
 ### C 端
 
-| 方法 | 路径                                   | 说明                                                           | 鉴权 |
-| ---- | -------------------------------------- | -------------------------------------------------------------- | ---- |
-| GET  | `/health`                              | 健康检查                                                       | 否   |
-| POST | `/api/v1/auth/login/sms`               | 手机号验证码登录                                               | 否   |
-| POST | `/api/v1/auth/login/wechat`            | 微信授权登录（首次授权自动建号，建号时写入偏好标签与常住区域） | 否   |
-| GET  | `/api/v1/activities`                   | 活动广场列表                                                   | 是   |
-| GET  | `/api/v1/activities/{id}`              | 活动详情                                                       | 是   |
-| POST | `/api/v1/activities`                   | 发起活动（封面图传 `coverKey`，不传 `coverUrl`）               | 是   |
-| POST | `/api/v1/activities/copywriting`       | AI 帮写文案（失败时返回用户原本的输入）                        | 是   |
-| POST | `/api/v1/activities/cover-upload-url`  | 取封面图预签名上传地址（文件直传对象存储，不经后端）           | 是   |
-| POST | `/api/v1/activities/{id}/cancel`       | 取消活动（仅发起人；活动开始后不可取消）                       | 是   |
-| POST | `/api/v1/discovery`                    | AI 找局（自然语言）                                            | 是   |
-| POST | `/api/v1/enrollments/activities/{id}`  | 报名                                                           | 是   |
-| GET  | `/api/v1/enrollments/activities/{id}`  | 按活动列报名人（**不含**紧急联系人与入场暗号）                 | 是   |
-| GET  | `/api/v1/enrollments/mine`             | 我参与的活动                                                   | 是   |
-| GET  | `/api/v1/enrollments/{id}/secret-code` | 查看入场暗号                                                   | 是   |
-| GET  | `/api/v1/emergency-contacts/me`        | 我的紧急联系人（**仅本人可见**，返回明文）                     | 是   |
-| PUT  | `/api/v1/emergency-contacts/me`        | 设置 / 更新我的紧急联系人（加密存储，仅本人可写）              | 是   |
+| 方法 | 路径                                       | 说明                                                           | 鉴权 |
+| ---- | ------------------------------------------ | -------------------------------------------------------------- | ---- |
+| GET  | `/health`                                  | 健康检查                                                       | 否   |
+| POST | `/api/v1/auth/login/sms`                   | 手机号验证码登录                                               | 否   |
+| POST | `/api/v1/auth/login/wechat`                | 微信授权登录（首次授权自动建号，建号时写入偏好标签与常住区域） | 否   |
+| GET  | `/api/v1/activities`                       | 活动广场列表                                                   | 是   |
+| GET  | `/api/v1/activities/{id}`                  | 活动详情（含团长的评价均分 / 条数与有效信用分）                | 是   |
+| POST | `/api/v1/activities`                       | 发起活动（封面图传 `coverKey`，不传 `coverUrl`）               | 是   |
+| POST | `/api/v1/activities/copywriting`           | AI 帮写文案（失败时返回用户原本的输入）                        | 是   |
+| POST | `/api/v1/activities/cover-upload-url`      | 取封面图预签名上传地址（文件直传对象存储，不经后端）           | 是   |
+| POST | `/api/v1/activities/{id}/cancel`           | 取消活动（仅发起人；活动开始后不可取消）                       | 是   |
+| POST | `/api/v1/discovery`                        | AI 找局（自然语言）                                            | 是   |
+| POST | `/api/v1/enrollments/activities/{id}`      | 报名                                                           | 是   |
+| GET  | `/api/v1/enrollments/activities/{id}`      | 按活动列报名人（**不含**紧急联系人与入场暗号）                 | 是   |
+| GET  | `/api/v1/enrollments/mine`                 | 我参与的活动                                                   | 是   |
+| GET  | `/api/v1/enrollments/{id}/secret-code`     | 查看入场暗号                                                   | 是   |
+| PUT  | `/api/v1/activities/{id}/reviews/{userId}` | 团长评价参加者（重复提交以最新一次覆盖；活动结束后可用）       | 是   |
+| GET  | `/api/v1/activities/{id}/reviews`          | 我作为团长给出的评价（某个活动）                               | 是   |
+| GET  | `/api/v1/users/me`                         | 个人中心：资料 + 有效信用分 + 评价与履约概况                   | 是   |
+| GET  | `/api/v1/users/me/ratings`                 | 我收到的评价（含短评）                                         | 是   |
+| GET  | `/api/v1/users/me/credit-records`          | 我的信用分变动历史（倒序）                                     | 是   |
+| GET  | `/api/v1/users/{id}`                       | 他人档案（**只有公开字段**：昵称 / 头像 / 信用分 / 评价汇总）  | 是   |
+| GET  | `/api/v1/emergency-contacts/me`            | 我的紧急联系人（**仅本人可见**，返回明文）                     | 是   |
+| PUT  | `/api/v1/emergency-contacts/me`            | 设置 / 更新我的紧急联系人（加密存储，仅本人可写）              | 是   |
 
 ### B 端（operator / admin）
 
-| 方法     | 路径                                         | 说明                                  |
-| -------- | -------------------------------------------- | ------------------------------------- |
-| GET      | `/api/v1/admin/dashboard`                    | 看板：日活、发布量、AI 成功率与降级率 |
-| GET      | `/api/v1/admin/activities`                   | 活动审核列表                          |
-| POST     | `/api/v1/admin/activities/{id}/offline`      | 强制下架                              |
-| GET      | `/api/v1/admin/users`                        | 用户列表                              |
-| POST     | `/api/v1/admin/users/{id}/ban`               | 封禁用户                              |
-| POST     | `/api/v1/admin/users/{id}/credit-score`      | 调整信用分                            |
-| GET      | `/api/v1/admin/users/{id}/emergency-contact` | 按用户查询紧急联系人（平台可见）      |
-| GET      | `/api/v1/admin/reports`                      | 举报列表                              |
-| POST     | `/api/v1/admin/reports/{id}/resolve`         | 处理举报                              |
-| GET/POST | `/api/v1/admin/sensitive-words`              | 敏感词库                              |
-| GET      | `/api/v1/admin/ai-debug`                     | AI 调试台：意图提取与三路召回打分     |
+| 方法     | 路径                                         | 说明                                                         |
+| -------- | -------------------------------------------- | ------------------------------------------------------------ |
+| GET      | `/api/v1/admin/dashboard`                    | 看板：日活、发布量、AI 成功率与降级率                        |
+| GET      | `/api/v1/admin/activities`                   | 活动审核列表                                                 |
+| POST     | `/api/v1/admin/activities/{id}/offline`      | 强制下架                                                     |
+| GET      | `/api/v1/admin/users`                        | 用户列表                                                     |
+| POST     | `/api/v1/admin/users/{id}/ban`               | 封禁用户                                                     |
+| POST     | `/api/v1/admin/users/{id}/credit-score`      | 调整信用分（**绝对值** + 原因 + 有效期；过期后回归自动算分） |
+| GET      | `/api/v1/admin/users/{id}/emergency-contact` | 按用户查询紧急联系人（平台可见）                             |
+| GET      | `/api/v1/admin/reports`                      | 举报列表                                                     |
+| POST     | `/api/v1/admin/reports/{id}/resolve`         | 处理举报                                                     |
+| GET/POST | `/api/v1/admin/sensitive-words`              | 敏感词库                                                     |
+| GET      | `/api/v1/admin/ai-debug`                     | AI 调试台：意图提取与三路召回打分                            |
+
+> ⚠️ **`POST /admin/users/{id}/credit-score` 的入参在 0006c 变过**（破坏性变更）：
+>
+> | 版本   | 入参                                | 语义                                                 |
+> | ------ | ----------------------------------- | ---------------------------------------------------- |
+> | 旧     | `{ delta, reason }`                 | **增量**（在原分上加 delta）                         |
+> | **新** | `{ score, reason, expiresInDays? }` | **绝对值**（调整到 score）+ **有效期**（默认 30 天） |
+>
+> 改动的理由：主规格 T1 写的是「按**调整值**变更」与「人工纠偏**在有效期内**优先」，
+> 而旧实现是增量、没有有效期、并且**直接改** `users.credit_score` ——
+> 直接改会把「自动算分」的位置覆盖掉，「过期后回归自动计算」就永远不可能实现。
+> 现在人工调整落 `credit_adjustments`（带 `expiresAt`），有效信用分在读取时判定，
+> **过期不需要定时任务**。
+>
+> `apps/admin`（B 端）目前**没有调用这个接口**（页面归 `0007`），
+> 所以没有兼容期问题 —— 但实现 B 端页面前要按新语义做。
 
 ### AI 微服务（apps/ai-service，服务间调用）
 

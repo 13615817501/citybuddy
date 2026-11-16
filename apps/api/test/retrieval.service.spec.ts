@@ -24,7 +24,7 @@ interface MockActivity {
   scheduledAt: Date;
   status: string;
   isOfficial: boolean;
-  host: { creditScore: number };
+  host: { id: string; creditScore: number };
 }
 
 function activity(
@@ -45,7 +45,7 @@ function activity(
     scheduledAt: new Date(Date.now() + 3 * 24 * 3600 * 1000),
     status: "OPEN",
     isOfficial: false,
-    host: { creditScore: 60 },
+    host: { id: "host-1", creditScore: 60 },
     ...overrides,
   };
 }
@@ -56,10 +56,24 @@ NIGHT.setHours(20, 0, 0, 0);
 const MORNING = new Date(Date.now() + 3 * 24 * 3600 * 1000);
 MORNING.setHours(9, 0, 0, 0);
 
-function makeService(activities: MockActivity[]): RetrievalService {
+function makeService(
+  activities: MockActivity[],
+  options: {
+    /** 当前有效的人工纠偏（用户 id → 调整后的信用分） */
+    creditOverrides?: Array<{
+      userId: string;
+      score: number;
+      expiresAt: Date;
+      revokedAt?: Date | null;
+    }>;
+  } = {},
+): RetrievalService {
   const prisma = {
     activity: {
       findMany: jest.fn().mockResolvedValue(activities),
+    },
+    creditAdjustment: {
+      findMany: jest.fn().mockResolvedValue(options.creditOverrides ?? []),
     },
     $queryRaw: jest.fn().mockResolvedValue([]),
   };
@@ -471,13 +485,13 @@ describe("RetrievalService —— 同分重排（4.5）", () => {
         id: "x",
         title: "羽毛球新手局",
         enrolledCount: options.xEnrolled,
-        host: { creditScore: options.xCredit },
+        host: { id: "host-x", creditScore: options.xCredit },
       }),
       activity({
         id: "y",
         title: "咖啡品鉴局",
         enrolledCount: options.yEnrolled,
-        host: { creditScore: options.yCredit },
+        host: { id: "host-y", creditScore: options.yCredit },
       }),
     ]);
     (
@@ -558,13 +572,13 @@ describe("RetrievalService —— 结构通道内部排序（4.7）", () => {
         id: "lowCredit",
         title: "低信用分的局",
         enrolledCount: 5,
-        host: { creditScore: 50 },
+        host: { id: "host-a", creditScore: 50 },
       }),
       activity({
         id: "highCredit",
         title: "高信用分的局",
         enrolledCount: 5,
-        host: { creditScore: 90 },
+        host: { id: "host-b", creditScore: 90 },
       }),
     ]);
 
@@ -578,6 +592,79 @@ describe("RetrievalService —— 结构通道内部排序（4.7）", () => {
       "highCredit",
       "lowCredit",
     ]);
+  });
+
+  it("**人工纠偏在有效期内也参与排序**（闭环：运营纠偏了，排序要知道）", async () => {
+    const service = makeService(
+      [
+        activity({
+          id: "plain",
+          title: "没被调整过的局",
+          enrolledCount: 5,
+          host: { id: "host-plain", creditScore: 60 },
+        }),
+        activity({
+          id: "adjusted",
+          title: "被人工上调过的局",
+          enrolledCount: 5,
+          host: { id: "host-adjusted", creditScore: 60 },
+        }),
+      ],
+      {
+        creditOverrides: [
+          {
+            userId: "host-adjusted",
+            score: 95,
+            expiresAt: new Date(Date.now() + 24 * 3600 * 1000),
+          },
+        ],
+      },
+    );
+
+    const res = await service.retrieve(
+      "局",
+      { categories: ["SPORTS"] },
+      { structuredOnly: true },
+    );
+
+    expect(res.activities.map((a) => a.id)).toEqual(["adjusted", "plain"]);
+  });
+
+  it("**人工纠偏已过期 → 排序回到自动算分**（不需要定时任务去撤销）", async () => {
+    const service = makeService(
+      [
+        activity({
+          id: "plain",
+          title: "没被调整过的局",
+          enrolledCount: 5,
+          host: { id: "host-plain", creditScore: 60 },
+        }),
+        activity({
+          id: "adjusted",
+          title: "调整已过期的局",
+          enrolledCount: 5,
+          host: { id: "host-adjusted", creditScore: 60 },
+        }),
+      ],
+      {
+        creditOverrides: [
+          {
+            userId: "host-adjusted",
+            score: 95,
+            expiresAt: new Date(Date.now() - 24 * 3600 * 1000),
+          },
+        ],
+      },
+    );
+
+    const res = await service.retrieve(
+      "局",
+      { categories: ["SPORTS"] },
+      { structuredOnly: true },
+    );
+
+    // 两者自动分相同 → 靠稳定顺序（插入顺序）兜底，不再被过期调整影响
+    expect(res.activities.map((a) => a.id)).toEqual(["plain", "adjusted"]);
   });
 });
 

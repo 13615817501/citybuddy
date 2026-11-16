@@ -4,6 +4,8 @@ import {
   type ActivityRow,
 } from "../src/modules/activity/activity.repository";
 import { ActivityService } from "../src/modules/activity/activity.service";
+import { ActivityFeedbackRepository } from "../src/modules/activity-feedback/activity-feedback.repository";
+import { CreditService } from "../src/modules/activity-feedback/credit.service";
 import { StorageService } from "../src/modules/storage/storage.service";
 import {
   EMBEDDING_DIM,
@@ -277,6 +279,20 @@ describe("ActivityService 发布后触发向量化", () => {
       }),
     };
     const ai = { post: jest.fn() };
+    // 评价汇总与有效信用分：活动详情要展示团长的评价（0006c 之后新增的依赖）
+    const feedbackRepository = {
+      statsOfMany: jest.fn().mockResolvedValue(new Map()),
+      statsOf: jest.fn().mockResolvedValue({
+        average: null,
+        count: 0,
+        attendedCount: 0,
+        absentCount: 0,
+      }),
+    } as unknown as ActivityFeedbackRepository;
+    const creditService = {
+      effectiveScores: jest.fn().mockResolvedValue(new Map()),
+      effectiveScore: jest.fn().mockResolvedValue(60),
+    } as unknown as CreditService;
     return {
       service: new ActivityService(
         repository,
@@ -284,6 +300,8 @@ describe("ActivityService 发布后触发向量化", () => {
         moderation as never,
         ai as never,
         embedding,
+        feedbackRepository,
+        creditService,
       ),
       repository,
     };

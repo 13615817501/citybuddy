@@ -12,6 +12,8 @@ import {
   toActivity,
 } from "../src/modules/activity/activity.service";
 import { ActivityRepository } from "../src/modules/activity/activity.repository";
+import { ActivityFeedbackRepository } from "../src/modules/activity-feedback/activity-feedback.repository";
+import { CreditService } from "../src/modules/activity-feedback/credit.service";
 import { StorageService } from "../src/modules/storage/storage.service";
 import { ModerationService } from "../src/modules/moderation/moderation.service";
 import { AiServiceClient } from "../src/common/ai/ai-service.client";
@@ -98,6 +100,16 @@ describe("ActivityService", () => {
   };
   const ai = { post: jest.fn() };
 
+  // 评价汇总与有效信用分（0006c 起活动详情要展示团长的评价与信用分）
+  const feedbackRepository = {
+    statsOfMany: jest.fn(),
+    statsOf: jest.fn(),
+  } as unknown as ActivityFeedbackRepository;
+  const creditService = {
+    effectiveScores: jest.fn(),
+    effectiveScore: jest.fn(),
+  } as unknown as CreditService;
+
   beforeEach(async () => {
     jest.resetAllMocks();
     (storage.publicUrlOf as jest.Mock).mockImplementation(
@@ -116,6 +128,16 @@ describe("ActivityService", () => {
       categories: [],
       degraded: false,
     });
+    // 默认「还没有评价」「信用分就是库里那一列」
+    (feedbackRepository.statsOfMany as jest.Mock).mockResolvedValue(new Map());
+    (feedbackRepository.statsOf as jest.Mock).mockResolvedValue({
+      average: null,
+      count: 0,
+      attendedCount: 0,
+      absentCount: 0,
+    });
+    (creditService.effectiveScores as jest.Mock).mockResolvedValue(new Map());
+    (creditService.effectiveScore as jest.Mock).mockResolvedValue(70);
     const moduleRef = await Test.createTestingModule({
       providers: [
         ActivityService,
@@ -123,6 +145,8 @@ describe("ActivityService", () => {
         { provide: StorageService, useValue: storage },
         { provide: ModerationService, useValue: moderation },
         { provide: AiServiceClient, useValue: ai },
+        { provide: ActivityFeedbackRepository, useValue: feedbackRepository },
+        { provide: CreditService, useValue: creditService },
       ],
     }).compile();
 
@@ -333,6 +357,49 @@ describe("ActivityService", () => {
 
       expect(activity.id).toBe("activity-1");
       expect(activity.status).toBe("completed");
+    });
+  });
+
+  // ---------------------------------------------------------------- 评价展示（0006c）
+
+  describe("活动详情里的团长评价与有效信用分（0006c）", () => {
+    it("带出团长的评价均分与条数", async () => {
+      (repository.findById as jest.Mock).mockResolvedValue(makeRow());
+      (feedbackRepository.statsOf as jest.Mock).mockResolvedValue({
+        average: 4.3,
+        count: 5,
+        attendedCount: 5,
+        absentCount: 0,
+      });
+
+      const activity = await service.detail("activity-1");
+
+      expect(activity.hostRatingAverage).toBe(4.3);
+      expect(activity.hostRatingCount).toBe(5);
+    });
+
+    it("**还没有评价 → 均分是 null 而不是 0**（「暂无评价」不是「0 分」）", async () => {
+      (repository.findById as jest.Mock).mockResolvedValue(makeRow());
+      (feedbackRepository.statsOf as jest.Mock).mockResolvedValue({
+        average: null,
+        count: 0,
+        attendedCount: 0,
+        absentCount: 0,
+      });
+
+      const activity = await service.detail("activity-1");
+
+      expect(activity.hostRatingAverage).toBeNull();
+      expect(activity.hostRatingCount).toBe(0);
+    });
+
+    it("团长的信用分用**有效信用分**（人工纠偏有效期内是调整值）", async () => {
+      (repository.findById as jest.Mock).mockResolvedValue(makeRow());
+      (creditService.effectiveScore as jest.Mock).mockResolvedValue(88);
+
+      const activity = await service.detail("activity-1");
+
+      expect(activity.hostCreditScore).toBe(88);
     });
   });
 

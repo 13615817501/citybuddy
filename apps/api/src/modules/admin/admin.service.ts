@@ -1,12 +1,14 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service";
 import { EmergencyContactService } from "../emergency-contact/emergency-contact.service";
+import { CreditService } from "../activity-feedback/credit.service";
 
 @Injectable()
 export class AdminService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly emergencyContacts: EmergencyContactService,
+    private readonly credit: CreditService,
   ) {}
 
   // ---------------------------------------------------------- 看板
@@ -73,7 +75,7 @@ export class AdminService {
   // ---------------------------------------------------------- 用户管理
 
   async listUsers(keyword?: string) {
-    return this.prisma.user.findMany({
+    const users = await this.prisma.user.findMany({
       where: keyword
         ? {
             OR: [
@@ -93,6 +95,15 @@ export class AdminService {
       orderBy: { createdAt: "desc" },
       take: 100,
     });
+    // 展示**有效信用分** —— 人工纠偏有效期内是调整值
+    // （与活动详情、个人中心、检索排序同一口径）
+    const credits = await this.credit.effectiveScores(
+      users.map((user) => user.id),
+    );
+    return users.map((user) => ({
+      ...user,
+      creditScore: credits.get(user.id) ?? user.creditScore,
+    }));
   }
 
   async banUser(id: string, until?: Date) {
@@ -109,7 +120,22 @@ export class AdminService {
     });
   }
 
-  async adjustCreditScore(id: string, delta: number, reason: string) {
+  /**
+   * 运营人工纠偏 —— **按绝对值调整，带有效期**（主规格 T1）。
+   *
+   * ⚠️ **语义变了**（0006c）：以前是「增量（delta）」且直接改
+   * `users.credit_score`，现在是「调整值（绝对值）」且**不碰那一列** ——
+   * 那一列是「自动算分」的位置，人工纠偏写进去就再也回不去了。
+   * 人工调整落 `credit_adjustments`（带 `expiresAt`），
+   * 过期后自动回归自动算分（读取时判定，不需要定时任务）。
+   */
+  async adjustCreditScore(
+    id: string,
+    score: number,
+    reason: string,
+    operatorId: string,
+    expiresInDays?: number,
+  ) {
     const user = await this.prisma.user.findUnique({ where: { id } });
     if (!user) {
       throw new NotFoundException({
@@ -117,17 +143,7 @@ export class AdminService {
         message: "用户不存在",
       });
     }
-    const creditScore = Math.max(0, Math.min(100, user.creditScore + delta));
-
-    const [updated] = await this.prisma.$transaction([
-      this.prisma.user.update({ where: { id }, data: { creditScore } }),
-      this.prisma.activity.updateMany({
-        where: { hostId: id },
-        data: { updatedAt: new Date() },
-      }),
-    ]);
-
-    return { creditScore, reason, userId: updated.id };
+    return this.credit.adjust(id, operatorId, score, reason, expiresInDays);
   }
 
   // ---------------------------------------------------------- 紧急联系人（平台可见）
