@@ -28,6 +28,24 @@ import type {
   CreateActivityDto,
 } from "./dto/activity.dto";
 
+/**
+ * 整次发布共享的**合规判定预算**（毫秒）。
+ *
+ * 比找局链路的 5 秒宽 —— 发局是低频写操作，用户正在等表单提交，
+ * 多等几秒比「AI 抖动一下就误判」划算。
+ * 预算耗尽后语义判定按降级处理（规则层结论仍然有效）。
+ */
+const PUBLISH_MODERATION_BUDGET_MS = 20000;
+
+/**
+ * AI 帮写的超时（毫秒）。
+ *
+ * 比判定更宽 —— 帮写要生成一整段文案，模型慢是常态
+ * （实测上游一次调用 6.7–30 秒不等，取决于它思考多久）；
+ * 超时后回显用户输入（规格要求），不会丢内容。
+ */
+const COPYWRITING_TIMEOUT_MS = 30000;
+
 /** 映射成对外活动时的可选项。 */
 export interface ToActivityOptions {
   /** 判定「进行中 / 已结束」的基准时刻，默认现在 */
@@ -205,11 +223,18 @@ export class ActivityService {
     //
     // 顺序：先文本后封面图 —— 文本检测不花钱（规则层短路），
     // 封面图检测要读文件 + 调视觉模型，更贵也更容易降级。
-    const textModeration = await this.moderation.checkText({
-      title: dto.title,
-      description: dto.description ?? "",
-      tags: dto.tags ?? [],
-    });
+    //
+    // **整次发布共享一份预算**（与找局链路的做法一致）：
+    // 两次语义判定各调一次模型，不设上限的话最坏要等二十几秒。
+    const deadline = Date.now() + PUBLISH_MODERATION_BUDGET_MS;
+    const textModeration = await this.moderation.checkText(
+      {
+        title: dto.title,
+        description: dto.description ?? "",
+        tags: dto.tags ?? [],
+      },
+      { deadline },
+    );
     if (!textModeration.passed) {
       throw new UnprocessableEntityException({
         code: "MODERATION_REJECTED",
@@ -225,6 +250,7 @@ export class ActivityService {
       const coverModeration = await this.moderation.checkCoverImage(
         coverKey,
         dto.title,
+        { deadline },
       );
       if (!coverModeration.passed) {
         throw new UnprocessableEntityException({
@@ -269,15 +295,19 @@ export class ActivityService {
 
     let payload: unknown;
     try {
-      payload = await this.ai.post("/discovery/copywriting", {
-        title: dto.title,
-        description: dto.description ?? "",
-        category: dto.category ?? "other",
-        city: dto.city ?? "",
-        scheduled_at: dto.scheduledAt ?? "",
-        capacity: dto.capacity ?? 10,
-        fee_cents: dto.feeCents ?? null,
-      });
+      payload = await this.ai.post(
+        "/discovery/copywriting",
+        {
+          title: dto.title,
+          description: dto.description ?? "",
+          category: dto.category ?? "other",
+          city: dto.city ?? "",
+          scheduled_at: dto.scheduledAt ?? "",
+          capacity: dto.capacity ?? 10,
+          fee_cents: dto.feeCents ?? null,
+        },
+        { timeoutMs: COPYWRITING_TIMEOUT_MS },
+      );
     } catch (error: unknown) {
       this.logger.warn(
         `activity.copywriting-degraded error=${

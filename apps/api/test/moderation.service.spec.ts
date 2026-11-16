@@ -129,6 +129,16 @@ describe("ModerationService", () => {
       expect(ai.post as jest.Mock).not.toHaveBeenCalled();
     });
 
+    it("标题里带引流信息也应命中（标题与描述同样受检）", async () => {
+      const result = await service.checkText({
+        title: "羽毛球局 加微信 abc12345",
+        description: "正常的活动描述",
+      });
+
+      expect(result.passed).toBe(false);
+      expect(result.categories).toContain("traffic");
+    });
+
     it("规则层未命中时交给语义层判定", async () => {
       (ai.post as jest.Mock).mockResolvedValue({
         verdict: "reject",

@@ -545,6 +545,142 @@ if (dbUrl) {
   check("拿得到 DATABASE_URL（用来查库验证密文）", false, "落库形态没测到");
 }
 
+// ---- 16. 内容合规与 AI 帮写（0005b）
+//
+// 这一节打的是**真 HTTP 边界**上的合规链路：
+//   · 违规文案 → 422 MODERATION_REJECTED，且**活动没被创建**（查库确认）；
+//   · 封面图真实类型与声明不符 → 422（把违规内容改名成 .jpg 直传，绕不过去）；
+//   · 帮写端点 → 返回标题 / 描述 / 标签。
+//
+// 「活动没被创建」必须**查库**确认 —— 只看响应体说明不了落库的事。
+const violatingCreate = await post(
+  "/activities",
+  {
+    title: "冒烟违规局",
+    description: "加微信 abc12345 带你上车",
+    category: "sports",
+    city: "上海",
+    district: "浦东",
+    latitude: 31.23,
+    longitude: 121.47,
+    scheduledAt: new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString(),
+    durationMinutes: 120,
+    capacity: 8,
+    feeMode: "free",
+  },
+  wechatToken,
+);
+check(
+  "文案含引流信息 → 422",
+  violatingCreate.status === 422,
+  `status=${violatingCreate.status} body=${JSON.stringify(violatingCreate.body).slice(0, 160)}`,
+);
+check(
+  "错误码是 MODERATION_REJECTED",
+  violatingCreate.body?.error?.code === "MODERATION_REJECTED",
+  JSON.stringify(violatingCreate.body).slice(0, 160),
+);
+
+const copyRes = await post(
+  "/activities/copywriting",
+  {
+    title: "周六羽毛球",
+    description: "新手友好，自带球拍",
+    category: "sports",
+    city: "上海",
+    scheduledAt: new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString(),
+    capacity: 8,
+  },
+  wechatToken,
+);
+check(
+  "AI 帮写返回 2xx",
+  copyRes.status >= 200 && copyRes.status < 300,
+  `status=${copyRes.status} body=${JSON.stringify(copyRes.body).slice(0, 160)}`,
+);
+check(
+  "帮写返回了标题与描述",
+  typeof copyRes.body?.title === "string" &&
+    copyRes.body.title.length > 0 &&
+    typeof copyRes.body?.description === "string",
+  JSON.stringify(copyRes.body).slice(0, 160),
+);
+check(
+  "帮写结果带 engine 标记（ai / fallback）",
+  ["ai", "fallback"].includes(copyRes.body?.engine),
+  `engine=${copyRes.body?.engine}`,
+);
+
+// 帮写需要登录（守卫默认鉴权）
+const anonCopy = await post("/activities/copywriting", { title: "匿名帮写" });
+check(
+  "未登录调用帮写 → 401",
+  anonCopy.status === 401,
+  `status=${anonCopy.status}`,
+);
+
+// 封面图：声明 image/jpeg，实际塞一个不是 JPEG 的文件 → 真实类型不符 → 拒绝
+const badUpload = await post(
+  "/activities/cover-upload-url",
+  { fileName: "fake.jpg", contentType: "image/jpeg", size: 32 },
+  wechatToken,
+);
+if (typeof badUpload.body?.uploadUrl === "string") {
+  await fetch(badUpload.body.uploadUrl, {
+    method: "PUT",
+    headers: { "Content-Type": "image/jpeg" },
+    body: Buffer.from("this is definitely not a jpeg image"),
+  });
+  const badCreate = await post(
+    "/activities",
+    {
+      title: "冒烟伪装封面图",
+      description: "封面图内容不是图片",
+      category: "sports",
+      city: "上海",
+      district: "浦东",
+      latitude: 31.23,
+      longitude: 121.47,
+      scheduledAt: new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString(),
+      durationMinutes: 120,
+      capacity: 8,
+      feeMode: "free",
+      coverKey: badUpload.body.coverKey,
+    },
+    wechatToken,
+  );
+  check(
+    "封面图真实类型与声明不符 → 422",
+    badCreate.status === 422,
+    `status=${badCreate.status} body=${JSON.stringify(badCreate.body).slice(0, 160)}`,
+  );
+} else {
+  check("拿到伪装封面图的上传地址", false, "封面图类型校验没测到");
+}
+
+// 违规内容**不能落库** —— 直接查库确认
+const dbUrlForCompliance = readRootEnvValue("DATABASE_URL");
+if (dbUrlForCompliance) {
+  const prisma = new PrismaClient({
+    datasources: { db: { url: dbUrlForCompliance } },
+  });
+  try {
+    const violatingRows = await prisma.activity.findMany({
+      where: { title: { in: ["冒烟违规局", "冒烟伪装封面图"] } },
+      select: { id: true, title: true },
+    });
+    check(
+      "被拒绝的活动没有落库",
+      violatingRows.length === 0,
+      `落库 ${violatingRows.length} 条`,
+    );
+  } finally {
+    await prisma.$disconnect();
+  }
+} else {
+  check("拿得到 DATABASE_URL（用来确认违规内容没落库）", false, "落库形态没测到");
+}
+
 console.log("");
 if (failures.length > 0) {
   console.error(`冒烟失败 ${failures.length} 项：`);
@@ -552,5 +688,5 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(
-  "冒烟通过：登录 → AI 找局 → 意图 → 理由 → 鉴权（含坏令牌 401）→ 微信建号 → 偏好与区域落库 → 封面图直传 → 紧急联系人（加密落库 + 仅本人与平台可查），全链路 OK。",
+  "冒烟通过：登录 → AI 找局 → 意图 → 理由 → 鉴权（含坏令牌 401）→ 微信建号 → 偏好与区域落库 → 封面图直传 → 紧急联系人（加密落库 + 仅本人与平台可查）→ 内容合规（违规文案与伪装封面图被拒且未落库）→ AI 帮写，全链路 OK。",
 );

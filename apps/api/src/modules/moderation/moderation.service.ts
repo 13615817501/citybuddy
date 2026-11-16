@@ -8,9 +8,9 @@ import {
 } from "./sensitive-words";
 
 /** 语义判定的超时（毫秒）。 */
-const TEXT_TIMEOUT_MS = 5000;
+const TEXT_TIMEOUT_MS = 8000;
 /** 视觉判定要多传一张图，超时给得宽一些。 */
-const IMAGE_TIMEOUT_MS = 8000;
+const IMAGE_TIMEOUT_MS = 12000;
 
 /**
  * 合规判定结果。
@@ -60,7 +60,10 @@ export class ModerationService {
    *
    * **规则层命中就短路** —— 没必要再花钱调模型。
    */
-  async checkText(input: TextModerationInput): Promise<ModerationOutcome> {
+  async checkText(
+    input: TextModerationInput,
+    options: { deadline?: number } = {},
+  ): Promise<ModerationOutcome> {
     const text = [input.title, input.description ?? "", ...(input.tags ?? [])]
       .filter(Boolean)
       .join("\n");
@@ -82,7 +85,7 @@ export class ModerationService {
           description: input.description ?? "",
           tags: input.tags ?? [],
         },
-        { timeoutMs: TEXT_TIMEOUT_MS },
+        { timeoutMs: TEXT_TIMEOUT_MS, deadline: options.deadline },
       );
       const verdict = this.parseVerdict(payload);
       if (!verdict) {
@@ -119,6 +122,7 @@ export class ModerationService {
   async checkCoverImage(
     coverKey: string,
     title = "",
+    options: { deadline?: number } = {},
   ): Promise<ModerationOutcome> {
     let bytes: Buffer;
     try {
@@ -154,7 +158,7 @@ export class ModerationService {
           cover_key: coverKey,
           title,
         },
-        { timeoutMs: IMAGE_TIMEOUT_MS },
+        { timeoutMs: IMAGE_TIMEOUT_MS, deadline: options.deadline },
       );
       const verdict = this.parseVerdict(payload);
       if (!verdict || !verdict.available) {

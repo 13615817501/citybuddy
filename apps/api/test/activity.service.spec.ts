@@ -714,5 +714,18 @@ describe("ActivityService", () => {
       expect(result.engine).toBe("fallback");
       expect(result.description).toBe(request.description);
     });
+
+    it("帮写不会顺手把活动发出去", async () => {
+      (ai.post as jest.Mock).mockResolvedValue({
+        title: "周六羽毛球局",
+        description: "新手友好",
+        tags: [],
+        engine: "ai",
+      });
+
+      await service.copywriting(request);
+
+      expect(repository.create as jest.Mock).not.toHaveBeenCalled();
+    });
   });
 });
