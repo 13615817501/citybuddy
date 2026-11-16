@@ -4,6 +4,7 @@ import { SecretCryptoService } from "../src/common/crypto/secret-crypto.service"
 import { AdminService } from "../src/modules/admin/admin.service";
 import { EmergencyContactRepository } from "../src/modules/emergency-contact/emergency-contact.repository";
 import { EmergencyContactService } from "../src/modules/emergency-contact/emergency-contact.service";
+import { CreditService } from "../src/modules/activity-feedback/credit.service";
 import { EnrollmentRepository } from "../src/modules/enrollment/enrollment.repository";
 import {
   EnrollmentService,
@@ -187,6 +188,7 @@ describe("AdminService —— 平台端点", () => {
     const admin = new AdminService(
       {} as unknown as PrismaService,
       { forPlatform } as unknown as EmergencyContactService,
+      {} as unknown as CreditService,
     );
 
     const result = await admin.emergencyContact(USER_ID);

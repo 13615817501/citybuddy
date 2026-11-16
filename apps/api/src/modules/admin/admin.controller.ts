@@ -6,7 +6,12 @@ import {
   ApiTags,
 } from "@nestjs/swagger";
 import { Roles } from "../../common/decorators/roles.decorator";
+import {
+  CurrentUser,
+  type AuthUser,
+} from "../../common/decorators/current-user.decorator";
 import { EmergencyContactDto } from "../emergency-contact/dto/emergency-contact.dto";
+import { AdjustCreditScoreDto } from "./dto/credit-adjustment.dto";
 import { AdminService } from "./admin.service";
 
 @ApiTags("admin")
@@ -49,13 +54,29 @@ export class AdminController {
     );
   }
 
+  /**
+   * 人工纠偏 —— **按绝对值调整，带有效期**（主规格 T1）。
+   *
+   * ⚠️ 入参语义在 0006c 变过：`{ delta, reason }` → `{ score, reason, expiresInDays? }`。
+   * `apps/admin`（B 端）目前没有调用这个接口（页面归 `0007`），
+   * 所以没有兼容期问题 —— 但**实现前要先确认 B 端确实没在用**。
+   */
   @Post("users/:id/credit-score")
-  @ApiOperation({ summary: "调整信用分" })
+  @ApiOperation({
+    summary: "调整信用分（绝对值 + 原因 + 有效期；过期后回归自动算分）",
+  })
   adjustCreditScore(
+    @CurrentUser() user: AuthUser,
     @Param("id") id: string,
-    @Body() body: { delta: number; reason: string },
+    @Body() dto: AdjustCreditScoreDto,
   ) {
-    return this.adminService.adjustCreditScore(id, body.delta, body.reason);
+    return this.adminService.adjustCreditScore(
+      id,
+      dto.score,
+      dto.reason,
+      user.id,
+      dto.expiresInDays,
+    );
   }
 
   @Get("users/:userId/emergency-contact")

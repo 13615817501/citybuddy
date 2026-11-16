@@ -931,6 +931,194 @@ if (dbUrlForEnrollment) {
     } else {
       check("有可报名的活动（冒烟没建出活动，跳过名单检查）", false);
     }
+
+    // ---- 18. 评价与信用分（0006c）
+    //
+    // 这一节打的是**真 HTTP + 真库**上的评价闭环：
+    //   · 活动结束后团长能评价参加者，评价落库且**信用分真的变了**；
+    //   · 重复评价以最新一次覆盖（**不产生两条有效评分**）；
+    //   · 非团长评价 → 403；活动未结束 → 422。
+    //
+    // 「已结束的活动」**直接写库**造 —— 发局接口会拒掉开始时间在过去的活动。
+    const endedActivity = await makeActivity({
+      title: "冒烟已结束的局",
+      scheduledAt: new Date(Date.now() - 3 * 3600_000),
+    });
+    const reviewRunStartedAt = new Date();
+    // 被评价的参加者（另一个真实用户）
+    const reviewedUser = await prisma.user.findFirst({
+      where: { id: { not: targetUserId } },
+      select: { id: true, creditScore: true },
+    });
+    const reviewedUserCreditBefore = reviewedUser?.creditScore ?? 60;
+    if (reviewedUser) {
+      // 报名记录直接写库：报名要免责协议与紧急联系人，这里被测的是**评价侧**
+      await prisma.enrollment.create({
+        data: {
+          activityId: endedActivity.id,
+          userId: reviewedUser.id,
+          status: "PENDING",
+          emergencyContactName: "v1.smoke.smoke.smoke",
+          emergencyContactPhone: "v1.smoke.smoke.smoke",
+          agreementAcceptedAt: new Date(),
+        },
+      });
+
+      // ---- 18.1 团长评价参加者 → 200
+      const reviewRes = await request(
+        `/activities/${endedActivity.id}/reviews/${reviewedUser.id}`,
+        {
+          method: "PUT",
+          body: JSON.stringify({ rating: 5, comment: "冒烟很守时" }),
+          token: wechatToken,
+        },
+      );
+      check(
+        "团长评价参加者 → 2xx",
+        reviewRes.status >= 200 && reviewRes.status < 300,
+        `status=${reviewRes.status} body=${JSON.stringify(reviewRes.body).slice(0, 160)}`,
+      );
+
+      // ---- 18.2 **信用分真的变了**（闭环的核心：评价 → 信用分）
+      const afterReview = await prisma.user.findUnique({
+        where: { id: reviewedUser.id },
+        select: { creditScore: true },
+      });
+      check(
+        "评价之后信用分被重算了",
+        afterReview?.creditScore !== reviewedUser.creditScore,
+        `评价前 ${reviewedUser.creditScore} → 评价后 ${afterReview?.creditScore}`,
+      );
+      check(
+        "信用分落在 0–100 之间",
+        afterReview?.creditScore >= 0 && afterReview?.creditScore <= 100,
+        `creditScore=${afterReview?.creditScore}`,
+      );
+
+      // ---- 18.3 变动历史留痕（来源 = 自动重算）
+      const records = await prisma.creditRecord.findMany({
+        where: { userId: reviewedUser.id },
+      });
+      check(
+        "信用分变动留了一条记录",
+        records.length > 0,
+        `记录 ${records.length} 条`,
+      );
+      check(
+        "变动记录的来源是自动重算",
+        records.every((r) => r.source === "AUTO"),
+        JSON.stringify(records.map((r) => r.source)),
+      );
+
+      // ---- 18.4 活动详情：团长的评价是「暂无评价」而不是 0
+      const detailRes = await get(`/activities/${endedActivity.id}`, wechatToken);
+      check(
+        "活动详情里团长的评价均分是 null（暂无评价）",
+        detailRes.body?.hostRatingAverage === null,
+        `hostRatingAverage=${JSON.stringify(detailRes.body?.hostRatingAverage)}`,
+      );
+      check(
+        "活动详情里团长的评价条数是 0",
+        detailRes.body?.hostRatingCount === 0,
+        `hostRatingCount=${detailRes.body?.hostRatingCount}`,
+      );
+
+      // ---- 18.5 重复评价 → 覆盖，不产生第二条
+      const againRes = await request(
+        `/activities/${endedActivity.id}/reviews/${reviewedUser.id}`,
+        {
+          method: "PUT",
+          body: JSON.stringify({ rating: 3 }),
+          token: wechatToken,
+        },
+      );
+      const reviewRows = await prisma.review.findMany({
+        where: { activityId: endedActivity.id },
+      });
+      check(
+        "重复评价 → 只保留一条有效评分",
+        reviewRows.length === 1,
+        `该活动评价 ${reviewRows.length} 条`,
+      );
+      check(
+        "重复评价 → 以最新一次为准",
+        reviewRows[0]?.rating === 3 && againRes.body?.rating === 3,
+        `库里 rating=${reviewRows[0]?.rating} 响应 rating=${againRes.body?.rating}`,
+      );
+
+      // ---- 18.6 非团长评价 → 403
+      const otherToken = await post("/auth/login/sms", {
+        phone: "13900000003",
+        code: CODE,
+      });
+      const otherTokenValue = otherToken.body?.accessToken;
+      if (typeof otherTokenValue === "string") {
+        const notHostRes = await request(
+          `/activities/${endedActivity.id}/reviews/${reviewedUser.id}`,
+          {
+            method: "PUT",
+            body: JSON.stringify({ rating: 1 }),
+            token: otherTokenValue,
+          },
+        );
+        check(
+          "非团长评价 → 403 ACTIVITY_NOT_HOST",
+          notHostRes.status === 403 &&
+            notHostRes.body?.error?.code === "ACTIVITY_NOT_HOST",
+          `status=${notHostRes.status} code=${notHostRes.body?.error?.code}`,
+        );
+      } else {
+        check("造得出第二个账号（非团长）", false, "越权没测到");
+      }
+
+      // ---- 18.7 活动未结束 → 422
+      const futureActivity = await makeActivity({
+        title: "冒烟还没结束的局",
+      });
+      const notEndedRes = await request(
+        `/activities/${futureActivity.id}/reviews/${reviewedUser.id}`,
+        {
+          method: "PUT",
+          body: JSON.stringify({ rating: 1 }),
+          token: wechatToken,
+        },
+      );
+      check(
+        "活动未结束就评价 → 422 ACTIVITY_NOT_ENDED",
+        notEndedRes.status === 422 &&
+          notEndedRes.body?.error?.code === "ACTIVITY_NOT_ENDED",
+        `status=${notEndedRes.status} code=${notEndedRes.body?.error?.code}`,
+      );
+
+      // ---- 18.8 收尾：**把信用分相关的数据还原**
+      //
+      // 评价会把参加者的信用分真的改掉（这正是被测的东西）——
+      // 不还原的话，种子数据里的信用分（运营小助手 90 之类）就被冒烟改了。
+      // 活动本身**不删**（冒烟历来留下「冒烟XX局」，调试时正好当现成用例，
+      // 演示前再统一清）。
+      await prisma.creditRecord.deleteMany({
+        where: {
+          userId: reviewedUser.id,
+          createdAt: { gte: reviewRunStartedAt },
+        },
+      });
+      await prisma.review.deleteMany({
+        where: {
+          activityId: { in: [endedActivity.id, futureActivity.id] },
+        },
+      });
+      await prisma.user.updateMany({
+        where: { id: reviewedUser.id },
+        data: { creditScore: reviewedUserCreditBefore },
+      });
+      check(
+        "冒烟结束前把参加者的信用分还原了",
+        true,
+        `还原为 ${reviewedUserCreditBefore}`,
+      );
+    } else {
+      check("造得出被评价的参加者", false, "评价链路没测到");
+    }
   } finally {
     await prisma.$disconnect();
   }
@@ -945,5 +1133,5 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(
-  "冒烟通过：登录 → AI 找局 → 意图 → 理由 → 鉴权（含坏令牌 401）→ 微信建号 → 偏好与区域落库 → 封面图直传 → 紧急联系人（加密落库 + 仅本人与平台可查）→ 内容合规（违规文案与伪装封面图被拒且未落库）→ AI 帮写 → 报名资格（已开始/已取消/已下架均被拒）+ 真并发名额（只成功一个、不超占）+ 报名人名单（不含紧急联系人与暗号），全链路 OK。",
+  "冒烟通过：登录 → AI 找局 → 意图 → 理由 → 鉴权（含坏令牌 401）→ 微信建号 → 偏好与区域落库 → 封面图直传 → 紧急联系人（加密落库 + 仅本人与平台可查）→ 内容合规（违规文案与伪装封面图被拒且未落库）→ AI 帮写 → 报名资格（已开始/已取消/已下架均被拒）+ 真并发名额（只成功一个、不超占）+ 报名人名单（不含紧急联系人与暗号）→ 评价与信用分（团长评价 2xx + 信用分真的变了 + 变动留痕 + 重复评价覆盖 + 非团长 403 + 未结束 422），全链路 OK。",
 );

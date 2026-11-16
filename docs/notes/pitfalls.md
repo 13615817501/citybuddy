@@ -819,3 +819,75 @@ UPDATE activity SET enrolled_count = enrolled_count + 1
 **教训**：**安全默认值是逐字段的，不是一整个函数的**。
 「复用就安全」是最危险的一种安全感 ——
 它让人以为不用再看第二眼。
+
+---
+
+### 2026-11-16 · 本地库是用 `db push` 建的，`migrate dev` 会要求重置库
+
+**现象**：给 `prisma/schema.prisma` 加了三张新表，跑
+`prisma migrate dev --name add_review_and_credit`，Prisma 输出一段
+「Changed the `users` table / `activities` table / ...」的清单，
+然后问 **「We need to reset the "public" schema ... All data will be lost」** ——
+它要把整个库删掉重建。库里当时有 14 个用户、39 个活动、14 条报名。
+
+**原因**：**迁移历史表是空的**。`prisma migrate status` 显示
+7 个迁移文件「have not yet been applied」—— 但表结构明明都在。
+说明这个库当初是 `prisma db push` 建的（直接按 schema 推结构，不写迁移历史），
+后来把迁移文件补上了，**却没补上历史**。
+于是 `migrate dev` 认为「库里的结构和迁移链对不上」，只能重置。
+
+**如何定位**：`prisma migrate status` 说「都没应用」，但 `information_schema`
+里表都在 —— 两者矛盾就是历史缺失。先**确认库里有数据**（别直接 reset），
+再决定补救方式。
+
+**如何修复**：**baseline**，不要 reset：
+
+```bash
+# 把已有的迁移逐个标成「已应用」（不改库里的结构）
+for m in <7 个迁移目录名>; do
+  pnpm exec prisma migrate resolve --applied "$m" --schema apps/api/prisma/schema.prisma
+done
+pnpm exec prisma migrate dev --name <名字> --schema apps/api/prisma/schema.prisma
+```
+
+标完之后 `migrate dev` 就能正常对比「迁移链的终点」与「库里的结构」，
+**只生成新增那一个迁移**，已有数据一根汗毛不动。
+
+**教训**：**「迁移文件在」不等于「迁移历史在」**。
+`db push` 与 `migrate` 是两条路：前者不写历史，后者要历史。
+两者混用时，`migrate dev` 的第一个动作可能是**删库**——
+所以每次跑 `migrate dev` 之前，先看一眼它是不是在提议 reset。
+
+---
+
+### 2026-11-16 · 「过期即失效」只写在 SQL 的 where 里，单测就测不到它
+
+**现象**：信用分的人工纠偏有过期时间。实现成「查调整记录时用
+`where: { expiresAt: { gt: new Date() } }` 过滤」，单测里 mock 掉这层查询后，
+**已过期的调整照样生效** —— 测试红了，但生产是对的；或者反过来，
+把 mock 写成「永远返回有效记录」，测试绿了，而生产里那条过期记录的处理
+一行都没被测到。
+
+**原因**：**规则写在数据访问层的过滤条件里，就等于没写在代码里**。
+单测 mock 的是「一次查询」，不是「那条规则」—— 测试保护的是 mock 的行为，
+不是生产逻辑的行为。规则散在 SQL 里，单测就只能去模拟 SQL。
+
+**如何定位**：单测里 mock 某个查询、然后断言「过期的东西不生效」却失败时，
+先问一句：**这条规则到底在代码里，还是在 mock 里？**
+
+**如何修复**：**规则要在看得见的代码里再判一次** ——
+SQL 的 `where` 负责「少取数据」（性能），代码里的判断负责「规则成立」
+（正确性）。本次两处都判了：
+
+```ts
+if (adjustment.revokedAt) continue; // 撤销
+if (adjustment.expiresAt.getTime() <= Date.now()) continue; // 过期
+```
+
+顺带一个同源的小坑：撤销标记用**真值判断**（`if (revokedAt)`）而不是
+`!== null` —— 后者会把 `undefined` 当成「已撤销」，在 mock 里字段缺省时
+就会静默跳过记录。
+
+**教训**：**能被 mock 绕过的规则，就该在代码里再写一遍**。
+「查的时候过滤掉」和「拿到之后判断」不是一回事：
+前者是性能优化，后者才是规则。

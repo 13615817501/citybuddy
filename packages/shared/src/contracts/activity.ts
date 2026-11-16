@@ -34,6 +34,15 @@ export const ActivitySchema = z.object({
   hostId: z.string().uuid(),
   hostNickname: z.string().min(1).max(50),
   hostCreditScore: z.number().min(0).max(100),
+  /**
+   * 团长的评价均分（保留一位小数）—— **无评价时为 `null`**。
+   *
+   * `null` 与 `0` 不是一回事：`0` 是真实存在的均分（全是 1 星），
+   * `null` 才是「暂无评价」，前端据此显示「暂无评价」而不是「0 分」。
+   */
+  hostRatingAverage: z.number().min(0).max(5).nullable().default(null),
+  /** 团长的评价条数（不含「未到场」标记） */
+  hostRatingCount: z.number().int().min(0).default(0),
   /** 官方种子活动：冷启动期由 B 端发布 */
   isOfficial: z.boolean().default(false),
   title: z.string().min(1).max(60),

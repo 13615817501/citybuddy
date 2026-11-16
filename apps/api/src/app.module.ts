@@ -7,12 +7,14 @@ import { appConfig, validateEnv } from "./config/app.config";
 import { databaseConfig } from "./config/database.config";
 import { PrismaModule } from "./prisma/prisma.module";
 import { ActivityModule } from "./modules/activity/activity.module";
+import { ActivityFeedbackModule } from "./modules/activity-feedback/activity-feedback.module";
 import { AdminModule } from "./modules/admin/admin.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { DiscoveryModule } from "./modules/discovery/discovery.module";
 import { EmergencyContactModule } from "./modules/emergency-contact/emergency-contact.module";
 import { EnrollmentModule } from "./modules/enrollment/enrollment.module";
 import { HealthModule } from "./modules/health/health.module";
+import { UserModule } from "./modules/user/user.module";
 
 @Module({
   imports: [
@@ -28,11 +30,13 @@ import { HealthModule } from "./modules/health/health.module";
     PrismaModule,
     AuthModule,
     ActivityModule,
+    ActivityFeedbackModule,
     EnrollmentModule,
     EmergencyContactModule,
     DiscoveryModule,
     AdminModule,
     HealthModule,
+    UserModule,
   ],
   providers: [
     // 默认全部接口需要鉴权；公开接口用 @Public() 显式放行

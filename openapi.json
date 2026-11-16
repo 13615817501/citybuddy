@@ -422,6 +422,96 @@
         "tags": ["activities"]
       }
     },
+    "/activities/{activityId}/reviews/{revieweeId}": {
+      "put": {
+        "description": "活动结束后可用。attended=true 时必须给 1–5 星；attended=false 表示标记未到场（不计入评价条数，但计入履约率）。",
+        "operationId": "ActivityFeedbackController_submit",
+        "parameters": [
+          {
+            "name": "activityId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revieweeId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitReviewDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "评价记录",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "团长评价参加者（重复提交以最新一次覆盖）",
+        "tags": ["reviews"]
+      }
+    },
+    "/activities/{activityId}/reviews": {
+      "get": {
+        "operationId": "ActivityFeedbackController_listGivenByHost",
+        "parameters": [
+          {
+            "name": "activityId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "评价列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReviewDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "我作为团长给出的评价（某个活动）",
+        "tags": ["reviews"]
+      }
+    },
     "/enrollments/activities/{activityId}": {
       "post": {
         "operationId": "EnrollmentController_enroll",
@@ -819,6 +909,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdjustCreditScoreDto"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": ""
@@ -829,7 +929,7 @@
             "bearer": []
           }
         ],
-        "summary": "调整信用分",
+        "summary": "调整信用分（绝对值 + 原因 + 有效期；过期后回归自动算分）",
         "tags": ["admin"]
       }
     },
@@ -993,6 +1093,115 @@
           }
         },
         "tags": ["health"]
+      }
+    },
+    "/users/me": {
+      "get": {
+        "operationId": "UserController_me",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "个人中心数据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeProfileDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "个人中心：资料 + 有效信用分 + 评价与履约概况",
+        "tags": ["users"]
+      }
+    },
+    "/users/me/ratings": {
+      "get": {
+        "operationId": "UserController_myRatings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "评价列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewListDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "我收到的评价（含短评）",
+        "tags": ["users"]
+      }
+    },
+    "/users/me/credit-records": {
+      "get": {
+        "operationId": "UserController_myCreditRecords",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "变动记录",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreditRecordListDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "我的信用分变动历史（倒序）",
+        "tags": ["users"]
+      }
+    },
+    "/users/{id}": {
+      "get": {
+        "operationId": "UserController_profile",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "公开档案",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProfileDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "他人档案（只有公开字段）",
+        "tags": ["users"]
       }
     }
   },
@@ -1274,6 +1483,17 @@
             "type": "number",
             "description": "发起人信用分（0–100）"
           },
+          "hostRatingAverage": {
+            "type": "number",
+            "nullable": true,
+            "description": "发起人的评价均分（保留一位小数）；无评价时为 null（前端显示「暂无评价」）",
+            "example": 4.3
+          },
+          "hostRatingCount": {
+            "type": "number",
+            "description": "发起人的评价条数（不含「未到场」标记）",
+            "example": 5
+          },
           "isOfficial": {
             "type": "boolean",
             "description": "是否为官方种子活动（冷启动期优先推荐）"
@@ -1398,6 +1618,8 @@
           "hostId",
           "hostNickname",
           "hostCreditScore",
+          "hostRatingAverage",
+          "hostRatingCount",
           "isOfficial",
           "title",
           "coverUrl",
@@ -1670,6 +1892,95 @@
           }
         }
       },
+      "SubmitReviewDto": {
+        "type": "object",
+        "properties": {
+          "rating": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 5,
+            "description": "评分 1–5 星；确认到场时必填，标记未到场时不能填",
+            "example": 5
+          },
+          "comment": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 200,
+            "description": "短评，可选（≤200 字）；只在给出的人与收到的人两端可见",
+            "example": "很守时，玩得也开心"
+          },
+          "attended": {
+            "type": "boolean",
+            "description": "是否到场，默认 true；为 false 表示「标记未到场」（不计入评价条数，但计入履约率）",
+            "example": true
+          }
+        }
+      },
+      "ReviewDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "评价记录 ID",
+            "format": "uuid"
+          },
+          "activityId": {
+            "type": "string",
+            "description": "活动 ID",
+            "format": "uuid"
+          },
+          "activityTitle": {
+            "type": "string",
+            "description": "活动标题"
+          },
+          "reviewerNickname": {
+            "type": "string",
+            "description": "评价人（团长）的昵称"
+          },
+          "revieweeId": {
+            "type": "string",
+            "description": "被评价人 ID",
+            "format": "uuid"
+          },
+          "revieweeNickname": {
+            "type": "string",
+            "description": "被评价人（参加者）的昵称"
+          },
+          "rating": {
+            "type": "number",
+            "nullable": true,
+            "description": "评分 1–5 星；标记「未到场」时为 null",
+            "example": 5
+          },
+          "comment": {
+            "type": "string",
+            "nullable": true,
+            "description": "短评，可选",
+            "example": "很守时，玩得也开心"
+          },
+          "attended": {
+            "type": "boolean",
+            "description": "是否到场（履约率的输入）"
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "评价时间"
+          }
+        },
+        "required": [
+          "id",
+          "activityId",
+          "activityTitle",
+          "reviewerNickname",
+          "revieweeId",
+          "revieweeNickname",
+          "rating",
+          "comment",
+          "attended",
+          "createdAt"
+        ]
+      },
       "CreateEnrollmentDto": {
         "type": "object",
         "properties": {
@@ -1892,6 +2203,17 @@
             "type": "number",
             "description": "发起人信用分（0–100）"
           },
+          "hostRatingAverage": {
+            "type": "number",
+            "nullable": true,
+            "description": "发起人的评价均分（保留一位小数）；无评价时为 null（前端显示「暂无评价」）",
+            "example": 4.3
+          },
+          "hostRatingCount": {
+            "type": "number",
+            "description": "发起人的评价条数（不含「未到场」标记）",
+            "example": 5
+          },
           "isOfficial": {
             "type": "boolean",
             "description": "是否为官方种子活动（冷启动期优先推荐）"
@@ -2025,6 +2347,8 @@
           "hostId",
           "hostNickname",
           "hostCreditScore",
+          "hostRatingAverage",
+          "hostRatingCount",
           "isOfficial",
           "title",
           "coverUrl",
@@ -2141,6 +2465,256 @@
           }
         },
         "required": ["items", "summary", "degraded", "coldStart", "intent"]
+      },
+      "AdjustCreditScoreDto": {
+        "type": "object",
+        "properties": {
+          "score": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "调整后的信用分（**绝对值**，0–100）；不是增量",
+            "example": 85
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "调整原因（必填，会进信用分变动历史）",
+            "example": "线下活动配合度高，主动协助了场地清理"
+          },
+          "expiresInDays": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 365,
+            "description": "人工纠偏的有效期天数（默认 30 天）；过期后自动回归自动算分",
+            "example": 30
+          }
+        },
+        "required": ["score", "reason"]
+      },
+      "MeProfileDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "用户 ID",
+            "format": "uuid"
+          },
+          "nickname": {
+            "type": "string",
+            "description": "昵称",
+            "maxLength": 50
+          },
+          "avatarUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "头像地址"
+          },
+          "creditScore": {
+            "type": "number",
+            "description": "有效信用分（0–100）：人工纠偏有效期内为调整值，否则为自动算分",
+            "example": 62
+          },
+          "ratingAverage": {
+            "type": "number",
+            "nullable": true,
+            "description": "评价均分（保留一位小数）；无评价时为 null（前端显示「暂无评价」）",
+            "example": 4.3
+          },
+          "ratingCount": {
+            "type": "number",
+            "description": "评价条数",
+            "example": 5
+          },
+          "fulfillmentRate": {
+            "type": "number",
+            "description": "履约率 0–1（没有明确结论时为 1 —— 没有证据就不惩罚）",
+            "example": 0.8
+          },
+          "attendedCount": {
+            "type": "number",
+            "description": "已确认到场次数",
+            "example": 4
+          },
+          "absentCount": {
+            "type": "number",
+            "description": "明确未到场次数",
+            "example": 1
+          },
+          "city": {
+            "type": "string",
+            "nullable": true,
+            "description": "常住城市（中文名）"
+          },
+          "district": {
+            "type": "string",
+            "nullable": true,
+            "description": "常住区域（中文名）"
+          },
+          "cityCode": {
+            "type": "string",
+            "nullable": true,
+            "description": "常住城市（行政区划代码）"
+          },
+          "districtCode": {
+            "type": "string",
+            "nullable": true,
+            "description": "常住区域（行政区划代码）"
+          },
+          "preferenceTags": {
+            "description": "偏好标签（活动类别）",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "nickname",
+          "avatarUrl",
+          "creditScore",
+          "ratingAverage",
+          "ratingCount",
+          "fulfillmentRate",
+          "attendedCount",
+          "absentCount",
+          "city",
+          "district",
+          "cityCode",
+          "districtCode",
+          "preferenceTags"
+        ]
+      },
+      "ReviewListDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "description": "评价列表",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewDto"
+            }
+          }
+        },
+        "required": ["items"]
+      },
+      "CreditRecordDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "变动记录 ID",
+            "format": "uuid"
+          },
+          "userId": {
+            "type": "string",
+            "description": "用户 ID",
+            "format": "uuid"
+          },
+          "delta": {
+            "type": "number",
+            "description": "变动值（正负都记）",
+            "example": -8
+          },
+          "scoreBefore": {
+            "type": "number",
+            "description": "变动前的信用分",
+            "example": 62
+          },
+          "scoreAfter": {
+            "type": "number",
+            "description": "变动后的信用分",
+            "example": 54
+          },
+          "source": {
+            "type": "string",
+            "description": "变动来源：auto = 自动重算；manual = 人工调整",
+            "enum": ["auto", "manual"]
+          },
+          "reason": {
+            "type": "string",
+            "description": "变动原因"
+          },
+          "expiresAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "人工调整的到期时刻（自动重算为空）"
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "发生时间"
+          }
+        },
+        "required": [
+          "id",
+          "userId",
+          "delta",
+          "scoreBefore",
+          "scoreAfter",
+          "source",
+          "reason",
+          "expiresAt",
+          "createdAt"
+        ]
+      },
+      "CreditRecordListDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "description": "信用分变动记录",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreditRecordDto"
+            }
+          }
+        },
+        "required": ["items"]
+      },
+      "PublicProfileDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "用户 ID",
+            "format": "uuid"
+          },
+          "nickname": {
+            "type": "string",
+            "description": "昵称",
+            "maxLength": 50
+          },
+          "avatarUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "头像地址"
+          },
+          "creditScore": {
+            "type": "number",
+            "description": "有效信用分（0–100）",
+            "example": 62
+          },
+          "ratingAverage": {
+            "type": "number",
+            "nullable": true,
+            "description": "评价均分（保留一位小数）；无评价时为 null",
+            "example": 4.3
+          },
+          "ratingCount": {
+            "type": "number",
+            "description": "评价条数",
+            "example": 5
+          }
+        },
+        "required": [
+          "id",
+          "nickname",
+          "avatarUrl",
+          "creditScore",
+          "ratingAverage",
+          "ratingCount"
+        ]
       }
     }
   }

@@ -88,6 +88,14 @@ enum MatchEngine {
   FALLBACK
 }
 
+/// 信用分变动的来源（0006c）
+enum CreditChangeSource {
+  /// 自动重算（评价到达 / 履约变化触发的重算）
+  AUTO
+  /// 人工纠偏（运营调整）
+  MANUAL
+}
+
 // ---------------------------------------------------------------- 模型
 
 model User {
@@ -122,6 +130,16 @@ model User {
   matchLogs        MatchLog[]
   /// 账号级的紧急联系人（一人一条）—— 0004b
   emergencyContact UserEmergencyContact? @relation("UserEmergencyContact")
+  /// 给出的评价（评价人 = 团长）—— 0006c
+  reviewsGiven     Review[]     @relation("ReviewReviewer")
+  /// 收到的评价（被评价人 = 参加者）—— 0006c
+  reviewsReceived  Review[]     @relation("ReviewReviewee")
+  /// 自己身上的人工纠偏记录 —— 0006c
+  creditAdjustments CreditAdjustment[] @relation("CreditAdjustments")
+  /// 自己做出的人工纠偏（运营）—— 0006c
+  creditAdjustmentsMade CreditAdjustment[] @relation("CreditAdjustmentOperator")
+  /// 信用分变动历史 —— 0006c
+  creditRecords    CreditRecord[] @relation("CreditRecords")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -178,6 +196,7 @@ model Activity {
 
   enrollments Enrollment[]
   reports      Report[]      @relation("ReportActivity")
+  reviews      Review[]
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -244,6 +263,90 @@ model UserEmergencyContact {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@map("user_emergency_contacts")
+}
+
+/// 评价 —— 团长对参加者的评价（0006c）。
+///
+/// **一条活动对一名参加者只有一条有效记录**：重复提交以最新一次覆盖
+/// （主规格 F1「重复评价以最新一次覆盖」）。唯一约束把并发写变成一条 ——
+/// 数据库层兜底，而不是靠「先查后写」。
+model Review {
+  id         String   @id @default(uuid()) @db.Uuid
+  activityId String   @map("activity_id") @db.Uuid
+  /// 评价人 = 团长（活动的发起人）
+  reviewerId String   @map("reviewer_id") @db.Uuid
+  /// 被评价人 = 参加者
+  revieweeId String   @map("reviewee_id") @db.Uuid
+  /// 1–5 星；标记「未到场」时为空
+  rating     Int?
+  /// 短评，可选
+  comment    String?  @map("comment") @db.VarChar(200)
+  /// 是否到场 —— **履约率的唯一输入源**（见 design.md D2）
+  attended   Boolean  @default(true)
+
+  activity Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  reviewer User     @relation("ReviewReviewer", fields: [reviewerId], references: [id], onDelete: Cascade)
+  reviewee User     @relation("ReviewReviewee", fields: [revieweeId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([activityId, revieweeId])
+  @@index([revieweeId])
+  @@index([reviewerId, activityId])
+  @@map("reviews")
+}
+
+/// 人工纠偏 —— 带有效期（0006c）。
+///
+/// **为什么不直接改 `users.credit_score`**：改了就把「自动算分」的位置覆盖掉了，
+/// 「过期后回归自动计算」就变成不可能。分开存之后，
+/// 有效信用分 = 有效期内的人工调整 ?? 自动算分（`users.credit_score`），
+/// **过期靠读取时判定，不需要定时任务**（见 design.md D4）。
+model CreditAdjustment {
+  id    String @id @default(uuid()) @db.Uuid
+  userId String @map("user_id") @db.Uuid
+  /// 调整后的**绝对值**信用分（0–100），不是增量
+  score  Int
+  reason String @db.VarChar(200)
+  /// 做出调整的运营人员
+  operatorId String @map("operator_id") @db.Uuid
+  /// 有效期截止时刻 —— 过了就自动回归自动算分
+  expiresAt  DateTime  @map("expires_at")
+  /// 撤销时刻（运营主动撤销调整）
+  revokedAt  DateTime? @map("revoked_at")
+
+  user     User @relation("CreditAdjustments", fields: [userId], references: [id], onDelete: Cascade)
+  operator User @relation("CreditAdjustmentOperator", fields: [operatorId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([userId, expiresAt])
+  @@map("credit_adjustments")
+}
+
+/// 信用分变动历史 —— 每一次变动都留痕（0006c / F4）。
+model CreditRecord {
+  id    String @id @default(uuid()) @db.Uuid
+  userId String @map("user_id") @db.Uuid
+  /// 变动值（正负都记）
+  delta       Int
+  scoreBefore Int @map("score_before")
+  scoreAfter  Int @map("score_after")
+  /// AUTO = 自动重算；MANUAL = 人工调整
+  source      CreditChangeSource
+  reason      String @db.VarChar(200)
+  /// 人工调整的到期时刻（自动重算为空）
+  expiresAt   DateTime? @map("expires_at")
+  /// 做出调整的运营人员（自动重算为空）
+  operatorId  String?   @map("operator_id") @db.Uuid
+
+  user User @relation("CreditRecords", fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([userId, createdAt])
+  @@map("credit_records")
 }
 
 model Report {

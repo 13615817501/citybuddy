@@ -504,8 +504,13 @@ export class RetrievalService {
 
   private async loadCorpus(): Promise<ActivityRow[]> {
     const rows = await this.prisma.activity.findMany({
-      include: { host: { select: { creditScore: true } } },
+      include: { host: { select: { id: true, creditScore: true } } },
     });
+
+    // ⚠️ **排序读的是「有效信用分」**：人工纠偏在有效期内时是调整值，
+    // 否则是自动算分（`users.credit_score`）。
+    // 不读有效值的话，PRD 的闭环就断在最后一米 —— 运营纠偏了，排序却不知道。
+    const overrides = await this.validCreditOverrides();
 
     return rows.map((r) => ({
       id: r.id,
@@ -523,7 +528,30 @@ export class RetrievalService {
       scheduledAt: r.scheduledAt,
       status: r.status,
       isOfficial: r.isOfficial,
-      hostCreditScore: r.host.creditScore,
+      hostCreditScore: overrides.get(r.host.id) ?? r.host.creditScore,
     }));
+  }
+
+  /**
+   * 当前有效的人工纠偏 —— `用户 id → 调整后的信用分`。
+   *
+   * **过期靠读取时判定**（`expires_at > now`），不需要定时任务去撤销。
+   * 同一个人有多条有效调整时，**后创建的覆盖先创建的**。
+   */
+  private async validCreditOverrides(): Promise<Map<string, number>> {
+    const adjustments = await this.prisma.creditAdjustment.findMany({
+      where: { revokedAt: null, expiresAt: { gt: new Date() } },
+      select: { userId: true, score: true, expiresAt: true, revokedAt: true },
+      orderBy: { createdAt: "desc" },
+    });
+    const map = new Map<string, number>();
+    for (const adjustment of adjustments) {
+      // 过期与撤销**在代码里再判一次**（数据库已经过滤过一遍）——
+      // 规则要写在看得见的地方，不能只活在一条 SQL 的 where 里。
+      if (adjustment.revokedAt) continue;
+      if (adjustment.expiresAt.getTime() <= Date.now()) continue;
+      map.set(adjustment.userId, adjustment.score);
+    }
+    return map;
   }
 }
