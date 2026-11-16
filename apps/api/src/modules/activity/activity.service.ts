@@ -52,6 +52,13 @@ export interface ToActivityOptions {
   now?: Date;
   /** 公开访问地址前缀（含桶名）—— 给了就用它从 coverKey 现算封面图地址 */
   publicBaseUrl?: string;
+  /**
+   * 团长的评价汇总 —— **由调用方查好后传进来**。
+   *
+   * 缺省即「暂无评价」（`average: null`、`count: 0`）——
+   * 缺省值与「真的没有评价」是同一个意思，**不编造数值**。
+   */
+  hostRating?: { average: number | null; count: number };
 }
 
 /**
@@ -94,6 +101,9 @@ export function deriveActivityStatus(
     hostId: row.hostId,
     hostNickname: row.host.nickname,
     hostCreditScore: row.host.creditScore,
+    // 团长的评价汇总 —— 缺省即「暂无评价」（null 而不是 0）
+    hostRatingAverage: options.hostRating?.average ?? null,
+    hostRatingCount: options.hostRating?.count ?? 0,
     isOfficial: row.isOfficial,
     title: row.title,
     coverUrl,

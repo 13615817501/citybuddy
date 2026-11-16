@@ -12,4 +12,5 @@ export * from "./contracts/user";
 export * from "./contracts/auth";
 export * from "./contracts/activity";
 export * from "./contracts/enrollment";
+export * from "./contracts/feedback";
 export * from "./contracts/trust";

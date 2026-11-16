@@ -356,6 +356,21 @@ export class ActivityDto {
   @ApiProperty({ description: "发起人信用分（0–100）" })
   hostCreditScore!: number;
 
+  @ApiProperty({
+    description:
+      "发起人的评价均分（保留一位小数）；无评价时为 null（前端显示「暂无评价」）",
+    nullable: true,
+    type: Number,
+    example: 4.3,
+  })
+  hostRatingAverage!: number | null;
+
+  @ApiProperty({
+    description: "发起人的评价条数（不含「未到场」标记）",
+    example: 5,
+  })
+  hostRatingCount!: number;
+
   @ApiProperty({ description: "是否为官方种子活动（冷启动期优先推荐）" })
   isOfficial!: boolean;
 
