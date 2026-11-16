@@ -54,3 +54,24 @@ export function extensionOf(contentType: string): string {
       return "jpg";
   }
 }
+
+/** 文件扩展名 → 内容类型（`extensionOf` 的反向映射）。 */
+const CONTENT_TYPE_OF_EXTENSION: Record<string, string> = {
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+};
+
+/**
+ * 由对象 key 推出它**声称**的内容类型。
+ *
+ * **是「声称」，不是「实际」** —— key 的扩展名是签发时按客户端上报的
+ * `contentType` 拼出来的，客户端可以撒谎。
+ * 真实类型要靠文件头（magic bytes）判定，见 `moderation.service.ts`。
+ */
+export function claimedContentTypeOf(coverKey: string): string | null {
+  const match = /\.([a-z0-9]+)$/i.exec(coverKey);
+  if (!match) return null;
+  return CONTENT_TYPE_OF_EXTENSION[match[1].toLowerCase()] ?? null;
+}

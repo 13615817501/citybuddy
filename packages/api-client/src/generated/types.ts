@@ -159,6 +159,47 @@ export interface CancelActivityDto {
   reason?: string;
 }
 
+export interface CopywritingRequestDto {
+  title: string;
+  description?: string;
+  category?:
+    "sports" | "food" | "outdoor" | "culture" | "boardgame" | "study" | "other";
+  city?: string;
+  /**
+   * ISO8601 时间
+   */
+  scheduledAt?: string;
+  capacity?: number;
+  feeMode?: "free" | "aa" | "fixed";
+  /**
+   * 费用（分）；AA 模式为人均
+   */
+  feeCents?: number;
+}
+
+export interface CopywritingResponseDto {
+  /**
+   * 活动标题
+   */
+  title: string;
+  /**
+   * 活动描述
+   */
+  description: string;
+  /**
+   * 活动标签
+   */
+  tags: string[];
+  /**
+   * 文案来源：ai = 模型生成；fallback = 帮写失败，保留用户输入
+   */
+  engine: "ai" | "fallback";
+  /**
+   * 是否走了降级路径（帮写失败）
+   */
+  degraded: boolean;
+}
+
 export interface CoverUploadUrlRequestDto {
   fileName: string;
   /**

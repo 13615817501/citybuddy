@@ -255,6 +255,88 @@ export class CoverUploadUrlResponseDto {
 }
 
 /**
+ * AI 帮写文案请求。
+ *
+ * **字段与用户发局时填的表单一一对应** —— 帮写就是把「已经填的」变成「写得更好的」，
+ * 所以它拿得到的东西不该比发局表单多。
+ */
+export class CopywritingRequestDto {
+  @ApiProperty({ maxLength: 60 })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(60)
+  title!: string;
+
+  @ApiPropertyOptional({ maxLength: 2000 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  description?: string;
+
+  @ApiPropertyOptional({ enum: ActivityCategoryDto })
+  @IsOptional()
+  @IsEnum(ActivityCategoryDto)
+  category?: ActivityCategoryDto;
+
+  @ApiPropertyOptional({ maxLength: 50 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  city?: string;
+
+  @ApiPropertyOptional({ description: "ISO8601 时间" })
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  scheduledAt?: string;
+
+  @ApiPropertyOptional({ minimum: 2, maximum: 500 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(2)
+  @Max(500)
+  capacity?: number;
+
+  @ApiPropertyOptional({ enum: FeeModeDto })
+  @IsOptional()
+  @IsEnum(FeeModeDto)
+  feeMode?: FeeModeDto;
+
+  @ApiPropertyOptional({ description: "费用（分）；AA 模式为人均" })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  feeCents?: number;
+}
+
+/**
+ * AI 帮写文案响应。
+ *
+ * `engine = "fallback"` 表示**帮写失败**，返回的是用户自己的输入 ——
+ * 前端据此提示「生成失败」，而不是把内容当成生成结果显示。
+ */
+export class CopywritingResponseDto {
+  @ApiProperty({ description: "活动标题" })
+  title!: string;
+
+  @ApiProperty({ description: "活动描述" })
+  description!: string;
+
+  @ApiProperty({ description: "活动标签", type: [String] })
+  tags!: string[];
+
+  @ApiProperty({
+    description: "文案来源：ai = 模型生成；fallback = 帮写失败，保留用户输入",
+    enum: ["ai", "fallback"],
+  })
+  engine!: "ai" | "fallback";
+
+  @ApiProperty({ description: "是否走了降级路径（帮写失败）" })
+  degraded!: boolean;
+}
+
+/**
  * 活动（局）响应体。
  *
  * **类名必须叫 `ActivityDto`** —— `packages/api-client` 的生成器

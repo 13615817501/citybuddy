@@ -4,6 +4,7 @@ import { RetrievalService } from "../src/modules/discovery/retrieval/retrieval.s
 import type { ActivityRow as RetrievalActivityRow } from "../src/modules/discovery/retrieval/retrieval.service";
 import { PrismaService } from "../src/prisma/prisma.service";
 import { StorageService } from "../src/modules/storage/storage.service";
+import { AiServiceClient } from "../src/common/ai/ai-service.client";
 import { ConfigService } from "@nestjs/config";
 
 /**
@@ -180,6 +181,8 @@ function makeService(options?: {
     {
       publicBaseUrl: "http://localhost:9000/citybuddy",
     } as unknown as StorageService,
+    // AI 服务客户端（与合规判定、帮写共用同一个 HTTP 客户端）
+    new AiServiceClient({ get: configGet } as unknown as ConfigService),
   );
 
   return {

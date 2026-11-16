@@ -1,5 +1,6 @@
 import { DECORATORS } from "@nestjs/swagger/dist/constants";
 import { ActivityDto } from "../src/modules/activity/dto/activity.dto";
+import { CopywritingResponseDto } from "../src/modules/activity/dto/activity.dto";
 import { CoverUploadUrlResponseDto } from "../src/modules/activity/dto/activity.dto";
 import { toActivity } from "../src/modules/activity/activity.service";
 import { EnrollmentDto } from "../src/modules/enrollment/dto/enrollment.dto";
@@ -79,6 +80,20 @@ describe("DTO 与实际返回值不漂移", () => {
 
     expect(Object.keys(result).sort()).toEqual(
       dtoProperties(CoverUploadUrlResponseDto),
+    );
+  });
+
+  it("AI 帮写：返回的字段与 CopywritingResponseDto 声明的一致", () => {
+    const result = {
+      title: "周六滨江羽毛球新手局",
+      description: "新手友好，自带球拍。",
+      tags: ["羽毛球", "新手"],
+      engine: "ai",
+      degraded: false,
+    };
+
+    expect(Object.keys(result).sort()).toEqual(
+      dtoProperties(CopywritingResponseDto),
     );
   });
 

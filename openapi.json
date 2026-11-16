@@ -290,6 +290,52 @@
         "tags": ["activities"]
       }
     },
+    "/activities/copywriting": {
+      "post": {
+        "description": "根据已填信息生成标题、描述与标签；帮写失败时返回用户原本的输入（engine=fallback）",
+        "operationId": "ActivityController_copywriting",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CopywritingRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "帮写结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CopywritingResponseDto"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CopywritingResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "AI 帮写文案",
+        "tags": ["activities"]
+      }
+    },
     "/activities/cover-upload-url": {
       "post": {
         "description": "返回有时效的预签名 PUT 地址；客户端把文件直传对象存储，再把 coverKey 回传给发局接口",
@@ -1455,6 +1501,86 @@
           "scheduledAt",
           "capacity"
         ]
+      },
+      "CopywritingRequestDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "category": {
+            "enum": [
+              "sports",
+              "food",
+              "outdoor",
+              "culture",
+              "boardgame",
+              "study",
+              "other"
+            ],
+            "type": "string"
+          },
+          "city": {
+            "type": "string",
+            "maxLength": 50
+          },
+          "scheduledAt": {
+            "type": "string",
+            "maxLength": 50,
+            "description": "ISO8601 时间"
+          },
+          "capacity": {
+            "type": "number",
+            "minimum": 2,
+            "maximum": 500
+          },
+          "feeMode": {
+            "enum": ["free", "aa", "fixed"],
+            "type": "string"
+          },
+          "feeCents": {
+            "type": "number",
+            "minimum": 0,
+            "description": "费用（分）；AA 模式为人均"
+          }
+        },
+        "required": ["title"]
+      },
+      "CopywritingResponseDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "活动标题"
+          },
+          "description": {
+            "type": "string",
+            "description": "活动描述"
+          },
+          "tags": {
+            "description": "活动标签",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "engine": {
+            "type": "string",
+            "description": "文案来源：ai = 模型生成；fallback = 帮写失败，保留用户输入",
+            "enum": ["ai", "fallback"]
+          },
+          "degraded": {
+            "type": "boolean",
+            "description": "是否走了降级路径（帮写失败）"
+          }
+        },
+        "required": ["title", "description", "tags", "engine", "degraded"]
       },
       "CoverUploadUrlRequestDto": {
         "type": "object",

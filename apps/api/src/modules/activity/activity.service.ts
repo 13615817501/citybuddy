@@ -8,17 +8,22 @@ import {
   UnprocessableEntityException,
 } from "@nestjs/common";
 import type { Activity } from "@citybuddy/shared";
+import { AiServiceClient } from "../../common/ai/ai-service.client";
 import {
   COVER_CONTENT_TYPES,
   COVER_MAX_BYTES,
 } from "../../common/constants/cover-content-types";
 import { coverUrlOf, isCoverKey } from "../../common/constants/cover-keys";
+import { ModerationService } from "../moderation/moderation.service";
+import { matchSensitiveWords } from "../moderation/sensitive-words";
 import { StorageService } from "../storage/storage.service";
 import { ActivityRepository, type ActivityRow } from "./activity.repository";
 import { EmbeddingService } from "./embedding.service";
 import type {
   ActivityQueryDto,
   CancelActivityDto,
+  CopywritingRequestDto,
+  CopywritingResponseDto,
   CoverUploadUrlRequestDto,
   CreateActivityDto,
 } from "./dto/activity.dto";
@@ -55,8 +60,7 @@ export function deriveActivityStatus(
   return row.status.toLowerCase() as Activity["status"];
 }
 
-/** 把 Prisma 行映射成跨端契约类型（snake_case → camelCase 只发生在这里）。 */
-export function toActivity(
+/** 把 Prisma 行映射成跨端契约类型（snake_case → camelCase 只发生在这里）。 */ export function toActivity(
   row: ActivityRow,
   options: ToActivityOptions = {},
 ): Activity {
@@ -104,6 +108,8 @@ export class ActivityService {
   constructor(
     private readonly repository: ActivityRepository,
     private readonly storage: StorageService,
+    private readonly moderation: ModerationService,
+    private readonly ai: AiServiceClient,
     /**
      * 向量化是可选依赖：活动发布不依赖它（规格要求 embedding 失败不能影响发布），
      * 因此用 @Optional() 让本服务在没装向量化能力的部署下也能工作。
@@ -195,6 +201,43 @@ export class ActivityService {
     }
     const coverUrl = coverKey ? this.storage.publicUrlOf(coverKey) : null;
 
+    // ---- 合规检测：**在创建活动之前**跑，命中即拒（活动不落库）
+    //
+    // 顺序：先文本后封面图 —— 文本检测不花钱（规则层短路），
+    // 封面图检测要读文件 + 调视觉模型，更贵也更容易降级。
+    const textModeration = await this.moderation.checkText({
+      title: dto.title,
+      description: dto.description ?? "",
+      tags: dto.tags ?? [],
+    });
+    if (!textModeration.passed) {
+      throw new UnprocessableEntityException({
+        code: "MODERATION_REJECTED",
+        message: "活动文案包含不合规信息，请修改后再发布",
+        details: {
+          hits: textModeration.hits,
+          categories: textModeration.categories,
+        },
+      });
+    }
+
+    if (coverKey) {
+      const coverModeration = await this.moderation.checkCoverImage(
+        coverKey,
+        dto.title,
+      );
+      if (!coverModeration.passed) {
+        throw new UnprocessableEntityException({
+          code: "MODERATION_REJECTED",
+          message: "活动封面图包含不合规信息，请更换后再发布",
+          details: {
+            hits: coverModeration.hits,
+            categories: coverModeration.categories,
+          },
+        });
+      }
+    }
+
     const row = await this.repository.create(hostId, dto, {
       key: coverKey,
       url: coverUrl,
@@ -202,6 +245,69 @@ export class ActivityService {
     // 发布成功即返回，向量化在后台跑（不阻塞响应、失败不影响发布）。
     this.scheduleEmbedding(row.id);
     return toActivity(row, { publicBaseUrl: this.storage.publicBaseUrl });
+  }
+
+  /**
+   * AI 帮写文案。
+   *
+   * **帮写失败时保留用户输入**（规格要求）—— 既不编造，也不报错：
+   * 用户已经写好的标题与描述原样返回，前端提示「生成失败」即可。
+   *
+   * **生成的文案要再过一遍规则层**：帮写出一段带微信号的文案
+   * 比出不来文案更糟 —— 用户不会读规则层的结论，他只读文案本身。
+   */
+  async copywriting(
+    dto: CopywritingRequestDto,
+  ): Promise<CopywritingResponseDto> {
+    const fallback: CopywritingResponseDto = {
+      title: dto.title,
+      description: dto.description ?? "",
+      tags: [],
+      engine: "fallback",
+      degraded: true,
+    };
+
+    let payload: unknown;
+    try {
+      payload = await this.ai.post("/discovery/copywriting", {
+        title: dto.title,
+        description: dto.description ?? "",
+        category: dto.category ?? "other",
+        city: dto.city ?? "",
+        scheduled_at: dto.scheduledAt ?? "",
+        capacity: dto.capacity ?? 10,
+        fee_cents: dto.feeCents ?? null,
+      });
+    } catch (error: unknown) {
+      this.logger.warn(
+        `activity.copywriting-degraded error=${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      return fallback;
+    }
+
+    const parsed = parseCopywritingPayload(payload);
+    if (!parsed) {
+      this.logger.warn("activity.copywriting-contract-mismatch");
+      return fallback;
+    }
+
+    const rules = matchSensitiveWords(`${parsed.title}\n${parsed.description}`);
+    if (rules.hits.length > 0) {
+      this.logger.warn(
+        `activity.copywriting-rejected hits=${rules.hits.join(",")}`,
+      );
+      return fallback;
+    }
+
+    return {
+      title: parsed.title,
+      description: parsed.description,
+      tags: parsed.tags,
+      engine: "ai",
+      degraded: false,
+    };
   }
 
   /**
@@ -272,4 +378,29 @@ export class ActivityService {
     const cancelled = await this.repository.cancel(id, dto.reason);
     return toActivity(cancelled, { publicBaseUrl: this.storage.publicBaseUrl });
   }
+}
+
+/**
+ * 解析 AI 服务返回的帮写结果。
+ *
+ * **形状对不上就返回 `null`** —— 由调用方走降级（保留用户输入）。
+ * 不做「宽松解析」：把一份不认识的结构当成生成结果，
+ * 等于把契约漂移变成「用户表单里出现了莫名其妙的内容」。
+ */
+function parseCopywritingPayload(payload: unknown): {
+  title: string;
+  description: string;
+  tags: string[];
+} | null {
+  if (typeof payload !== "object" || payload === null) return null;
+  const raw = payload as Record<string, unknown>;
+  if (typeof raw.title !== "string" || typeof raw.description !== "string") {
+    return null;
+  }
+  const tags = Array.isArray(raw.tags)
+    ? raw.tags
+        .filter((tag): tag is string => typeof tag === "string")
+        .slice(0, 10)
+    : [];
+  return { title: raw.title, description: raw.description, tags };
 }

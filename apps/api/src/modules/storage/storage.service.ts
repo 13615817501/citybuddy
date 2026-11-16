@@ -1,6 +1,7 @@
 import {
   CreateBucketCommand,
   GetBucketPolicyCommand,
+  GetObjectCommand,
   HeadBucketCommand,
   PutBucketPolicyCommand,
   PutObjectCommand,
@@ -109,6 +110,31 @@ export class StorageService {
         message: "对象存储暂时不可用，请稍后再试",
       });
     }
+  }
+
+  /**
+   * 把对象读回来（封面图合规判定用）。
+   *
+   * **这不违反「文件不经后端中转」** —— 那条约束说的是**上传**路径
+   * （客户端直传对象存储，文件流不经过业务后端）。
+   * 这里是**发局时把已经在对象存储里的图读回来做合规判定**，
+   * 是「读」不是「中转上传」。
+   *
+   * 读不到就抛错 —— 调用方（合规判定）据此走降级放行。
+   */
+  async getObjectBytes(coverKey: string): Promise<Buffer> {
+    const res = await this.s3().send(
+      new GetObjectCommand({
+        Bucket: this.bucket(),
+        Key: coverKey,
+      }),
+    );
+    const body = res.Body;
+    if (!body) {
+      throw new Error(`对象存储返回空内容: ${coverKey}`);
+    }
+    const bytes = await body.transformToByteArray();
+    return Buffer.from(bytes);
   }
 
   /**

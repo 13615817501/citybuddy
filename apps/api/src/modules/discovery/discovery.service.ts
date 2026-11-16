@@ -4,6 +4,7 @@ import type { Prisma } from "@prisma/client";
 import type { Activity } from "@citybuddy/shared";
 import { PrismaService } from "../../prisma/prisma.service";
 import { DEFAULT_CITY_CODE } from "../../common/geo/districts";
+import { AiServiceClient } from "../../common/ai/ai-service.client";
 import { toActivity } from "../activity/activity.service";
 import { StorageService } from "../storage/storage.service";
 import type { ActivityRow } from "../activity/activity.repository";
@@ -104,6 +105,11 @@ export class DiscoveryService {
     private readonly retrieval: RetrievalService,
     private readonly rateLimiter: DiscoveryRateLimiter,
     private readonly storage: StorageService,
+    /**
+     * AI 服务客户端（与合规判定、帮写共用同一个）——
+     * HTTP 调用 + 超时 + 错误转译只写一份，抄三遍必然漂移。
+     */
+    private readonly ai: AiServiceClient,
   ) {}
 
   async discover(
@@ -561,32 +567,7 @@ export class DiscoveryService {
     body: unknown,
     deadline: number,
   ): Promise<unknown> {
-    const remaining = deadline - Date.now();
-    if (remaining <= 0) {
-      // 预算已用尽 —— 不能再发起调用（再调就是让用户多等一个超时）
-      throw new Error("ai-service 预算已用尽");
-    }
-
-    const baseUrl = this.config.get<string>(
-      "app.aiServiceUrl",
-      "http://localhost:8000",
-    );
-    const apiKey = this.config.get<string>("app.aiServiceApiKey", "");
-
-    const res = await fetch(`${baseUrl}/api/v1${path}`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...(apiKey ? { "X-API-Key": apiKey } : {}),
-      },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(remaining),
-    });
-
-    if (!res.ok) {
-      throw new Error(`ai-service ${path} responded ${res.status}`);
-    }
-    return (await res.json()) as unknown;
+    return this.ai.post(path, body, { deadline });
   }
 
   // -------------------------------------------------------------- 匹配日志

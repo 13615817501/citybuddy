@@ -261,8 +261,30 @@ describe("ActivityService 发布后触发向量化", () => {
       publicUrlOf: (key: string) => `http://localhost:9000/citybuddy/${key}`,
     } as unknown as StorageService;
     const embedding = { syncActivity } as unknown as EmbeddingService;
+    // 合规判定与 AI 客户端：本用例只关心「发布后触发向量化」，这两样一律放行
+    const moderation = {
+      checkText: jest.fn().mockResolvedValue({
+        passed: true,
+        hits: [],
+        categories: [],
+        degraded: false,
+      }),
+      checkCoverImage: jest.fn().mockResolvedValue({
+        passed: true,
+        hits: [],
+        categories: [],
+        degraded: false,
+      }),
+    };
+    const ai = { post: jest.fn() };
     return {
-      service: new ActivityService(repository, storage, embedding),
+      service: new ActivityService(
+        repository,
+        storage,
+        moderation as never,
+        ai as never,
+        embedding,
+      ),
       repository,
     };
   };

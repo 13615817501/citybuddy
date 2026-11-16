@@ -13,6 +13,8 @@ import {
 } from "../src/modules/activity/activity.service";
 import { ActivityRepository } from "../src/modules/activity/activity.repository";
 import { StorageService } from "../src/modules/storage/storage.service";
+import { ModerationService } from "../src/modules/moderation/moderation.service";
+import { AiServiceClient } from "../src/common/ai/ai-service.client";
 import { createValidationPipe } from "../src/common/pipes/validation.pipe";
 import { CreateActivityDto } from "../src/modules/activity/dto/activity.dto";
 import { CoverUploadUrlRequestDto } from "../src/modules/activity/dto/activity.dto";
@@ -90,16 +92,37 @@ describe("ActivityService", () => {
     createCoverUploadUrl: jest.fn(),
   } as unknown as StorageService;
 
+  const moderation = {
+    checkText: jest.fn(),
+    checkCoverImage: jest.fn(),
+  };
+  const ai = { post: jest.fn() };
+
   beforeEach(async () => {
     jest.resetAllMocks();
     (storage.publicUrlOf as jest.Mock).mockImplementation(
       (key: string) => `http://localhost:9000/citybuddy/${key}`,
     );
+    // 默认「合规」—— 绝大多数用例测的是别的东西
+    (moderation.checkText as jest.Mock).mockResolvedValue({
+      passed: true,
+      hits: [],
+      categories: [],
+      degraded: false,
+    });
+    (moderation.checkCoverImage as jest.Mock).mockResolvedValue({
+      passed: true,
+      hits: [],
+      categories: [],
+      degraded: false,
+    });
     const moduleRef = await Test.createTestingModule({
       providers: [
         ActivityService,
         { provide: ActivityRepository, useValue: repository },
         { provide: StorageService, useValue: storage },
+        { provide: ModerationService, useValue: moderation },
+        { provide: AiServiceClient, useValue: ai },
       ],
     }).compile();
 
@@ -575,6 +598,121 @@ describe("ActivityService", () => {
         expect.anything(),
         { key: null, url: null },
       );
+    });
+  });
+
+  // ---------------------------------------------------------------- 合规检测（0005b）
+
+  describe("发局前的合规检测（P2）", () => {
+    it("文案被判违规时应拒绝发布，且是 422 MODERATION_REJECTED", async () => {
+      (moderation.checkText as jest.Mock).mockResolvedValue({
+        passed: false,
+        hits: ["微信号"],
+        categories: ["traffic"],
+        degraded: false,
+      });
+
+      const error = await service
+        .create("host-1", validDto)
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(UnprocessableEntityException);
+      expect(errorShape(error)).toEqual({
+        status: 422,
+        code: "MODERATION_REJECTED",
+      });
+      // **活动不被创建** —— 检测必须在落库之前
+      expect(repository.create as jest.Mock).not.toHaveBeenCalled();
+    });
+
+    it("封面图被判违规时应拒绝发布，且活动不被创建", async () => {
+      const coverKey =
+        "activities/2026/11/11111111-1111-4111-8111-111111111111.png";
+      (moderation.checkCoverImage as jest.Mock).mockResolvedValue({
+        passed: false,
+        hits: ["图片中有二维码"],
+        categories: ["traffic"],
+        degraded: false,
+      });
+
+      const error = await service
+        .create("host-1", { ...validDto, coverKey })
+        .catch((e: unknown) => e);
+
+      expect(errorShape(error)).toEqual({
+        status: 422,
+        code: "MODERATION_REJECTED",
+      });
+      expect(repository.create as jest.Mock).not.toHaveBeenCalled();
+    });
+
+    it("合规时应正常发布", async () => {
+      (repository.create as jest.Mock).mockResolvedValue(makeRow());
+
+      const result = await service.create("host-1", validDto);
+
+      expect(result.id).toBe("activity-1");
+      expect(moderation.checkText as jest.Mock).toHaveBeenCalled();
+    });
+
+    it("没有封面图时不做封面图检测", async () => {
+      (repository.create as jest.Mock).mockResolvedValue(makeRow());
+
+      await service.create("host-1", validDto);
+
+      expect(moderation.checkCoverImage as jest.Mock).not.toHaveBeenCalled();
+    });
+  });
+
+  // ---------------------------------------------------------------- AI 帮写（P3）
+
+  describe("AI 帮写文案（P3）", () => {
+    const request = {
+      title: "周六羽毛球",
+      description: "新手友好，自带球拍",
+      category: "sports" as never,
+      city: "上海",
+    };
+
+    it("模型正常返回时应透传标题、描述与标签", async () => {
+      (ai.post as jest.Mock).mockResolvedValue({
+        title: "周六滨江羽毛球新手局",
+        description: "新手友好，自带球拍，场地费 AA。",
+        tags: ["羽毛球", "新手"],
+        engine: "ai",
+      });
+
+      const result = await service.copywriting(request);
+
+      expect(result.title).toBe("周六滨江羽毛球新手局");
+      expect(result.tags).toEqual(["羽毛球", "新手"]);
+      expect(result.engine).toBe("ai");
+      expect(result.degraded).toBe(false);
+    });
+
+    it("AI 不可用时应保留用户输入，而不是编造文案", async () => {
+      (ai.post as jest.Mock).mockRejectedValue(new Error("ai-service 不可用"));
+
+      const result = await service.copywriting(request);
+
+      expect(result.engine).toBe("fallback");
+      expect(result.degraded).toBe(true);
+      expect(result.title).toBe(request.title);
+      expect(result.description).toBe(request.description);
+    });
+
+    it("生成的文案含引流信息时应视为帮写失败，保留用户输入", async () => {
+      (ai.post as jest.Mock).mockResolvedValue({
+        title: "周六羽毛球局",
+        description: "加微信 abc12345 报名",
+        tags: [],
+        engine: "ai",
+      });
+
+      const result = await service.copywriting(request);
+
+      expect(result.engine).toBe("fallback");
+      expect(result.description).toBe(request.description);
     });
   });
 });

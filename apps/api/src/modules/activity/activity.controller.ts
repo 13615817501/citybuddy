@@ -13,6 +13,8 @@ import {
   ActivityListDto,
   ActivityQueryDto,
   CancelActivityDto,
+  CopywritingRequestDto,
+  CopywritingResponseDto,
   CoverUploadUrlRequestDto,
   CoverUploadUrlResponseDto,
   CreateActivityDto,
@@ -43,6 +45,23 @@ export class ActivityController {
   @ApiOkResponse({ description: "已创建的活动", type: ActivityDto })
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateActivityDto) {
     return this.activityService.create(user.id, dto);
+  }
+
+  @Post("copywriting")
+  @ApiOperation({
+    summary: "AI 帮写文案",
+    description:
+      "根据已填信息生成标题、描述与标签；帮写失败时返回用户原本的输入（engine=fallback）",
+  })
+  @ApiOkResponse({
+    description: "帮写结果",
+    type: CopywritingResponseDto,
+  })
+  copywriting(
+    @CurrentUser() _user: AuthUser,
+    @Body() dto: CopywritingRequestDto,
+  ) {
+    return this.activityService.copywriting(dto);
   }
 
   @Post("cover-upload-url")
