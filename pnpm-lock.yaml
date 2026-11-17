@@ -407,6 +407,12 @@ importers:
 
   apps/app:
     dependencies:
+      "@citybuddy/api-client":
+        specifier: workspace:*
+        version: link:../../packages/api-client
+      "@citybuddy/shared":
+        specifier: workspace:*
+        version: link:../../packages/shared
       "@dcloudio/uni-app":
         specifier: 3.0.0-4020920240930001
         version: 3.0.0-4020920240930001(@dcloudio/types@3.4.32)(postcss@8.5.32)(rollup@4.67.5)(supports-color@8.1.1)(vue@3.5.45(typescript@5.9.3))

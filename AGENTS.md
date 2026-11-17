@@ -51,6 +51,10 @@
 
 代码风格与命名另见 [`harness/conventions/code-style.md`](harness/conventions/code-style.md)
 与 [`harness/conventions/naming.md`](harness/conventions/naming.md)。
+**前端 UI 规范**另见 [`harness/conventions/frontend-ui-conventions.md`](harness/conventions/frontend-ui-conventions.md) ——
+**① 静态资源**：图标必须**优先从设计稿提取**、其次生成干净 SVG，**严禁用 div + 伪元素拼图标**；
+**② 交互反馈**：普通提示一律用**无遮罩、自动消失的轻量 Toast**，
+**只有不可逆或影响他人的操作才配确认弹窗**（退出登录属常规操作，直接执行）。
 全部约定见 [`harness/conventions/README.md`](harness/conventions/README.md) ——
 **加新约定时必须在那里登记并在本文件引用，否则等于没写。**
 

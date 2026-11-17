@@ -46,6 +46,13 @@ export class UserProfileDto {
   preferenceTags!: string[];
 
   @ApiProperty({
+    description: "偏好细分标签（用户真正勾的那几个）—— 回显用；类目由它推导",
+    type: [String],
+    example: ["羽毛球搭子", "剧本杀/重策桌游"],
+  })
+  preferenceSubTags!: string[];
+
+  @ApiProperty({
     description: "常住城市（中文名，展示用）",
     nullable: true,
     type: String,

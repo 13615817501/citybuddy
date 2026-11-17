@@ -59,6 +59,13 @@ export const ErrorCode = {
   WECHAT_SERVICE_UNAVAILABLE: "WECHAT_SERVICE_UNAVAILABLE",
   /// 手机号已归属其他账号 —— 422
   PHONE_IN_USE: "PHONE_IN_USE",
+  /// 偏好标签不在平台约定的集合内 —— 422
+  ///
+  /// **拒绝而不是静默丢弃**：用户明确勾选的东西被丢掉会让人以为选上了
+  /// （对比意图提取 —— 那里的输入是 AI 猜的，才适合丢弃 + 告警）。
+  PREFERENCE_TAG_INVALID: "PREFERENCE_TAG_INVALID",
+  /// 偏好**细分标签**不在约定的 13 个之内 —— 422
+  PREFERENCE_SUB_TAG_INVALID: "PREFERENCE_SUB_TAG_INVALID",
   /// 本人尚未填写紧急联系人 —— 404
   EMERGENCY_CONTACT_NOT_FOUND: "EMERGENCY_CONTACT_NOT_FOUND",
   VALIDATION_ERROR: "VALIDATION_ERROR",

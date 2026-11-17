@@ -1,0 +1,93 @@
+/**
+ * 跨页面复用的原子样式 —— **只放「到处都要用」的那几个**。
+ *
+ * 玻璃拟态在设计稿里出现了十几次（卡片、胶囊、按钮、导航条），
+ * 每处重写一遍 `backdrop-filter` 会漂 —— 所以抽到这里。
+ *
+ * ⚠️ `backdrop-filter` 在微信小程序里不一定生效（取决于基础库与渲染引擎），
+ * 所以每个玻璃面都**同时给了不透明的兜底背景色**：
+ * 毛玻璃失效时页面仍然可读，不会变成一堆半透明的灰。
+ */
+
+/* 玻璃卡片 —— 设计稿 C01：`bg-surface-container-lowest/90 backdrop-blur-xl
+   rounded-2xl shadow-sm`（**白色 90%、模糊 24px、没有描边、只有一层很轻的阴影**） */
+.cb-glass {
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(46rpx);
+  -webkit-backdrop-filter: blur(46rpx);
+  box-shadow: 0 2rpx 8rpx rgba(15, 23, 42, 0.05);
+}
+
+/* 更实的玻璃面 —— Level 2（导航条 / 悬浮胶囊） */
+.cb-glass-strong {
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(40rpx);
+  -webkit-backdrop-filter: blur(40rpx);
+  border: 1rpx solid rgba(255, 255, 255, 0.9);
+  box-shadow: var(--cb-shadow-2);
+}
+
+/* 蓝紫渐变（品牌按钮 / 品牌图标） */
+.cb-gradient {
+  background-image: linear-gradient(90deg, var(--cb-primary) 0%, var(--cb-secondary) 100%);
+}
+
+/* 渐变文字 */
+.cb-gradient-text {
+  background-image: linear-gradient(90deg, var(--cb-primary) 0%, var(--cb-secondary) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* 胶囊标签（设计稿的 tag-chip）
+ *
+ * ⚠️ **选中前后必须绝对等宽等高** —— 标签区是 flex-wrap 排的，
+ * 只要选中的那个标签宽度变了一像素，**后面的标签就会整排位移**（抖动）。
+ * 所以：
+ *   ① 选中态**不加任何额外内容**（原来那个 ✓ 图标就是元凶 —— 它让内容宽度变了）；
+ *   ② `min-height` 固定，padding 固定；
+ *   ③ 选中态只改**颜色**（渐变底 + 白字），不改尺寸。
+ */
+.cb-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6rpx;
+  padding: 10rpx 23rpx;
+  min-height: 40rpx;
+  /* 不许比容器还宽（flex 项默认 min-width:auto，长文案会把整行撑破） */
+  max-width: 100%;
+  border-radius: var(--cb-radius-full);
+  font-size: var(--cb-font-label-md);
+  line-height: 20rpx;
+  font-weight: 600;
+  /* 未选中：浅灰底 + 深色字 */
+  background-color: var(--cb-surface-container);
+  color: var(--cb-on-surface);
+  transition: transform 0.12s ease, background-color 0.12s ease;
+}
+
+/* 选中：设计稿 C01 用的是**实心** `bg-primary-container`（#4f46e5）+ 白字 + `shadow-sm` */
+.cb-chip--active {
+  background-color: var(--cb-primary-container);
+  color: var(--cb-on-primary);
+  box-shadow: 0 2rpx 4rpx rgba(0, 0, 0, 0.05);
+}
+
+.cb-chip:active {
+  transform: scale(0.95);
+}
+
+/* 按压反馈 */
+.cb-press:active {
+  transform: scale(0.98);
+}
+
+/* 环境光斑（设计稿里的 ambient glow orbs）—— `blur-3xl` = 64px */
+.cb-glow {
+  position: absolute;
+  border-radius: 999rpx;
+  filter: blur(123rpx);
+  pointer-events: none;
+}

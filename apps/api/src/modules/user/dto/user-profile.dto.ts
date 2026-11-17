@@ -1,4 +1,13 @@
-import { ApiProperty } from "@nestjs/swagger";
+import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsOptional,
+  IsString,
+  Matches,
+} from "class-validator";
+import { PREFERENCE_TAGS } from "../../../common/constants/preference-tags";
+import { PREFERENCE_SUB_TAGS } from "../../../common/constants/preference-sub-tags";
 import {
   ReviewDto,
   CreditRecordDto,
@@ -76,6 +85,12 @@ export class MeProfileDto {
 
   @ApiProperty({ description: "偏好标签（活动类别）", type: [String] })
   preferenceTags!: string[];
+
+  @ApiProperty({
+    description: "偏好细分标签（用户真正勾的那几个）—— 回显用",
+    type: [String],
+  })
+  preferenceSubTags!: string[];
 }
 
 /**
@@ -119,4 +134,101 @@ export class ReviewListDto {
 export class CreditRecordListDto {
   @ApiProperty({ description: "信用分变动记录", type: [CreditRecordDto] })
   items!: CreditRecordDto[];
+}
+
+/**
+ * 更新「我的偏好标签与常住区域」的请求体。
+ *
+ * ⚠️ **三个字段都可选；没提交的字段保持原值**（不是清空）。
+ *
+ * ⚠️ **偏好标签的取值校验故意放在服务层，不放在这里** ——
+ * 放这里的话，非法标签会被全局校验管道拦成通用的 `VALIDATION_ERROR`，
+ * 而我们想给前端一个更准的码 `PREFERENCE_TAG_INVALID`（「偏好标签不合法」）。
+ * 这里只校验**形状**（字符串数组），值不合法由服务层判。
+ *
+ * （登录接口 `POST /auth/login/wechat` 的同一条件仍返回 `VALIDATION_ERROR` ——
+ * 那是 `0004a` 已归档的行为，本次不动。）
+ */
+export class UpdatePreferencesDto {
+  @ApiPropertyOptional({
+    description: "偏好标签（活动类别）；**传空数组表示清空**，不传表示不动",
+    type: [String],
+    enum: [...PREFERENCE_TAGS],
+    example: ["sports", "food"],
+  })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  @ArrayMaxSize(PREFERENCE_TAGS.length)
+  preferenceTags?: string[];
+
+  @ApiPropertyOptional({
+    description:
+      "偏好**细分标签**（用户真正勾的那几个）—— 回显用。**给了它就以它为准**（类目由服务端推导）；不给才用 preferenceTags",
+    type: [String],
+    example: ["羽毛球搭子", "剧本杀/重策桌游"],
+  })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  @ArrayMaxSize(PREFERENCE_SUB_TAGS.length)
+  preferenceSubTags?: string[];
+
+  @ApiPropertyOptional({
+    description: "常住城市（行政区划代码，GB/T 2260）",
+    example: "310000",
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{6}$/, { message: "常住城市必须是 6 位行政区划代码" })
+  homeCityCode?: string;
+
+  @ApiPropertyOptional({
+    description: "常住区域（行政区划代码，GB/T 2260）",
+    example: "310115",
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{6}$/, { message: "常住区域必须是 6 位行政区划代码" })
+  homeDistrictCode?: string;
+}
+
+/** 更新后的偏好与常住区域。 */
+export class PreferencesDto {
+  @ApiProperty({ description: "偏好标签（活动类别）", type: [String] })
+  preferenceTags!: string[];
+
+  @ApiProperty({
+    description: "偏好细分标签（用户真正勾的那几个）—— 回显用",
+    type: [String],
+  })
+  preferenceSubTags!: string[];
+
+  @ApiProperty({
+    description: "常住城市（中文名）",
+    nullable: true,
+    type: String,
+  })
+  city!: string | null;
+
+  @ApiProperty({
+    description: "常住区域（中文名）",
+    nullable: true,
+    type: String,
+  })
+  district!: string | null;
+
+  @ApiProperty({
+    description: "常住城市（行政区划代码）",
+    nullable: true,
+    type: String,
+  })
+  cityCode!: string | null;
+
+  @ApiProperty({
+    description: "常住区域（行政区划代码）",
+    nullable: true,
+    type: String,
+  })
+  districtCode!: string | null;
 }

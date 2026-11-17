@@ -9,6 +9,9 @@ import { toEnrollment } from "../src/modules/enrollment/enrollment.service";
 import { EmergencyContactDto } from "../src/modules/emergency-contact/dto/emergency-contact.dto";
 import { UserProfileDto } from "../src/modules/auth/dto/user.dto";
 import { toUser } from "../src/modules/auth/user.mapper";
+import { GeoController } from "../src/modules/geo/geo.controller";
+import { AdministrativeDivisionDto } from "../src/modules/geo/dto/geo.dto";
+import { PreferencesDto } from "../src/modules/user/dto/user-profile.dto";
 
 /**
  * 防漂移测试 —— **DTO 声明的字段集合必须等于实际返回对象的字段集合**。
@@ -162,6 +165,32 @@ describe("DTO 与实际返回值不漂移", () => {
 
     expect(Object.keys(toUser(row as never)).sort()).toEqual(
       dtoProperties(UserProfileDto),
+    );
+  });
+
+  it("区划列表：返回的字段与 AdministrativeDivisionDto 声明的一致", () => {
+    // ⚠️ 城市项**也要有** cityCode 这个键（值为 null）——
+    // 字段忽有忽无的话，Swagger 说的是一套、前端拿到的是另一套。
+    const city = new GeoController().districts()[0];
+
+    expect(Object.keys(city).sort()).toEqual(
+      dtoProperties(AdministrativeDivisionDto),
+    );
+    expect(city.cityCode).toBeNull();
+  });
+
+  it("偏好与常住区域：返回的字段与 PreferencesDto 声明的一致", () => {
+    const preferences = {
+      preferenceTags: ["sports"],
+      preferenceSubTags: ["羽毛球搭子"],
+      city: "上海",
+      district: "浦东",
+      cityCode: "310000",
+      districtCode: "310115",
+    };
+
+    expect(Object.keys(preferences).sort()).toEqual(
+      dtoProperties(PreferencesDto),
     );
   });
 });

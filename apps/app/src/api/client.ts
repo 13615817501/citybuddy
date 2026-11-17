@@ -1,9 +1,10 @@
 /**
  * 请求封装：统一 baseURL、鉴权头、错误提示、请求取消。
  *
- * 当前为**空骨架**：只有通用请求能力，没有具体业务接口。
  * 接入业务时在这里按领域加 `xxxApi`（参考 apps/api 的路由），不要在组件里直接写 uni.request。
  */
+import { useUserStore } from "@/stores/user";
+
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
 
 export class ApiError extends Error {
@@ -17,12 +18,25 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * 是不是「登录态失效」—— 上层据此清理登录态并回授权页。
+ *
+ * **为什么要单独一个函数**：401 在这个系统里有两种含义
+ * （令牌过期 / 微信授权凭证无效），但**对 C 端页面的动作是一样的**：
+ * 清登录态 + 回授权页。别处自己判 `status === 401` 会漏。
+ */
+export function isUnauthorized(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 401;
+}
+
 interface RequestOptions {
   // 注意：uni.request 的 method 类型里没有 PATCH，需要时用 POST + _method 约定
   method?: "GET" | "POST" | "PUT" | "DELETE";
   data?: unknown;
   /** 覆盖默认的登录态 token */
   token?: string | null;
+  /** 关闭鉴权（公开接口，如登录、区划列表） */
+  auth?: boolean;
   timeout?: number;
 }
 
@@ -30,7 +44,13 @@ export async function request<T>(
   path: string,
   options: RequestOptions = {},
 ): Promise<T> {
-  const { method = "GET", data, token, timeout = 15000 } = options;
+  const { method = "GET", data, token, auth = true, timeout = 15000 } = options;
+
+  /**
+   * 令牌从 store 取，**不在调用点手动传** ——
+   * 每处都要手动带 token，漏一处就是一个「未登录」的诡异报错。
+   */
+  const resolvedToken = token ?? (auth ? useUserStore().token : null);
 
   const res = await new Promise<UniApp.RequestSuccessCallbackResult>(
     (resolve, reject) => {
@@ -41,7 +61,9 @@ export async function request<T>(
         timeout,
         header: {
           "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(resolvedToken
+            ? { Authorization: `Bearer ${resolvedToken}` }
+            : {}),
         },
         success: resolve,
         fail: reject,

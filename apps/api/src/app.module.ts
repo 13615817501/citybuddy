@@ -13,6 +13,7 @@ import { AuthModule } from "./modules/auth/auth.module";
 import { DiscoveryModule } from "./modules/discovery/discovery.module";
 import { EmergencyContactModule } from "./modules/emergency-contact/emergency-contact.module";
 import { EnrollmentModule } from "./modules/enrollment/enrollment.module";
+import { GeoModule } from "./modules/geo/geo.module";
 import { HealthModule } from "./modules/health/health.module";
 import { UserModule } from "./modules/user/user.module";
 
@@ -37,6 +38,7 @@ import { UserModule } from "./modules/user/user.module";
     AdminModule,
     HealthModule,
     UserModule,
+    GeoModule,
   ],
   providers: [
     // 默认全部接口需要鉴权；公开接口用 @Public() 显式放行

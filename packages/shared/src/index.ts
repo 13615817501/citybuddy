@@ -8,6 +8,7 @@
  */
 
 export * from "./contracts/common";
+export * from "./contracts/geo";
 export * from "./contracts/user";
 export * from "./contracts/auth";
 export * from "./contracts/activity";

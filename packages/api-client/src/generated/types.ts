@@ -186,6 +186,25 @@ export interface AdjustCreditScoreDto {
   expiresInDays?: number;
 }
 
+export interface AdministrativeDivisionDto {
+  /**
+   * 行政区划代码（GB/T 2260）
+   */
+  code: string;
+  /**
+   * 展示用短名，与用户口语一致（「浦东」而非「浦东新区」）
+   */
+  name: string;
+  /**
+   * 行政区划正式名称
+   */
+  fullName: string;
+  /**
+   * 所属城市代码；这一项本身是城市时为 null
+   */
+  cityCode: string | null;
+}
+
 export interface AuthTokensDto {
   /**
    * 访问令牌（放在 Authorization 头里）
@@ -718,6 +737,37 @@ export interface MeProfileDto {
    * 偏好标签（活动类别）
    */
   preferenceTags: string[];
+  /**
+   * 偏好细分标签（用户真正勾的那几个）—— 回显用
+   */
+  preferenceSubTags: string[];
+}
+
+export interface PreferencesDto {
+  /**
+   * 偏好标签（活动类别）
+   */
+  preferenceTags: string[];
+  /**
+   * 偏好细分标签（用户真正勾的那几个）—— 回显用
+   */
+  preferenceSubTags: string[];
+  /**
+   * 常住城市（中文名）
+   */
+  city: string | null;
+  /**
+   * 常住区域（中文名）
+   */
+  district: string | null;
+  /**
+   * 常住城市（行政区划代码）
+   */
+  cityCode: string | null;
+  /**
+   * 常住区域（行政区划代码）
+   */
+  districtCode: string | null;
 }
 
 export interface PublicProfileDto {
@@ -834,6 +884,34 @@ export interface UpdateEmergencyContactDto {
   phone: string;
 }
 
+export interface UpdatePreferencesDto {
+  /**
+   * 偏好标签（活动类别）；**传空数组表示清空**，不传表示不动
+   */
+  preferenceTags?: (
+    | "sports"
+    | "food"
+    | "outdoor"
+    | "culture"
+    | "boardgame"
+    | "study"
+    | "walking"
+    | "music"
+  )[];
+  /**
+   * 偏好**细分标签**（用户真正勾的那几个）—— 回显用。**给了它就以它为准**（类目由服务端推导）；不给才用 preferenceTags
+   */
+  preferenceSubTags?: string[];
+  /**
+   * 常住城市（行政区划代码，GB/T 2260）
+   */
+  homeCityCode?: string;
+  /**
+   * 常住区域（行政区划代码，GB/T 2260）
+   */
+  homeDistrictCode?: string;
+}
+
 export interface UserProfileDto {
   /**
    * 用户 ID
@@ -863,6 +941,10 @@ export interface UserProfileDto {
    * 偏好标签（活动类别）
    */
   preferenceTags: string[];
+  /**
+   * 偏好细分标签（用户真正勾的那几个）—— 回显用；类目由它推导
+   */
+  preferenceSubTags: string[];
   /**
    * 常住城市（中文名，展示用）
    */
@@ -911,6 +993,10 @@ export interface WechatLoginDto {
     | "walking"
     | "music"
   )[];
+  /**
+   * 偏好**细分标签**（用户真正勾的那几个）—— 回显用。**给了它就以它为准**（类目由服务端推导）；不给才用 preferenceTags
+   */
+  preferenceSubTags?: string[];
   /**
    * 常住城市（行政区划代码，GB/T 2260）
    */

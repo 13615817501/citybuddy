@@ -30,6 +30,14 @@ export const UserSchema = z.object({
   status: z.enum(UserStatus).default("active"),
   roles: z.array(z.enum(UserRole)).default(["member"]),
   preferenceTags: z.array(z.enum(PreferenceTag)).default([]),
+  /**
+   * 偏好**细分标签**（用户真正勾的那几个）—— 回显用。
+   *
+   * ⚠️ 与 `preferenceTags` 的关系：`preferenceTags` 是**类目**（可由细分标签推导），
+   * 这一项是**选择本身**（不可推导）—— 所以界面回显只能用这一项，
+   * 用类目反推会把「点了 1 个」摊成「4 个都选中」。
+   */
+  preferenceSubTags: z.array(z.string()).default([]),
   city: z.string().max(50).nullable().default(null),
   /** 常住区域的中文名（展示用）—— 与 `districtCode` 成对 */
   district: z.string().max(50).nullable().default(null),
@@ -115,6 +123,97 @@ export const C01_NON_CATEGORY_TAGS = [
   "新手包容/友好",
 ] as const;
 export type C01NonCategoryTag = (typeof C01_NON_CATEGORY_TAGS)[number];
+
+/**
+ * 偏好**细分标签**（UI 回显用）—— 13 个：9 个类目标签 + 4 个非类别标签。
+ *
+ * **为什么要有它（而不是只用类目）**：
+ * 契约里的 `preferenceTags` 只有 8 个**类目**，而界面勾的是 13 个**细分标签**，
+ * 且**一个类目对应多个细分标签**（`sports` → 羽毛球搭子 / 网球双打 / 夜跑小队 / 极限飞盘）。
+ * 只存类目的话，界面回显只能「按类目反推」→ 用户点了 1 个，回显变成 4 个。
+ * → 存**用户真正勾的那几个**，回显才是 1:1。
+ *
+ * **与类目的关系**：`preferenceTags`（类目）= 由细分标签**推导**出来的画像维度，
+ * `preferenceSubTags`（细分标签）= 用户的选择本身。**前者可推导，后者不可** ——
+ * 所以回显必须用后者。
+ */
+export type PreferenceSubTag = C01PreferenceTag | C01NonCategoryTag;
+
+/** 这个取值是不是约定的细分标签。 */
+export function isPreferenceSubTag(value: string): value is PreferenceSubTag {
+  return (
+    value in C01_PREFERENCE_TAG_MAP ||
+    (C01_NON_CATEGORY_TAGS as readonly string[]).includes(value)
+  );
+}
+
+/**
+ * 细分标签 → **类目**（去重）。
+ *
+ * 「时间与准则」那 4 个非类别标签**不产出任何类目** ——
+ * 它们描述的是时间偏好、费用方式与新手门槛，装进类目维度会污染画像语义。
+ */
+export function categoriesOfSubTags(
+  subTags: readonly string[],
+): PreferenceTag[] {
+  const result: PreferenceTag[] = [];
+  for (const label of subTags) {
+    const categories =
+      C01_PREFERENCE_TAG_MAP[label as keyof typeof C01_PREFERENCE_TAG_MAP];
+    if (!categories) continue;
+    for (const category of categories) {
+      if (!result.includes(category)) result.push(category);
+    }
+  }
+  return result;
+}
+
+/** 细分标签的 zod 校验（非法值拒绝，不静默丢弃）。 */
+export const PreferenceSubTagSchema = z
+  .string()
+  .refine(isPreferenceSubTag, "不是约定的偏好细分标签");
+
+/**
+ * 更新「我的偏好标签与常住区域」的请求体。
+ *
+ * **字段都是可选的**：没提交的字段**保持原值**，不是清空。
+ *
+ * ⚠️ **「未提交」与「提交了空」要分得开**（服务端实现要按这个语义写）：
+ * - `preferenceTags` 不传 → 不动偏好；
+ * - `preferenceTags: []` → **清空偏好**（用户明确表达「都不要了」）。
+ *
+ * ⚠️ **`preferenceSubTags` 存在时，类目由它推导**（服务端以细分标签为准，
+ * 同次提交的 `preferenceTags` 被忽略）—— 两份输入不许各说各话。
+ * 只提交类目（老客户端）时，细分标签会被**清空**（否则两者会不一致）。
+ *
+ * 之所以要这个请求体，是为了让**已登录**的用户能改设置而不必重新走一遍授权登录 ——
+ * `account-and-identity` 的规格里写着「用户后续可自行修改」。
+ */
+export const UpdatePreferencesRequestSchema = z.object({
+  /** 偏好标签（活动类别）—— 提交空数组表示清空 */
+  preferenceTags: z
+    .array(z.enum(PreferenceTag))
+    .max(PreferenceTag.length)
+    .optional(),
+  /**
+   * 偏好**细分标签**（用户真正勾的那几个，13 个里的若干个）—— 回显用。
+   *
+   * 给了它就以它为准（类目由它推导）；不给才用 `preferenceTags`。
+   */
+  preferenceSubTags: z
+    .array(PreferenceSubTagSchema)
+    .max(
+      Object.keys(C01_PREFERENCE_TAG_MAP).length + C01_NON_CATEGORY_TAGS.length,
+    )
+    .optional(),
+  /** 常住城市（行政区划代码，GB/T 2260） */
+  homeCityCode: z.string().length(6).optional(),
+  /** 常住区域（行政区划代码，GB/T 2260） */
+  homeDistrictCode: z.string().length(6).optional(),
+});
+export type UpdatePreferencesRequest = z.infer<
+  typeof UpdatePreferencesRequestSchema
+>;
 
 /** 信用分变动记录。 */
 export const CreditRecordSchema = z.object({

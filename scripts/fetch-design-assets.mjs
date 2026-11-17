@@ -115,9 +115,9 @@ const B_END = {
 
 /** 屏幕标题 -> 对应的实现模块（写入索引，便于从设计稿跳到代码） */
 const SCREEN_OWNER = {
-  '微信授权登录与偏好设置': 'apps/app · 0008a-c-auth-and-discovery（后端 0004a-login-and-account）',
+  '微信授权登录与偏好设置': 'apps/app · 0008a-1-c-base-and-auth（后端 0004a-login-and-account）',
   '首页广场': 'apps/app · 0008b-c-detail-and-plaza',
-  'AI 智能寻局': 'apps/app · 0008a-c-auth-and-discovery（后端 0003-retrieval-pipeline）',
+  'AI 智能寻局': 'apps/app · 0008a-2-c-discovery（后端 0003-retrieval-pipeline）',
   '发起活动': 'apps/app · 0008c-c-create-and-profile（后端 0005a-publish-and-status）',
   '活动详情与报名': 'apps/app · 0008b-c-detail-and-plaza（后端 0006a-enrollment-core）',
   '个人中心与信用评价': 'apps/app · 0008c-c-create-and-profile（后端 0006c-rating-and-credit）',

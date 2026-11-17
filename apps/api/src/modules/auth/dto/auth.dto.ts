@@ -12,6 +12,7 @@ import {
   MaxLength,
 } from "class-validator";
 import { PREFERENCE_TAGS } from "../../../common/constants/preference-tags";
+import { PREFERENCE_SUB_TAGS } from "../../../common/constants/preference-sub-tags";
 import { UserProfileDto } from "./user.dto";
 
 /** 手机号验证码登录请求。 */
@@ -77,6 +78,18 @@ export class WechatLoginDto {
   @IsEnum(PREFERENCE_TAGS, { each: true })
   @ArrayMaxSize(PREFERENCE_TAGS.length)
   preferenceTags?: string[];
+
+  @ApiPropertyOptional({
+    description:
+      "偏好**细分标签**（用户真正勾的那几个）—— 回显用。**给了它就以它为准**（类目由服务端推导）；不给才用 preferenceTags",
+    type: [String],
+    example: ["羽毛球搭子", "剧本杀/重策桌游"],
+  })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  @ArrayMaxSize(PREFERENCE_SUB_TAGS.length)
+  preferenceSubTags?: string[];
 
   @ApiPropertyOptional({
     description: "常住城市（行政区划代码，GB/T 2260）",

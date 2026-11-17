@@ -1,0 +1,87 @@
+/**
+ * 设计 token —— 取自 `docs/design/screens/c-end/01-wechat-auth-preferences.html`
+ * 的 Tailwind 配置（也就是设计稿真正渲染出来的那套色）与
+ * `docs/design/design-system.md`。
+ *
+ * **为什么用 CSS 变量而不是直接写死**：uni-app 没有 Tailwind，
+ * 而这套色有二十多个语义角色（primary / secondary / tertiary / surface 家族 /
+ * on-* / outline / error）—— 写死的话改一次要翻十几个文件。
+ *
+ * **单位换算**：设计稿基于 **390px 视口**（iPhone 标准），
+ * uni-app 的 **750rpx = 屏幕宽度** → 1px ≈ 1.923rpx。
+ * 下面凡是标了「xx px」的都是设计稿里的原始像素值。
+ *
+ * ⚠️ **注释里不要出现嵌套的块注释** —— `/*` 会把外层注释提前结束，
+ * 后面的内容被当成选择器解析，Sass 直接报「expected selector」。
+ */
+:root {
+  /* ---------- 主色：靛蓝 → 紫（渐变是这张设计稿的招牌） ---------- */
+  --cb-primary: #3525cd;
+  --cb-primary-container: #4f46e5;
+  --cb-primary-fixed: #e2dfff;
+  --cb-primary-fixed-dim: #c3c0ff;
+  --cb-on-primary: #ffffff;
+  --cb-on-primary-container: #dad7ff;
+  --cb-on-primary-fixed-variant: #3323cc;
+
+  --cb-secondary: #712ae2;
+  --cb-secondary-container: #8a4cfc;
+  --cb-secondary-fixed: #eaddff;
+  --cb-on-secondary: #ffffff;
+  --cb-on-secondary-fixed: #25005a;
+
+  /* ---------- 辅色：翠绿（信任 / 履约徽章） ---------- */
+  --cb-tertiary: #005338;
+  --cb-tertiary-container: #006e4b;
+  --cb-tertiary-fixed: #6ffbbe;
+  --cb-on-tertiary-container: #67f4b7;
+  --cb-on-tertiary-fixed: #002113;
+
+  /* ---------- 表面家族 ---------- */
+  --cb-surface: #faf8ff;
+  --cb-surface-container-lowest: #ffffff;
+  --cb-surface-container-low: #f2f3ff;
+  --cb-surface-container: #eaedff;
+  --cb-surface-container-high: #e2e7ff;
+  --cb-surface-container-highest: #dae2fd;
+  --cb-surface-variant: #dae2fd;
+
+  /* ---------- 文字与描边 ---------- */
+  --cb-on-surface: #131b2e;
+  --cb-on-surface-variant: #464555;
+  --cb-outline: #777587;
+  --cb-outline-variant: #c7c4d8;
+
+  --cb-error: #ba1a1a;
+  --cb-error-container: #ffdad6;
+
+  /* ---------- 圆角（设计稿：DEFAULT 1rem / lg 2rem / xl 3rem / full） ---------- */
+  --cb-radius-sm: 15rpx; /* 8px */
+  --cb-radius-md: 23rpx; /* 12px */
+  --cb-radius-lg: 31rpx; /* 16px */
+  --cb-radius-full: 999rpx;
+
+  /* ---------- 间距（设计稿：space-xs .25rem / sm .5rem / md .75rem / lg 1rem / xl 1.5rem） ---------- */
+  --cb-space-xs: 10rpx; /* 4px */
+  --cb-space-sm: 15rpx; /* 8px */
+  --cb-space-md: 23rpx; /* 12px */
+  --cb-space-lg: 31rpx; /* 16px */
+  --cb-space-xl: 46rpx; /* 24px */
+
+  /* ---------- 字号（设计稿 px → rpx） ---------- */
+  --cb-font-headline-xl: 62rpx; /* 32px */
+  --cb-font-headline-lg: 46rpx; /* 24px */
+  --cb-font-headline-md: 38rpx; /* 20px */
+  --cb-font-headline-sm: 35rpx; /* 18px */
+  --cb-font-body-lg: 31rpx; /* 16px */
+  --cb-font-body-md: 27rpx; /* 14px */
+  --cb-font-body-sm: 23rpx; /* 12px */
+  --cb-font-label-lg: 27rpx; /* 14px */
+  --cb-font-label-md: 23rpx; /* 12px */
+  --cb-font-label-sm: 19rpx; /* 10px */
+
+  /* ---------- 阴影（玻璃拟态的三层深度） ---------- */
+  --cb-shadow-1: 0 8rpx 38rpx -4rpx rgba(15, 23, 42, 0.04);
+  --cb-shadow-2: 0 23rpx 62rpx -8rpx rgba(79, 70, 229, 0.12);
+  --cb-shadow-brand: 0 12rpx 38rpx -8rpx rgba(79, 70, 229, 0.2);
+}

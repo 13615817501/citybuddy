@@ -18,6 +18,14 @@ export const paths = {
   myEnrollments: "/enrollments/mine",
   secretCode: (id: string) => `/enrollments/${id}/secret-code`,
   health: "/health",
+  /** 行政区划列表（公开接口）—— 选常住区用 */
+  geoDistricts: "/geo/districts",
+  /** 微信授权登录（公开接口） */
+  loginWechat: "/auth/login/wechat",
+  /** 更新我的偏好标签与常住区域（仅本人） */
+  updatePreferences: "/users/me/preferences",
+  /** 我的资料（个人中心） */
+  me: "/users/me",
 } as const;
 
 /**

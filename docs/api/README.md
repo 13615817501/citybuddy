@@ -45,6 +45,7 @@
 | `WECHAT_AUTH_FAILED`          | 401  | 微信授权凭证无效 / 已过期 / 已用过                     |
 | `WECHAT_SERVICE_UNAVAILABLE`  | 503  | 微信授权服务不可用（上游错误或超时）                   |
 | `PHONE_IN_USE`                | 422  | 手机号已归属其他账号                                   |
+| `PREFERENCE_TAG_INVALID`      | 422  | 偏好标签不在约定集合内（拒绝，不静默丢弃）             |
 | `EMERGENCY_CONTACT_NOT_FOUND` | 404  | 本人尚未填写紧急联系人                                 |
 | `ACTIVITY_NOT_FOUND`          | 404  | 活动不存在或已下架                                     |
 | `ACTIVITY_FULL`               | 409  | 名额已满                                               |
@@ -71,30 +72,32 @@
 
 ### C 端
 
-| 方法 | 路径                                       | 说明                                                           | 鉴权 |
-| ---- | ------------------------------------------ | -------------------------------------------------------------- | ---- |
-| GET  | `/health`                                  | 健康检查                                                       | 否   |
-| POST | `/api/v1/auth/login/sms`                   | 手机号验证码登录                                               | 否   |
-| POST | `/api/v1/auth/login/wechat`                | 微信授权登录（首次授权自动建号，建号时写入偏好标签与常住区域） | 否   |
-| GET  | `/api/v1/activities`                       | 活动广场列表                                                   | 是   |
-| GET  | `/api/v1/activities/{id}`                  | 活动详情（含团长的评价均分 / 条数与有效信用分）                | 是   |
-| POST | `/api/v1/activities`                       | 发起活动（封面图传 `coverKey`，不传 `coverUrl`）               | 是   |
-| POST | `/api/v1/activities/copywriting`           | AI 帮写文案（失败时返回用户原本的输入）                        | 是   |
-| POST | `/api/v1/activities/cover-upload-url`      | 取封面图预签名上传地址（文件直传对象存储，不经后端）           | 是   |
-| POST | `/api/v1/activities/{id}/cancel`           | 取消活动（仅发起人；活动开始后不可取消）                       | 是   |
-| POST | `/api/v1/discovery`                        | AI 找局（自然语言）                                            | 是   |
-| POST | `/api/v1/enrollments/activities/{id}`      | 报名                                                           | 是   |
-| GET  | `/api/v1/enrollments/activities/{id}`      | 按活动列报名人（**不含**紧急联系人与入场暗号）                 | 是   |
-| GET  | `/api/v1/enrollments/mine`                 | 我参与的活动                                                   | 是   |
-| GET  | `/api/v1/enrollments/{id}/secret-code`     | 查看入场暗号                                                   | 是   |
-| PUT  | `/api/v1/activities/{id}/reviews/{userId}` | 团长评价参加者（重复提交以最新一次覆盖；活动结束后可用）       | 是   |
-| GET  | `/api/v1/activities/{id}/reviews`          | 我作为团长给出的评价（某个活动）                               | 是   |
-| GET  | `/api/v1/users/me`                         | 个人中心：资料 + 有效信用分 + 评价与履约概况                   | 是   |
-| GET  | `/api/v1/users/me/ratings`                 | 我收到的评价（含短评）                                         | 是   |
-| GET  | `/api/v1/users/me/credit-records`          | 我的信用分变动历史（倒序）                                     | 是   |
-| GET  | `/api/v1/users/{id}`                       | 他人档案（**只有公开字段**：昵称 / 头像 / 信用分 / 评价汇总）  | 是   |
-| GET  | `/api/v1/emergency-contacts/me`            | 我的紧急联系人（**仅本人可见**，返回明文）                     | 是   |
-| PUT  | `/api/v1/emergency-contacts/me`            | 设置 / 更新我的紧急联系人（加密存储，仅本人可写）              | 是   |
+| 方法 | 路径                                       | 说明                                                                                             | 鉴权 |
+| ---- | ------------------------------------------ | ------------------------------------------------------------------------------------------------ | ---- |
+| GET  | `/health`                                  | 健康检查                                                                                         | 否   |
+| POST | `/api/v1/auth/login/sms`                   | 手机号验证码登录                                                                                 | 否   |
+| POST | `/api/v1/auth/login/wechat`                | 微信授权登录（首次授权自动建号；**本次提交的偏好与常住区域总是生效** —— 建号时写入、回访时更新） | 否   |
+| GET  | `/api/v1/geo/districts`                    | 可选的行政区划列表（选常住区用）—— **区划字典只有后端这一份**                                    | 否   |
+| GET  | `/api/v1/activities`                       | 活动广场列表                                                                                     | 是   |
+| GET  | `/api/v1/activities/{id}`                  | 活动详情（含团长的评价均分 / 条数与有效信用分）                                                  | 是   |
+| POST | `/api/v1/activities`                       | 发起活动（封面图传 `coverKey`，不传 `coverUrl`）                                                 | 是   |
+| POST | `/api/v1/activities/copywriting`           | AI 帮写文案（失败时返回用户原本的输入）                                                          | 是   |
+| POST | `/api/v1/activities/cover-upload-url`      | 取封面图预签名上传地址（文件直传对象存储，不经后端）                                             | 是   |
+| POST | `/api/v1/activities/{id}/cancel`           | 取消活动（仅发起人；活动开始后不可取消）                                                         | 是   |
+| POST | `/api/v1/discovery`                        | AI 找局（自然语言）                                                                              | 是   |
+| POST | `/api/v1/enrollments/activities/{id}`      | 报名                                                                                             | 是   |
+| GET  | `/api/v1/enrollments/activities/{id}`      | 按活动列报名人（**不含**紧急联系人与入场暗号）                                                   | 是   |
+| GET  | `/api/v1/enrollments/mine`                 | 我参与的活动                                                                                     | 是   |
+| GET  | `/api/v1/enrollments/{id}/secret-code`     | 查看入场暗号                                                                                     | 是   |
+| PUT  | `/api/v1/activities/{id}/reviews/{userId}` | 团长评价参加者（重复提交以最新一次覆盖；活动结束后可用）                                         | 是   |
+| GET  | `/api/v1/activities/{id}/reviews`          | 我作为团长给出的评价（某个活动）                                                                 | 是   |
+| GET  | `/api/v1/users/me`                         | 个人中心：资料 + 有效信用分 + 评价与履约概况                                                     | 是   |
+| GET  | `/api/v1/users/me/ratings`                 | 我收到的评价（含短评）                                                                           | 是   |
+| GET  | `/api/v1/users/me/credit-records`          | 我的信用分变动历史（倒序）                                                                       | 是   |
+| PUT  | `/api/v1/users/me/preferences`             | 更新我的偏好标签与常住区域（仅本人；没提交的字段保持原值）                                       | 是   |
+| GET  | `/api/v1/users/{id}`                       | 他人档案（**只有公开字段**：昵称 / 头像 / 信用分 / 评价汇总）                                    | 是   |
+| GET  | `/api/v1/emergency-contacts/me`            | 我的紧急联系人（**仅本人可见**，返回明文）                                                       | 是   |
+| PUT  | `/api/v1/emergency-contacts/me`            | 设置 / 更新我的紧急联系人（加密存储，仅本人可写）                                                | 是   |
 
 ### B 端（operator / admin）
 
@@ -137,6 +140,41 @@
 | POST | `/api/v1/moderation/text`       | 文案合规判定             |
 | POST | `/api/v1/moderation/image`      | 封面图合规判定（多模态） |
 | GET  | `/health`                       | 健康检查                 |
+
+## 偏好与常住区域（0008a-1）
+
+C 端的「选常住区 / 改偏好」落在两个端点上：
+
+| 端点                               | 作用                                               | 鉴权 |
+| ---------------------------------- | -------------------------------------------------- | ---- |
+| `GET /api/v1/geo/districts`        | 可选的行政区划列表（城市 + 区域，扁平）—— **公开** | 否   |
+| `PUT /api/v1/users/me/preferences` | 更新**本人**的偏好标签与常住区域                   | 是   |
+
+### 区划字典只有一份
+
+字典的唯一事实源是后端的 `apps/api/src/common/geo/districts.ts`（GB/T 2260，上海 + 16 区）。
+**前端不复制、不硬编码区名** —— 两份字典会漂移（「临港」归 `310115` 这类约定就查不出来了）。
+
+> `0009a` 让 `@citybuddy/shared` 产出 JS / `.d.ts` 之后，字典可以搬进 shared、这个端点再撤掉。
+
+### 「没提交」与「提交了空」是两件事
+
+`PUT /users/me/preferences` 与 `POST /auth/login/wechat` **同一套语义**：
+
+| 请求体                               | 效果                                                 |
+| ------------------------------------ | ---------------------------------------------------- |
+| 不带 `preferenceTags`                | 偏好**保持原值**                                     |
+| `preferenceTags: []`                 | **清空**偏好                                         |
+| 不带区域编码                         | 区域**保持原值**                                     |
+| `preferenceTags: ["不在集合内的值"]` | **422 `PREFERENCE_TAG_INVALID`**（拒绝，不静默丢弃） |
+| 区域编码无法识别                     | **422 `VALIDATION_ERROR`**                           |
+
+### 登录时提交的偏好与常住区域**总是**生效
+
+`POST /auth/login/wechat` 的建号与回访两个分支语义一致：
+**提交了就写，没提交就保持原值**。
+⚠️ `0004a` 时不是这样（`update` 分支不写这些字段）——
+那会让「改了常住区再授权一次」的新值被**静默丢弃**（系统收下了、没报错、也没生效）。
 
 ## 紧急联系人（加密 + 可见性）
 

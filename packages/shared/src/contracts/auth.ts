@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { PreferenceTag, UserSchema } from "./user";
+import { PreferenceSubTagSchema, PreferenceTag, UserSchema } from "./user";
 
 /** 令牌对。 */
 export const AuthTokensSchema = z.object({
@@ -35,6 +35,12 @@ export const WechatLoginRequestSchema = z.object({
     .array(z.enum(PreferenceTag))
     .max(PreferenceTag.length)
     .optional(),
+  /**
+   * 偏好**细分标签**（设计稿上用户真正勾的那几个）—— 回显用。
+   *
+   * ⚠️ 给了它就以它为准（类目由服务端推导）；不给才用 `preferenceTags`。
+   */
+  preferenceSubTags: z.array(PreferenceSubTagSchema).max(13).optional(),
   /** 常住城市（行政区划代码，GB/T 2260） */
   homeCityCode: z.string().length(6).optional(),
   /** 常住区域（行政区划代码，GB/T 2260） */

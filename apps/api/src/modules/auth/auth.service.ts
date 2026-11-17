@@ -13,6 +13,10 @@ import type { User as UserRow } from "@prisma/client";
 import type { DurationString } from "../../config/app.config";
 import { PrismaService } from "../../prisma/prisma.service";
 import { PREFERENCE_TAGS } from "../../common/constants/preference-tags";
+import {
+  categoriesOfSubTags,
+  isPreferenceSubTag,
+} from "../../common/constants/preference-sub-tags";
 import { divisionByCode } from "../../common/geo/districts";
 import { encryptPhone, hashPhone } from "../../common/crypto/phone-crypto";
 import { WechatAuthClient } from "./wechat-auth.client";
@@ -74,10 +78,18 @@ export class AuthService {
   /**
    * 微信授权登录。
    *
-   * **建号与回访用 upsert 的两个分支区分**（design.md D4）：
+   * **建号与回访用 upsert 的两个分支区分**（design.md D2）：
    * - `create` 分支写全（偏好标签、常住区域、手机号）；
-   * - `update` 分支**只写资料**（昵称、头像、手机号）——
-   *   偏好标签与常住区域**不出现**在这个分支里，所以保持原值。
+   * - `update` 分支写资料（昵称、头像、手机号），
+   *   **并且把本次登录提交的偏好标签与常住区域一并更新**。
+   *
+   * ⚠️ **为什么 `update` 分支也要写偏好与常住区域**（`0004a` 时不是这样）：
+   * 当时的语境是「登录只是换个令牌」，用户不会重新提交偏好；
+   * 但 C 端的授权页**每次都带着用户当前的选择**提交 ——
+   * 用户改了常住区再授权一次，若 `update` 分支不写，
+   * 新值会被**静默丢弃**（系统收下了、没报错、也没生效）。
+   * 静默丢弃比报错更糟：用户以为选上了。
+   * → 现在两个分支的语义一致：**提交了就写，没提交就保持原值**。
    *
    * 为什么不用「先查后写」：PostgreSQL 上 Prisma 的 upsert 走
    * `INSERT ... ON CONFLICT DO UPDATE`，并发首次建号是原子的；
@@ -88,7 +100,16 @@ export class AuthService {
     const openid = await this.wechatAuth.resolveOpenid(dto.code);
 
     // ---- 2. 校验偏好标签（非法 → 422，不建号）
-    const preferenceTags = this.validatePreferenceTags(dto.preferenceTags);
+    //
+    // ⚠️ **细分标签优先**：给了 `preferenceSubTags` 就以它为准，
+    // 类目由它推导（`preferenceTags` 被忽略）——
+    // 两份输入各说各话时，账号上会出现「界面显示勾了『剧本杀』，
+    // 但画像里没有 boardgame」这种静默不一致。
+    const subTags = this.validateSubTags(dto.preferenceSubTags);
+    const preferenceTags =
+      subTags !== undefined
+        ? categoriesOfSubTags(subTags)
+        : this.validatePreferenceTags(dto.preferenceTags);
 
     // ---- 3. 校验常住区域（非法 → 422，不建号）
     const region = this.resolveRegion(dto.homeCityCode, dto.homeDistrictCode);
@@ -107,6 +128,33 @@ export class AuthService {
           ...(dto.nickname !== undefined ? { nickname: dto.nickname } : {}),
           ...(dto.avatarUrl !== undefined ? { avatarUrl: dto.avatarUrl } : {}),
           ...(phone !== undefined ? { phone, phoneHash } : {}),
+          // ⚠️ **「没提交」与「提交了空」要分得开** ——
+          // 用 `!== undefined` 判断是否提交，`preferenceTags: []` = 用户明确要清空偏好。
+          // 用 `preferenceTags.length > 0` 判断会让「清空」变成「不提交」，
+          // 那又是一次静默丢弃（正是本次要消灭的那类行为）。
+          //
+          // ⚠️ 给了**细分标签**就以它为准（类目由它推导）；
+          // 只给了类目（老客户端）就把细分标签**清空** —— 否则两者会不一致
+          // （账号里存着旧的细分标签，但类目已经变了，界面回显会撒谎）。
+          ...(dto.preferenceSubTags !== undefined
+            ? { preferenceTags, preferenceSubTags: subTags ?? [] }
+            : dto.preferenceTags !== undefined
+              ? { preferenceTags, preferenceSubTags: [] }
+              : {}),
+          // 区域同理：只写**本次提交了**的那部分。
+          // 提交了区域 → 连同它所属的城市一起写（区域能推出城市）；
+          // 只提交城市 → 只写城市，区域保持原值。
+          ...(dto.homeDistrictCode !== undefined
+            ? {
+                homeDistrictCode: region.districtCode,
+                homeCityCode: region.cityCode,
+                city: region.cityName,
+              }
+            : {}),
+          ...(dto.homeCityCode !== undefined &&
+          dto.homeDistrictCode === undefined
+            ? { homeCityCode: region.cityCode, city: region.cityName }
+            : {}),
         },
         create: {
           openid,
@@ -115,6 +163,7 @@ export class AuthService {
           phone: phone ?? null,
           phoneHash: phoneHash ?? null,
           preferenceTags,
+          preferenceSubTags: subTags ?? [],
           homeCityCode: region.cityCode,
           homeDistrictCode: region.districtCode,
           city: region.cityName,
@@ -162,6 +211,24 @@ export class AuthService {
       }
     }
     return [...new Set(tags)];
+  }
+
+  /**
+   * 偏好**细分标签**校验 —— 只接受约定的 13 个（C01 设计稿那批）。
+   *
+   * **拒绝而不是静默丢弃**：用户明确勾选的东西被丢掉会让人以为选上了。
+   */
+  private validateSubTags(subTags: string[] | undefined): string[] | undefined {
+    if (subTags === undefined) return undefined;
+    for (const tag of subTags) {
+      if (!isPreferenceSubTag(tag)) {
+        throw new UnprocessableEntityException({
+          code: "PREFERENCE_SUB_TAG_INVALID",
+          message: `偏好细分标签不合法：${tag}`,
+        });
+      }
+    }
+    return [...new Set(subTags)];
   }
 
   /**

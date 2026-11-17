@@ -1170,6 +1170,42 @@
         "tags": ["users"]
       }
     },
+    "/users/me/preferences": {
+      "put": {
+        "description": "没提交的字段保持原值；preferenceTags 传空数组表示清空偏好。偏好标签取值非法返回 422 PREFERENCE_TAG_INVALID，区域编码无法识别返回 422 VALIDATION_ERROR。",
+        "operationId": "UserController_updatePreferences",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePreferencesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "保存后的偏好与常住区域",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreferencesDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "更新我的偏好标签与常住区域（仅本人可写）",
+        "tags": ["users"]
+      }
+    },
     "/users/{id}": {
       "get": {
         "operationId": "UserController_profile",
@@ -1202,6 +1238,30 @@
         ],
         "summary": "他人档案（只有公开字段）",
         "tags": ["users"]
+      }
+    },
+    "/geo/districts": {
+      "get": {
+        "description": "平台当前支持的城市与其下属区域，扁平数组，城市在前。每项带唯一编码（GB/T 2260）与展示名；区域项的 cityCode 指向所属城市。",
+        "operationId": "GeoController_districts",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "行政区划列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdministrativeDivisionDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "可选择的行政区划列表（城市与区域）",
+        "tags": ["geo"]
       }
     }
   },
@@ -1340,6 +1400,14 @@
               ]
             }
           },
+          "preferenceSubTags": {
+            "description": "偏好**细分标签**（用户真正勾的那几个）—— 回显用。**给了它就以它为准**（类目由服务端推导）；不给才用 preferenceTags",
+            "example": ["羽毛球搭子", "剧本杀/重策桌游"],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "homeCityCode": {
             "type": "string",
             "pattern": "/^\\d{6}$/",
@@ -1398,6 +1466,14 @@
               "type": "string"
             }
           },
+          "preferenceSubTags": {
+            "description": "偏好细分标签（用户真正勾的那几个）—— 回显用；类目由它推导",
+            "example": ["羽毛球搭子", "剧本杀/重策桌游"],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "city": {
             "type": "string",
             "nullable": true,
@@ -1429,6 +1505,7 @@
           "status",
           "roles",
           "preferenceTags",
+          "preferenceSubTags",
           "city",
           "district",
           "cityCode",
@@ -2568,6 +2645,13 @@
             "items": {
               "type": "string"
             }
+          },
+          "preferenceSubTags": {
+            "description": "偏好细分标签（用户真正勾的那几个）—— 回显用",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -2584,7 +2668,8 @@
           "district",
           "cityCode",
           "districtCode",
-          "preferenceTags"
+          "preferenceTags",
+          "preferenceSubTags"
         ]
       },
       "ReviewListDto": {
@@ -2672,6 +2757,96 @@
         },
         "required": ["items"]
       },
+      "UpdatePreferencesDto": {
+        "type": "object",
+        "properties": {
+          "preferenceTags": {
+            "type": "array",
+            "description": "偏好标签（活动类别）；**传空数组表示清空**，不传表示不动",
+            "example": ["sports", "food"],
+            "items": {
+              "type": "string",
+              "enum": [
+                "sports",
+                "food",
+                "outdoor",
+                "culture",
+                "boardgame",
+                "study",
+                "walking",
+                "music"
+              ]
+            }
+          },
+          "preferenceSubTags": {
+            "description": "偏好**细分标签**（用户真正勾的那几个）—— 回显用。**给了它就以它为准**（类目由服务端推导）；不给才用 preferenceTags",
+            "example": ["羽毛球搭子", "剧本杀/重策桌游"],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "homeCityCode": {
+            "type": "string",
+            "pattern": "/^\\d{6}$/",
+            "description": "常住城市（行政区划代码，GB/T 2260）",
+            "example": "310000"
+          },
+          "homeDistrictCode": {
+            "type": "string",
+            "pattern": "/^\\d{6}$/",
+            "description": "常住区域（行政区划代码，GB/T 2260）",
+            "example": "310115"
+          }
+        }
+      },
+      "PreferencesDto": {
+        "type": "object",
+        "properties": {
+          "preferenceTags": {
+            "description": "偏好标签（活动类别）",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "preferenceSubTags": {
+            "description": "偏好细分标签（用户真正勾的那几个）—— 回显用",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "city": {
+            "type": "string",
+            "nullable": true,
+            "description": "常住城市（中文名）"
+          },
+          "district": {
+            "type": "string",
+            "nullable": true,
+            "description": "常住区域（中文名）"
+          },
+          "cityCode": {
+            "type": "string",
+            "nullable": true,
+            "description": "常住城市（行政区划代码）"
+          },
+          "districtCode": {
+            "type": "string",
+            "nullable": true,
+            "description": "常住区域（行政区划代码）"
+          }
+        },
+        "required": [
+          "preferenceTags",
+          "preferenceSubTags",
+          "city",
+          "district",
+          "cityCode",
+          "districtCode"
+        ]
+      },
       "PublicProfileDto": {
         "type": "object",
         "properties": {
@@ -2715,6 +2890,33 @@
           "ratingAverage",
           "ratingCount"
         ]
+      },
+      "AdministrativeDivisionDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "行政区划代码（GB/T 2260）",
+            "example": "310115"
+          },
+          "name": {
+            "type": "string",
+            "description": "展示用短名，与用户口语一致（「浦东」而非「浦东新区」）",
+            "example": "浦东"
+          },
+          "fullName": {
+            "type": "string",
+            "description": "行政区划正式名称",
+            "example": "浦东新区"
+          },
+          "cityCode": {
+            "type": "string",
+            "nullable": true,
+            "description": "所属城市代码；这一项本身是城市时为 null",
+            "example": "310000"
+          }
+        },
+        "required": ["code", "name", "fullName", "cityCode"]
       }
     }
   }

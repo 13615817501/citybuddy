@@ -1,4 +1,4 @@
-import { Controller, Get, Param } from "@nestjs/common";
+import { Body, Controller, Get, Param, Put } from "@nestjs/common";
 import {
   ApiBearerAuth,
   ApiOkResponse,
@@ -12,8 +12,10 @@ import {
 import {
   CreditRecordListDto,
   MeProfileDto,
+  PreferencesDto,
   PublicProfileDto,
   ReviewListDto,
+  UpdatePreferencesDto,
 } from "./dto/user-profile.dto";
 import { UserService } from "./user.service";
 
@@ -49,6 +51,33 @@ export class UserController {
   @ApiOkResponse({ description: "变动记录", type: CreditRecordListDto })
   myCreditRecords(@CurrentUser() user: AuthUser) {
     return this.userService.myCreditRecords(user.id);
+  }
+
+  /**
+   * 更新「我的偏好标签与常住区域」。
+   *
+   * **userId 从令牌取** —— 请求体里没有 userId，所以这个接口**改不了别人的**。
+   *
+   * ⚠️ **声明在 `:id` 之前**：路径都是两段，方法不同（PUT vs GET）本来不会撞；
+   * 仍然放在前面是为了让「me」这类字面量段先于参数段匹配
+   * （与 `enrollments` 模块里 `activities/:id` 的那条规则一样）。
+   */
+  @Put("me/preferences")
+  @ApiOperation({
+    summary: "更新我的偏好标签与常住区域（仅本人可写）",
+    description:
+      "没提交的字段保持原值；preferenceTags 传空数组表示清空偏好。" +
+      "偏好标签取值非法返回 422 PREFERENCE_TAG_INVALID，区域编码无法识别返回 422 VALIDATION_ERROR。",
+  })
+  @ApiOkResponse({
+    description: "保存后的偏好与常住区域",
+    type: PreferencesDto,
+  })
+  updatePreferences(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: UpdatePreferencesDto,
+  ) {
+    return this.userService.updatePreferences(user.id, dto);
   }
 
   @Get(":id")

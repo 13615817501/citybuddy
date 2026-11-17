@@ -229,6 +229,100 @@ check("建号时手机号不落明文", wechatUser.phone === undefined, "响应�
 const authed = await get("/activities", wechatToken);
 check("带令牌的请求返回 2xx", authed.status >= 200 && authed.status < 300, `status=${authed.status}`);
 
+// ---- 9b. 区划列表（选常住区的数据来源，公开接口）
+const districts = await get("/geo/districts");
+check(
+  "区划列表返回 2xx（公开接口，不带令牌）",
+  districts.status >= 200 && districts.status < 300,
+  `status=${districts.status}`,
+);
+const divisionItems = Array.isArray(districts.body) ? districts.body : [];
+check(
+  "区划列表包含城市与区域（上海 + 16 区）",
+  divisionItems.length === 17 &&
+    divisionItems.some((d) => d.code === "310000" && d.cityCode === null) &&
+    divisionItems.some((d) => d.code === "310115" && d.cityCode === "310000"),
+  `count=${divisionItems.length}`,
+);
+
+// ---- 9c. 回访登录：**同一个 code 再登录一次**，改掉的偏好与常住区必须生效
+//
+// ⚠️ 这一段是「回访登录静默丢弃」的护栏：
+// 旧实现里 upsert 的 `update` 分支不写偏好与常住区域，
+// 于是这里改的值会被**静默丢弃**（收下了、没报错、也没生效）。
+const revisit = await post("/auth/login/wechat", {
+  code: WECHAT_CODE,
+  preferenceTags: ["music"],
+  homeDistrictCode: "310104",
+});
+check(
+  "回访登录返回 2xx",
+  revisit.status >= 200 && revisit.status < 300,
+  `status=${revisit.status}`,
+);
+const revisitUser = revisit.body?.user ?? {};
+check(
+  "回访登录更新了偏好标签（没被静默丢弃）",
+  Array.isArray(revisitUser.preferenceTags) &&
+    revisitUser.preferenceTags.length === 1 &&
+    revisitUser.preferenceTags[0] === "music",
+  JSON.stringify(revisitUser.preferenceTags),
+);
+check(
+  "回访登录更新了常住区域（没被静默丢弃）",
+  revisitUser.districtCode === "310104" && revisitUser.district === "徐汇",
+  `districtCode=${revisitUser.districtCode} district=${revisitUser.district}`,
+);
+check(
+  "回访登录没有把城市改掉（区域所属城市）",
+  revisitUser.cityCode === "310000" && revisitUser.city === "上海",
+  `cityCode=${revisitUser.cityCode} city=${revisitUser.city}`,
+);
+
+// ---- 9d. 已登录时主动更新偏好与常住区（不必重新授权登录）
+const updated = await request("/users/me/preferences", {
+  method: "PUT",
+  body: JSON.stringify({
+    preferenceTags: ["sports", "food"],
+    homeDistrictCode: "310115",
+  }),
+  token: revisit.body?.accessToken,
+});
+check(
+  "更新我的偏好返回 2xx",
+  updated.status >= 200 && updated.status < 300,
+  `status=${updated.status}`,
+);
+check(
+  "更新后的偏好与常住区域读得回来",
+  JSON.stringify(updated.body?.preferenceTags) ===
+    JSON.stringify(["sports", "food"]) &&
+    updated.body?.districtCode === "310115",
+  JSON.stringify(updated.body),
+);
+
+// ---- 9e. 非法取值被拒（拒绝，不静默丢弃）
+const badTag = await request("/users/me/preferences", {
+  method: "PUT",
+  body: JSON.stringify({ preferenceTags: ["极限飞盘"] }),
+  token: revisit.body?.accessToken,
+});
+check(
+  "非法偏好标签被拒（422 PREFERENCE_TAG_INVALID）",
+  badTag.status === 422 && badTag.body?.error?.code === "PREFERENCE_TAG_INVALID",
+  `status=${badTag.status} code=${badTag.body?.error?.code}`,
+);
+const badRegion = await request("/users/me/preferences", {
+  method: "PUT",
+  body: JSON.stringify({ homeDistrictCode: "999999" }),
+  token: revisit.body?.accessToken,
+});
+check(
+  "无法识别的常住区域被拒（422）",
+  badRegion.status === 422,
+  `status=${badRegion.status} code=${badRegion.body?.error?.code}`,
+);
+
 // ---- 10. 未登录 401，且响应体不含资源内容
 const unauthed = await get("/activities");
 check("未登录访问受保护端点返回 401", unauthed.status === 401, `status=${unauthed.status}`);
@@ -365,25 +459,33 @@ if (typeof uploadUrl === "string") {
   }
 }
 
-// ---- 13. 回访登录不动偏好标签与常住区域（0004a 的关键不变量）
+// ---- 13. 回访登录**更新**偏好标签与常住区域（0008a-1 改掉了 0004a 的旧语义）
+//
+// ⚠️ **这里原来断言的是相反的行为**（「回访登录不动偏好标签与常住区域」）。
+// 那是 `0004a` 的设计：登录只是换个令牌，用户不会重新提交偏好。
+// 但 C 端的授权页**每次都带着用户当前的选择**提交 ——
+// 于是「改了常住区再授权一次」的新值会被**静默丢弃**
+// （系统收下了、没报错、也没生效）。静默丢弃比报错更糟：
+// 用户以为选上了。
+// → `0008a-1` 把两个分支的语义统一成「**提交了就写，没提交就保持原值**」。
 const again = await post("/auth/login/wechat", {
   code: WECHAT_CODE,
   nickname: "冒烟搭子改了昵称",
-  // 故意提交**不同**的偏好与区域 —— 回访时它们必须被忽略
+  // 故意提交**不同**的偏好与区域 —— 回访时它们必须**生效**
   preferenceTags: ["music"],
   homeDistrictCode: "310101",
 });
 check("回访登录返回 2xx", again.status >= 200 && again.status < 300, `status=${again.status}`);
 const againUser = again.body?.user ?? {};
 check(
-  "回访登录后偏好标签不变",
-  JSON.stringify(againUser.preferenceTags) === JSON.stringify(wechatUser.preferenceTags),
+  "回访登录后偏好标签被更新（不再被静默丢弃）",
+  JSON.stringify(againUser.preferenceTags) === JSON.stringify(["music"]),
   `${JSON.stringify(wechatUser.preferenceTags)} -> ${JSON.stringify(againUser.preferenceTags)}`,
 );
 check(
-  "回访登录后常住区域不变",
-  againUser.districtCode === wechatUser.districtCode,
-  `${wechatUser.districtCode} -> ${againUser.districtCode}`,
+  "回访登录后常住区域被更新（不再被静默丢弃）",
+  againUser.districtCode === "310101" && againUser.district === "黄浦",
+  `${wechatUser.districtCode} -> ${againUser.districtCode} (${againUser.district})`,
 );
 check("回访登录更新了资料（昵称）", againUser.nickname === "冒烟搭子改了昵称", `nickname=${againUser.nickname}`);
 
@@ -1133,5 +1235,5 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(
-  "冒烟通过：登录 → AI 找局 → 意图 → 理由 → 鉴权（含坏令牌 401）→ 微信建号 → 偏好与区域落库 → 封面图直传 → 紧急联系人（加密落库 + 仅本人与平台可查）→ 内容合规（违规文案与伪装封面图被拒且未落库）→ AI 帮写 → 报名资格（已开始/已取消/已下架均被拒）+ 真并发名额（只成功一个、不超占）+ 报名人名单（不含紧急联系人与暗号）→ 评价与信用分（团长评价 2xx + 信用分真的变了 + 变动留痕 + 重复评价覆盖 + 非团长 403 + 未结束 422），全链路 OK。",
+  "冒烟通过：登录 → AI 找局 → 意图 → 理由 → 鉴权（含坏令牌 401）→ 微信建号 → 偏好与区域落库 → **区划列表（公开接口）+ 回访登录更新偏好与区域（不再静默丢弃）+ 已登录主动更新偏好（非法取值被拒）** → 封面图直传 → 紧急联系人（加密落库 + 仅本人与平台可查）→ 内容合规（违规文案与伪装封面图被拒且未落库）→ AI 帮写 → 报名资格（已开始/已取消/已下架均被拒）+ 真并发名额（只成功一个、不超占）+ 报名人名单（不含紧急联系人与暗号）→ 评价与信用分（团长评价 2xx + 信用分真的变了 + 变动留痕 + 重复评价覆盖 + 非团长 403 + 未结束 422），全链路 OK。",
 );

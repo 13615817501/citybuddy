@@ -135,7 +135,7 @@ describe("AuthService —— 微信登录：建号写全", () => {
     expect(create.phoneHash).toMatch(/^[0-9a-f]{64}$/);
   });
 
-  it("update 分支**不含**偏好标签与常住区域 —— 回访登录不清空它们", async () => {
+  it("回访登录**提交了**偏好与常住区域 → update 分支要写它们（不再是静默丢弃）", async () => {
     const { service, upsert } = makeService();
 
     await service.loginWithWechat({
@@ -147,11 +147,98 @@ describe("AuthService —— 微信登录：建号写全", () => {
     } as WechatLoginDto);
 
     const update = upsert.mock.calls[0][0].update;
+    expect(update.preferenceTags).toEqual(["sports"]);
+    expect(update.homeCityCode).toBe("310000");
+    expect(update.homeDistrictCode).toBe("310115");
+    expect(update.city).toBe("上海");
+    // 资料照旧
+    expect(update.nickname).toBe("改了昵称");
+  });
+
+  it("回访登录**没提交**偏好与常住区域 → update 分支不碰它们（保持原值）", async () => {
+    const { service, upsert } = makeService();
+
+    await service.loginWithWechat({
+      code: "dev-1",
+      nickname: "改了昵称",
+    } as WechatLoginDto);
+
+    const update = upsert.mock.calls[0][0].update;
     expect(update.preferenceTags).toBeUndefined();
     expect(update.homeCityCode).toBeUndefined();
     expect(update.homeDistrictCode).toBeUndefined();
-    // 只碰资料
-    expect(update.nickname).toBe("改了昵称");
+    expect(update.city).toBeUndefined();
+  });
+
+  it("回访登录提交**空数组** → update 分支写空数组（用户明确要清空偏好）", async () => {
+    const { service, upsert } = makeService();
+
+    await service.loginWithWechat({
+      code: "dev-1",
+      preferenceTags: [],
+    } as WechatLoginDto);
+
+    const update = upsert.mock.calls[0][0].update;
+    // ⚠️ 不是 undefined —— undefined 是「不提交」，空数组是「清空」
+    expect(update.preferenceTags).toEqual([]);
+  });
+
+  it("提交**细分标签** → 存细分标签，类目由它推导（两份输入不许各说各话）", async () => {
+    const { service, upsert } = makeService();
+
+    await service.loginWithWechat({
+      code: "dev-1",
+      // ⚠️ 同次提交的 preferenceTags 是**错的**（服务端不采信细分标签以外的输入）
+      preferenceTags: ["music"],
+      preferenceSubTags: ["羽毛球搭子", "剧本杀/重策桌游"],
+    } as WechatLoginDto);
+
+    const args = upsert.mock.calls[0][0];
+    // 类目 = 由细分标签推导：羽毛球搭子→sports、剧本杀→boardgame
+    expect(args.create.preferenceTags).toEqual(["sports", "boardgame"]);
+    expect(args.create.preferenceSubTags).toEqual([
+      "羽毛球搭子",
+      "剧本杀/重策桌游",
+    ]);
+  });
+
+  it("只提交类目 → 细分标签被**清空**（否则两者不一致，界面回显会撒谎）", async () => {
+    const { service, upsert } = makeService();
+
+    await service.loginWithWechat({
+      code: "dev-1",
+      preferenceTags: ["sports"],
+    } as WechatLoginDto);
+
+    expect(upsert.mock.calls[0][0].update.preferenceSubTags).toEqual([]);
+  });
+
+  it("非类别的细分标签**不产出类目**（不污染画像语义）", async () => {
+    const { service, upsert } = makeService();
+
+    await service.loginWithWechat({
+      code: "dev-1",
+      preferenceSubTags: ["新手包容/友好", "AA制透明"],
+    } as WechatLoginDto);
+
+    const args = upsert.mock.calls[0][0];
+    expect(args.create.preferenceTags).toEqual([]);
+    expect(args.create.preferenceSubTags).toEqual([
+      "新手包容/友好",
+      "AA制透明",
+    ]);
+  });
+
+  it("非法细分标签 → 422 PREFERENCE_SUB_TAG_INVALID（拒绝，不静默丢弃）", async () => {
+    const { service, upsert } = makeService();
+
+    await expect(
+      service.loginWithWechat({
+        code: "dev-1",
+        preferenceSubTags: ["不存在的标签"],
+      } as WechatLoginDto),
+    ).rejects.toThrow(UnprocessableEntityException);
+    expect(upsert).not.toHaveBeenCalled();
   });
 
   it("回访没提交手机号时，update 分支连 phone 都不碰", async () => {

@@ -1,9 +1,23 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import {
+  Injectable,
+  NotFoundException,
+  UnprocessableEntityException,
+} from "@nestjs/common";
+import { Prisma } from "@prisma/client";
 import { divisionByCode } from "../../common/geo/districts";
+import { PREFERENCE_TAGS } from "../../common/constants/preference-tags";
+import {
+  categoriesOfSubTags,
+  isPreferenceSubTag,
+} from "../../common/constants/preference-sub-tags";
 import { PrismaService } from "../../prisma/prisma.service";
 import { ActivityFeedbackRepository } from "../activity-feedback/activity-feedback.repository";
 import { ActivityFeedbackService } from "../activity-feedback/activity-feedback.service";
 import { CreditService } from "../activity-feedback/credit.service";
+import type {
+  PreferencesDto,
+  UpdatePreferencesDto,
+} from "./dto/user-profile.dto";
 
 /**
  * 个人中心与他人档案。
@@ -52,6 +66,7 @@ export class UserService {
       cityCode: user.homeCityCode,
       districtCode: user.homeDistrictCode,
       preferenceTags: user.preferenceTags,
+      preferenceSubTags: user.preferenceSubTags,
     };
   }
 
@@ -94,6 +109,166 @@ export class UserService {
   /** 我的信用分变动历史（倒序）。 */
   async myCreditRecords(userId: string) {
     return this.credit.recordsOf(userId);
+  }
+
+  /**
+   * 更新「我的偏好标签与常住区域」。
+   *
+   * **只改本人** —— `userId` 从令牌取（控制器传 `@CurrentUser()`），请求体里没有 userId；
+   * 而全局校验管道开了 `forbidNonWhitelisted`，请求体里塞 userId 会直接 422。
+   * 「改不了别人的设置」是**结构上**做不到的，不是靠 if 挡住的。
+   *
+   * **没提交的字段保持原值**（不是清空）：
+   * - `preferenceTags` 不传 → 不动；传 `[]` → **清空**（用户明确表达「都不要了」）；
+   * - 区域编码不传 → 不动。
+   */
+  async updatePreferences(
+    userId: string,
+    dto: UpdatePreferencesDto,
+  ): Promise<PreferencesDto> {
+    // ⚠️ **细分标签优先**：给了 `preferenceSubTags` 就以它为准，
+    // 类目由它推导（`preferenceTags` 被忽略）——
+    // 两份输入各说各话时，账号上会出现「界面显示勾了『剧本杀』，
+    // 但画像里没有 boardgame」这种静默不一致。
+    const subTags = this.validateSubTags(dto.preferenceSubTags);
+    const preferenceTags =
+      subTags !== undefined
+        ? categoriesOfSubTags(subTags)
+        : this.validatePreferenceTags(dto.preferenceTags);
+    const region = this.resolveRegionUpdate(dto);
+
+    let user;
+    try {
+      user = await this.prisma.user.update({
+        where: { id: userId },
+        data: {
+          // ⚠️ 「没提交」与「提交了空」要分得开：
+          // 给了细分标签 → 两份都写（类目由它推导）；
+          // 只给了类目（老客户端）→ 细分标签**清空**（否则两者不一致，界面回显会撒谎）；
+          // 都没给 → 不动。
+          ...(dto.preferenceSubTags !== undefined
+            ? { preferenceTags, preferenceSubTags: subTags ?? [] }
+            : dto.preferenceTags !== undefined
+              ? { preferenceTags, preferenceSubTags: [] }
+              : {}),
+          ...region,
+        },
+      });
+    } catch (error) {
+      // 令牌有效但用户没了 —— 极少见，但不该变成 500
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2025"
+      ) {
+        throw new NotFoundException({
+          code: "USER_NOT_FOUND",
+          message: "用户不存在",
+        });
+      }
+      throw error;
+    }
+
+    return {
+      preferenceTags: user.preferenceTags,
+      preferenceSubTags: user.preferenceSubTags,
+      city: user.city,
+      district: user.homeDistrictCode
+        ? (divisionByCode(user.homeDistrictCode)?.name ?? null)
+        : null,
+      cityCode: user.homeCityCode,
+      districtCode: user.homeDistrictCode,
+    };
+  }
+
+  /**
+   * 偏好标签校验 —— 只接受共享契约约定的有限集合。
+   *
+   * **拒绝而不是静默丢弃**：用户明确勾选的东西被丢掉会让人以为选上了
+   * （对比意图提取 —— 那里的输入是 AI 猜的，才适合丢弃 + 告警）。
+   */
+  private validatePreferenceTags(tags: string[] | undefined): string[] {
+    if (!tags) return [];
+    const allowed = new Set<string>(PREFERENCE_TAGS);
+    for (const tag of tags) {
+      if (!allowed.has(tag)) {
+        throw new UnprocessableEntityException({
+          code: "PREFERENCE_TAG_INVALID",
+          message: `偏好标签不合法：${tag}`,
+        });
+      }
+    }
+    return [...new Set(tags)];
+  }
+
+  /**
+   * 偏好**细分标签**校验 —— 只接受约定的 13 个（C01 设计稿那批）。
+   *
+   * **拒绝而不是静默丢弃**：用户明确勾选的东西被丢掉会让人以为选上了。
+   */
+  private validateSubTags(subTags: string[] | undefined): string[] | undefined {
+    if (subTags === undefined) return undefined;
+    for (const tag of subTags) {
+      if (!isPreferenceSubTag(tag)) {
+        throw new UnprocessableEntityException({
+          code: "PREFERENCE_SUB_TAG_INVALID",
+          message: `偏好细分标签不合法：${tag}`,
+        });
+      }
+    }
+    return [...new Set(subTags)];
+  }
+
+  /**
+   * 常住区域解析 —— 编码必须在行政区划字典里。
+   *
+   * **只写提交的字段**：没提交区域就不动区域（不提交 ≠ 清空）。
+   * 提交了区域 → 连同它所属的城市一起写（区域能推出城市）。
+   * 只提交城市 → 只写城市，区域保持原值。
+   */
+  private resolveRegionUpdate(dto: UpdatePreferencesDto): {
+    homeCityCode?: string;
+    homeDistrictCode?: string;
+    city?: string | null;
+  } {
+    if (dto.homeDistrictCode !== undefined) {
+      const district = divisionByCode(dto.homeDistrictCode);
+      if (!district) {
+        throw new UnprocessableEntityException({
+          code: "VALIDATION_ERROR",
+          message: "常住区域无法识别",
+        });
+      }
+      const cityCode = district.cityCode ?? district.code;
+      if (dto.homeCityCode !== undefined && dto.homeCityCode !== cityCode) {
+        throw new UnprocessableEntityException({
+          code: "VALIDATION_ERROR",
+          message: "常住区域不属于所选城市",
+        });
+      }
+      return {
+        homeDistrictCode: district.code,
+        homeCityCode: cityCode,
+        city: divisionByCode(cityCode)?.name ?? null,
+      };
+    }
+
+    if (dto.homeCityCode !== undefined) {
+      const division = divisionByCode(dto.homeCityCode);
+      if (!division) {
+        throw new UnprocessableEntityException({
+          code: "VALIDATION_ERROR",
+          message: "常住城市无法识别",
+        });
+      }
+      // 提交的是区时归到它所属的城市（常住城市存的是城市，不是区）
+      const cityCode = division.cityCode ?? division.code;
+      return {
+        homeCityCode: cityCode,
+        city: divisionByCode(cityCode)?.name ?? null,
+      };
+    }
+
+    return {};
   }
 }
 

@@ -18,6 +18,9 @@ export function toUser(row: UserRow): User {
     status: row.status.toLowerCase() as User["status"],
     roles: row.roles as User["roles"],
     preferenceTags: row.preferenceTags as User["preferenceTags"],
+    // ⚠️ 细分标签 = 用户**真正勾的那几个**（回显用）。
+    // 只存类目的话，界面只能「按类目反推」→ 点了 1 个会摊成 4 个都选中。
+    preferenceSubTags: row.preferenceSubTags,
     city: row.city,
     district: row.homeDistrictCode
       ? (divisionByCode(row.homeDistrictCode)?.name ?? null)

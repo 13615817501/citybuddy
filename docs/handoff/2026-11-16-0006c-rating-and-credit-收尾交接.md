@@ -8,8 +8,8 @@
 本地 feature 分支已删，远程 `origin/feat/0006c-rating-and-credit` **保留作开发留痕**
 （含合并前的 8 个细粒度提交）。归档目录：
 `openspec/changes/archive/2026-11-16-0006c-rating-and-credit/`（含 `qa-report.md`）。
-**下一步第一件事**：开分支 `feat/0008a-c-auth-and-discovery` → 读 `docs/plan/roadmap.md`
-模块总表第 8 行（C 端入口与 AI 找局；`0006b` 团长联系方式排在 W4）。
+**下一步第一件事**：开分支 `feat/0008a-1-c-base-and-auth` → 读 `docs/plan/roadmap.md`
+模块总表第 8 行（`0008b` 团长联系方式排在 W4）。
 
 ## 1. 执行顺序
 
@@ -89,3 +89,20 @@
 - 任务清单：`tasks.md`（第 1–11 组全部勾完；第 8 组「变动历史」**没有顺延**，一并做掉了）
 - 归档前自测：`openspec/changes/archive/2026-11-16-0006c-rating-and-credit/qa-report.md`
   （34 条 Scenario 全覆盖 + 6 条 Action Item，全 P2/P3）
+
+---
+
+## 补记（2026-11-16，拆分之后）
+
+**下一模块 `0008a` 已拆分为两个 change，优先做 `0008a-1`**：
+
+- **`0008a-1-c-base-and-auth`** —— C 端底座与授权登录（设计稿 C01）：
+  后端补 `GET /geo/districts`（区划字典只有后端这一份）、
+  修 `AuthService` **回访登录静默丢弃偏好与常住区**的 Bug、
+  新增 `PUT /users/me/preferences`；前端铺底座（依赖 / 请求层 / 页面注册 / `envDir`）
+  并实现 C01 授权登录页。
+- **`0008a-2-c-discovery`** —— C 端 AI 找局页（设计稿 C03）：
+  意图胶囊、结果卡片、降级态、空结果引导。
+
+拆分原因：原方案实测 ≈ 4.1 人日，超「单模块 ≤ 2.5 天」的上限。
+**「能选常住区」这条验收口径落在 `0008a-1`**；「找局页出活动与理由」落在 `0008a-2`。
