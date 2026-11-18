@@ -198,6 +198,7 @@ const matchScore = computed(() => props.item.matchScore ?? 0);
 
 .card__score-text {
   font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
   font-weight: 600;
   color: var(--cb-on-primary);
 }
@@ -264,6 +265,7 @@ const matchScore = computed(() => props.item.matchScore ?? 0);
 
 .media-pill__text {
   font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
   font-weight: 600;
   color: var(--cb-on-surface);
 }
@@ -282,6 +284,7 @@ const matchScore = computed(() => props.item.matchScore ?? 0);
 
 .card__title {
   font-size: var(--cb-font-headline-sm);
+  line-height: var(--cb-lh-headline-sm);
   font-weight: 600;
   color: var(--cb-on-surface);
   overflow: hidden;
@@ -302,6 +305,7 @@ const matchScore = computed(() => props.item.matchScore ?? 0);
 
 .card__time-text {
   font-size: var(--cb-font-body-sm);
+  line-height: var(--cb-lh-body-sm);
   color: var(--cb-on-surface-variant);
 }
 
@@ -328,13 +332,14 @@ const matchScore = computed(() => props.item.matchScore ?? 0);
 
 .reason__title {
   font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
   font-weight: 700;
   color: var(--cb-secondary);
 }
 
 .reason__text {
   font-size: var(--cb-font-body-sm);
-  line-height: 22rpx;
+  line-height: var(--cb-lh-body-sm);
   color: var(--cb-on-surface-variant);
 }
 
@@ -357,6 +362,7 @@ const matchScore = computed(() => props.item.matchScore ?? 0);
 
 .host__initial {
   font-size: var(--cb-font-label-lg);
+  line-height: var(--cb-lh-label-lg);
   font-weight: 700;
   color: var(--cb-on-surface-variant);
 }
@@ -368,12 +374,14 @@ const matchScore = computed(() => props.item.matchScore ?? 0);
 
 .host__name {
   font-size: var(--cb-font-label-md);
+  line-height: var(--cb-lh-label-md);
   font-weight: 600;
   color: var(--cb-on-surface);
 }
 
 .host__credit {
   font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
   color: var(--cb-on-surface-variant);
 }
 
@@ -394,11 +402,13 @@ const matchScore = computed(() => props.item.matchScore ?? 0);
 
 .seats__count {
   font-size: var(--cb-font-label-md);
+  line-height: var(--cb-lh-label-md);
   color: var(--cb-on-surface);
 }
 
 .seats__left {
   font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
   color: var(--cb-on-surface-variant);
 }
 

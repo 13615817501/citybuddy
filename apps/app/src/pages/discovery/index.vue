@@ -500,6 +500,7 @@ function toast(title: string) {
 
 .topbar__title {
   font-size: var(--cb-font-headline-sm);
+  line-height: var(--cb-lh-headline-sm);
   font-weight: 700;
   color: var(--cb-on-surface);
 }
@@ -568,12 +569,14 @@ function toast(title: string) {
 
 .intro__title {
   font-size: var(--cb-font-headline-md);
+  line-height: var(--cb-lh-headline-md);
   font-weight: 600;
   color: var(--cb-on-surface);
 }
 
 .intro__sub {
   font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
   color: var(--cb-on-surface-variant);
 }
 
@@ -614,6 +617,7 @@ function toast(title: string) {
 
 .composer__status-text {
   font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
   font-weight: 600;
   color: var(--cb-on-surface-variant);
 }
@@ -632,6 +636,7 @@ function toast(title: string) {
 
 .composer__reset-text {
   font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
   color: var(--cb-on-surface-variant);
 }
 
@@ -647,7 +652,7 @@ function toast(title: string) {
   height: 160rpx;
   min-height: 160rpx;
   font-size: var(--cb-font-body-md);
-  line-height: 30rpx;
+  line-height: var(--cb-lh-body-md);
   color: var(--cb-on-surface);
   background: transparent;
 }
@@ -682,6 +687,7 @@ function toast(title: string) {
 
 .cta__text {
   font-size: var(--cb-font-label-lg);
+  line-height: var(--cb-lh-label-lg);
   font-weight: 600;
   color: var(--cb-on-primary);
 }
@@ -707,6 +713,7 @@ function toast(title: string) {
 
 .quick__title {
   font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
   color: var(--cb-on-surface-variant);
 }
 
@@ -732,6 +739,7 @@ function toast(title: string) {
 
 .quick__chip-text {
   font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
   font-weight: 600;
   color: var(--cb-on-surface);
 }
@@ -761,6 +769,7 @@ function toast(title: string) {
 
 .intent__title {
   font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
   font-weight: 700;
   color: var(--cb-primary);
 }
@@ -783,6 +792,7 @@ function toast(title: string) {
 
 .intent__tag-text {
   font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
   color: var(--cb-on-surface);
 }
 
@@ -799,7 +809,7 @@ function toast(title: string) {
 
 .notice__text {
   font-size: var(--cb-font-body-sm);
-  line-height: 22rpx;
+  line-height: var(--cb-lh-body-sm);
   color: var(--cb-on-surface-variant);
 }
 
@@ -818,6 +828,7 @@ function toast(title: string) {
 
 .state__text {
   font-size: var(--cb-font-body-md);
+  line-height: var(--cb-lh-body-md);
   color: var(--cb-on-surface-variant);
   text-align: center;
 }
@@ -866,6 +877,7 @@ function toast(title: string) {
 
 .results__title {
   font-size: var(--cb-font-headline-sm);
+  line-height: var(--cb-lh-headline-sm);
   font-weight: 600;
   color: var(--cb-on-surface);
 }
@@ -876,6 +888,7 @@ function toast(title: string) {
   border-radius: 999rpx;
   background: var(--cb-secondary-fixed);
   font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
   font-weight: 600;
   color: var(--cb-on-secondary-fixed);
 }
@@ -883,6 +896,7 @@ function toast(title: string) {
 .results__elapsed {
   flex-shrink: 0;
   font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
   color: var(--cb-on-surface-variant);
 }
 
@@ -905,12 +919,14 @@ function toast(title: string) {
   flex: 1;
   min-width: 0;
   font-size: var(--cb-font-body-sm);
+  line-height: var(--cb-lh-body-sm);
   color: var(--cb-on-surface-variant);
 }
 
 .filter-tip__action {
   flex-shrink: 0;
   font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
   font-weight: 600;
   color: var(--cb-primary);
 }
@@ -948,13 +964,14 @@ function toast(title: string) {
 
 .create__title {
   font-size: var(--cb-font-headline-sm);
+  line-height: var(--cb-lh-headline-sm);
   font-weight: 600;
   color: var(--cb-on-surface);
 }
 
 .create__sub {
   font-size: var(--cb-font-body-sm);
-  line-height: 22rpx;
+  line-height: var(--cb-lh-body-sm);
   color: var(--cb-on-surface-variant);
   text-align: center;
 }
@@ -979,6 +996,7 @@ function toast(title: string) {
 
 .create__btn-text {
   font-size: var(--cb-font-label-lg);
+  line-height: var(--cb-lh-label-lg);
   font-weight: 600;
   color: var(--cb-primary);
 }

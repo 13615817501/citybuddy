@@ -48,6 +48,10 @@
  *   ① 选中态**不加任何额外内容**（原来那个 ✓ 图标就是元凶 —— 它让内容宽度变了）；
  *   ② `min-height` 固定，padding 固定；
  *   ③ 选中态只改**颜色**（渐变底 + 白字），不改尺寸。
+ *
+ * ⚠️ **行高用设计稿的 token**（`label-md` = 12px / **16px** = 31rpx）——
+ * 之前写的是 20rpx，**比字号还小** → 标签被压扁了（设计稿是
+ * `py-1.5` + 16px 行高 ≈ 28px 高）。
  */
 .cb-chip {
   display: inline-flex;
@@ -60,7 +64,7 @@
   max-width: 100%;
   border-radius: var(--cb-radius-full);
   font-size: var(--cb-font-label-md);
-  line-height: 20rpx;
+  line-height: var(--cb-lh-label-md);
   font-weight: 600;
   /* 未选中：浅灰底 + 深色字 */
   background-color: var(--cb-surface-container);

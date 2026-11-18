@@ -41,7 +41,7 @@ src/
 ├─ static/icons/       图标资源（**从设计稿提取 / 生成的 SVG**，见下）
 ├─ static/placeholders/ 占位图（活动封面图没有时用的默认图）
 ├─ styles/
-│  ├─ tokens.scss      设计 token（色板 / 圆角 / 字号 / 间距）
+│  ├─ tokens.scss      设计 token（色板 / 圆角 / 字号 / **行高** / 间距）
 │  └─ common.scss      原子样式（玻璃面 / 渐变 / 胶囊标签）
 └─ pages/
    ├─ index/index.vue     入口（只做重定向：已登录 → 找局页；未登录 → 授权页）
@@ -139,6 +139,10 @@ pnpm --filter @citybuddy/app dev:h5
     落到 `static/placeholders/` 里的占位图 ——
     **不能留白**（看着像没渲染）、**不能是灰底**、**更不能是破图图标**
     （微信小程序端根本没有那个图标，只有一个空框）。
+15. ⚠️ **字号与行高成对**：设计稿的 Tailwind `fontSize` 每项都是
+    `[字号, { lineHeight }]` —— 行高是**排版的一部分**，用 `tokens.scss` 的
+    `--cb-lh-*`（如 `body-sm` = 12px/16px = 23rpx/31rpx）。
+    **行高小于字号**会让两行字挤在一起（用户验收时踩过）。
 
 ## 端到端
 

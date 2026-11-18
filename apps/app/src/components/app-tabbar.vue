@@ -118,6 +118,7 @@ const currentKey = computed(() => props.current);
 
 .tabbar__label {
   font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
   color: var(--cb-on-surface-variant);
 }
 </style>

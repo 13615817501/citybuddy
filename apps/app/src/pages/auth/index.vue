@@ -578,6 +578,7 @@ function messageOf(error: unknown): string {
 
 .topbar__title {
   font-size: var(--cb-font-headline-sm);
+  line-height: var(--cb-lh-headline-sm);
   font-weight: 700;
   color: var(--cb-on-surface);
 }
@@ -771,13 +772,14 @@ function messageOf(error: unknown): string {
 
 .hero__badge-text {
   font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
   font-weight: 600;
   color: var(--cb-primary);
 }
 
 .hero__title {
   font-size: var(--cb-font-headline-md);
-  line-height: 54rpx;
+  line-height: var(--cb-lh-headline-md);
   font-weight: 800;
   letter-spacing: -0.02em;
   color: var(--cb-on-surface);
@@ -788,7 +790,7 @@ function messageOf(error: unknown): string {
   margin-top: 12rpx;
   max-width: 540rpx;
   font-size: var(--cb-font-body-sm);
-  line-height: 38rpx;
+  line-height: var(--cb-lh-body-sm);
   color: var(--cb-on-surface-variant);
   text-align: center;
 }
@@ -830,18 +832,21 @@ function messageOf(error: unknown): string {
 
 .card__title {
   font-size: var(--cb-font-label-lg);
+  line-height: var(--cb-lh-label-lg);
   font-weight: 700;
   color: var(--cb-on-surface);
 }
 
 .card__sub {
   font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
   color: var(--cb-on-surface-variant);
   margin-top: 4rpx;
 }
 
 .card__count {
   font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
   font-weight: 600;
   color: var(--cb-primary);
   padding: 4rpx 16rpx;
@@ -872,6 +877,7 @@ function messageOf(error: unknown): string {
 
 .group__title {
   font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
   font-weight: 600;
   color: var(--cb-on-surface-variant);
 }
@@ -903,6 +909,7 @@ function messageOf(error: unknown): string {
 
 .cta__text {
   font-size: var(--cb-font-label-lg);
+  line-height: var(--cb-lh-label-lg);
   font-weight: 700;
   color: var(--cb-on-primary);
 }
@@ -929,6 +936,7 @@ function messageOf(error: unknown): string {
 
 .ghost__text {
   font-size: var(--cb-font-label-lg);
+  line-height: var(--cb-lh-label-lg);
   color: #999999;
   transition: opacity 0.12s ease;
 }
@@ -955,6 +963,7 @@ function messageOf(error: unknown): string {
 .error__text {
   flex: 1;
   font-size: var(--cb-font-body-sm);
+  line-height: var(--cb-lh-body-sm);
   color: var(--cb-error);
 }
 
@@ -990,7 +999,7 @@ function messageOf(error: unknown): string {
 .agreement__text {
   flex: 1;
   font-size: var(--cb-font-label-sm);
-  line-height: 28rpx;
+  line-height: var(--cb-lh-label-sm);
   color: var(--cb-outline);
 }
 
@@ -1033,12 +1042,14 @@ function messageOf(error: unknown): string {
 
 .trust__title {
   font-size: var(--cb-font-label-md);
+  line-height: var(--cb-lh-label-md);
   font-weight: 600;
   color: var(--cb-on-surface);
 }
 
 .trust__sub {
   font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
   color: var(--cb-on-surface-variant);
   margin-top: 2rpx;
   overflow: hidden;
