@@ -285,10 +285,11 @@ test("卡片封面：字段为空与图片加载失败都落到占位图，不�
   );
   expect(covers.length, "卡片渲染了封面区").toBeGreaterThan(0);
   for (const cover of covers) {
-    // 占满卡片宽度、高度在 160~200rpx 换算出来的区间里（390 视口下 1rpx ≈ 0.52px）
+    // 占满卡片宽度；高度严格还原设计稿 C03 的 `h-36` = 144px = 277rpx
+    // （390 视口下 1rpx ≈ 0.52px → 277rpx ≈ 144px）
     expect(cover.w, "封面图占满卡片宽度").toBeGreaterThan(300);
-    expect(cover.h, "封面图高度在 160rpx~200rpx 之间").toBeGreaterThan(80);
-    expect(cover.h, "封面图高度在 160rpx~200rpx 之间").toBeLessThan(110);
+    expect(cover.h, "封面图高度 = 277rpx（设计稿 h-36）").toBeGreaterThan(135);
+    expect(cover.h, "封面图高度 = 277rpx（设计稿 h-36）").toBeLessThan(152);
     expect(cover.src, "封面区必须有图（不能是空 div）").not.toBe("");
     expect(cover.broken, "不能出现破图（加载失败也要落到占位图）").toBe(false);
     expect(cover.src, "失败时落到占位图").toContain("activity-cover");

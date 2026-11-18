@@ -204,14 +204,15 @@ const matchScore = computed(() => props.item.matchScore ?? 0);
 
 /* 封面
  *
- * ⚠️ **高度按需求定在 200rpx**（设计稿 C03 是 `h-36` = 144px = 277rpx，
- * 这里取的是更紧凑的值 —— 卡片一屏能多露一张）。
- * 改回设计稿只要把这个数改成 277rpx。
+ * ⚠️ **高度严格还原设计稿**：C03 的卡片封面是 `h-36` = 144px = **277rpx**
+ * （750rpx = 屏幕宽 → 1px ≈ 1.923rpx）。
+ * 用户 2026-11-18 拍板「严格还原设计稿」——
+ * 别为了「一屏多露一张」把它改小（那是拿设计换便利）。
  */
 .card__media {
   position: relative;
   width: 100%;
-  height: 200rpx;
+  height: 277rpx;
   overflow: hidden;
   /* 顶部圆角（卡片自身有 overflow:hidden，这里再显式给一份，双保险） */
   border-radius: var(--cb-radius-lg) var(--cb-radius-lg) 0 0;
