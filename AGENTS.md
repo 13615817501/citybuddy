@@ -43,6 +43,9 @@
 1. **先读后写**：改任何文件前先 Read，禁止凭记忆编辑。
 2. **契约先行**：跨端改动先改 `packages/shared` 的 Zod schema，再改实现；改动涉及契约时，先跑 `pnpm codegen` 再改前端调用方。
 3. **小步提交**：一个 change 一个分支，提交信息遵循 [`harness/conventions/git.md`](harness/conventions/git.md)。
+   ⚠️ **每个新 change 的第一个动作是 `git checkout -b feat/<change-id>-<短描述>`**，
+   **绝不复用上一个模块的分支**（否则 diff 与提交历史会串到两个 change 里，squash 合并时分不清归属）。
+   合并前自检：`git branch --show-current` + `git log --oneline main..HEAD`。
 4. **改配置要同步改文档**：改动部署配置（compose / .env / Dockerfile / CI / schema / 接口）时，同一提交内更新描述它的文档，见 [`harness/conventions/config-docs-sync.md`](harness/conventions/config-docs-sync.md)。
 5. **验证必须真实执行**：跑测试要贴真实输出，不得声称"应该能过"。
 6. **Explore 优先**：改代码前先用 Explore 代理做一次广度搜索，再动手。

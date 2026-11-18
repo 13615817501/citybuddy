@@ -2,6 +2,17 @@
   "$comment": "钩子定义（源）。注册在 .claude/settings.json。",
   "version": 1,
   "hooks": {
+    "GitPreCommit": [
+      {
+        "script": "guard-git-branch.mjs",
+        "purpose": "分支必须对得上正在做的 OpenSpec change —— 拦住「复用上一个模块的分支」。",
+        "runner": "**不是 Claude Code 钩子** —— 由 `.husky/pre-commit` 调用（git 提交时触发）",
+        "exitCodes": {
+          "0": "放行",
+          "2": "阻断并把 stderr 回传给开发者"
+        }
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "Edit|Write|MultiEdit",

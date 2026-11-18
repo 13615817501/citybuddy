@@ -1,3 +1,9 @@
 #!/usr/bin/env sh
 # pre-commit —— 由 lint-staged 驱动
+#
+# ⚠️ **先跑分支守卫**：分支与正在做的 change 对不上时**先拦住**，
+# 别让错误的归属混进提交历史（规范见 harness/conventions/git.md 的
+# 「每个新 change 必须先切分支」）。
+node .claude/hooks/guard-git-branch.mjs || exit $?
+
 pnpm exec lint-staged

@@ -31,7 +31,7 @@
     "icons:extract": "node scripts/extract-design-icons.mjs",
     "icons:generate": "node scripts/generate-design-icons.mjs",
     "plan": "node scripts/plan-status.mjs",
-    "test:hooks": "node .claude/hooks/guard-boundaries.test.mjs && node .claude/hooks/format-check.test.mjs",
+    "test:hooks": "node .claude/hooks/guard-boundaries.test.mjs && node .claude/hooks/format-check.test.mjs && node .claude/hooks/guard-git-branch.test.mjs",
     "prepare": "husky"
   },
   "devDependencies": {
