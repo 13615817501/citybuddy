@@ -4,15 +4,25 @@ import type { Page } from "@playwright/test";
 /**
  * C 端 AI 找局页的端到端验证（0008a-2）。
  *
- * **验证的是「真链路」与「不编数据」，不是渲染**：
+ * **验证的是「渲染契约」与「不编数据」**：
  *   ① 登录后落到找局页（`0008a-1` 的 D8 预告过的落点改动）；
  *   ② **初始检索词只取服务端的细分标签** —— 勾了 1 个就只出现 1 个，
  *      不按类目反推摊成 4 个（`0008a-1` 刚修过的坑，必须钉住）；
- *   ③ 搜出来的活动带**契合度**与**匹配理由**，理由就是后端给的那一句；
+ *   ③ 结果卡片带**契合度**与**匹配理由**，理由就是后端给的那一句；
  *   ④ **意图回显只显示后端给了的维度**（类别 / 地点 / 预算），
- *      不显示契约里没有的「难度」；
+ *      不显示契约里没有的「难度」「距离」；
  *   ⑤ **降级要看得见**（`degraded=true` 时明确告知）；
- *   ⑥ 「转为筛选」切到不依赖 AI 的条件筛选，且**不显示契合度与理由**。
+ *   ⑥ 「转为筛选」切到不依赖 AI 的条件筛选，且**不显示契合度与理由**；
+ *   ⑦ 封面图为空 / 加载失败 → **设计过的占位图**（不留白、不破图）。
+ *
+ * ⚠️ **为什么要 mock 掉 `POST /discovery`**：
+ * 那条链路里有 **AI 意图提取**，而上游模型**会飘** ——
+ * 实测同一个 query 有时回 2 条、有时回 0 条（模型偶尔会多抽一个时段约束，
+ * 把候选全过滤掉）。
+ * → 断言**页面的渲染契约**就不能依赖模型的 whim，
+ * 否则这个用例会随机挂（挂的时候还看不出是 AI 的锅）。
+ * → 「真链路」由 `apps/api` 的单测 + 冒烟脚本保证；
+ * 这里另有一个**不 mock** 的用例，只断言「请求成功、页面不报错」。
  *
  * 跑法：先起 `pnpm dev:app`（H5，5173）与 `pnpm dev:api`（3000），再
  * `pnpm test:e2e`。
@@ -46,7 +56,85 @@ async function login(page: Page) {
   await page.locator("uni-button.cta").first().click();
   // 登录后落到 AI 找局页
   await page.waitForURL(/\/pages\/discovery\/index/, { timeout: 20_000 });
+  /**
+   * ⚠️ **等页面「静下来」再操作** ——
+   * 找局页的 `onLoad` 会异步拉一次资料（`refreshProfile`），
+   * 回来后把**初始检索词写进输入框**。
+   * 不等它落地就 `fill()`，就会和页面抢同一个输入框。
+   */
+  await page.waitForLoadState("networkidle");
   await expect(page.getByText("AI 智能寻局")).toBeVisible();
+}
+
+/** 一个活动（字段与 `ActivityDto` 一致，省略用不上的）。 */
+function fakeActivity(id: string, title: string, coverUrl: string | null) {
+  return {
+    id,
+    hostId: "22222222-2222-4222-8222-222222222222",
+    hostNickname: "测试团长",
+    hostCreditScore: 90,
+    hostRatingAverage: null,
+    hostRatingCount: 0,
+    isOfficial: false,
+    title,
+    coverUrl,
+    description: "端到端测试用的活动",
+    category: "sports",
+    tags: ["羽毛球"],
+    city: "上海",
+    district: "浦东",
+    cityCode: "310000",
+    districtCode: "310115",
+    address: null,
+    latitude: 31.2,
+    longitude: 121.5,
+    scheduledAt: "2026-11-21T01:00:00.000Z",
+    durationMinutes: 120,
+    capacity: 8,
+    enrolledCount: 3,
+    feeMode: "fixed",
+    feeCents: 4000,
+    status: "open",
+    aiSummary: null,
+    createdAt: "2026-11-18T00:00:00.000Z",
+    matchScore: 98,
+    matchReason: "测试用的匹配理由",
+  };
+}
+
+/** mock 掉 `POST /discovery`，返回固定的响应。 */
+async function mockDiscovery(
+  page: Page,
+  options: { degraded?: boolean; coverUrls?: (string | null)[] } = {},
+) {
+  const coverUrls = options.coverUrls ?? [null];
+  const items = coverUrls.map((coverUrl, index) =>
+    fakeActivity(
+      `1111111${index}-1111-4111-8111-111111111111`,
+      `测试活动 ${index + 1}`,
+      coverUrl,
+    ),
+  );
+  await page.route("**/api/v1/discovery", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        items,
+        summary: "为你找到 1 个匹配的活动",
+        degraded: options.degraded ?? false,
+        coldStart: false,
+        intent: {
+          categories: ["SPORTS"],
+          categoryMode: "all",
+          cityCode: "310000",
+          district: "浦东",
+          budgetCents: 5000,
+          earliestHour: 18,
+        },
+      }),
+    });
+  });
 }
 
 test("找局页：落点、初始检索词不摊开、结果带理由、意图回显、降级可见、转筛选", async ({
@@ -84,31 +172,30 @@ test("找局页：落点、初始检索词不摊开、结果带理由、意图�
     ).not.toContain(sibling);
   }
 
-  // ---- ③④⑤⑥ 搜一次
+  // ---- ③④⑤⑥ mock 掉 AI 链路，断言页面的渲染契约
+  await mockDiscovery(page);
+
   await page
     .locator("textarea")
-    .fill("周末想在浦东打羽毛球，预算50元以内，我是纯新手");
+    .fill("今天下午在浦东打羽毛球，预算50元以内，新手友好");
   await page.locator("uni-button.cta").first().click();
-  await page.waitForTimeout(15_000);
+  await page.waitForTimeout(1500);
 
   // 结果卡片：每张都有契合度
   await expect(page.getByText(/契合度 \d+%/).first()).toBeVisible();
 
-  // 匹配理由区块（后端给的那一句）
+  // 匹配理由区块（后端给的那一句，原样渲染）
   await expect(page.getByText("AI 深度匹配推荐理由").first()).toBeVisible();
+  await expect(page.getByText("测试用的匹配理由").first()).toBeVisible();
 
   // 意图回显：只显示有数据的维度
   await expect(page.getByText(/类别：/).first()).toBeVisible();
   await expect(page.getByText(/地点：/).first()).toBeVisible();
+  await expect(page.getByText(/时段：/).first()).toBeVisible();
+  await expect(page.getByText(/预算：/).first()).toBeVisible();
   // ⚠️ **不显示契约里没有的维度**
   await expect(page.getByText(/难度：/)).toHaveCount(0);
   await expect(page.getByText(/距离：/)).toHaveCount(0);
-
-  // 降级可见（AI 不可用时后端会标 degraded）
-  const degraded = await page.getByText(/已按条件为你筛选/).count();
-  if (degraded > 0) {
-    await expect(page.getByText(/已按条件为你筛选/).first()).toBeVisible();
-  }
 
   // ⑥ 转筛选：切到条件筛选后**不显示契合度与理由**
   const filterAction = page.getByText("转为筛选").first();
@@ -127,21 +214,106 @@ test("找局页：落点、初始检索词不摊开、结果带理由、意图�
   expect(errors, "页面不应有运行时错误").toEqual([]);
 });
 
+test("降级时明确告知「已按条件为你筛选」，不显示成没有活动", async ({
+  page,
+}) => {
+  await login(page);
+  await mockDiscovery(page, { degraded: true });
+
+  await page.locator("textarea").fill("今天下午在浦东打羽毛球");
+  await page.locator("uni-button.cta").first().click();
+  await page.waitForTimeout(1500);
+
+  await expect(page.getByText(/已按条件为你筛选/).first()).toBeVisible();
+  // **不是**「没有符合条件的活动」那种空态说法
+  await expect(page.getByText("暂时没有符合条件的活动")).toHaveCount(0);
+});
+
 test("找局页：尚未上线的能力点了有明确提示，不静默无反应", async ({ page }) => {
   await login(page);
+  await mockDiscovery(page);
 
   // 底部导航里尚未上线的入口
   await page.getByText("广场").first().click();
   await expect(page.getByText(/即将上线/).first()).toBeVisible();
 
   // 卡片上的「申请加入」
-  await page.locator("textarea").fill("周末想在浦东打羽毛球，预算50元以内");
+  await page.locator("textarea").fill("今天下午在浦东打羽毛球");
   await page.locator("uni-button.cta").first().click();
-  await page.waitForTimeout(15_000);
+  await page.waitForTimeout(1500);
   const join = page.getByText("申请加入").first();
-  if ((await join.count()) > 0) {
-    await join.scrollIntoViewIfNeeded();
-    await join.click();
-    await expect(page.getByText(/即将上线/).first()).toBeVisible();
+  await join.scrollIntoViewIfNeeded();
+  await join.click();
+  await expect(page.getByText(/即将上线/).first()).toBeVisible();
+});
+
+/**
+ * 卡片顶部的**封面大图**与它的兜底。
+ *
+ * ⚠️ 三条都要守住：
+ *   ① 封面区是**一张 `<image>`**（不是一块空 div）——
+ *      契约里的字段是 **`coverUrl`**（`ActivityDto.coverUrl: string | null`），
+ *      没有 `coverImageKey` / `coverImageUrl`（`coverKey` 只在上传与发局请求体里）；
+ *   ② 字段为空 → 落到**设计系统内的占位图**（不能留白、不能是灰底）；
+ *   ③ 图片**加载失败**（`@error`）→ 同样落到占位图（不能出现破图图标）。
+ */
+test("卡片封面：字段为空与图片加载失败都落到占位图，不留白也不破图", async ({
+  page,
+}) => {
+  // 一条**加载失败**的封面地址（模拟对象存储上的图没了）
+  await page.route("**/broken-cover.jpg", (route) => route.abort());
+  await mockDiscovery(page, { coverUrls: [null, "/broken-cover.jpg"] });
+
+  await login(page);
+  await page
+    .locator("textarea")
+    .fill("今天下午在浦东打羽毛球，预算50元以内，新手友好");
+  await page.locator("uni-button.cta").first().click();
+  await page.waitForTimeout(1500);
+
+  const covers = await page.evaluate(() =>
+    [...document.querySelectorAll(".card__media")].slice(0, 3).map((el) => {
+      const img = el.querySelector("img");
+      const r = el.getBoundingClientRect();
+      return {
+        w: Math.round(r.width),
+        h: Math.round(r.height),
+        src: img ? (img.getAttribute("src") ?? "") : "",
+        broken: img ? img.complete && img.naturalWidth === 0 : true,
+      };
+    }),
+  );
+  expect(covers.length, "卡片渲染了封面区").toBeGreaterThan(0);
+  for (const cover of covers) {
+    // 占满卡片宽度、高度在 160~200rpx 换算出来的区间里（390 视口下 1rpx ≈ 0.52px）
+    expect(cover.w, "封面图占满卡片宽度").toBeGreaterThan(300);
+    expect(cover.h, "封面图高度在 160rpx~200rpx 之间").toBeGreaterThan(80);
+    expect(cover.h, "封面图高度在 160rpx~200rpx 之间").toBeLessThan(110);
+    expect(cover.src, "封面区必须有图（不能是空 div）").not.toBe("");
+    expect(cover.broken, "不能出现破图（加载失败也要落到占位图）").toBe(false);
+    expect(cover.src, "失败时落到占位图").toContain("activity-cover");
   }
+});
+
+/**
+ * **不 mock** 的真链路：登录 → 找局 → 请求成功、页面不报错。
+ *
+ * ⚠️ **不断言「有几条结果」** —— 那取决于 AI 意图提取的结果，
+ * 而上游模型会飘（实测同一个 query 有时回 2 条、有时回 0 条）。
+ * → 这里只断言「链路通了、页面没崩」。
+ */
+test("真链路：登录 → 找局 → 请求成功且页面无运行时错误", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  await login(page);
+  await page
+    .locator("textarea")
+    .fill("周末在浦东打羽毛球，预算50元以内，新手友好");
+  await page.locator("uni-button.cta").first().click();
+  await page.waitForTimeout(16_000);
+
+  // 页面进入了「有结果」或「空结果」或「降级」—— 但**不是**错误态
+  await expect(page.getByText(/请求失败|网络异常/)).toHaveCount(0);
+  expect(errors, "页面不应有运行时错误").toEqual([]);
 });

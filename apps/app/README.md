@@ -27,6 +27,7 @@ src/
 ├─ constants/
 │  ├─ preference-groups.ts  偏好分组与映射（**映射表来自 @citybuddy/shared**）
 │  ├─ activity-categories.ts 活动类目的中文名（**前端只有这一份**）
+│  ├─ placeholders.ts        占位图地址（封面图为空/加载失败时用）
 │  └─ icons.ts               图标清单（名字 → `static/icons/` 下的路径）
 ├─ components/
 │  ├─ district-picker.vue   常住区字段（卡片内）
@@ -38,6 +39,7 @@ src/
 │  ├─ discovery-intent.ts   意图回显（**只渲染后端给了的维度**）
 │  └─ discovery-view.ts     卡片文案格式化 + 页面状态判定
 ├─ static/icons/       图标资源（**从设计稿提取 / 生成的 SVG**，见下）
+├─ static/placeholders/ 占位图（活动封面图没有时用的默认图）
 ├─ styles/
 │  ├─ tokens.scss      设计 token（色板 / 圆角 / 字号 / 间距）
 │  └─ common.scss      原子样式（玻璃面 / 渐变 / 胶囊标签）
@@ -133,6 +135,10 @@ pnpm --filter @citybuddy/app dev:h5
 13. ⚠️ **页面上显示的每个数字都要能追溯到后端返回的数据** ——
     后端没给的维度（距离 / 难度 / 履约率 / 成局次数）**一律不显示**，
     不靠前端估算、不靠改契约补（见 design.md D2）。
+14. ⚠️ **图片必须有设计过的兜底**：封面图为空、或图片加载失败（`@error`）时，
+    落到 `static/placeholders/` 里的占位图 ——
+    **不能留白**（看着像没渲染）、**不能是灰底**、**更不能是破图图标**
+    （微信小程序端根本没有那个图标，只有一个空框）。
 
 ## 端到端
 

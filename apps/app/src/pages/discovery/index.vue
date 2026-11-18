@@ -81,8 +81,21 @@ const quickChips = computed(() => {
 
 onLoad(async () => {
   await refreshProfile();
-  // 预填（**不自动搜索** —— 用户得看得见、改得动，再按搜索）
-  query.value = buildInitialQuery(store.profile);
+  /**
+   * 预填（**不自动搜索** —— 用户得看得见、改得动，再按搜索）。
+   *
+   * ⚠️ **别用服务端回显覆盖用户刚做的选择** ——
+   * `refreshProfile()` 是**异步**的，用户可能已经在输入框里写东西了；
+   * 这里一落地就把 `query` 整个换掉 → **用户刚写的字被抹掉**
+   * （界面回到预填的样子，用户以为自己没点上）。
+   *
+   * → 用户动过输入框就不预填。
+   * （同一个坑 `0008a-1` 在偏好页踩过一次 —— `0008a-1` 的 D10.1 与
+   * 「别用服务端回显覆盖用户刚做的选择」都写着这条。）
+   */
+  if (query.value.trim() === "") {
+    query.value = buildInitialQuery(store.profile);
+  }
 });
 
 /**

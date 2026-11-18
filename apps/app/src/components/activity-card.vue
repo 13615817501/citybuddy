@@ -8,9 +8,10 @@
  *   · **匹配理由原样渲染那一句**（后端只给一句，不拆条、不编）
  *   · 团长没有头像字段 → 用**昵称首字**的圆形徽章，不假装是照片
  */
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import { iconUrl } from "@/constants/icons";
 import { categoryLabel } from "@/constants/activity-categories";
+import { ACTIVITY_COVER_PLACEHOLDER } from "@/constants/placeholders";
 import {
   creditLabel,
   formatActivityTime,
@@ -27,6 +28,33 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{ (event: "join", item: DiscoveryItem): void }>();
+
+/**
+ * 封面图地址。
+ *
+ * ⚠️ **字段是 `coverUrl`**（`ActivityDto.coverUrl: string | null`）——
+ * 契约里**没有** `coverImageKey` / `coverImageUrl`；
+ * `coverKey` 只出现在**上传响应**与**发局请求体**里，不是读侧的字段。
+ *
+ * ⚠️ **兜底必须有，而且要好看**：
+ *   · 很多活动**根本没有封面**（`coverUrl` 为 null）；
+ *   · 图片地址也可能**失效**（对象被删、链接过期）→ `@error` 也要兜。
+ * 兜底**不能是一块灰底**（看着像「图没加载出来」），
+ * 更不能留**破图图标**（小程序端没有那个图标，只有一个空框）→
+ * 统一落到一张设计系统内的占位图。
+ */
+const coverSrc = ref(props.item.coverUrl ?? "");
+
+watch(
+  () => props.item.coverUrl,
+  (value) => {
+    coverSrc.value = value ?? "";
+  },
+);
+
+function onCoverError() {
+  coverSrc.value = "";
+}
 
 const categoryText = computed(() => categoryLabel(props.item.category));
 const feeText = computed(() =>
@@ -61,15 +89,22 @@ const matchScore = computed(() => props.item.matchScore ?? 0);
       <text class="card__score-text">契合度 {{ matchScore }}%</text>
     </view>
 
-    <!-- 封面 -->
+    <!-- 封面（设计稿：卡片顶部一张占满宽度的大图） -->
     <view class="card__media">
       <image
-        v-if="item.coverUrl"
+        v-if="coverSrc"
         class="card__cover"
-        :src="item.coverUrl"
+        :src="coverSrc"
+        mode="aspectFill"
+        @error="onCoverError"
+      />
+      <!-- 兜底：设计系统内的占位图（不是灰底、不是破图） -->
+      <image
+        v-else
+        class="card__cover"
+        :src="ACTIVITY_COVER_PLACEHOLDER"
         mode="aspectFill"
       />
-      <view v-else class="card__cover card__cover--empty" />
       <!-- 底部渐变遮罩：让压在上面的胶囊始终可读 -->
       <view class="card__scrim" />
       <view class="card__pills">
@@ -167,31 +202,44 @@ const matchScore = computed(() => props.item.matchScore ?? 0);
   color: var(--cb-on-primary);
 }
 
-/* 封面 */
+/* 封面
+ *
+ * ⚠️ **高度按需求定在 200rpx**（设计稿 C03 是 `h-36` = 144px = 277rpx，
+ * 这里取的是更紧凑的值 —— 卡片一屏能多露一张）。
+ * 改回设计稿只要把这个数改成 277rpx。
+ */
 .card__media {
   position: relative;
   width: 100%;
-  height: 276rpx;
+  height: 200rpx;
   overflow: hidden;
+  /* 顶部圆角（卡片自身有 overflow:hidden，这里再显式给一份，双保险） */
+  border-radius: var(--cb-radius-lg) var(--cb-radius-lg) 0 0;
 }
 
 .card__cover {
   width: 100%;
   height: 100%;
+  display: block;
 }
 
-.card__cover--empty {
-  background: var(--cb-surface-container);
-}
-
-/* 底部渐变遮罩 */
+/* 封面上的渐变遮罩 —— 设计稿：`bg-gradient-to-t from-surface-container-lowest
+   via-transparent to-black/30`
+   → **底部发白**（融进卡片正文，类目与费用胶囊压在上面仍然可读）
+   → **顶部压暗**（给「契合度」胶囊做对比）
+   ⚠️ 方向反了的话，占位图会被压成灰扑扑的一块。 */
 .card__scrim {
   position: absolute;
   left: 0;
   right: 0;
+  top: 0;
   bottom: 0;
-  height: 140rpx;
-  background: linear-gradient(to top, rgba(0, 0, 0, 0.32), rgba(0, 0, 0, 0));
+  background: linear-gradient(
+    to top,
+    rgba(255, 255, 255, 0.94) 0%,
+    rgba(255, 255, 255, 0) 40%,
+    rgba(0, 0, 0, 0.28) 100%
+  );
 }
 
 .card__pills {

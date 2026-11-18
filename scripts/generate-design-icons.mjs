@@ -330,3 +330,65 @@ for (const [name, icon] of Object.entries(ICONS)) {
   console.log(`✓ 生成 ${name} —— ${icon.source}`);
 }
 console.log(`\n共生成 ${count} 个 → apps/app/src/static/icons/`);
+
+/**
+ * 占位图（**不是图标**，是插画）—— 活动封面图没有时用的默认图。
+ *
+ * ⚠️ **为什么必须有一张设计过的占位图**：
+ * 活动封面图来自对象存储，**很多活动根本没有封面**（`coverUrl` 为 null），
+ * 而图片地址也可能失效（对象被删、链接过期）。
+ * → 兜底**不能是一块灰底**（看起来像「图没加载出来」），
+ * 也不能是**浏览器默认的破图图标**（小程序端根本没有那个图标，只有一个空框）。
+ * → 兜底要是一张**看着就是设计的一部分**的图。
+ *
+ * 这张图用设计 token 里的色（`--cb-surface-container-low` → `--cb-primary-fixed`
+ * → `--cb-secondary-fixed`）+ 品牌渐变方块 + 品牌罗盘，
+ * 与 C01 的品牌区同一套语言。
+ *
+ * ⚠️ **尺寸按卡片封面区给**（750×360 ≈ 卡片宽 750rpx × 封面高 200rpx），
+ * 页面用 `mode="aspectFill"` 铺满，比例略有出入也不会变形。
+ */
+const PLACEHOLDER_DIR = resolve(
+  resolve(here, ".."),
+  "apps/app/src/static/placeholders",
+);
+
+/** 品牌罗盘（`explore` 字形，白色实心，**三个子路径**）—— 与品牌角标同一个。 */
+const BRAND_COMPASS =
+  '<path fill="#ffffff" fill-rule="evenodd" d="M12 10.9c-.61 0-1.1.49-1.1 1.1s.49 1.1 1.1 1.1c.61 0 1.1-.49 1.1-1.1s-.49-1.1-1.1-1.1ZM12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2Zm2.19 12.19L6 18l3.81-8.19L18 6l-3.81 8.19Z"/>';
+
+const ACTIVITY_COVER_PLACEHOLDER = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 750 360" width="750" height="360">
+  <defs>
+    <linearGradient id="cbBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f2f3ff"/>
+      <stop offset="0.5" stop-color="#e2dfff"/>
+      <stop offset="1" stop-color="#eaddff"/>
+    </linearGradient>
+    <linearGradient id="cbTile" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#3525cd"/>
+      <stop offset="1" stop-color="#712ae2"/>
+    </linearGradient>
+    <radialGradient id="cbGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#8a4cfc" stop-opacity="0.25"/>
+      <stop offset="1" stop-color="#8a4cfc" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="750" height="360" fill="url(#cbBg)"/>
+  <circle cx="120" cy="40" r="150" fill="url(#cbGlow)"/>
+  <circle cx="650" cy="330" r="160" fill="url(#cbGlow)"/>
+  <g transform="translate(327 132)">
+    <rect width="96" height="96" rx="28" fill="url(#cbTile)"/>
+    <g transform="translate(24 24) scale(2)">${BRAND_COMPASS}</g>
+  </g>
+</svg>
+`;
+
+mkdirSync(PLACEHOLDER_DIR, { recursive: true });
+writeFileSync(
+  resolve(PLACEHOLDER_DIR, "activity-cover.svg"),
+  ACTIVITY_COVER_PLACEHOLDER,
+  "utf8",
+);
+console.log(
+  `✓ 生成 activity-cover.svg —— 活动封面占位图（设计 token 底色 + 品牌方块）→ apps/app/src/static/placeholders/`,
+);
