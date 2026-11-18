@@ -15,15 +15,14 @@ import type {
   UpdatePreferencesRequest,
   WechatLoginRequest,
 } from "@citybuddy/shared";
-import { isPreferenceSubTag } from "@citybuddy/shared";
 import { ApiError, isUnauthorized } from "@/api/client";
 import { authApi } from "@/api/auth";
 import { geoApi } from "@/api/geo";
 import { userApi } from "@/api/user";
 import {
   buildPreferenceGroups,
+  resolveSelectedSubTags,
   toPreferenceTags,
-  toTagLabels,
 } from "@/constants/preference-groups";
 import { iconUrl } from "@/constants/icons";
 import { useUserStore } from "@/stores/user";
@@ -52,7 +51,21 @@ const sheetVisible = ref(false);
 const isLoggedIn = computed(() => Boolean(store.token));
 const selectedCount = computed(() => selected.value.length);
 
+/**
+ * 页面栈里不止这一页 → 顶栏显示**返回箭头**。
+ *
+ * ⚠️ 偏好设置页现在是**从找局页的「设置」按钮进来的**（不再是应用入口），
+ * 没有返回箭头就进去出不来了。
+ * 而未登录时它仍是入口页（页面栈只有它）→ 不显示返回箭头。
+ */
+const canGoBack = ref(false);
+
+function onBack() {
+  uni.navigateBack();
+}
+
 onShow(async () => {
+  canGoBack.value = getCurrentPages().length > 1;
   // ⚠️ **未登录不拉区划** —— 未登录时「常住区域」整块都不显示（`v-if="isLoggedIn"`），
   // 拉了也用不上。
   if (!store.token) {
@@ -111,10 +124,7 @@ async function refreshProfile() {
      * 只有 `preferenceSubTags` 为空时（老数据 / 冷启动）才按类目兜底摊开。
      */
     if (selected.value.length === 0) {
-      selected.value =
-        me.preferenceSubTags.length > 0
-          ? me.preferenceSubTags.filter(isPreferenceSubTag)
-          : toTagLabels(me.preferenceTags);
+      selected.value = resolveSelectedSubTags(me);
     }
     /**
      * ⚠️ **同理：用户已经选过常住区，就别用服务端的值覆盖它** ——
@@ -207,6 +217,19 @@ async function doLogin(code: string) {
     duration: 1500,
   });
   await refreshProfile();
+  /**
+   * ⚠️ **登录成功后落到 AI 找局页**（`0008a-1` 的 design.md D8 预告过这次改动：
+   * 「本 change 独立归档时还没有找局页 → 登录成功后留在 C01 的『已登录』态。
+   * **`0008a-2` 接入后，这里改成跳找局页**」）。
+   *
+   * 用 `redirectTo` 而不是 `navigateTo` —— 找局页是**主页面**，
+   * `redirectTo` 把本页换出页面栈 → 用户按返回键不会退回到登录页。
+   *
+   * 延后一点再跳，是为了让「登录成功」这个提示先出现在屏幕上。
+   */
+  setTimeout(() => {
+    uni.redirectTo({ url: "/pages/discovery/index" });
+  }, 600);
 }
 
 /** 已登录态：保存偏好与常住区。 */
@@ -296,7 +319,11 @@ function messageOf(error: unknown): string {
   <view class="page">
     <!-- 顶部标题栏（设计稿：半透明毛玻璃 + 居中标题） -->
     <view class="topbar">
-      <view class="topbar__side" />
+      <view class="topbar__side">
+        <view v-if="canGoBack" class="topbar__back" @click="onBack">
+          <image class="ic" :src="iconUrl('arrowBack')" mode="aspectFit" />
+        </view>
+      </view>
       <text class="topbar__title">{{
         isLoggedIn ? "偏好设置" : "授权登录"
       }}</text>
@@ -530,6 +557,23 @@ function messageOf(error: unknown): string {
   position: absolute;
   left: var(--cb-space-lg);
   width: 150rpx;
+}
+
+/* 返回箭头（从找局页的「设置」进来时才有） */
+.topbar__back {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.8);
+  box-shadow: 0 2rpx 16rpx rgba(0, 0, 0, 0.04);
+}
+
+.topbar__back .ic {
+  width: 32rpx;
+  height: 32rpx;
 }
 
 .topbar__title {

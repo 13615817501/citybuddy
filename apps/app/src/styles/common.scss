@@ -91,3 +91,12 @@
   filter: blur(123rpx);
   pointer-events: none;
 }
+
+/* 图标（`<image>` 引用落盘的 .svg）
+ *
+ * ⚠️ **图标必须是文件，不能是内联 `<svg>`** —— 微信小程序不支持 `<svg>` 标签。
+ * ⚠️ **不许用 CSS 拼图标**（规范见 harness/conventions/frontend-ui-conventions.md）。
+ */
+.ic {
+  flex-shrink: 0;
+}

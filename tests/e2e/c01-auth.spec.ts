@@ -37,6 +37,21 @@ async function readToken(
   });
 }
 
+/**
+ * 登录成功后落到 **AI 找局页**（`0008a-2` 改的落点），
+ * 偏好设置要从找局页顶栏的「设置」入口进。
+ *
+ * ⚠️ `0008a-1` 时期登录后是直接停在偏好设置页的，
+ * `0008a-1` 的 design.md D8 早就预告过这次改动（"`0008a-2` 接入后，这里改成跳找局页」）。
+ */
+async function gotoPreferences(page: import("@playwright/test").Page) {
+  await page.waitForURL(/\/pages\/discovery\/index/, { timeout: 20_000 });
+  await page.locator(".topbar__action").click();
+  await expect(page.getByText("偏好设置", { exact: true })).toBeVisible({
+    timeout: 15_000,
+  });
+}
+
 test("C 端授权登录：区划分组来自接口、偏好映射走 shared、JWT 带上、回访更新生效", async ({
   page,
 }) => {
@@ -67,11 +82,9 @@ test("C 端授权登录：区划分组来自接口、偏好映射走 shared、JW
   await page.locator(".cb-chip", { hasText: "新手包容/友好" }).first().click();
   await expect(page.getByText("已选 2 项")).toBeVisible();
 
-  // ---- ③ 授权登录
+  // ---- ③ 授权登录（登录后落到 AI 找局页，再从「设置」进偏好设置）
   await page.locator(".cta").click();
-  await expect(page.getByText("偏好设置", { exact: true })).toBeVisible({
-    timeout: 15_000,
-  });
+  await gotoPreferences(page);
 
   // ---- ④ 区划选择（**已登录态才有「常住区域」**）
   await page.locator(".picker__field").click();
@@ -137,9 +150,7 @@ test("C 端授权登录：区划分组来自接口、偏好映射走 shared、JW
   // 旧实现里那个分支不写偏好 → 新值会被静默丢弃
   await page.locator(".cb-chip", { hasText: "徒步骑行" }).first().click();
   await page.locator(".cta").click();
-  await expect(page.getByText("偏好设置", { exact: true })).toBeVisible({
-    timeout: 15_000,
-  });
+  await gotoPreferences(page);
 
   // 再改常住区（已登录态才有常住区域）→ 走 PUT
   const secondDistrict = districts.filter((d) => d.cityCode)[1];
@@ -206,9 +217,7 @@ test("勾 3 个偏好 → 登录 → 刷新 → 仍然正好 3 个，文案一�
   expect(before.sort()).toEqual([...picks].sort());
 
   await page.locator(".cta").click();
-  await expect(page.getByText("偏好设置", { exact: true })).toBeVisible({
-    timeout: 15_000,
-  });
+  await gotoPreferences(page);
 
   // **刷新**（回到冷启动：本地没有草稿，只能靠账号上的值回显）
   await page.reload();
@@ -368,14 +377,20 @@ test("页面没有横向溢出（两种状态 + 弹层打开时）", async ({ pa
   );
   expect(m.bodyScrollWidth).toBeLessThanOrEqual(m.clientWidth);
 
-  // 登录后（多了常住区域卡片）
-  await page.locator(".cta").click();
-  await expect(page.getByText("偏好设置", { exact: true })).toBeVisible({
-    timeout: 15_000,
-  });
+  // 登录后落到 AI 找局页（多了结果卡片与底部导航）
+  await page.locator("uni-button.cta").first().click();
+  await page.waitForURL(/\/pages\/discovery\/index/, { timeout: 20_000 });
   await page.waitForTimeout(800);
   m = await overflow();
   expect(m.scrollWidth, "已登录态不允许横向溢出").toBeLessThanOrEqual(
+    m.clientWidth,
+  );
+
+  // 偏好设置页（多了常住区域卡片）
+  await gotoPreferences(page);
+  await page.waitForTimeout(800);
+  m = await overflow();
+  expect(m.scrollWidth, "偏好设置页不允许横向溢出").toBeLessThanOrEqual(
     m.clientWidth,
   );
 
@@ -386,4 +401,34 @@ test("页面没有横向溢出（两种状态 + 弹层打开时）", async ({ pa
   expect(m.scrollWidth, "弹层打开时不允许横向溢出").toBeLessThanOrEqual(
     m.clientWidth,
   );
+});
+
+/**
+ * 区划列表加载失败 → **明确说明**且**不允许提交常住区域**。
+ *
+ * ⚠️ 失败与空必须分开：把「拉不到」显示成「暂无可选区域」是骗用户
+ * （`0008a-1` 的 D8 已经立过这条规矩）。
+ * 这条是 `0008a-1` 的 qa-report 留给 `0008a-2` 的 Action Item 1。
+ */
+test("区划列表加载失败 → 明确说明失败，且不允许提交常住区域", async ({
+  page,
+}) => {
+  // ① 先登录（拿到真实的登录态）——
+  //    区划列表**只在已登录态拉**（未登录时那一块根本不显示，拉了也用不上）
+  await page.goto("/");
+  await page.waitForURL(/\/pages\/auth\/index/);
+  await page.locator("uni-button.cta").first().click();
+  await page.waitForURL(/\/pages\/discovery\/index/, { timeout: 20_000 });
+
+  // ② 再让区划接口失败，进偏好设置页
+  await page.route("**/geo/districts", (route) => route.abort());
+  await page.goto("/#/pages/auth/index");
+  await page.waitForTimeout(3000);
+
+  // 明确说了是「加载失败」（不是「没有数据」）
+  await expect(
+    page.getByText("常住区域列表加载失败，请检查网络后重试"),
+  ).toBeVisible();
+  // **不允许提交常住区域**（选择器被禁用）
+  await expect(page.locator(".picker__field--disabled")).toHaveCount(1);
 });

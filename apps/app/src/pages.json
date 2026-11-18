@@ -12,6 +12,13 @@
         "navigationStyle": "custom",
         "navigationBarTitleText": "授权登录"
       }
+    },
+    {
+      "path": "pages/discovery/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "AI 智能寻局"
+      }
     }
   ],
   "globalStyle": {

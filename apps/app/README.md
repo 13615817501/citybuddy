@@ -2,9 +2,12 @@
 
 跨端：微信小程序 / 支付宝小程序 / H5 / App。
 
-> **当前状态**：C 端入口已实现（`0008a-1-c-base-and-auth`）——
-> 授权登录与偏好设置页（设计稿 C01）、区划选择、偏好与常住区域保存。
-> 找局页（设计稿 C03）归 `0008a-2-c-discovery`。
+> **当前状态**：C 端入口与找局页已实现
+> （`0008a-1-c-base-and-auth` + `0008a-2-c-discovery`）——
+> 授权登录与偏好设置页（设计稿 C01）、区划选择、偏好与常住区域保存、
+> **AI 智能寻局页（设计稿 C03）**：自然语言找局、意图回显、结果卡片与理由、
+> 降级可见、空结果引导、转普通条件筛选。
+> 登录后**落在找局页**；偏好设置从找局页顶栏的「设置」入口进。
 
 ## 目录
 
@@ -18,21 +21,30 @@ src/
 │  ├─ client.ts        请求封装（baseURL / 鉴权头 / 错误 / 401 判定）
 │  ├─ auth.ts          微信授权登录
 │  ├─ geo.ts           行政区划列表（选常住区）
-│  └─ user.ts          我的资料 / 更新偏好与常住区域
+│  ├─ user.ts          我的资料 / 更新偏好与常住区域
+│  └─ discovery.ts     AI 找局（POST /discovery）+ 普通条件筛选（GET /activities）
 ├─ stores/user.ts      Pinia：令牌、用户资料、退出登录
 ├─ constants/
 │  ├─ preference-groups.ts  偏好分组与映射（**映射表来自 @citybuddy/shared**）
+│  ├─ activity-categories.ts 活动类目的中文名（**前端只有这一份**）
 │  └─ icons.ts               图标清单（名字 → `static/icons/` 下的路径）
 ├─ components/
 │  ├─ district-picker.vue   常住区字段（卡片内）
-│  └─ district-sheet.vue    常住区底部弹层（**必须挂在页面根级**）
+│  ├─ district-sheet.vue    常住区底部弹层（**必须挂在页面根级**）
+│  ├─ activity-card.vue     找局结果卡片（**只渲染后端给的数据**）
+│  └─ app-tabbar.vue        自定义底部导航（**不用原生 tabBar**）
+├─ utils/
+│  ├─ initial-query.ts      初始检索词（**只取服务端的细分标签**）
+│  ├─ discovery-intent.ts   意图回显（**只渲染后端给了的维度**）
+│  └─ discovery-view.ts     卡片文案格式化 + 页面状态判定
 ├─ static/icons/       图标资源（**从设计稿提取 / 生成的 SVG**，见下）
 ├─ styles/
 │  ├─ tokens.scss      设计 token（色板 / 圆角 / 字号 / 间距）
 │  └─ common.scss      原子样式（玻璃面 / 渐变 / 胶囊标签）
 └─ pages/
-   ├─ index/index.vue  入口（只做重定向）
-   └─ auth/index.vue   授权登录与偏好设置（设计稿 C01）
+   ├─ index/index.vue     入口（只做重定向：已登录 → 找局页；未登录 → 授权页）
+   ├─ auth/index.vue      授权登录与偏好设置（设计稿 C01）
+   └─ discovery/index.vue AI 智能寻局（设计稿 C03）
 ```
 
 ## 图标资源
@@ -104,6 +116,8 @@ pnpm --filter @citybuddy/app dev:h5
 2. **不用 `window` / `document`**（非 H5 端不存在）；需要时用条件编译 `#ifdef`。
 3. 组件不写请求逻辑——走 `@/api/client`，按领域加 `xxxApi`。
 4. **四态齐全**：加载 / 空 / 错误 / 成功。**失败与「没有数据」必须分开**。
+   ⚠️ 找局页还多一态「**还没搜过**」（`idle`）—— 用户刚进页面就显示
+   「没有符合条件的活动」是**假消息**。
 5. 触控目标 ≥ 44×44（88rpx）。
 6. 外部数据先用 `packages/shared` 的 Zod schema 校验再用。
 7. localStorage 只存 token 与用户概要。
@@ -113,14 +127,26 @@ pnpm --filter @citybuddy/app dev:h5
 10. **玻璃容器（`backdrop-filter`）里不能放 `position: fixed` 的弹层** ——
     毛玻璃会创建包含块，把 fixed 关在容器里（见 `district-sheet.vue` 的注释）。
 11. 交互先定规格：走 `/opsx:propose` → `/opsx:apply`，别直接开写页面。
+12. ⚠️ **发请求前把空值参数剔掉** —— `uni.request` 会把 `undefined` 序列化成
+    字符串 `"undefined"`，后端带正则校验的字段（如 `date`）直接 422
+    （见 `utils/discovery-view.ts` 的 `activityFilterParams`）。
+13. ⚠️ **页面上显示的每个数字都要能追溯到后端返回的数据** ——
+    后端没给的维度（距离 / 难度 / 履约率 / 成局次数）**一律不显示**，
+    不靠前端估算、不靠改契约补（见 design.md D2）。
 
 ## 端到端
 
 ```bash
 pnpm --filter @citybuddy/app dev:h5   # 另开一个终端
 pnpm --filter @citybuddy/api dev      # 或 node dist/apps/api/src/main.js
-pnpm test:e2e                         # tests/e2e/c01-auth.spec.ts
+pnpm test:e2e                         # tests/e2e/c01-auth.spec.ts + c02-discovery.spec.ts
 ```
 
 `c01-auth.spec.ts` 验证的是**真链路**：区划列表来自接口、偏好提交的是类目、
 令牌带在请求头上、**回访登录真的更新了偏好与常住区**（那个静默丢弃的 Bug 的护栏）。
+
+`c02-discovery.spec.ts` 验证找局页：登录后落到找局页、
+**初始检索词只取服务端的细分标签（勾 1 个不摊成 4 个）**、
+结果带契合度与匹配理由、意图回显只显示有数据的维度、
+降级要看得见、「转为筛选」切过去后不显示契合度与理由、
+尚未上线的入口点了有明确提示。

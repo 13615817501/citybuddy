@@ -6,10 +6,14 @@
  * `uni.redirectTo` 会失败（要等首个页面 onLoad）。
  */
 import { onLoad } from "@dcloudio/uni-app";
+import { useUserStore } from "@/stores/user";
 
 onLoad(() => {
-  // 授权页自己会根据登录态显示「授权」或「已登录」两种形态
-  uni.redirectTo({ url: "/pages/auth/index" });
+  // 已登录 → AI 找局页（0008a-2 起的主页面）；未登录 → 授权页
+  const token = useUserStore().token;
+  uni.redirectTo({
+    url: token ? "/pages/discovery/index" : "/pages/auth/index",
+  });
 });
 </script>
 

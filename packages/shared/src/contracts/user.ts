@@ -168,10 +168,30 @@ export function categoriesOfSubTags(
   return result;
 }
 
-/** 细分标签的 zod 校验（非法值拒绝，不静默丢弃）。 */
-export const PreferenceSubTagSchema = z
-  .string()
-  .refine(isPreferenceSubTag, "不是约定的偏好细分标签");
+/**
+ * 偏好细分标签的**全部取值**（13 个）。
+ *
+ * ⚠️ **由两张表拼出来**（9 个类目标签 + 4 个非类别标签）——
+ * 所以这里只能断言一次成元组（`Object.keys()` 的类型是 `string[]`）。
+ * **判定仍然走 `isPreferenceSubTag`（唯一事实源）**，不重复写第三份清单。
+ */
+export const PREFERENCE_SUB_TAG_VALUES = [
+  ...Object.keys(C01_PREFERENCE_TAG_MAP),
+  ...C01_NON_CATEGORY_TAGS,
+] as unknown as readonly [PreferenceSubTag, ...PreferenceSubTag[]];
+
+/**
+ * 细分标签的 zod 校验（非法值拒绝，不静默丢弃）。
+ *
+ * 用 `z.enum` 而不是 `z.string().refine(...)`：
+ * 校验失败时 zod 会**列出全部可选值**，
+ * 而 refine 的自定义文案只能写一句「不是约定的偏好细分标签」——
+ * 调用方（尤其是 B 端改配置时）看不出到底是哪个值不合法。
+ *
+ * ⚠️ **枚举的取值来自上表**（由两张表拼出来），
+ * **判定函数仍是 `isPreferenceSubTag`** —— 两边不会漂。
+ */
+export const PreferenceSubTagSchema = z.enum(PREFERENCE_SUB_TAG_VALUES);
 
 /**
  * 更新「我的偏好标签与常住区域」的请求体。

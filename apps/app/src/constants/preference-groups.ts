@@ -15,6 +15,7 @@
 import {
   C01_NON_CATEGORY_TAGS,
   C01_PREFERENCE_TAG_MAP,
+  isPreferenceSubTag,
 } from "@citybuddy/shared";
 import type { PreferenceSubTag, PreferenceTag } from "@citybuddy/shared";
 import type { IconName } from "./icons";
@@ -156,4 +157,26 @@ export function toTagLabels(
     }
   }
   return result;
+}
+
+/**
+ * **回填**偏好勾选：**优先细分标签**，它为空时才按类目摊开。
+ *
+ * ⚠️ **顺序不能反** —— 类目是**可推导**的（由细分标签推），
+ * 选择本身不可推导。反过来（用类目反推细分标签）会把「点了 1 个」摊成「4 个都选中」
+ * （`0008a-1` 踩过的坑；`0008a-2` 的初始检索词又踩了一次同一个方向的反面）。
+ *
+ * → **优先 `preferenceSubTags`**（用户真正勾的那几个，1:1）；
+ * → 它为空时（老数据 / 冷启动）才按 `preferenceTags` 摊开。
+ *
+ * ⚠️ 这段以前是写在页面里的（没法单测）→ 抽成纯函数，护栏才落得住。
+ */
+export function resolveSelectedSubTags(profile: {
+  preferenceTags: readonly string[];
+  preferenceSubTags: readonly string[];
+}): PreferenceSubTag[] {
+  if (profile.preferenceSubTags.length > 0) {
+    return profile.preferenceSubTags.filter(isPreferenceSubTag);
+  }
+  return toTagLabels(profile.preferenceTags);
 }

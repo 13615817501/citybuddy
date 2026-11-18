@@ -6,6 +6,7 @@ import {
 import {
   allTagLabels,
   buildPreferenceGroups,
+  resolveSelectedSubTags,
   splitLabels,
   toPreferenceTags,
   toTagLabels,
@@ -117,5 +118,43 @@ describe("拆分与回填", () => {
   it("回填 + 拆分是闭环：sports → 细分标签 → 类目，还是 sports", () => {
     const labels = toTagLabels(["sports"]);
     expect(toPreferenceTags(labels)).toEqual(["sports"]);
+  });
+});
+
+describe("回填勾选 —— 优先细分标签，为空才按类目摊开", () => {
+  it("有细分标签时**原样**用它（点 1 个不会摊成 4 个）", () => {
+    expect(
+      resolveSelectedSubTags({
+        preferenceTags: ["sports"],
+        preferenceSubTags: ["羽毛球搭子"],
+      }),
+    ).toEqual(["羽毛球搭子"]);
+  });
+
+  it("细分标签为空时按类目摊开（老数据 / 冷启动的兜底）", () => {
+    expect(
+      resolveSelectedSubTags({
+        preferenceTags: ["sports"],
+        preferenceSubTags: [],
+      }),
+    ).toEqual(["羽毛球搭子", "网球双打", "夜跑小队", "极限飞盘"]);
+  });
+
+  it("两处都没有时是空数组（不编）", () => {
+    expect(
+      resolveSelectedSubTags({
+        preferenceTags: [],
+        preferenceSubTags: [],
+      }),
+    ).toEqual([]);
+  });
+
+  it("非法细分标签被剔掉（不把脏值塞进界面）", () => {
+    expect(
+      resolveSelectedSubTags({
+        preferenceTags: [],
+        preferenceSubTags: ["羽毛球搭子", "不存在的标签"],
+      }),
+    ).toEqual(["羽毛球搭子"]);
   });
 });
