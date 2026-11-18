@@ -282,11 +282,6 @@ function toast(title: string) {
       <!-- 标题 -->
       <view class="intro">
         <view class="intro__row">
-          <image
-            class="ic intro__icon"
-            :src="iconUrl('autoAwesome')"
-            mode="aspectFit"
-          />
           <text class="intro__title">AI 意图理解与混合召回</text>
         </view>
         <text class="intro__sub"
@@ -468,11 +463,6 @@ function toast(title: string) {
           >不用等别人组！基于您刚才输入的偏好，AI 可秒级为您生成专属活动</text
         >
         <button class="create__btn cb-press" @click="onCreateEvent">
-          <image
-            class="ic create__btn-icon"
-            :src="iconUrl('magicButton')"
-            mode="aspectFit"
-          />
           <text class="create__btn-text">让 AI 为你一键发起此局</text>
         </button>
       </view>
@@ -574,11 +564,6 @@ function toast(title: string) {
   display: flex;
   align-items: center;
   gap: var(--cb-space-xs);
-}
-
-.intro__icon {
-  width: 38rpx;
-  height: 38rpx;
 }
 
 .intro__title {
@@ -990,11 +975,6 @@ function toast(title: string) {
 
 .create__btn::after {
   border: none;
-}
-
-.create__btn-icon {
-  width: 36rpx;
-  height: 36rpx;
 }
 
 .create__btn-text {
