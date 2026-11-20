@@ -24,6 +24,7 @@ import type {
   ChannelHit,
 } from "./retrieval/retrieval.service";
 import { DiscoveryRateLimiter } from "./rate-limit.service";
+import { buildMatchReasons, type MatchReason } from "./retrieval/match-reasons";
 
 export interface DiscoveryResult {
   items: Array<
@@ -32,6 +33,8 @@ export interface DiscoveryResult {
       matchScore?: number;
       /** 一句话匹配理由 */
       matchReason?: string;
+      /** **结构化**匹配理由（位置 / 费用 / 偏好）—— 见 `retrieval/match-reasons.ts` */
+      matchReasons?: MatchReason[];
     }
   >;
   summary: string;
@@ -155,8 +158,8 @@ export class DiscoveryService {
     // 城市维度：**用户常住城市 ?? 产品默认城市**
     // （0004a 起 `User.homeCityCode` 落地了 —— 这正是 0003 规格里那句
     //  「用户常住城市缺失时回落为建号时写入的默认城市」）
-    const fallbackCityCode =
-      (await this.homeCityCode(userId)) ?? this.defaultCityCode();
+    const userCtx = await this.userContext(userId);
+    const fallbackCityCode = userCtx?.homeCityCode ?? this.defaultCityCode();
 
     let intent: Intent;
     if (useAi) {
@@ -246,6 +249,25 @@ export class DiscoveryService {
         ...toActivity(row, { publicBaseUrl: this.storage.publicBaseUrl }),
         matchScore,
         matchReason: reasonResult.reasons[row.id],
+        // **结构化理由**（位置 / 费用 / 偏好）—— 每条都是真实字段的复述
+        matchReasons: buildMatchReasons({
+          activity: {
+            city: row.city,
+            district: row.district,
+            address: row.address,
+            category: row.category,
+            description: row.description,
+            feeMode: row.feeMode,
+            feeCents: row.feeCents,
+            tags: row.tags,
+          },
+          intent: {
+            district: intent.district,
+            budgetCents: intent.budgetCents,
+          },
+          preferenceSubTags: userCtx?.preferenceSubTags,
+          preferenceTags: userCtx?.preferenceTags,
+        }),
       };
     });
 
@@ -391,24 +413,38 @@ export class DiscoveryService {
   }
 
   /**
-   * 用户的常住城市（行政区划代码）。
+   * 用户的匹配上下文：常住城市 + **偏好细分标签**。
    *
-   * 查不到用户、用户没填常住城市、或用户被封禁时 → 返回 `null`，
+   * 偏好细分标签是**用户自己勾的那些**（不可推导）——
+   * 拼「偏好吻合」那条理由时用它（见 `match-reasons.ts`）。
+   *
+   * 查不到用户、用户没填常住城市 → 返回 `null`，
    * 由调用方回落到产品默认城市。
    *
    * **查不到用户不能让整个匹配失败** —— 匹配接口要能匿名调用（未登录也能逛），
    * 所以这里的错误一律吞掉并记日志。
    */
-  private async homeCityCode(
-    userId: string | undefined,
-  ): Promise<string | null> {
+  private async userContext(userId: string | undefined): Promise<{
+    homeCityCode: string | null;
+    preferenceSubTags: string[];
+    preferenceTags: string[];
+  } | null> {
     if (!userId) return null;
     try {
       const user = await this.prisma.user.findUnique({
         where: { id: userId },
-        select: { homeCityCode: true },
+        select: {
+          homeCityCode: true,
+          preferenceSubTags: true,
+          preferenceTags: true,
+        },
       });
-      return user?.homeCityCode ?? null;
+      if (!user) return null;
+      return {
+        homeCityCode: user.homeCityCode ?? null,
+        preferenceSubTags: user.preferenceSubTags ?? [],
+        preferenceTags: user.preferenceTags ?? [],
+      };
     } catch (error) {
       this.logger.warn(
         `discovery.home-city-failed userId=${userId} error=${

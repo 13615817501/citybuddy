@@ -153,6 +153,22 @@ export class CreateActivityDto {
   @MaxLength(200)
   address?: string;
 
+  @ApiPropertyOptional({
+    description: "场地设施说明（详情页地点行下方的副标题）",
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  venueNotes?: string;
+
+  @ApiPropertyOptional({
+    description: "装备清单（详情页「装备自备与提供清单」区块）",
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  equipmentNotes?: string;
+
   @ApiProperty()
   @Type(() => Number)
   @IsLatitude()
@@ -353,6 +369,13 @@ export class ActivityDto {
   @ApiProperty({ description: "发起人昵称" })
   hostNickname!: string;
 
+  @ApiProperty({
+    description: "发起人头像 —— 没有上传过就是 null",
+    nullable: true,
+    type: String,
+  })
+  hostAvatarUrl!: string | null;
+
   @ApiProperty({ description: "发起人信用分（0–100）" })
   hostCreditScore!: number;
 
@@ -425,6 +448,22 @@ export class ActivityDto {
     type: String,
   })
   address!: string | null;
+
+  @ApiProperty({
+    description:
+      "场地设施说明（团长写）—— 详情页地点行下方的副标题；没写就是 null",
+    nullable: true,
+    type: String,
+  })
+  venueNotes!: string | null;
+
+  @ApiProperty({
+    description:
+      "装备清单（团长写）—— 详情页「装备自备与提供清单」区块；没写就是 null",
+    nullable: true,
+    type: String,
+  })
+  equipmentNotes!: string | null;
 
   @ApiProperty({ description: "纬度" })
   latitude!: number;

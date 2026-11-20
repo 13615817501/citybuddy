@@ -60,10 +60,62 @@ export const ICON_PATHS = {
   autoAwesomeWhite: "/static/icons/auto-awesome-white.svg",
   /** 品牌角标的**主色版**（底部导航「AI找局」当前项） */
   autoAwesomePrimary: "/static/icons/auto-awesome-primary.svg",
+  /**
+   * auto_awesome 的**灰色实心版**（底部导航「AI找局」的**非当前项**）。
+   *
+   * ⚠️ 与 `autoAwesomePrimary` **同一段路径、同一尺寸，只差颜色** ——
+   * 两态做成"实心 vs 空心"会让星星在切 tab 时看起来变形缩一圈。
+   */
+  autoAwesomeMuted: "/static/icons/auto-awesome-muted.svg",
+  /** 品牌角标的**紫色版**（找局页「AI 意图理解与混合召回」标题前的星） */
+  autoAwesomeSecondary: "/static/icons/auto-awesome-secondary.svg",
+  /** 品牌角标的**浅绿版**（广场页 Agent 卡 badge 上的星，与 badge 文字同色） */
+  autoAwesomeTertiary: "/static/icons/auto-awesome-tertiary.svg",
   /** 罗盘的**线性版**（底部导航「广场」；品牌角标那个是白色实心，不能混用） */
   exploreOutline: "/static/icons/explore-outline.svg",
+  /** 罗盘线性版的**主色态**（底部导航「广场」当前项 —— 颜色烤进文件，故另存一份） */
+  exploreOutlinePrimary: "/static/icons/explore-outline-primary.svg",
   /** 偏好设置页顶栏的返回箭头 */
   arrowBack: "/static/icons/arrow-back.svg",
+
+  // ---- 0008b：C 端广场页（C02）与详情页（C05） ----
+
+  /** 详情页顶栏的「返回首页」 */
+  home: "/static/icons/home.svg",
+  /** 详情页「安全与实名保护指引」的标题图标 */
+  shield: "/static/icons/shield.svg",
+  /** 席位网格里的「虚位以待」 */
+  personAdd: "/static/icons/person-add.svg",
+  /** 详情页费用分摊区块 */
+  payments: "/static/icons/payments.svg",
+  /** 详情页的安全警示框 */
+  warning: "/static/icons/warning.svg",
+  /** 紧急联系人输入框的「端到端脱敏加密」标记 */
+  lock: "/static/icons/lock.svg",
+  /** 详情页底部的「在线问局」 */
+  chatBubbleOutline: "/static/icons/chat-bubble-outline.svg",
+  /** 详情页底部的「分享活动」 */
+  share: "/static/icons/share.svg",
+  /** 详情页底部主 CTA 上的箭头（白色，落在主色底上） */
+  arrowForward: "/static/icons/arrow-forward.svg",
+  /** 报名成功弹层的对勾 */
+  checkCircle: "/static/icons/check-circle.svg",
+  /** 报名成功弹层的关闭按钮 */
+  close: "/static/icons/close.svg",
+  /** 复制入队暗号 */
+  contentCopy: "/static/icons/content-copy.svg",
+  /** 报名成功弹层的履约提醒 */
+  info: "/static/icons/info.svg",
+  /** 活动卡片的开始时间 */
+  calendarMonth: "/static/icons/calendar-month.svg",
+  /** 免责协议勾选框里的对勾（白色，落在主色实心圈上） */
+  check: "/static/icons/check.svg",
+  /** 广场页官方横幅右侧的箭头 */
+  chevronRight: "/static/icons/chevron-right.svg",
+  /** 广场页官方横幅圆底上的盾牌（**浅绿**，深绿底上要看得见） */
+  shieldLight: "/static/icons/shield-light.svg",
+  /** 详情页「装备自备与提供清单」的图标 */
+  equipmentList: "/static/icons/equipment-list.svg",
 } as const;
 
 export type IconName = keyof typeof ICON_PATHS;

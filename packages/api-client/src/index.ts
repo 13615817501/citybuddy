@@ -1,11 +1,16 @@
 /**
  * @citybuddy/api-client
  *
- * 本文件由 `pnpm codegen` 从 `openapi.json` 生成，**禁止手工编辑**。
- * 手改会在下次 codegen 时丢失。
+ * ⚠️ **只有 `src/generated/**` 是生成物**（`pnpm codegen` 从 `openapi.json` 生成，
+ * **禁止手工编辑**，手改会在下次 codegen 时丢失）。
  *
- * 生成内容：路径常量、请求/响应类型、调用函数。
- * 手工维护的部分放在 codegen.mjs 的配置里。
+ * **本文件（`src/index.ts`）是手工维护的** ——
+ * `codegen.mjs` 只写 `src/generated/types.ts`，**不碰本文件**，
+ * 所以这里的路径常量与说明都是人写的、也需要人维护。
+ *
+ * 路径常量是**跨端路径的唯一事实源** ——
+ * 各端**只引用这里的名字**，不许在业务代码里手写裸路径
+ * （裸路径 = 第二个事实源 = 改路由时漂）。
  */
 
 export const paths = {
@@ -26,6 +31,14 @@ export const paths = {
   updatePreferences: "/users/me/preferences",
   /** 我的资料（个人中心） */
   me: "/users/me",
+  /**
+   * 本人的紧急联系人（仅本人可见）—— 报名时可复用。
+   *
+   * ⚠️ **404 是正常状态**，不是失败：账号上没存过时后端返回
+   * `EMERGENCY_CONTACT_NOT_FOUND`（404），意思是「还没填过」，
+   * **不是**「请求失败」（`0008a-1` 踩过「把失败显示成没有数据」的坑）。
+   */
+  emergencyContactsMe: "/emergency-contacts/me",
 } as const;
 
 /**

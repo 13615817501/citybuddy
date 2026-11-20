@@ -9,10 +9,11 @@ import { onLoad } from "@dcloudio/uni-app";
 import { useUserStore } from "@/stores/user";
 
 onLoad(() => {
-  // 已登录 → AI 找局页（0008a-2 起的主页面）；未登录 → 授权页
+  // 已登录 → 活动广场页（`0008b` 起的主页面，设计稿 C02 的「首页」）；
+  // 未登录 → 授权页
   const token = useUserStore().token;
   uni.redirectTo({
-    url: token ? "/pages/discovery/index" : "/pages/auth/index",
+    url: token ? "/pages/plaza/index" : "/pages/auth/index",
   });
 });
 </script>

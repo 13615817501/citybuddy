@@ -78,6 +78,22 @@ export class DiscoveryIntentDto {
   dateTo?: string;
 }
 
+/** 一条结构化匹配理由。 */
+export class MatchReasonDto {
+  @ApiProperty({
+    description: "理由的种类 —— 前端据此选图标（位置 / 费用 / 偏好）",
+    enum: ["location", "cost", "preference"],
+    example: "location",
+  })
+  type!: string;
+
+  @ApiProperty({
+    description: "一句话理由（≤40 字）；每条都是真实字段的复述",
+    example: "浦东 · 同区",
+  })
+  text!: string;
+}
+
 /** 匹配结果里的一个活动 = 活动本身 + 匹配分与理由。 */
 export class DiscoveryItemDto extends ActivityDto {
   @ApiProperty({
@@ -92,6 +108,15 @@ export class DiscoveryItemDto extends ActivityDto {
     example: "同在浦东的羽毛球局，时间也顺路",
   })
   matchReason?: string;
+
+  @ApiProperty({
+    description:
+      "**结构化**匹配理由（位置 / 费用 / 偏好）—— 每条都是真实字段的复述，" +
+      "不含公里数（PRD：理由中不出现公里数）",
+    required: false,
+    type: [MatchReasonDto],
+  })
+  matchReasons?: MatchReasonDto[];
 }
 
 /** AI 找局响应体。 */

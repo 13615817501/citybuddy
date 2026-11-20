@@ -4,12 +4,17 @@
  *
  * ⚠️ **为什么不用原生 tabBar**：
  *   ① 微信小程序原生 tabBar 要求 2–5 项，且每项都要对应一个**已注册**的页面 ——
- *      本期只有 1 个真实页面（找局），用不了；
+ *      `0008b` 落地后有了 2 个真实页面（广场 / 找局），
+ *      但「发起 / 我的」还**没有**页面（归 `0008c`）→
+ *      **4 项里有 2 项没有对应页面，原生 tabBar 仍然用不了**；
  *   ② 原生 tabBar 的样式不可控（图标要 png、选中态颜色有限）→ 设计稿做不出来。
- *   → 等 `0008b`（广场）与 `0008c`（发起 / 我的）落地、有了 2 个以上真实页面再评估。
+ *   → 等 `0008c` 落地（四项都有页面）再评估。
  *
  * ⚠️ **尚未上线的入口「置灰」而不是隐藏** ——
  * 隐藏会让用户以为这个产品没有这些功能；置灰是诚实的。
+ *
+ * ⚠️ **组件里不放跳转逻辑** —— 组件不该知道有哪些页面。
+ * 可点击的入口发 `navigate` 事件，由页面决定跳哪儿。
  */
 import { computed } from "vue";
 import { iconUrl, type IconName } from "@/constants/icons";
@@ -19,6 +24,8 @@ interface TabItem {
   key: string;
   label: string;
   icon: IconName;
+  /** 当前项的图标（**颜色烤进文件**，选中态要另存一份） */
+  iconActive?: IconName;
   /** 尚未上线的入口：呈现为不可用 */
   disabled: boolean;
 }
@@ -29,15 +36,28 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
+  /** 尚未上线的入口被点了 */
   (event: "disabled", label: string): void;
+  /** 已上线的入口被点了（`key` 是入口的标识） */
+  (event: "navigate", key: string): void;
 }>();
 
 const items: TabItem[] = [
-  { key: "plaza", label: "广场", icon: "exploreOutline", disabled: true },
+  {
+    key: "plaza",
+    label: "广场",
+    icon: "exploreOutline",
+    iconActive: "exploreOutlinePrimary",
+    disabled: false,
+  },
   {
     key: "discovery",
     label: "AI找局",
-    icon: "autoAwesomePrimary",
+    // ⚠️ 两个态**同款同尺寸，只差颜色**（灰实心 ↔ 主色实心）。
+    //   之前只挂实心主色版 → 切到广场后星星**还是亮的**，两项同时高亮；
+    //   中途试过"非当前用空心"，结果切 tab 时星星看着变形缩了一圈 → 已否掉。
+    icon: "autoAwesomeMuted",
+    iconActive: "autoAwesomePrimary",
     disabled: false,
   },
   { key: "create", label: "发起", icon: "addCircle", disabled: true },
@@ -45,6 +65,14 @@ const items: TabItem[] = [
 ];
 
 const currentKey = computed(() => props.current);
+
+function onItemClick(item: TabItem) {
+  if (item.disabled) {
+    emit("disabled", item.label);
+    return;
+  }
+  emit("navigate", item.key);
+}
 </script>
 
 <template>
@@ -57,11 +85,17 @@ const currentKey = computed(() => props.current);
         'tabbar__item--active': item.key === currentKey,
         'tabbar__item--disabled': item.disabled,
       }"
-      @click="item.disabled && emit('disabled', item.label)"
+      @click="onItemClick(item)"
     >
       <image
         class="ic tabbar__icon"
-        :src="iconUrl(item.icon)"
+        :src="
+          iconUrl(
+            item.key === currentKey && item.iconActive
+              ? item.iconActive
+              : item.icon,
+          )
+        "
         mode="aspectFit"
       />
       <text class="tabbar__label">{{ item.label }}</text>

@@ -62,6 +62,10 @@
   min-height: 40rpx;
   /* 不许比容器还宽（flex 项默认 min-width:auto，长文案会把整行撑破） */
   max-width: 100%;
+  /* ⚠️ **不许被压扁** —— flex 项默认可压缩，
+   * 一排胶囊在窄屏里会被挤成竖排单字（「全/部」）。
+   * 放横向滚动容器里时靠这一条保持每个胶囊的完整宽度。 */
+  flex-shrink: 0;
   border-radius: var(--cb-radius-full);
   font-size: var(--cb-font-label-md);
   line-height: var(--cb-lh-label-md);

@@ -54,15 +54,21 @@ async function login(page: Page) {
   await page.goto("/");
   await page.waitForURL(/\/pages\/auth\/index/);
   await page.locator("uni-button.cta").first().click();
-  // 登录后落到 AI 找局页
-  await page.waitForURL(/\/pages\/discovery\/index/, { timeout: 20_000 });
   /**
-   * ⚠️ **等页面「静下来」再操作** ——
-   * 找局页的 `onLoad` 会异步拉一次资料（`refreshProfile`），
-   * 回来后把**初始检索词写进输入框**。
-   * 不等它落地就 `fill()`，就会和页面抢同一个输入框。
+   * ⚠️ **登录后的落点是「活动广场页」**（`0008b` 起的改动）——
+   * 设计稿 C02 的顶栏标题是「首页」、底部导航第一项也是「广场」。
+   * → 找局页要从底栏点进去，**别让「登录后停在找局页」这个假设藏在用例里**
+   * （`0008a-2` 的 D9.1 已经吃过一次亏）。
    */
-  await page.waitForLoadState("networkidle");
+  await page.waitForURL(/\/pages\/plaza\/index/, { timeout: 20_000 });
+  await page.waitForLoadState("load");
+}
+
+/** 从广场页进 AI 找局页（底栏第二项）。 */
+async function gotoDiscovery(page: Page) {
+  await page.goto("/#/pages/discovery/index");
+  await page.waitForTimeout(2000);
+  await page.waitForLoadState("load");
   await expect(page.getByText("AI 智能寻局")).toBeVisible();
 }
 
@@ -99,6 +105,12 @@ function fakeActivity(id: string, title: string, coverUrl: string | null) {
     createdAt: "2026-11-18T00:00:00.000Z",
     matchScore: 98,
     matchReason: "测试用的匹配理由",
+    // **结构化**理由（位置 / 费用 / 偏好）—— 每条独立成行
+    matchReasons: [
+      { type: "location", text: "浦东 · 同区" },
+      { type: "cost", text: "人均约 ¥40，在你的 ¥50 预算内" },
+      { type: "preference", text: "命中你偏好的「新手」" },
+    ],
   };
 }
 
@@ -137,6 +149,17 @@ async function mockDiscovery(
   });
 }
 
+test("找局页：顶栏左侧的 home 按钮真跳广场页（设计稿 C03 有，不是死控件）", async ({
+  page,
+}) => {
+  await login(page);
+  await gotoDiscovery(page);
+
+  await page.locator(".topbar__home").click();
+  await page.waitForURL(/\/pages\/plaza\/index/, { timeout: 20_000 });
+  await expect(page.getByText("探索同城局")).toBeVisible();
+});
+
 test("找局页：落点、初始检索词不摊开、结果带理由、意图回显、降级可见、转筛选", async ({
   page,
 }) => {
@@ -157,8 +180,7 @@ test("找局页：落点、初始检索词不摊开、结果带理由、意图�
   expect(saved.ok()).toBeTruthy();
 
   // 重新进找局页（让预填重新算一遍）
-  await page.goto("/#/pages/discovery/index");
-  await page.waitForTimeout(2000);
+  await gotoDiscovery(page);
 
   const prefilled = await page.locator("textarea").inputValue();
   expect(prefilled, "预填里应当出现用户保存的那一个细分标签").toContain(
@@ -184,6 +206,12 @@ test("找局页：落点、初始检索词不摊开、结果带理由、意图�
   // 结果卡片：每张都有契合度
   await expect(page.getByText(/契合度 \d+%/).first()).toBeVisible();
 
+  // **结构化理由**：每条独立成行（位置 / 费用 / 偏好）
+  await expect(page.getByText("浦东 · 同区").first()).toBeVisible();
+  await expect(page.getByText(/人均约 ¥40/).first()).toBeVisible();
+  await expect(page.getByText(/命中你偏好的/).first()).toBeVisible();
+  // ⚠️ **理由里不出现距离**（PRD：理由中不出现公里数）
+  await expect(page.getByText(/km|公里/).first()).toHaveCount(0);
   // 匹配理由区块（后端给的那一句，原样渲染）
   await expect(page.getByText("AI 深度匹配推荐理由").first()).toBeVisible();
   await expect(page.getByText("测试用的匹配理由").first()).toBeVisible();
@@ -218,6 +246,7 @@ test("降级时明确告知「已按条件为你筛选」，不显示成没有�
   page,
 }) => {
   await login(page);
+  await gotoDiscovery(page);
   await mockDiscovery(page, { degraded: true });
 
   await page.locator("textarea").fill("今天下午在浦东打羽毛球");
@@ -231,20 +260,25 @@ test("降级时明确告知「已按条件为你筛选」，不显示成没有�
 
 test("找局页：尚未上线的能力点了有明确提示，不静默无反应", async ({ page }) => {
   await login(page);
+  await gotoDiscovery(page);
   await mockDiscovery(page);
 
-  // 底部导航里尚未上线的入口
-  await page.getByText("广场").first().click();
+  // 底部导航里**尚未上线**的入口（「发起」「我的」）
+  // ⚠️ 用**底栏项**定位，别用 `getByText("发起")` ——
+  // 页面上还有「让 AI 为你一键发起此局」，文字里也含「发起」。
+  await page.locator(".tabbar__item", { hasText: "发起" }).first().click();
   await expect(page.getByText(/即将上线/).first()).toBeVisible();
 
-  // 卡片上的「申请加入」
+  // ⚠️ 卡片上的「申请加入」**现在跳活动详情页**（`0008b` 起）——
+  // 详情页已上线，不再是「即将上线」。
   await page.locator("textarea").fill("今天下午在浦东打羽毛球");
   await page.locator("uni-button.cta").first().click();
   await page.waitForTimeout(1500);
   const join = page.getByText("申请加入").first();
   await join.scrollIntoViewIfNeeded();
   await join.click();
-  await expect(page.getByText(/即将上线/).first()).toBeVisible();
+  await page.waitForURL(/\/pages\/activity-detail\/index/, { timeout: 20_000 });
+  await expect(page.getByText("活动详情", { exact: true })).toBeVisible();
 });
 
 /**
@@ -265,6 +299,7 @@ test("卡片封面：字段为空与图片加载失败都落到占位图，不�
   await mockDiscovery(page, { coverUrls: [null, "/broken-cover.jpg"] });
 
   await login(page);
+  await gotoDiscovery(page);
   await page
     .locator("textarea")
     .fill("今天下午在浦东打羽毛球，预算50元以内，新手友好");
@@ -308,6 +343,7 @@ test("真链路：登录 → 找局 → 请求成功且页面无运行时错误"
   page.on("pageerror", (error) => errors.push(error.message));
 
   await login(page);
+  await gotoDiscovery(page);
   await page
     .locator("textarea")
     .fill("周末在浦东打羽毛球，预算50元以内，新手友好");

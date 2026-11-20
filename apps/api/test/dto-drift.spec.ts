@@ -134,6 +134,8 @@ describe("DTO 与实际返回值不漂移", () => {
       userId: "u-1",
       userNickname: "搭子",
       userAvatarUrl: null,
+      creditScore: 94,
+      preferenceSubTags: ["新手友好"],
       status: "confirmed",
       createdAt: "2026-11-01T09:00:00.000Z",
     };

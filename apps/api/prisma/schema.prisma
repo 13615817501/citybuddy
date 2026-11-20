@@ -172,6 +172,14 @@ model Activity {
   /// 行政区划代码（GB/T 2260）—— 结构过滤与排序用
   districtCode String? @map("district_code") @db.VarChar(12)
   address  String?    @db.VarChar(200)
+  /// 场地设施说明（团长写）—— 详情页地点行下方的副标题。
+  /// 例：「配备中央空调、淋浴更衣室及地下停车场」。
+  /// **可空**：没写就不显示那一行（不编）。
+  venueNotes String? @map("venue_notes") @db.VarChar(200)
+  /// 装备清单（团长写）—— 详情页「装备自备与提供清单」区块。
+  /// 例：「需自备羽毛球拍（穿平底运动鞋）；团长统一提供尤尼克斯羽毛球及急救创口贴。」
+  /// **可空**：没写就不渲染那个区块（不编）。
+  equipmentNotes String? @map("equipment_notes") @db.VarChar(200)
   latitude Decimal    @db.Decimal(10, 7)
   longitude Decimal   @db.Decimal(10, 7)
   scheduledAt DateTime @map("scheduled_at")

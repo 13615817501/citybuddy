@@ -92,6 +92,10 @@ export const ActivityParticipantSchema = z.object({
   userNickname: z.string().min(1).max(50),
   /** 头像 —— 没有上传过就是 null */
   userAvatarUrl: z.string().url().nullable().default(null),
+  /** 该报名人的有效信用分（0-100） */
+  creditScore: z.number().min(0).max(100).default(60),
+  /** 该报名人的偏好细分标签 —— 界面上显示成「信用94 · 新手友好」那一类 */
+  preferenceSubTags: z.array(z.string()).default([]),
   status: z.enum(EnrollmentStatus),
   /** 报名时间（ISO8601） */
   createdAt: z.string(),

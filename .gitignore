@@ -50,3 +50,6 @@ test-results/
 # ---- AI harness local state ----
 .harness/
 .claude/settings.local.json
+
+# 临时脚本目录（截图 / 冒烟脚本）
+.tmp/

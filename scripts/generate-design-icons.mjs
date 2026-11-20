@@ -325,6 +325,265 @@ const ICONS = {
       "#464555",
     ),
   },
+
+  // ------------------------------------------------------------------
+  // 0008b（C 端广场页 / 详情页，设计稿 C02 + C05）新增的 14 个
+  //
+  // ⚠️ **一律走单色描边**（与本套图标里已有的 tune / place / person / arrow-back
+  // 同一套语言）—— 设计稿 C02/C05 用的是 Material Symbols 的**字形**，
+  // 小程序端拿不到 CDN 字体 → 按优先级 ② 生成干净的 SVG。
+  // ------------------------------------------------------------------
+
+  /** home —— 详情页顶栏的「返回首页」。 */
+  "home.svg": {
+    source: "设计稿字形 home",
+    content: stroke(
+      '<path d="M3.5 10.6 12 3.6l8.5 7"/><path d="M5.6 9.4V20h12.8V9.4"/><path d="M10 20v-5.6h4V20"/>',
+      "#131b2e",
+    ),
+  },
+
+  /** shield —— 详情页「安全与实名保护指引」的标题图标。 */
+  "shield.svg": {
+    source: "设计稿字形 security / shield",
+    content: stroke(
+      '<path d="M12 3 4.6 6v5.8c0 4.3 3 8.3 7.4 9.4 4.4-1.1 7.4-5.1 7.4-9.4V6L12 3Z"/>',
+      "#ba1a1a",
+    ),
+  },
+
+  /** person-add —— 席位网格里的「虚位以待」。 */
+  "person-add.svg": {
+    source: "设计稿字形 person_add",
+    content: stroke(
+      '<circle cx="9.2" cy="7.8" r="3.6"/><path d="M2.6 20c0-3.4 2.9-5.6 6.6-5.6.9 0 1.8.13 2.6.38"/><path d="M18 14v6M15 17h6"/>',
+      "#712ae2",
+    ),
+  },
+
+  /** payments —— 详情页费用分摊区块的图标。 */
+  "payments.svg": {
+    source: "设计稿字形 payments",
+    content: stroke(
+      '<path d="M3.2 7.5h17.6v11H3.2z"/><path d="M3.2 10.8h17.6"/><path d="M6.6 14.6h4.2"/>',
+      "#712ae2",
+    ),
+  },
+
+  /** warning —— 详情页的安全警示框。 */
+  "warning.svg": {
+    source: "设计稿字形 warning",
+    content: stroke(
+      '<path d="M12 3.6 2.6 20h18.8L12 3.6Z"/><path d="M12 9.8v4.6"/><path d="M12 17.1v.1"/>',
+      "#ba1a1a",
+    ),
+  },
+
+  /** lock —— 紧急联系人输入框的「端到端脱敏加密」标记。 */
+  "lock.svg": {
+    source: "设计稿字形 lock",
+    content: stroke(
+      '<path d="M6.4 10.4V8a5.6 5.6 0 0 1 11.2 0v2.4"/><path d="M5 10.4h14v9.6H5z"/>',
+      "#777587",
+    ),
+  },
+
+  /** chat-bubble-outline —— 详情页底部的「在线问局」。 */
+  "chat-bubble-outline.svg": {
+    source: "设计稿字形 chat_bubble_outline",
+    content: stroke(
+      '<path d="M20.5 11.8c0 3.9-3.8 7-8.5 7-.9 0-1.8-.1-2.6-.3L4 20.4l1.6-4.3c-1.4-1.2-2.1-2.7-2.1-4.3 0-3.9 3.8-7 8.5-7s8.5 3.1 8.5 7Z"/>',
+      "#464555",
+    ),
+  },
+
+  /** share —— 详情页底部的「分享活动」。 */
+  "share.svg": {
+    source: "设计稿字形 ios_share",
+    content: stroke(
+      '<path d="M12 3.6v11"/><path d="m8 7.6 4-4 4 4"/><path d="M5 12.6v7.4h14v-7.4"/>',
+      "#464555",
+    ),
+  },
+
+  /** arrow-forward —— 详情页底部主 CTA 上的箭头。 */
+  "arrow-forward.svg": {
+    source: "设计稿字形 arrow_forward",
+    content: stroke(
+      '<path d="M4 12h15"/><path d="m13 6 6 6-6 6"/>',
+      "#ffffff",
+    ),
+  },
+
+  /** check-circle —— 报名成功弹层的对勾。 */
+  "check-circle.svg": {
+    source: "设计稿字形 check_circle",
+    content: stroke(
+      '<circle cx="12" cy="12" r="8.8"/><path d="m8 12.2 2.8 2.8 5.4-5.6"/>',
+      "#006e4b",
+    ),
+  },
+
+  /** close —— 报名成功弹层的关闭按钮。 */
+  "close.svg": {
+    source: "设计稿字形 close",
+    content: stroke(
+      '<path d="M6.2 6.2 17.8 17.8M17.8 6.2 6.2 17.8"/>',
+      "#464555",
+    ),
+  },
+
+  /** content-copy —— 复制入队暗号。 */
+  "content-copy.svg": {
+    source: "设计稿字形 content_copy",
+    content: stroke(
+      '<path d="M9 9h10.5v11.5H9z"/><path d="M15 6.5V4H4.5v11H7"/>',
+      "#3525cd",
+    ),
+  },
+
+  /** info —— 报名成功弹层的履约提醒。 */
+  "info.svg": {
+    source: "设计稿字形 info",
+    content: stroke(
+      '<circle cx="12" cy="12" r="8.8"/><path d="M12 11v5.4"/><path d="M12 7.6v.1"/>',
+      "#712ae2",
+    ),
+  },
+
+  /** calendar-month —— 活动卡片的开始时间。 */
+  "calendar-month.svg": {
+    source: "设计稿字形 calendar_month",
+    content: stroke(
+      '<path d="M4.5 6.5h15v13h-15z"/><path d="M4.5 10.6h15"/><path d="M8.2 3.6v4M15.8 3.6v4"/><path d="M8 14h3.2v3.2H8z"/>',
+      "#3525cd",
+    ),
+  },
+
+  /**
+   * explore —— **线性版的主色态**（底部导航「广场」当前项）。
+   *
+   * ⚠️ 与 `explore-outline.svg`（灰色态）是**同一个字形、两种颜色** ——
+   * 颜色烤进文件，所以是两个文件，不是在页面里换色
+   * （与 `auto-awesome` 的三个颜色版本同一套路）。
+   */
+  "explore-outline-primary.svg": {
+    source: "设计稿字形 explore（线性版，主色态）",
+    content: stroke(
+      '<circle cx="12" cy="12" r="9"/><path d="m15.6 8.4-2.1 5.1-5.1 2.1 2.1-5.1 5.1-2.1Z"/>',
+      "#3525cd",
+    ),
+  },
+
+  /**
+   * auto_awesome —— **紫色 FILL 版**（找局页「AI 意图理解与混合召回」标题前的星）。
+   *
+   * ⚠️ 设计稿 C03 那一行是
+   * `<span class="material-symbols-outlined text-secondary text-[20px]" FILL>auto_awesome</span>`
+   * —— **紫色的实心四角星**，不是 emoji。
+   */
+  "auto-awesome-secondary.svg": {
+    source: "设计稿字形 auto_awesome（FILL，紫色）",
+    content: fill(
+      `<path d="${[
+        sparkle(8.2, 10.4, 6.4, 6.8),
+        sparkle(17.2, 5.0, 3.2, 3.4),
+        sparkle(17.4, 16.0, 3.0, 3.2),
+      ].join("")}"/>`,
+      "#712ae2",
+    ),
+  },
+
+  /**
+   * auto_awesome —— **浅绿 FILL 版**（广场页 Agent 卡 badge 上的星）。
+   *
+   * ⚠️ 设计稿 C02 那个 badge 的图标是 `text-tertiary-fixed`（#6ffbbe 浅绿），
+   * 与 badge 里的文字同色 —— 用白色会跟文字对不上。
+   */
+  "auto-awesome-tertiary.svg": {
+    source: "设计稿字形 auto_awesome（FILL，浅绿）",
+    content: fill(
+      `<path d="${[
+        sparkle(8.2, 10.4, 6.4, 6.8),
+        sparkle(17.2, 5.0, 3.2, 3.4),
+        sparkle(17.4, 16.0, 3.0, 3.2),
+      ].join("")}"/>`,
+      "#6ffbbe",
+    ),
+  },
+
+  /**
+   * auto_awesome —— **灰实心版**（底部导航「AI找局」的**非当前项**）。
+   *
+   * ⚠️ **两态必须同款同尺寸，只差颜色**：当前 = `#3525cd` 实心、
+   *   非当前 = `#464555`（`on-surface-variant`）实心 —— 同一段路径、同一个 viewBox，
+   *   换色就完了。**不做空心版**：空心与实心是两种观感，
+   *   切 tab 时星星会看起来"变形 + 缩了一圈"（用户 2026-11-20 判过）。
+   * ⚠️ 设计稿源码里非当前项确实没带 `FILL`，但**设计稿的字体字形**
+   *   非 FILL 只是描边变细、星还是那颗星 —— 我们重绘的路径一去掉 FILL
+   *   就变成明显更小的空心星，观感对不上，所以以**实心的灰版**为准。
+   */
+  "auto-awesome-muted.svg": {
+    source: "设计稿字形 auto_awesome（FILL，非当前项灰版）",
+    content: fill(
+      `<path d="${[
+        sparkle(8.2, 10.4, 6.4, 6.8),
+        sparkle(17.2, 5.0, 3.2, 3.4),
+        sparkle(17.4, 16.0, 3.0, 3.2),
+      ].join("")}"/>`,
+      "#464555",
+    ),
+  },
+
+  /** chevron-right —— 广场页官方横幅右侧的箭头。 */
+  "chevron-right.svg": {
+    source: "设计稿字形 chevron_right",
+    content: stroke(
+      '<path d="m9.5 5.5 6.5 6.5-6.5 6.5"/>',
+      "#464555",
+    ),
+  },
+
+  /**
+   * shield —— **浅绿版**（广场页「官方认证」横幅的圆底上）。
+   *
+   * ⚠️ 设计稿 C02 那个圆底是 `bg-tertiary-container`（深绿 #006e4b），
+   * 盾牌是 `text-tertiary-fixed`（**浅绿 #6ffbbe**）——
+   * 之前用了深绿描边的版本，压在深绿底上**几乎看不见**。
+   * 颜色烤进文件（前端规范）→ 另存一份，不在页面里换色。
+   */
+  "shield-light.svg": {
+    source: "设计稿字形 shield（浅绿版，广场页官方横幅）",
+    content: stroke(
+      '<path d="M12 3 4.6 6v5.8c0 4.3 3 8.3 7.4 9.4 4.4-1.1 7.4-5.1 7.4-9.4V6L12 3Z"/>',
+      "#6ffbbe",
+    ),
+  },
+
+  /**
+   * sports_score —— 详情页「装备自备与提供清单」的图标。
+   *
+   * 形态是**一张带勾的清单**（Material Symbols sports_score）。
+   */
+  "equipment-list.svg": {
+    source: "设计稿字形 sports_score",
+    content: stroke(
+      '<path d="M4 6.5h6M4 12h6M4 17.5h6"/><path d="m13 6 2 2 4-4"/><path d="m13 16.5 2 2 4-4"/>',
+      "#3525cd",
+    ),
+  },
+
+  /**
+   * check —— 免责协议勾选框里的对勾。
+   *
+   * ⚠️ **只有对勾、没有外圈** —— 外圈由 CSS 画（未勾选是空心圈，
+   * 勾上是主色实心圈 + 这个白色对勾）。
+   * 白色是因为它落在主色实心圈上。
+   */
+  "check.svg": {
+    source: "设计稿字形 check",
+    content: stroke('<path d="m4.8 12.4 4.6 4.6L19.2 7"/>', "#ffffff"),
+  },
 };
 
 mkdirSync(OUT_DIR, { recursive: true });

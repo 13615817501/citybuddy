@@ -203,9 +203,9 @@ async function onToggleFilter() {
   }
 }
 
-/** 「申请加入」—— 详情页与报名交互归 `0008b`，本期只说明尚未上线。 */
-function onJoin() {
-  toast("详情页即将上线，先看看这个局合不合适");
+/** 「申请加入」/ 点卡片 → 进活动详情页（报名交互在那边）。 */
+function onOpenActivity(item: DiscoveryItem) {
+  uni.navigateTo({ url: `/pages/activity-detail/index?id=${item.id}` });
 }
 
 /** 「让 AI 为你一键发起此局」—— 发局页归 `0008c`。 */
@@ -216,6 +216,18 @@ function onCreateEvent() {
 /** 底部导航里尚未上线的入口。 */
 function onTabDisabled(label: string) {
   toast(`${label}功能即将上线`);
+}
+
+/**
+ * 底部导航里已上线的入口。
+ *
+ * ⚠️ **广场与找局是平级的主页面** —— 用 `redirectTo` 把当前页换掉，
+ * 页面栈保持扁平（反复切换不会把栈堆到小程序 10 层的上限）。
+ */
+function onTabNavigate(key: string) {
+  if (key === "plaza") {
+    uni.redirectTo({ url: "/pages/plaza/index" });
+  }
 }
 
 /**
@@ -244,6 +256,14 @@ function handleError(error: unknown) {
 }
 
 /**
+ * 去广场页（顶栏左侧的 home 按钮）—— 与广场页**平级**，用 `redirectTo` 换掉
+ * 当前页，页面栈保持扁平（反复切换不会把栈堆到小程序 10 层的上限）。
+ */
+function onGoPlaza() {
+  uni.redirectTo({ url: "/pages/plaza/index" });
+}
+
+/**
  * 提示 —— **原生 `uni.showToast` + `mask: false`**。
  *
  * ⚠️ 默认的 mask 会盖一层全屏遮罩，提示期间用户点不了别处。
@@ -258,6 +278,17 @@ function toast(title: string) {
   <view class="page">
     <!-- 顶栏（固定） -->
     <view class="topbar">
+      <!--
+        左侧的 home 按钮 —— 设计稿 C03 有（指向 activity-plaza）。
+        广场页落地后它**真的能跳**（不是死控件）。
+      -->
+      <view class="topbar__home" @click="onGoPlaza">
+        <image
+          class="ic topbar__home-icon"
+          :src="iconUrl('home')"
+          mode="aspectFit"
+        />
+      </view>
       <text class="topbar__title">AI 智能寻局</text>
       <!--
         「设置」入口 —— 跳到偏好设置页（已登录态）。
@@ -279,9 +310,17 @@ function toast(title: string) {
       <view class="cb-glow glow--a" />
       <view class="cb-glow glow--b" />
 
-      <!-- 标题 -->
+      <!--
+        标题 —— 设计稿 C03 是一行「**紫色 FILL 的 auto_awesome 星** + 标题」，
+        副标题带字间距（tracking-wide）。
+      -->
       <view class="intro">
         <view class="intro__row">
+          <image
+            class="ic intro__icon"
+            :src="iconUrl('autoAwesomeSecondary')"
+            mode="aspectFit"
+          />
           <text class="intro__title">AI 意图理解与混合召回</text>
         </view>
         <text class="intro__sub"
@@ -298,7 +337,7 @@ function toast(title: string) {
               :class="{ 'composer__dot--busy': loading }"
             />
             <text class="composer__status-text">{{
-              loading ? "正在理解意图…" : "自然语言意图理解"
+              loading ? "正在理解意图…" : "自然语言意图理解中"
             }}</text>
           </view>
           <view class="composer__reset" @click="onReset">
@@ -310,7 +349,7 @@ function toast(title: string) {
         <textarea
           v-model="query"
           class="composer__input"
-          style="height: 160rpx"
+          style="height: 132rpx"
           :maxlength="200"
           placeholder="输入你想做的事、时间偏好、预算或特殊需求..."
         />
@@ -428,7 +467,7 @@ function toast(title: string) {
           :key="item.id"
           :item="item"
           :show-match="mode === 'ai'"
-          @join="onJoin"
+          @open="onOpenActivity"
         />
       </view>
 
@@ -463,13 +502,22 @@ function toast(title: string) {
           >不用等别人组！基于您刚才输入的偏好，AI 可秒级为您生成专属活动</text
         >
         <button class="create__btn cb-press" @click="onCreateEvent">
+          <image
+            class="ic create__btn-icon"
+            :src="iconUrl('autoAwesomeSecondary')"
+            mode="aspectFit"
+          />
           <text class="create__btn-text">让 AI 为你一键发起此局</text>
         </button>
       </view>
     </view>
 
     <!-- 底部导航（**固定在页面根级**） -->
-    <AppTabbar current="discovery" @disabled="onTabDisabled" />
+    <AppTabbar
+      current="discovery"
+      @navigate="onTabNavigate"
+      @disabled="onTabDisabled"
+    />
   </view>
 </template>
 
@@ -505,6 +553,25 @@ function toast(title: string) {
   color: var(--cb-on-surface);
 }
 
+/* 顶栏左侧的「去广场页」按钮（设计稿 C03 有） */
+.topbar__home {
+  position: absolute;
+  left: var(--cb-space-lg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 2rpx 16rpx rgba(0, 0, 0, 0.04);
+}
+
+.topbar__home-icon {
+  width: 34rpx;
+  height: 34rpx;
+}
+
 /* 顶栏右侧的「设置」入口 */
 .topbar__action {
   position: absolute;
@@ -525,35 +592,69 @@ function toast(title: string) {
 }
 
 /* ---------------- 内容 ---------------- */
+/* 顶边照设计稿 C03：`main` 是 `pt-14`（56px，正好等于顶栏高度），
+ * 标题再 `mt-3`（12px）→ 标题落在 68px。
+ * 之前给 132rpx（69px）→ 标题落在 81px，**整页比设计稿低 13px**。 */
 .content {
   position: relative;
-  padding: 132rpx var(--cb-space-lg)
+  /* ⚠️ 必须显式给 `z-index: 0` 让 `.content` **自己成为一个层叠上下文** ——
+   * 光斑要靠 `z-index: -1` 压到内容下面，而负 z-index 只在自己所属的层叠上下文里有效：
+   * 没有这个上下文，光斑会一路沉到页面根节点的紫底**之下**，直接看不见。 */
+  z-index: 0;
+  padding: 108rpx var(--cb-space-lg)
     calc(env(safe-area-inset-bottom, 0px) + 180rpx);
   display: flex;
   flex-direction: column;
   gap: var(--cb-space-lg);
 }
 
-/* 环境光斑 —— 用 transform 移位，不撑宽文档 */
+/* 环境光斑 —— 尺寸与位置**照设计稿 C03**。
+ *
+ * ⚠️ **之前的光斑太大、太靠中间** → 把标题区**和输入卡**都染紫了，
+ * 而设计稿是「左上角一小片淡紫 + **输入卡是干净的白**」。
+ * 设计稿的两个光斑：
+ *   · 左上角 `w-44 h-44`（176px）、`-top-12 -left-10`（大部分在屏幕外）
+ *   · 右侧   `w-48 h-48`（192px）、`top-24 -right-12`
+ * 两者的**定位参照**是那个 `relative` 容器（顶边在主区起点 56px 处），
+ * 这里换算成**视口坐标**（`.content` 的顶边就是视口顶）：
+ *   · orb1：56 - 48 = 8px  → top 15rpx
+ *   · orb2：56 + 96 = 152px → top 292rpx
+ * ⚠️ **不要用 transform 移位** —— 绝对定位的负偏移会撑大文档的可滚动区域
+ * （横向滚动条 + 右侧内容被截断，0008a-1 踩过）。
+ */
+/**
+ * ⚠️ 光斑必须**压在内容下面**（`z-index: -1` + `.content` 的层叠上下文）。
+ * 绝对定位的元素在 CSS 绘制顺序里排在普通流内容**之上** ——
+ * 所以右侧那颗光斑（覆盖到输入卡右半边）原来是**画在输入卡上面的**：
+ * 卡片右上角被染紫、「重置」按钮看不全。
+ * 设计稿要的是「输入卡是干净的白」，光斑只在卡外的紫底上可见。
+ */
+.cb-glow {
+  z-index: -1;
+}
+
 .glow--a {
-  top: -92rpx;
-  left: 0;
-  width: 431rpx;
-  height: 431rpx;
+  top: 15rpx;
+  left: -77rpx;
+  width: 338rpx;
+  height: 338rpx;
   background: rgba(138, 76, 252, 0.15);
-  transform: translateX(-123rpx);
 }
 
 .glow--b {
-  top: 240rpx;
-  left: 0;
-  width: 461rpx;
-  height: 461rpx;
+  top: 292rpx;
+  right: -92rpx;
+  width: 369rpx;
+  height: 369rpx;
   background: rgba(79, 70, 229, 0.15);
-  transform: translateX(300rpx);
 }
 
 /* ---------------- 标题 ---------------- */
+/**
+ * ⚠️ 标题区**不加任何底色**（设计稿 C03 就是直接压在紫色光斑上）。
+ * 2026-11-20 试过在紫底与文字之间加一层白色渐变带，改完比划稿更重，
+ * 用户判「改回和设计稿一致」→ **别再往这里加背景**。
+ */
 .intro {
   display: flex;
   flex-direction: column;
@@ -571,12 +672,30 @@ function toast(title: string) {
   font-size: var(--cb-font-headline-md);
   line-height: var(--cb-lh-headline-md);
   font-weight: 600;
+  /* 设计稿 C03 的标题带 `tracking-tight` = Tailwind 的 -0.025em（实测 -0.5px / 20px） */
+  letter-spacing: -0.025em;
   color: var(--cb-on-surface);
+}
+
+/* 标题前的紫色 FILL 星（设计稿 C03） */
+/**
+ * 设计稿这颗星是 `text-[20px]` 的字体字形，**墨迹基本占满整行高**；
+ * 我们的 SVG 路径只占 viewBox 的 ~73%（星在 24 的框里自带留白），
+ * 所以盒子按 20px 画（38/40rpx）会**明显比设计稿小一圈**。
+ * → 盒子放大到 52rpx，让**看到的星** ≈ 20px，与设计稿观感对齐。
+ */
+.intro__icon {
+  width: 52rpx;
+  height: 52rpx;
 }
 
 .intro__sub {
   font-size: var(--cb-font-label-sm);
   line-height: var(--cb-lh-label-sm);
+  /* 实测设计稿：副标题是**半粗**（600），字间距 tracking-wide = 0.025em。
+     之前写成 400 + 0.06em → 又细又散，跟设计稿不是一个观感。 */
+  font-weight: 600;
+  letter-spacing: 0.025em;
   color: var(--cb-on-surface-variant);
 }
 
@@ -646,13 +765,19 @@ function toast(title: string) {
  * 不给高度的话输入卡会空出一大块。
  * 高度走 `style` 属性（uni-app 会把它套到内层真正的 textarea 上），
  * 这里的 `height` 只兜底。
+ *
+ * ⚠️ **高度照设计稿 C03**：textarea 是 `rows="3"` + `body-md`(14px) +
+ * `leading-relaxed` → 3 × 22.75px ≈ 68px ≈ **132rpx**。
+ * 之前是 160rpx → 比设计稿高出一截。
  */
 .composer__input {
   width: 100%;
-  height: 160rpx;
-  min-height: 160rpx;
+  height: 132rpx;
+  min-height: 132rpx;
   font-size: var(--cb-font-body-md);
-  line-height: var(--cb-lh-body-md);
+  /* ⚠️ 设计稿的 textarea 是 `leading-relaxed` = **1.625**（实测 22.75px），
+     我们用的是 body-md 的常规行高（19.76px）→ 三行字挤在一起。 */
+  line-height: 1.625;
   color: var(--cb-on-surface);
   background: transparent;
 }
@@ -661,19 +786,24 @@ function toast(title: string) {
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  /* 设计稿的底部行带 `pt-1` */
+  padding-top: 4rpx;
 }
 
+/* 尺寸照设计稿 C03：`px-5 py-2.5` + `label-md`（12px）
+ * → 高 ≈ 10+10+16 = 36px ≈ 69rpx。
+ * ⚠️ 之前是 84rpx + label-lg（14px）→ 比设计稿**大了一圈**。 */
 .cta {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: var(--cb-space-sm);
-  height: 84rpx;
+  gap: 12rpx;
+  height: 69rpx;
   margin: 0;
-  padding: 0 var(--cb-space-lg);
+  padding: 0 38rpx;
   border: none;
   border-radius: 999rpx;
-  box-shadow: 0 24rpx 48rpx -12rpx rgba(79, 70, 229, 0.25);
+  box-shadow: 0 16rpx 30rpx -6rpx rgba(53, 37, 205, 0.2);
 }
 
 .cta::after {
@@ -686,8 +816,8 @@ function toast(title: string) {
 }
 
 .cta__text {
-  font-size: var(--cb-font-label-lg);
-  line-height: var(--cb-lh-label-lg);
+  font-size: var(--cb-font-label-md);
+  line-height: var(--cb-lh-label-md);
   font-weight: 600;
   color: var(--cb-on-primary);
 }
@@ -980,7 +1110,8 @@ function toast(title: string) {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10rpx;
+  /* 设计稿按钮是 `gap-2` = 8px */
+  gap: var(--cb-space-sm);
   width: 100%;
   height: 88rpx;
   margin: var(--cb-space-sm) 0 0;
@@ -988,6 +1119,20 @@ function toast(title: string) {
   border-radius: 999rpx;
   background: var(--cb-surface-container-lowest);
   box-shadow: 0 4rpx 16rpx rgba(15, 23, 42, 0.08);
+}
+
+/**
+ * 「让 AI 为你一键发起此局」前面的**星**（紫色实心四角星）。
+ * 设计稿写的是 `text-secondary`（#712ae2）+ `text-[20px]` + FILL，
+ * 字形与本页标题前那颗星是同一个 → **复用 `autoAwesomeSecondary`**。
+ * ⚠️ 不是魔杖（`magicButton` 那个字形在这儿对不上观感）。
+ * ⚠️ 设计稿 HTML 里星前面那串 `✨` 是 Material 字体渲染不出来时的临时占位，
+ * 我们不用 emoji（图标一律走 `constants/icons.ts` 里的文件）。
+ * ⚠️ 盒子同 `.intro__icon`：**52rpx**（不是 20px 直译的 38rpx），理由见那里。
+ */
+.create__btn-icon {
+  width: 52rpx;
+  height: 52rpx;
 }
 
 .create__btn::after {
