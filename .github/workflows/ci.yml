@@ -81,6 +81,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
+        # 与本地 compose 保持一致：混合检索需要 pgvector 扩展
         image: pgvector/pgvector:pg16
         env:
           POSTGRES_DB: citybuddy
@@ -94,6 +95,35 @@ jobs:
     env:
       DATABASE_URL: postgresql://citybuddy:change-me@localhost:5432/citybuddy?schema=public
       DIRECT_URL: postgresql://citybuddy:change-me@localhost:5432/citybuddy?schema=public
+      # ------------------------------------------------------------------
+      # e2e 要真的把 API 与 H5 跑起来（由 playwright.config.ts 的 webServer 负责），
+      # 而 API 的 envSchema 是「缺失即启动失败」—— CI 里没有 .env，所以在这里给一组值。
+      #
+      # ⚠️ 这些**只是让进程能起来**的测试值，不是真密钥：
+      #   · `PHONE_ENCRYPTION_KEY` 必须是「base64 且解码后 ≥32 字节」，这里用 32 个 0 字节的 base64；
+      #   · 测试库是 CI 一次性容器，用完即销毁，用弱密钥没有泄露面；
+      #   · S3 那组只保证启动校验过 —— 封面图上传在 e2e 里不发生，
+      #     而 seed 的活动封面指向不存在的 MinIO 时，前端会落到设计过的占位图
+      #     （`c02-discovery.spec.ts` 里那条「加载失败也要落到占位图」就是在钉这个）。
+      # ------------------------------------------------------------------
+      JWT_SECRET: ci-only-not-a-real-secret-0123456789
+      PHONE_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      # 对象存储（envSchema 必填，无默认值）
+      S3_ENDPOINT: http://localhost:9000
+      S3_REGION: us-east-1
+      S3_ACCESS_KEY: ci-testkey
+      S3_SECRET_KEY: ci-testsecret
+      S3_BUCKET: citybuddy
+      S3_PUBLIC_BASE_URL: http://localhost:9000/citybuddy
+      # 开发期固定授权码 —— 前端登录按钮拿它换 code。
+      # ⚠️ 前提是 `NODE_ENV` 不能是 production（生产环境后端完全忽略开发码），这里用默认的 development。
+      WECHAT_DEV_CODE: dev-wechat-code
+      # ⚠️ **故意不启动 ai-service**：AI 不可用时匹配接口走降级（`degraded=true`、规则版理由），
+      # 这正是规格要求的行为；真链路那条用例只断言「请求成功、页面不报错」，不断言有几条结果。
+      # 依赖上游模型的输出做断言 = CI 随机红（见 `c02-discovery.spec.ts` 顶部的说明）。
+      # 前端（vite 的 envDir 指向仓库根，CI 里没有 .env → 读这里的过程环境变量）
+      VITE_API_BASE_URL: http://localhost:3000/api/v1
+      VITE_WECHAT_DEV_CODE: dev-wechat-code
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -106,5 +136,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @citybuddy/api prisma:generate
       - run: pnpm --filter @citybuddy/api prisma migrate deploy
+      # 广场/详情/报名的用例都要吃种子数据（19 个活动 + seed 团长），
+      # ⚠️ 漏这一步不会报错，只会让所有列表变空 → 断言以「找不到活动」失败，很难一眼看出原因。
+      - run: pnpm db:seed
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e
