@@ -1556,6 +1556,11 @@
             "type": "string",
             "description": "发起人昵称"
           },
+          "hostAvatarUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "发起人头像 —— 没有上传过就是 null"
+          },
           "hostCreditScore": {
             "type": "number",
             "description": "发起人信用分（0–100）"
@@ -1633,6 +1638,16 @@
             "nullable": true,
             "description": "详细地址"
           },
+          "venueNotes": {
+            "type": "string",
+            "nullable": true,
+            "description": "场地设施说明（团长写）—— 详情页地点行下方的副标题；没写就是 null"
+          },
+          "equipmentNotes": {
+            "type": "string",
+            "nullable": true,
+            "description": "装备清单（团长写）—— 详情页「装备自备与提供清单」区块；没写就是 null"
+          },
           "latitude": {
             "type": "number",
             "description": "纬度"
@@ -1694,6 +1709,7 @@
           "id",
           "hostId",
           "hostNickname",
+          "hostAvatarUrl",
           "hostCreditScore",
           "hostRatingAverage",
           "hostRatingCount",
@@ -1708,6 +1724,8 @@
           "cityCode",
           "districtCode",
           "address",
+          "venueNotes",
+          "equipmentNotes",
           "latitude",
           "longitude",
           "scheduledAt",
@@ -1793,6 +1811,16 @@
           "address": {
             "type": "string",
             "maxLength": 200
+          },
+          "venueNotes": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "场地设施说明（详情页地点行下方的副标题）"
+          },
+          "equipmentNotes": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "装备清单（详情页「装备自备与提供清单」区块）"
           },
           "latitude": {
             "type": "number"
@@ -2181,6 +2209,17 @@
             "nullable": true,
             "description": "报名人头像 —— 没有上传过就是 null"
           },
+          "creditScore": {
+            "type": "number",
+            "description": "报名人的有效信用分（0–100）"
+          },
+          "preferenceSubTags": {
+            "description": "报名人的偏好细分标签（界面显示成「信用94 · 新手友好」那一类）",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "status": {
             "type": "string",
             "description": "报名状态",
@@ -2195,6 +2234,8 @@
           "userId",
           "userNickname",
           "userAvatarUrl",
+          "creditScore",
+          "preferenceSubTags",
           "status",
           "createdAt"
         ]
@@ -2259,6 +2300,23 @@
         },
         "required": ["query"]
       },
+      "MatchReasonDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "理由的种类 —— 前端据此选图标（位置 / 费用 / 偏好）",
+            "enum": ["location", "cost", "preference"],
+            "example": "location"
+          },
+          "text": {
+            "type": "string",
+            "description": "一句话理由（≤40 字）；每条都是真实字段的复述",
+            "example": "浦东 · 同区"
+          }
+        },
+        "required": ["type", "text"]
+      },
       "DiscoveryItemDto": {
         "type": "object",
         "properties": {
@@ -2275,6 +2333,11 @@
           "hostNickname": {
             "type": "string",
             "description": "发起人昵称"
+          },
+          "hostAvatarUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "发起人头像 —— 没有上传过就是 null"
           },
           "hostCreditScore": {
             "type": "number",
@@ -2353,6 +2416,16 @@
             "nullable": true,
             "description": "详细地址"
           },
+          "venueNotes": {
+            "type": "string",
+            "nullable": true,
+            "description": "场地设施说明（团长写）—— 详情页地点行下方的副标题；没写就是 null"
+          },
+          "equipmentNotes": {
+            "type": "string",
+            "nullable": true,
+            "description": "装备清单（团长写）—— 详情页「装备自备与提供清单」区块；没写就是 null"
+          },
           "latitude": {
             "type": "number",
             "description": "纬度"
@@ -2417,12 +2490,20 @@
             "type": "string",
             "description": "一句话匹配理由",
             "example": "同在浦东的羽毛球局，时间也顺路"
+          },
+          "matchReasons": {
+            "description": "**结构化**匹配理由（位置 / 费用 / 偏好）—— 每条都是真实字段的复述，不含公里数（PRD：理由中不出现公里数）",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MatchReasonDto"
+            }
           }
         },
         "required": [
           "id",
           "hostId",
           "hostNickname",
+          "hostAvatarUrl",
           "hostCreditScore",
           "hostRatingAverage",
           "hostRatingCount",
@@ -2437,6 +2518,8 @@
           "cityCode",
           "districtCode",
           "address",
+          "venueNotes",
+          "equipmentNotes",
           "latitude",
           "longitude",
           "scheduledAt",

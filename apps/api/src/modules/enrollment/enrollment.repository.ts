@@ -221,7 +221,16 @@ export class EnrollmentRepository {
   ): Promise<EnrollmentParticipantRow[]> {
     return this.prisma.enrollment.findMany({
       where: { activityId, status: { not: "CANCELLED" } },
-      include: { user: { select: { nickname: true, avatarUrl: true } } },
+      include: {
+        user: {
+          select: {
+            nickname: true,
+            avatarUrl: true,
+            creditScore: true,
+            preferenceSubTags: true,
+          },
+        },
+      },
       orderBy: { createdAt: "asc" },
     });
   }
@@ -262,5 +271,14 @@ export type EnrollmentRow = Prisma.EnrollmentGetPayload<{
  * 所以名单仍然可以走 `toEnrollment(row)` 的默认参数。
  */
 export type EnrollmentParticipantRow = Prisma.EnrollmentGetPayload<{
-  include: { user: { select: { nickname: true; avatarUrl: true } } };
+  include: {
+    user: {
+      select: {
+        nickname: true;
+        avatarUrl: true;
+        creditScore: true;
+        preferenceSubTags: true;
+      };
+    };
+  };
 }>;

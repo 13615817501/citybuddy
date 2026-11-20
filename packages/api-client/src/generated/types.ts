@@ -20,6 +20,10 @@ export interface ActivityDto {
    */
   hostNickname: string;
   /**
+   * 发起人头像 —— 没有上传过就是 null
+   */
+  hostAvatarUrl: string | null;
+  /**
    * 发起人信用分（0–100）
    */
   hostCreditScore: number;
@@ -76,6 +80,14 @@ export interface ActivityDto {
    * 详细地址
    */
   address: string | null;
+  /**
+   * 场地设施说明（团长写）—— 详情页地点行下方的副标题；没写就是 null
+   */
+  venueNotes: string | null;
+  /**
+   * 装备清单（团长写）—— 详情页「装备自备与提供清单」区块；没写就是 null
+   */
+  equipmentNotes: string | null;
   /**
    * 纬度
    */
@@ -161,6 +173,14 @@ export interface ActivityParticipantDto {
    * 报名人头像 —— 没有上传过就是 null
    */
   userAvatarUrl: string | null;
+  /**
+   * 报名人的有效信用分（0–100）
+   */
+  creditScore: number;
+  /**
+   * 报名人的偏好细分标签（界面显示成「信用94 · 新手友好」那一类）
+   */
+  preferenceSubTags: string[];
   /**
    * 报名状态
    */
@@ -309,6 +329,14 @@ export interface CreateActivityDto {
   city: string;
   district?: string;
   address?: string;
+  /**
+   * 场地设施说明（详情页地点行下方的副标题）
+   */
+  venueNotes?: string;
+  /**
+   * 装备清单（详情页「装备自备与提供清单」区块）
+   */
+  equipmentNotes?: string;
   latitude: number;
   longitude: number;
   /**
@@ -453,6 +481,10 @@ export interface DiscoveryItemDto {
    */
   hostNickname: string;
   /**
+   * 发起人头像 —— 没有上传过就是 null
+   */
+  hostAvatarUrl: string | null;
+  /**
    * 发起人信用分（0–100）
    */
   hostCreditScore: number;
@@ -509,6 +541,14 @@ export interface DiscoveryItemDto {
    * 详细地址
    */
   address: string | null;
+  /**
+   * 场地设施说明（团长写）—— 详情页地点行下方的副标题；没写就是 null
+   */
+  venueNotes: string | null;
+  /**
+   * 装备清单（团长写）—— 详情页「装备自备与提供清单」区块；没写就是 null
+   */
+  equipmentNotes: string | null;
   /**
    * 纬度
    */
@@ -568,6 +608,10 @@ export interface DiscoveryItemDto {
    * 一句话匹配理由
    */
   matchReason?: string;
+  /**
+   * **结构化**匹配理由（位置 / 费用 / 偏好）—— 每条都是真实字段的复述，不含公里数（PRD：理由中不出现公里数）
+   */
+  matchReasons?: MatchReasonDto[];
 }
 
 export interface DiscoveryResultDto {
@@ -678,6 +722,17 @@ export interface LoginBySmsDto {
    * 短信验证码
    */
   code: string;
+}
+
+export interface MatchReasonDto {
+  /**
+   * 理由的种类 —— 前端据此选图标（位置 / 费用 / 偏好）
+   */
+  type: "location" | "cost" | "preference";
+  /**
+   * 一句话理由（≤40 字）；每条都是真实字段的复述
+   */
+  text: string;
 }
 
 export interface MeProfileDto {

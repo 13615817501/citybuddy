@@ -34,3 +34,19 @@ export function categoryLabel(category: string | undefined | null): string {
   if (!category) return "其他";
   return ACTIVITY_CATEGORY_LABELS[category.toLowerCase()] ?? "其他";
 }
+
+/**
+ * 类目筛选胶囊的**有序列表**（广场页用）。
+ *
+ * ⚠️ **顺序来自这张表本身**，不是另写一份数组 ——
+ * 枚举值与中文名仍然只有 {@link ACTIVITY_CATEGORY_LABELS} 一处。
+ */
+export const ACTIVITY_CATEGORY_OPTIONS: ReadonlyArray<{
+  /** 契约里的枚举值（小写）—— 传给 `GET /activities` 的 `category` */
+  value: string;
+  /** 中文名 */
+  label: string;
+}> = Object.entries(ACTIVITY_CATEGORY_LABELS).map(([value, label]) => ({
+  value,
+  label,
+}));

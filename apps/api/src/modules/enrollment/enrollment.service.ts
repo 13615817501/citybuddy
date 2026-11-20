@@ -322,6 +322,9 @@ export function toActivityParticipant(
     userId: enrollment.userId,
     userNickname: enrollment.userNickname,
     userAvatarUrl: row.user.avatarUrl,
+    // 信用分与偏好细分标签 —— 名单里显示成「信用94 · 新手友好」那一类
+    creditScore: row.user.creditScore,
+    preferenceSubTags: row.user.preferenceSubTags,
     status: enrollment.status,
     createdAt: enrollment.createdAt,
   };

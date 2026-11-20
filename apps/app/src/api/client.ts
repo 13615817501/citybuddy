@@ -12,6 +12,15 @@ export class ApiError extends Error {
     readonly code: string,
     message: string,
     readonly status: number,
+    /**
+     * 后端给的**错误详情**（`{ error: { code, message, details? } }` 里的 `details`）。
+     *
+     * ⚠️ **为什么带上它**：有些失败要**说清楚缺了什么**才可执行 ——
+     * 报名的 `EMERGENCY_CONTACT_REQUIRED` 在 `details.missing` 里指明缺的是
+     * 姓名还是电话（「只填一项」时，用户不知道自己漏了哪个）。
+     * 丢了 `details` 就只能笼统地说「填写紧急联系人」→ 用户来回试。
+     */
+    readonly details?: unknown,
   ) {
     super(message);
     this.name = "ApiError";
@@ -72,12 +81,16 @@ export async function request<T>(
   );
 
   if (res.statusCode < 200 || res.statusCode >= 300) {
-    const err = (res.data as { error?: { code?: string; message?: string } })
-      ?.error;
+    const err = (
+      res.data as {
+        error?: { code?: string; message?: string; details?: unknown };
+      }
+    )?.error;
     throw new ApiError(
       err?.code ?? "REQUEST_FAILED",
       err?.message ?? "网络异常，请稍后重试",
       res.statusCode,
+      err?.details,
     );
   }
 

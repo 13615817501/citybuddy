@@ -144,6 +144,11 @@ export function creditLabel(
 export type DiscoveryItem = ActivityDto & {
   matchScore?: number;
   matchReason?: string;
+  /**
+   * **结构化**匹配理由（位置 / 费用 / 偏好）—— 每条都是真实字段的复述。
+   * ⚠️ **不含距离** —— PRD 明写「理由中不出现公里数」。
+   */
+  matchReasons?: Array<{ type: string; text: string }>;
 };
 
 /**

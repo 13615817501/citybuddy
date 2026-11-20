@@ -647,6 +647,9 @@ describe("EnrollmentRepository —— 按活动列报名人", () => {
     expect(args.include.user.select).toEqual({
       nickname: true,
       avatarUrl: true,
+      // 名单里显示「信用94 · 新手友好」那一类 —— 信用分与偏好标签也要带出来
+      creditScore: true,
+      preferenceSubTags: true,
     });
     expect(args.orderBy).toEqual({ createdAt: "asc" });
   });

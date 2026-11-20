@@ -126,6 +126,16 @@ export class ActivityParticipantDto {
   })
   userAvatarUrl!: string | null;
 
+  @ApiProperty({ description: "报名人的有效信用分（0–100）" })
+  creditScore!: number;
+
+  @ApiProperty({
+    description:
+      "报名人的偏好细分标签（界面显示成「信用94 · 新手友好」那一类）",
+    type: [String],
+  })
+  preferenceSubTags!: string[];
+
   @ApiProperty({
     description: "报名状态",
     enum: ["pending", "confirmed", "cancelled", "attended"],

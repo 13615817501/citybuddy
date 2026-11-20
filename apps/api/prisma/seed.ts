@@ -59,6 +59,10 @@ interface SeedActivity {
   feeMode: "FREE" | "AA" | "FIXED";
   isOfficial?: boolean;
   status?: "OPEN" | "FULL" | "COMPLETED";
+  /** 场地设施说明（详情页地点行下方的副标题） */
+  venueNotes?: string;
+  /** 装备清单（详情页「装备自备与提供清单」区块） */
+  equipmentNotes?: string;
 }
 
 const HOUR = 3600 * 1000;
@@ -86,6 +90,9 @@ const ACTIVITIES: SeedActivity[] = [
     tags: ["羽毛球", "新手", "周末"],
     district: "浦东",
     address: "滨江大道 100 号 3 号场",
+    venueNotes: "配备中央空调、淋浴更衣室及地下停车场",
+    equipmentNotes:
+      "需自备羽毛球拍（穿平底运动鞋）；团长统一提供尤尼克斯羽毛球（YONEX AS-05）及急救创口贴。",
     latitude: 31.226,
     longitude: 121.501,
     daysFromSaturday: 0,
@@ -501,6 +508,8 @@ async function main(): Promise<void> {
       cityCode: SHANGHAI.code,
       districtCode: districtCodeOf(a.district),
       address: a.address,
+      venueNotes: a.venueNotes ?? null,
+      equipmentNotes: a.equipmentNotes ?? null,
       latitude: a.latitude,
       longitude: a.longitude,
       scheduledAt,

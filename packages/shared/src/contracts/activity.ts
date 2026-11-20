@@ -33,6 +33,8 @@ export const ActivitySchema = z.object({
   id: z.string().uuid(),
   hostId: z.string().uuid(),
   hostNickname: z.string().min(1).max(50),
+  /** 团长的头像 —— 没有上传过就是 null（前端退回首字徽章） */
+  hostAvatarUrl: z.string().url().nullable().default(null),
   hostCreditScore: z.number().min(0).max(100),
   /**
    * 团长的评价均分（保留一位小数）—— **无评价时为 `null`**。
@@ -59,6 +61,20 @@ export const ActivitySchema = z.object({
   cityCode: z.string().max(12).nullable().default(null),
   districtCode: z.string().max(12).nullable().default(null),
   address: z.string().max(200).nullable().default(null),
+  /**
+   * 场地设施说明（团长写）—— 详情页地点行下方的副标题。
+   *
+   * 例：「配备中央空调、淋浴更衣室及地下停车场」。
+   * **没写就是 null** —— 页面不显示那一行，**不编**。
+   */
+  venueNotes: z.string().max(200).nullable().default(null),
+  /**
+   * 装备清单（团长写）—— 详情页「装备自备与提供清单」区块。
+   *
+   * 例：「需自备羽毛球拍（穿平底运动鞋）；局长统一提供尤尼克斯羽毛球及急救创口贴。」
+   * **没写就是 null** —— 页面不渲染那个区块，**不编**。
+   */
+  equipmentNotes: z.string().max(200).nullable().default(null),
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),
   /** 开始时间 ISO8601 */
@@ -207,6 +223,10 @@ export const CreateActivitySchema = z.object({
   city: z.string().min(1).max(50),
   district: z.string().max(50).nullable().default(null),
   address: z.string().max(200).nullable().default(null),
+  /** 场地设施说明（可省略）—— 详情页地点行下方的副标题 */
+  venueNotes: z.string().max(200).nullable().default(null),
+  /** 装备清单（可省略）—— 详情页「装备自备与提供清单」区块 */
+  equipmentNotes: z.string().max(200).nullable().default(null),
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),
   scheduledAt: z.string(),

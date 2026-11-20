@@ -50,7 +50,11 @@ export class ActivityRepository {
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.activity.findMany({
         where,
-        include: { host: { select: { nickname: true, creditScore: true } } },
+        include: {
+          host: {
+            select: { nickname: true, avatarUrl: true, creditScore: true },
+          },
+        },
         orderBy: [{ scheduledAt: "asc" }, { createdAt: "desc" }],
         skip: (page - 1) * pageSize,
         take: pageSize,
@@ -79,7 +83,11 @@ export class ActivityRepository {
             }
           : {}),
       },
-      include: { host: { select: { nickname: true, creditScore: true } } },
+      include: {
+        host: {
+          select: { nickname: true, avatarUrl: true, creditScore: true },
+        },
+      },
       orderBy: [{ scheduledAt: "asc" }, { createdAt: "desc" }],
       take,
     });
@@ -88,7 +96,11 @@ export class ActivityRepository {
   async findById(id: string): Promise<ActivityRow | null> {
     return this.prisma.activity.findUnique({
       where: { id },
-      include: { host: { select: { nickname: true, creditScore: true } } },
+      include: {
+        host: {
+          select: { nickname: true, avatarUrl: true, creditScore: true },
+        },
+      },
     });
   }
 
@@ -127,6 +139,9 @@ export class ActivityRepository {
         cityCode: cityCodeOf(dto.city) ?? cityCodeOf(districtName),
         districtCode,
         address: dto.address ?? null,
+        // 场地设施说明 / 装备清单（可省略）—— 团长写的
+        venueNotes: dto.venueNotes ?? null,
+        equipmentNotes: dto.equipmentNotes ?? null,
         latitude: dto.latitude,
         longitude: dto.longitude,
         scheduledAt,
@@ -138,7 +153,11 @@ export class ActivityRepository {
         feeMode: (dto.feeMode?.toUpperCase() ?? "FREE") as FeeMode,
         feeCents: dto.feeCents ?? null,
       },
-      include: { host: { select: { nickname: true, creditScore: true } } },
+      include: {
+        host: {
+          select: { nickname: true, avatarUrl: true, creditScore: true },
+        },
+      },
     });
   }
 
@@ -146,7 +165,11 @@ export class ActivityRepository {
     return this.prisma.activity.update({
       where: { id },
       data: { status: "CANCELLED", cancelReason: reason ?? null },
-      include: { host: { select: { nickname: true, creditScore: true } } },
+      include: {
+        host: {
+          select: { nickname: true, avatarUrl: true, creditScore: true },
+        },
+      },
     });
   }
 
@@ -186,7 +209,9 @@ export function toVectorLiteral(vector: number[]): string {
   return `[${vector.join(",")}]`;
 }
 
-/** 带局长信息的活动行。 */
+/** 带团长信息的活动行。 */
 export type ActivityRow = Prisma.ActivityGetPayload<{
-  include: { host: { select: { nickname: true; creditScore: true } } };
+  include: {
+    host: { select: { nickname: true; avatarUrl: true; creditScore: true } };
+  };
 }>;

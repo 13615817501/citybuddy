@@ -9,7 +9,7 @@
  *   · 团长没有头像字段 → 用**昵称首字**的圆形徽章，不假装是照片
  */
 import { computed, ref, watch } from "vue";
-import { iconUrl } from "@/constants/icons";
+import { iconUrl, type IconName } from "@/constants/icons";
 import { categoryLabel } from "@/constants/activity-categories";
 import { ACTIVITY_COVER_PLACEHOLDER } from "@/constants/placeholders";
 import {
@@ -20,6 +20,7 @@ import {
   hostInitial,
   type DiscoveryItem,
 } from "@/utils/discovery-view";
+import { activityRegionLabel } from "@/utils/activity-view";
 
 const props = defineProps<{
   item: DiscoveryItem;
@@ -27,7 +28,13 @@ const props = defineProps<{
   showMatch?: boolean;
 }>();
 
-const emit = defineEmits<{ (event: "join", item: DiscoveryItem): void }>();
+/**
+ * 点卡片 → 进详情页。
+ *
+ * ⚠️ **广场页与找局页共用这张卡片** —— 同一批活动在两个页面必须长得一样，
+ * 所以不另做一张「广场专用卡片」。
+ */
+const emit = defineEmits<{ (event: "open", item: DiscoveryItem): void }>();
 
 /**
  * 封面图地址。
@@ -75,10 +82,30 @@ const creditText = computed(() =>
   ),
 );
 const matchScore = computed(() => props.item.matchScore ?? 0);
+
+/**
+ * 理由行的图标（设计稿 C03 用 📍💰🏸 三个 emoji）。
+ *
+ * ⚠️ **用图标不用 emoji**（0008a-1 的 D10.2 / 0008a-2 的 D11：emoji 是彩色的，
+ * 与单色线性体系对不上）→ 位置 / 费用 / 偏好 各对应一个已���的图标。
+ */
+function reasonIcon(type: string | undefined): IconName {
+  if (type === "location") return "place";
+  if (type === "cost") return "payments";
+  return "psychology";
+}
+
+/**
+ * 所在**区域**（不是距离）。
+ *
+ * ⚠️ 契约里**没有距离维度** —— `ActivityQuery` 的 `latitude/longitude/radiusM`
+ * 是「接了但不用」的假参数。→ 展示区域，不展示距离（design.md D2 / D3）。
+ */
+const regionText = computed(() => activityRegionLabel(props.item));
 </script>
 
 <template>
-  <view class="card cb-press">
+  <view class="card cb-press" @click="emit('open', item)">
     <!--
       契合度胶囊 —— 绝对定位在卡片**内部**（不是负偏移）。
       ⚠️ **不许用 `right: -92rpx` 这类负偏移做出血效果**：
@@ -111,6 +138,9 @@ const matchScore = computed(() => props.item.matchScore ?? 0);
         <view class="media-pill">
           <text class="media-pill__text">{{ categoryText }}</text>
         </view>
+        <view v-if="item.isOfficial" class="media-pill media-pill--official">
+          <text class="media-pill__text">官方</text>
+        </view>
         <view class="media-pill media-pill--primary">
           <text class="media-pill__text">{{ feeText }}</text>
         </view>
@@ -127,15 +157,51 @@ const matchScore = computed(() => props.item.matchScore ?? 0);
       </view>
 
       <!--
+        所在**区域**（不是距离）——
+        ⚠️ 契约里没有距离维度，前端不算距离（design.md D3）。
+        没有更细的区域信息时**整行不渲染**（不编地名）。
+      -->
+      <view v-if="regionText" class="card__time">
+        <image class="ic card__time-icon" :src="iconUrl('place')" />
+        <text class="card__time-text card__time-text--region">{{
+          regionText
+        }}</text>
+      </view>
+
+      <!--
         匹配理由 —— **只渲染后端那一句**。
         没有理由就整个区块不渲染（不是写一句「暂无理由」）。
       -->
-      <view v-if="showMatch && item.matchReason" class="reason">
+      <!--
+        理由区 —— 设计稿 C03 是**多行**结构化理由：
+        📍 位置 / 💰 费用 / 🏸 偏好，每行前面一个图标。
+        后端给的 `matchReasons` 就是这些行（**每条都是真实字段的复述**）。
+        ⚠️ **距离那行不做** —— PRD 明写「理由中不出现公里数」。
+        ⚠️ 后端那句 `matchReason`（AI 写的整句）**保留**在多行下面。
+      -->
+      <view
+        v-if="showMatch && (item.matchReasons?.length || item.matchReason)"
+        class="reason"
+      >
         <view class="reason__head">
           <image class="ic reason__icon" :src="iconUrl('stars')" />
           <text class="reason__title">AI 深度匹配推荐理由</text>
         </view>
-        <text class="reason__text">{{ item.matchReason }}</text>
+        <view
+          v-for="(reason, index) in item.matchReasons ?? []"
+          :key="index"
+          class="reason__row"
+        >
+          <image
+            class="ic reason__row-icon"
+            :src="iconUrl(reasonIcon(reason.type))"
+            mode="aspectFit"
+          />
+          <text class="reason__row-text">{{ reason.text }}</text>
+        </view>
+        <text v-if="item.matchReason" class="reason__text">{{
+          item.matchReason
+        }}</text>
       </view>
 
       <!-- 团长 -->
@@ -160,7 +226,7 @@ const matchScore = computed(() => props.item.matchScore ?? 0);
             >{{ seats.remaining }}</text
           >
         </view>
-        <button class="join" @click="emit('join', item)">申请加入</button>
+        <button class="join" @click.stop="emit('open', item)">申请加入</button>
       </view>
     </view>
   </view>
@@ -263,6 +329,15 @@ const matchScore = computed(() => props.item.matchScore ?? 0);
   background: rgba(53, 37, 205, 0.92);
 }
 
+/* 官方活动徽章（`isOfficial` 是**活动级**标记，契约里有） */
+.media-pill--official {
+  background: rgba(0, 110, 75, 0.92);
+}
+
+.media-pill--official .media-pill__text {
+  color: #ffffff;
+}
+
 .media-pill__text {
   font-size: var(--cb-font-label-sm);
   line-height: var(--cb-lh-label-sm);
@@ -309,6 +384,13 @@ const matchScore = computed(() => props.item.matchScore ?? 0);
   color: var(--cb-on-surface-variant);
 }
 
+/* 区域可能很长 → 单行省略，别把卡片撑宽 */
+.card__time-text--region {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 /* 匹配理由 */
 .reason {
   display: flex;
@@ -335,6 +417,25 @@ const matchScore = computed(() => props.item.matchScore ?? 0);
   line-height: var(--cb-lh-label-sm);
   font-weight: 700;
   color: var(--cb-secondary);
+}
+
+.reason__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8rpx;
+}
+
+.reason__row-icon {
+  width: 26rpx;
+  height: 26rpx;
+  margin-top: 2rpx;
+}
+
+.reason__row-text {
+  flex: 1;
+  font-size: var(--cb-font-body-sm);
+  line-height: var(--cb-lh-body-sm);
+  color: var(--cb-on-surface-variant);
 }
 
 .reason__text {

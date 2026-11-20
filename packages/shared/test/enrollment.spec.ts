@@ -55,14 +55,20 @@ describe("ActivityParticipantSchema —— 报名人名单契约（0006a）", ()
     userId: "3f1a2b4c-5d6e-4f70-8192-a3b4c5d6e7f8",
     userNickname: "搭子",
     userAvatarUrl: null,
+    creditScore: 94,
+    preferenceSubTags: ["新手友好"],
     status: "confirmed",
     createdAt: "2026-11-01T09:00:00.000Z",
   };
 
-  it("字段集合恰好是这五项", () => {
+  it("字段集合恰好是这七项", () => {
     const parsed = ActivityParticipantSchema.parse(participant);
     expect(Object.keys(parsed).sort()).toEqual([
       "createdAt",
+      // 信用分与偏好细分标签 —— 界面上显示成「信用94 · 新手友好」那一类。
+      // ⚠️ **它们不是联系方式类字段**，下面的护栏照旧盯着紧急联系人与暗号。
+      "creditScore",
+      "preferenceSubTags",
       "status",
       "userAvatarUrl",
       "userId",

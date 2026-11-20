@@ -218,17 +218,21 @@ async function doLogin(code: string) {
   });
   await refreshProfile();
   /**
-   * ⚠️ **登录成功后落到 AI 找局页**（`0008a-1` 的 design.md D8 预告过这次改动：
-   * 「本 change 独立归档时还没有找局页 → 登录成功后留在 C01 的『已登录』态。
-   * **`0008a-2` 接入后，这里改成跳找局页**」）。
+   * ⚠️ **登录成功后落到活动广场页**。
    *
-   * 用 `redirectTo` 而不是 `navigateTo` —— 找局页是**主页面**，
+   * 落点改过两次，各有各的理由：
+   *   · `0008a-2`：偏好设置页 → **AI 找局页**（当时还没有别的主页面）；
+   *   · `0008b`：**AI 找局页 → 活动广场页** —— 设计稿 C02 的顶栏标题就是
+   *     「首页」、底部导航的第一项也是「广场」，广场才是这套设计里的首页；
+   *     广场页上有「AI 找局」入口通往找局页，链路不断。
+   *
+   * 用 `redirectTo` 而不是 `navigateTo` —— 广场页是**主页面**，
    * `redirectTo` 把本页换出页面栈 → 用户按返回键不会退回到登录页。
    *
    * 延后一点再跳，是为了让「登录成功」这个提示先出现在屏幕上。
    */
   setTimeout(() => {
-    uni.redirectTo({ url: "/pages/discovery/index" });
+    uni.redirectTo({ url: "/pages/plaza/index" });
   }, 600);
 }
 
@@ -624,6 +628,9 @@ function messageOf(error: unknown): string {
 
 .content {
   position: relative;
+  /* ⚠️ 显式 `z-index: 0` → `.content` 自己成为层叠上下文，
+   * 下面的光斑才能用 `z-index: -1` 压到内容之下（而不是沉到页面紫底之下）。 */
+  z-index: 0;
   padding: var(--cb-space-lg) var(--cb-space-lg)
     calc(env(safe-area-inset-bottom, 0px) + var(--cb-space-xl));
   display: flex;
@@ -638,6 +645,14 @@ function messageOf(error: unknown): string {
  * 绝对定位的负偏移**会撑大可滚动区域**（→ 横向滚动条、右侧内容被截断），
  * 而 transform **不参与布局** → 视觉上照样出血，布局上一点不溢出。
  */
+/**
+ * ⚠️ 光斑必须**压在内容下面**：绝对定位的元素在 CSS 绘制顺序里排在普通流内容**之上**，
+ * 不给 `-1` 的话它会画在白卡上面，把卡片染一层紫（找局页的「重置」按钮就是这么被盖住的）。
+ */
+.cb-glow {
+  z-index: -1;
+}
+
 .glow--a {
   top: -92rpx;
   left: 0;

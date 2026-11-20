@@ -41,12 +41,33 @@ async function readToken(
  * 登录成功后落到 **AI 找局页**（`0008a-2` 改的落点），
  * 偏好设置要从找局页顶栏的「设置」入口进。
  *
- * ⚠️ `0008a-1` 时期登录后是直接停在偏好设置页的，
- * `0008a-1` 的 design.md D8 早就预告过这次改动（"`0008a-2` 接入后，这里改成跳找局页」）。
+ * ⚠️ **落点改过两次**，各有各的理由：
+ *   · `0008a-1` 时期登录后是直接停在偏好设置页的，
+ *     `0008a-1` 的 design.md D8 早就预告过这次改动；
+ *   · `0008a-2` 改成停在 **AI 找局页**；
+ *   · `0008b` 改成停在 **活动广场页**（设计稿 C02 的「首页」）。
+ *
+ * → 偏好设置页**从找局页顶栏的「设置」入口进**（`0008a-2` 定的），
+ * 所以这里先回广场 → 再底栏进找局 → 再点「设置」。
  */
 async function gotoPreferences(page: import("@playwright/test").Page) {
-  await page.waitForURL(/\/pages\/discovery\/index/, { timeout: 20_000 });
+  await page.waitForURL(/\/pages\/plaza\/index/, { timeout: 20_000 });
+  await page.goto("/#/pages/discovery/index");
+  await page.waitForTimeout(2000);
   await page.locator(".topbar__action").click();
+  /**
+   * ⚠️ **重新加载一次** ——
+   * uni-app 的 H5 端会把**旧页面实例留在 DOM 里**（只是被 transform 移出屏幕，
+   * Playwright 仍认为它「可见」）。
+   * 于是 DOM 里会有**两个授权页实例**，各带一个 `position: fixed` 的区划弹层
+   * → `locator(".sheet__chips .cb-chip").first()` 命中的是**旧实例**的那个
+   * → 改区改在旧页面上，保存时写的是新区 → 断言「改区后常住区应被更新」偶发挂。
+   *
+   * → reload 之后 DOM 里只剩**一个**授权页实例，定位器不再有歧义。
+   */
+  await page.waitForTimeout(1000);
+  await page.reload({ waitUntil: "load" });
+  await page.waitForTimeout(1500);
   await expect(page.getByText("偏好设置", { exact: true })).toBeVisible({
     timeout: 15_000,
   });
@@ -78,18 +99,24 @@ test("C 端授权登录：区划分组来自接口、偏好映射走 shared、JW
   expect(districts.length).toBeGreaterThan(1);
 
   // ---- ② 偏好：勾一个类目标签 + 一个非类别标签（**未登录态只有偏好区**）
-  await page.locator(".cb-chip", { hasText: "羽毛球搭子" }).first().click();
-  await page.locator(".cb-chip", { hasText: "新手包容/友好" }).first().click();
+  await page
+    .locator(".cb-chip:visible", { hasText: "羽毛球搭子" })
+    .first()
+    .click();
+  await page
+    .locator(".cb-chip:visible", { hasText: "新手包容/友好" })
+    .first()
+    .click();
   await expect(page.getByText("已选 2 项")).toBeVisible();
 
   // ---- ③ 授权登录（登录后落到 AI 找局页，再从「设置」进偏好设置）
-  await page.locator(".cta").click();
+  await page.locator(".cta:visible").click();
   await gotoPreferences(page);
 
   // ---- ④ 区划选择（**已登录态才有「常住区域」**）
-  await page.locator(".picker__field").click();
+  await page.locator(".picker__field:visible").click();
   await expect(page.getByText("选择常住区域")).toBeVisible();
-  await expect(page.locator(".sheet__chips .cb-chip")).toHaveCount(
+  await expect(page.locator(".sheet__chips .cb-chip:visible")).toHaveCount(
     districts.filter((d) => d.cityCode).length,
   );
   await page.screenshot({ path: "backups/screenshots/c01-districts.png" });
@@ -97,14 +124,14 @@ test("C 端授权登录：区划分组来自接口、偏好映射走 shared、JW
   // 选一个区（取接口返回的第一个区，不是写死的）
   const firstDistrict = districts.find((d) => d.cityCode)!;
   await page
-    .locator(".sheet__chips .cb-chip", { hasText: firstDistrict.name })
+    .locator(".sheet__chips .cb-chip:visible", { hasText: firstDistrict.name })
     .first()
     .click();
   await expect(page.locator(".picker__value")).toContainText(
     firstDistrict.name,
   );
   // 选了区要保存才落库
-  await page.locator(".cta").click();
+  await page.locator(".cta:visible").click();
   await page.waitForTimeout(1500);
 
   const token = await readToken(page);
@@ -141,25 +168,28 @@ test("C 端授权登录：区划分组来自接口、偏好映射走 shared、JW
   });
 
   // ---- ④ 回访登录：同一账号（同一个开发码）再登录一次并改设置 → 命中 update 逻辑
-  await page.locator(".ghost").click();
+  await page.locator(".ghost:visible").click();
   await expect(page.getByText("授权登录", { exact: true })).toBeVisible();
   // 退出后回到**未登录态**：没有常住区域可改，但偏好区可以先勾上
-  await expect(page.locator(".picker__field")).toHaveCount(0);
+  await expect(page.locator(".picker__field:visible")).toHaveCount(0);
 
   // 勾一个别的偏好 → 这次登录走的是**回访分支**（update），
   // 旧实现里那个分支不写偏好 → 新值会被静默丢弃
-  await page.locator(".cb-chip", { hasText: "徒步骑行" }).first().click();
-  await page.locator(".cta").click();
+  await page
+    .locator(".cb-chip:visible", { hasText: "徒步骑行" })
+    .first()
+    .click();
+  await page.locator(".cta:visible").click();
   await gotoPreferences(page);
 
   // 再改常住区（已登录态才有常住区域）→ 走 PUT
   const secondDistrict = districts.filter((d) => d.cityCode)[1];
-  await page.locator(".picker__field").click();
+  await page.locator(".picker__field:visible").click();
   await page
-    .locator(".sheet__chips .cb-chip", { hasText: secondDistrict.name })
+    .locator(".sheet__chips .cb-chip:visible", { hasText: secondDistrict.name })
     .first()
     .click();
-  await page.locator(".cta").click();
+  await page.locator(".cta:visible").click();
   await page.waitForTimeout(1500);
 
   const token2 = await readToken(page);
@@ -206,7 +236,7 @@ test("勾 3 个偏好 → 登录 → 刷新 → 仍然正好 3 个，文案一�
 
   const picks = ["羽毛球搭子", "剧本杀/重策桌游", "新手包容/友好"];
   for (const label of picks) {
-    await page.locator(".cb-chip", { hasText: label }).first().click();
+    await page.locator(".cb-chip:visible", { hasText: label }).first().click();
   }
   await expect(page.getByText("已选 3 项")).toBeVisible();
 
@@ -216,7 +246,7 @@ test("勾 3 个偏好 → 登录 → 刷新 → 仍然正好 3 个，文案一�
   );
   expect(before.sort()).toEqual([...picks].sort());
 
-  await page.locator(".cta").click();
+  await page.locator(".cta:visible").click();
   await gotoPreferences(page);
 
   // **刷新**（回到冷启动：本地没有草稿，只能靠账号上的值回显）
@@ -266,10 +296,19 @@ test("未登录有协议勾选、没有常住区；登录后协议消失、常�
   // 未登录不该出现「保存」「退出登录」「常住区域」
   await expect(page.getByText("保存偏好与常住区")).toHaveCount(0);
   await expect(page.getByText("退出登录")).toHaveCount(0);
-  await expect(page.locator(".picker__field")).toHaveCount(0);
+  await expect(page.locator(".picker__field:visible")).toHaveCount(0);
 
   // ---- 登录后
-  await page.locator(".cta").click();
+  await page.locator(".cta:visible").click();
+  /**
+   * ⚠️ **显式进偏好设置页**，不要靠「登录后授权页还留在 DOM 里」——
+   * 登录后落点是**活动广场页**（`redirectTo` 把授权页换掉了），
+   * 授权页的 DOM 会被清掉。
+   * 以前落点是找局页（要等 AI，几秒），授权页的 DOM 还在 DOM 里等着被测到 ——
+   * 那是**靠巧合过的**，广场页加载快（只有一个请求）就露馅了。
+   */
+  await page.waitForURL(/\/pages\/plaza\/index/, { timeout: 20_000 });
+  await gotoPreferences(page);
   await expect(page.getByText("偏好设置", { exact: true })).toBeVisible({
     timeout: 15_000,
   });
@@ -283,14 +322,21 @@ test("未登录有协议勾选、没有常住区；登录后协议消失、常�
   );
   await expect(page.getByText("微信一键授权登录")).toHaveCount(0);
   await expect(
-    page.locator(".picker__field"),
+    page.locator(".picker__field:visible"),
     "常住区域必须出现",
   ).toBeVisible();
   await expect(page.getByText("保存偏好与常住区")).toBeVisible();
   await expect(page.getByText("退出登录")).toBeVisible();
 
   // 退出登录是**纯文本按钮**：无边框、无背景、居中、#999
-  const ghost = page.locator(".ghost");
+  const ghost = page.locator(".ghost:visible");
+  await expect(ghost).toBeVisible();
+  /**
+   * ⚠️ **等页面进场动画结束再读样式** ——
+   * uni-app 的页面切换有转场动画，动画期间元素还没进渲染树，
+   * `getComputedStyle` 会返回**空串**（不是 `rgba(0,0,0,0)`）→ 断言偶发挂。
+   */
+  await page.waitForTimeout(400);
   const ghostStyle = await ghost.evaluate((el) => {
     const style = getComputedStyle(el);
     return {
@@ -323,7 +369,9 @@ test("选中标签前后尺寸完全一致（连续点击不位移）", async ({
   await page.waitForURL(/\/pages\/auth\/index/);
   await page.waitForTimeout(1500);
 
-  const chip = page.locator(".cb-chip", { hasText: "羽毛球搭子" }).first();
+  const chip = page
+    .locator(".cb-chip:visible", { hasText: "羽毛球搭子" })
+    .first();
   const before = await chip.boundingBox();
 
   await chip.click();
@@ -377,9 +425,9 @@ test("页面没有横向溢出（两种状态 + 弹层打开时）", async ({ pa
   );
   expect(m.bodyScrollWidth).toBeLessThanOrEqual(m.clientWidth);
 
-  // 登录后落到 AI 找局页（多了结果卡片与底部导航）
+  // 登录后落到活动广场页（多了活动卡片与底部导航）
   await page.locator("uni-button.cta").first().click();
-  await page.waitForURL(/\/pages\/discovery\/index/, { timeout: 20_000 });
+  await page.waitForURL(/\/pages\/plaza\/index/, { timeout: 20_000 });
   await page.waitForTimeout(800);
   m = await overflow();
   expect(m.scrollWidth, "已登录态不允许横向溢出").toBeLessThanOrEqual(
@@ -395,7 +443,7 @@ test("页面没有横向溢出（两种状态 + 弹层打开时）", async ({ pa
   );
 
   // 弹层打开时（底部弹层 + 遮罩）
-  await page.locator(".picker__field").click();
+  await page.locator(".picker__field:visible").click();
   await page.waitForTimeout(600);
   m = await overflow();
   expect(m.scrollWidth, "弹层打开时不允许横向溢出").toBeLessThanOrEqual(
@@ -418,7 +466,7 @@ test("区划列表加载失败 → 明确说明失败，且不允许提交常住
   await page.goto("/");
   await page.waitForURL(/\/pages\/auth\/index/);
   await page.locator("uni-button.cta").first().click();
-  await page.waitForURL(/\/pages\/discovery\/index/, { timeout: 20_000 });
+  await page.waitForURL(/\/pages\/plaza\/index/, { timeout: 20_000 });
 
   // ② 再让区划接口失败，进偏好设置页
   await page.route("**/geo/districts", (route) => route.abort());

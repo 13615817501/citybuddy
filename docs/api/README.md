@@ -176,6 +176,63 @@ C 端的「选常住区 / 改偏好」落在两个端点上：
 ⚠️ `0004a` 时不是这样（`update` 分支不写这些字段）——
 那会让「改了常住区再授权一次」的新值被**静默丢弃**（系统收下了、没报错、也没生效）。
 
+## C 端广场页与详情页（0008b）
+
+C 端的「活动广场」（设计稿 C02）与「活动详情」（设计稿 C05）**没有新增任何端点**，
+本模块**纯前端**（不动 `apps/api`、不改契约、无迁移）：
+
+| 端点                                       | 页面上的哪一处                             | 鉴权 |
+| ------------------------------------------ | ------------------------------------------ | ---- |
+| `GET /api/v1/activities`                   | 广场列表（分页 + 类目筛选）                | 是   |
+| `GET /api/v1/activities/{id}`              | 详情页的主体                               | 是   |
+| `GET /api/v1/enrollments/activities/{id}`  | 详情页的「同行伙伴席位」名单               | 是   |
+| `POST /api/v1/enrollments/activities/{id}` | 详情页的「立即确认报名」                   | 是   |
+| `GET /api/v1/enrollments/{id}/secret-code` | 报名成功后的入队暗号（报名响应没带时兜底） | 是   |
+| `GET /api/v1/emergency-contacts/me`        | 报名表单「账号上已存紧急联系人」的判断     | 是   |
+
+### ⚠️ 活动详情与报名人名单带的**新增字段**（0008b 验收后补的一轮）
+
+**全是加法**（旧客户端不受影响）：
+
+| 字段                | 在哪                     | 来自                                   | 为什么有它                                        |
+| ------------------- | ------------------------ | -------------------------------------- | ------------------------------------------------- |
+| `hostAvatarUrl`     | `ActivityDto`            | `users.avatar_url`                     | 详情页显示团长的**头像照片**（没上传过就是 null） |
+| `venueNotes`        | `ActivityDto` / 发局请求 | `activities.venue_notes`（团长写）     | 详情页位置行下方的**场地设施说明**                |
+| `equipmentNotes`    | `ActivityDto` / 发局请求 | `activities.equipment_notes`（团长写） | 详情页「**装备自备与提供清单**」区块              |
+| `creditScore`       | `ActivityParticipantDto` | `users.credit_score`                   | 席位格子里「**信用分 96**」                       |
+| `preferenceSubTags` | `ActivityParticipantDto` | `users.preference_sub_tags`            | 席位格子里「**信用94 · 新手友好**」的后半截       |
+
+⚠️ **`venueNotes` / `equipmentNotes` 是可空的** —— 团长没写就是 `null`，
+C 端**不显示那一行 / 不渲染那个区块**（**不编**）。
+
+⚠️ **报名人名单仍然「装不下」紧急联系人与暗号** —— 契约里没有那两类字段
+（`packages/shared/test/enrollment.spec.ts` 有护栏盯着）。
+
+### ⚠️ 两套状态过滤口径**不一样**
+
+| 端点                   | 过滤                                                                           |
+| ---------------------- | ------------------------------------------------------------------------------ |
+| `GET /activities`      | ✅ **后端已过滤**：`status IN (OPEN, FULL)` 且 `endsAt > now`                  |
+| `GET /activities/{id}` | ❌ **后端不过滤** —— `findById` 直接查，已取消 / 已下架 / 已结束**照样查得到** |
+
+→ **详情页必须自己判断状态**（C 端：`utils/activity-view.ts` 的 `activityJoinability`）。
+广场列表虽然后端已过滤，C 端**仍然再过滤一遍**（同一个纯函数 `isListableActivity`）——
+「已下架活动不显示」是验收信号，值得有一道**在前端看得见、测得到**的守卫。
+
+⚠️ `ActivityDto` **没有 `endsAt`**（后端落库了 `ends_at` 却不返回），
+C 端按 `scheduledAt + durationMinutes` 自己算（与后端同一条算式）。
+
+### ⚠️ `GET /emergency-contacts/me` 的 404 **不是失败**
+
+账号上**没存过**紧急联系人时，后端返回 `EMERGENCY_CONTACT_NOT_FOUND`（404）——
+意思是「还没填过」，**不是**「请求失败」。
+→ C 端把它翻译成「没存过」（表单要填），**不**翻译成「加载失败」。
+
+### 报名失败有 **10 个错误码**，前端按码分支
+
+见上面的[错误码](#错误码)表。C 端在 `utils/activity-view.ts` 的
+`enrollmentErrorMessage` 里**逐码给一句独立话术**（不统一报「报名失败」）。
+
 ## C 端找局页（0008a-2）
 
 C 端的「AI 智能寻局」页（设计稿 C03）只用到**两个已有端点**，本模块**没有新增任何端点**：

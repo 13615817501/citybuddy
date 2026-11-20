@@ -19,6 +19,20 @@
         "navigationStyle": "custom",
         "navigationBarTitleText": "AI 智能寻局"
       }
+    },
+    {
+      "path": "pages/plaza/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "广场"
+      }
+    },
+    {
+      "path": "pages/activity-detail/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "活动详情"
+      }
     }
   ],
   "globalStyle": {

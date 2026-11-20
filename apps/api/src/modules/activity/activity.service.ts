@@ -107,6 +107,8 @@ export function deriveActivityStatus(
     id: row.id,
     hostId: row.hostId,
     hostNickname: row.host.nickname,
+    // 团长的头像 —— 没有上传过就是 null（前端退回首字徽章）
+    hostAvatarUrl: row.host.avatarUrl ?? null,
     hostCreditScore: options.hostCreditScore ?? row.host.creditScore,
     // 团长的评价汇总 —— 缺省即「暂无评价」（null 而不是 0）
     hostRatingAverage: options.hostRating?.average ?? null,
@@ -122,6 +124,9 @@ export function deriveActivityStatus(
     cityCode: row.cityCode,
     districtCode: row.districtCode,
     address: row.address,
+    // 场地设施说明 / 装备清单 —— 团长写的，没写就是 null（不编）
+    venueNotes: row.venueNotes ?? null,
+    equipmentNotes: row.equipmentNotes ?? null,
     latitude: Number(row.latitude),
     longitude: Number(row.longitude),
     scheduledAt: row.scheduledAt.toISOString(),
