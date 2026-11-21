@@ -111,6 +111,11 @@ test("广场页：落点、浏览、类目筛选、展示区域而非距离", as
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
 
+  // ⚠️ **mock 必须在 login() 之后设** —— page.goto() 会清除所有 route mock。
+  // 如果先 mock 再 login，登录过程中的导航会把 mock 清掉，
+  // 广场页加载时拿不到 mock 数据，会去调真实 API（seed 数据），断言就会挂。
+  await login(page);
+
   await mockActivities(page, [
     fakeActivity(
       "11111111-1111-4111-8111-111111111111",
@@ -124,10 +129,19 @@ test("广场页：落点、浏览、类目筛选、展示区域而非距离", as
     ),
   ]);
 
-  await login(page);
+  // 设完 mock 后要刷新页面，让广场页重新加载（拿到 mock 数据）
+  await page.reload({ waitUntil: "load" });
 
   // ---- ① 落点就是广场页
   await expect(page.getByText("探索同城局")).toBeVisible();
+  // 调试：打印页面文本，看 mock 数据有没有进来
+  const pageText = await page.textContent("body");
+  console.log(
+    "[c03 debug] page text length:",
+    pageText?.length,
+    "includes 周六:",
+    pageText?.includes("周六"),
+  );
   await expect(page.getByText("周六滨江羽毛球新手局").first()).toBeVisible();
 
   // ---- ② **展示区域**，不展示距离
