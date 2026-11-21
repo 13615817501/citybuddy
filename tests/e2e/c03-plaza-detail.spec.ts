@@ -110,7 +110,9 @@ test("广场页：落点、浏览、类目筛选、展示区域而非距离", as
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
 
-  // ⚠️ mock 必须在 ciLogin 之前设——ciLogin 导航到广场时会立即请求 /activities
+  await ciLogin(page);
+
+  // ciLogin 后设 mock，然后 reload 让广场重新加载（拿 mock 数据）
   await mockActivities(page, [
     fakeActivity(
       "11111111-1111-4111-8111-111111111111",
@@ -123,8 +125,7 @@ test("广场页：落点、浏览、类目筛选、展示区域而非距离", as
       "full",
     ),
   ]);
-
-  await ciLogin(page);
+  await page.reload({ waitUntil: "load" });
 
   // ---- ① 落点就是广场页
   await expect(page.getByText("探索同城局")).toBeVisible();
@@ -151,6 +152,8 @@ test("广场页：落点、浏览、类目筛选、展示区域而非距离", as
 });
 
 test("广场页：已下架 / 已取消 / 已结束的活动都不显示", async ({ page }) => {
+  await ciLogin(page);
+
   await mockActivities(page, [
     fakeActivity(
       "11111111-1111-4111-8111-111111111111",
@@ -178,8 +181,7 @@ test("广场页：已下架 / 已取消 / 已结束的活动都不显示", async
       "ongoing",
     ),
   ]);
-
-  await ciLogin(page);
+  await page.reload({ waitUntil: "load" });
 
   await expect(page.getByText("正在报名的局").first()).toBeVisible();
   for (const gone of ["已下架的局", "已取消的局", "已结束的局", "进行中的局"]) {
@@ -192,6 +194,8 @@ test("广场页：已下架 / 已取消 / 已结束的活动都不显示", async
 test("广场页：列表请求失败时说明失败并可重试，不显示成没有活动", async ({
   page,
 }) => {
+  await ciLogin(page);
+
   await page.route("**/api/v1/activities*", async (route) => {
     await route.fulfill({
       status: 500,
@@ -201,8 +205,7 @@ test("广场页：列表请求失败时说明失败并可重试，不显示成�
       }),
     });
   });
-
-  await ciLogin(page);
+  await page.reload({ waitUntil: "load" });
 
   // 失败态：说明失败 + 有重试入口
   await expect(page.getByText("服务开小差了").first()).toBeVisible();
@@ -222,7 +225,8 @@ test("详情页：展示契约里有的维度，不展示距离 / 履约率 / �
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
 
-  // ciLogin 导航到广场时会请求 /activities，给个空列表即可（这个测试只关心详情页）
+  await ciLogin(page);
+
   await mockActivities(page, []);
   await mockActivityDetail(
     page,
@@ -254,7 +258,6 @@ test("详情页：展示契约里有的维度，不展示距离 / 履约率 / �
     });
   });
 
-  await ciLogin(page);
   await page.goto(
     "/#/pages/activity-detail/index?id=11111111-1111-4111-8111-111111111111",
   );
@@ -292,6 +295,8 @@ test("详情页：展示契约里有的维度，不展示距离 / 履约率 / �
 test("详情页：未勾免责协议 / 紧急联系人不全，都拦在提交之前", async ({
   page,
 }) => {
+  await ciLogin(page);
+
   await mockActivities(page, []);
   await mockActivityDetail(
     page,
@@ -331,7 +336,6 @@ test("详情页：未勾免责协议 / 紧急联系人不全，都拦在提交�
     });
   });
 
-  await ciLogin(page);
   await page.goto(
     "/#/pages/activity-detail/index?id=11111111-1111-4111-8111-111111111111",
   );
@@ -357,6 +361,8 @@ test("详情页：未勾免责协议 / 紧急联系人不全，都拦在提交�
 test("详情页：报名成功 → 看到入队暗号，团长联系方式明确说明尚未上线", async ({
   page,
 }) => {
+  await ciLogin(page);
+
   await mockActivities(page, []);
   await mockActivityDetail(
     page,
@@ -402,7 +408,6 @@ test("详情页：报名成功 → 看到入队暗号，团长联系方式明确
     });
   });
 
-  await ciLogin(page);
   await page.goto(
     "/#/pages/activity-detail/index?id=11111111-1111-4111-8111-111111111111",
   );
@@ -432,6 +437,8 @@ test("详情页：报名成功 → 看到入队暗号，团长联系方式明确
 test("详情页：活动不存在时说明「不存在或已下架」并给返回入口", async ({
   page,
 }) => {
+  await ciLogin(page);
+
   await mockActivities(page, []);
   await page.route("**/api/v1/activities/*", async (route) => {
     await route.fulfill({
@@ -446,7 +453,6 @@ test("详情页：活动不存在时说明「不存在或已下架」并给返�
     });
   });
 
-  await ciLogin(page);
   await page.goto(
     "/#/pages/activity-detail/index?id=11111111-1111-4111-8111-111111111111",
   );
@@ -491,6 +497,8 @@ test("真链路：登录 → 广场 → 详情，请求成功且页面无运行�
 test("详情页：分享活动 → 复制活动链接，链接能直接打开这个活动", async ({
   page,
 }) => {
+  await ciLogin(page);
+
   await mockActivities(page, []);
   await mockActivityDetail(
     page,
@@ -501,7 +509,6 @@ test("详情页：分享活动 → 复制活动链接，链接能直接打开这
     ),
   );
 
-  await ciLogin(page);
   await page.goto(
     "/#/pages/activity-detail/index?id=00000000-0000-4000-8000-000000000001",
   );
@@ -535,14 +542,15 @@ test("广场页：没有那个假搜索胶囊，AI 找局入口是 Agent 卡", a
  * 广场页的「官方认证」横幅：**箭头 = 可进入** → 点了真跳到那个官方活动。
  */
 test("广场页：官方认证横幅点进去就是那个官方活动的详情页", async ({ page }) => {
+  await ciLogin(page);
+
   await mockActivities(page, [
     fakeActivity("11111111-1111-4111-8111-111111111111", "普通活动", "open"),
     fakeActivity("22222222-2222-4222-8222-222222222222", "官方破冰局", "open", {
       isOfficial: true,
     }),
   ]);
-
-  await ciLogin(page);
+  await page.reload({ waitUntil: "load" });
 
   // 横幅标题是**那个官方活动的真实名字**（不是写死的一句）
   await expect(page.locator(".banner__title")).toHaveText("官方破冰局");
