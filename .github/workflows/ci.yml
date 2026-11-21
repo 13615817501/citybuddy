@@ -145,4 +145,27 @@ jobs:
       # ⚠️ 漏这一步不会报错，只会让所有列表变空 → 断言以「找不到活动」失败，很难一眼看出原因。
       - run: pnpm db:seed
       - run: pnpm exec playwright install --with-deps chromium
+      # H5 的 Vite 用 `import.meta.env.VITE_*` 读配置 ——
+      # uni-app 插件有自己的 env 处理逻辑，process.env 里的 VITE_ 不一定能透传进去。
+      # 最稳的做法是写一份 .env 到仓库根（vite.config.ts 的 envDir 指向那里），
+      # Vite 启动时会优先读它，比继承 process.env 可靠。
+      # ⚠️ 这些值只是让 CI 进程能起来的测试值，数据库是 CI 一次性容器，没有泄露面。
+      - name: 写 H5 与 API 的 .env（CI 专用，不进版本库）
+        run: |
+          cat > .env <<'EOF'
+          DATABASE_URL=postgresql://citybuddy:change-me@localhost:5432/citybuddy?schema=public
+          DIRECT_URL=postgresql://citybuddy:change-me@localhost:5432/citybuddy?schema=public
+          JWT_SECRET=ci-only-not-a-real-secret-0123456789
+          PHONE_ENCRYPTION_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+          S3_ENDPOINT=http://localhost:9000
+          S3_REGION=us-east-1
+          S3_ACCESS_KEY=ci-testkey
+          S3_SECRET_KEY=ci-testsecret
+          S3_BUCKET=citybuddy
+          S3_PUBLIC_BASE_URL=http://localhost:9000/citybuddy
+          WECHAT_DEV_CODE=dev-wechat-code
+          VITE_API_BASE_URL=http://localhost:3000/api/v1
+          VITE_WECHAT_DEV_CODE=dev-wechat-code
+          VITE_APP_ENV=development
+          EOF
       - run: pnpm test:e2e
