@@ -40,8 +40,12 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @citybuddy/api prisma:generate
-      - run: pnpm --filter @citybuddy/api prisma migrate deploy
+      # ⚠️ 用根脚本，不要写 `pnpm --filter @citybuddy/api prisma:generate` ——
+      # apps/api 的 package.json 里**没有** prisma:generate 这个 script，
+      # pnpm 会把带冒号的名字当脚本找，直接 Missing script 把 job 打死（CI 挂了大半年就是这两行）。
+      # 根脚本同时是 schema 路径的唯一出处。
+      - run: pnpm db:generate
+      - run: pnpm db:deploy
         env:
           DIRECT_URL: postgresql://citybuddy:change-me@localhost:5432/citybuddy?schema=public
       - run: pnpm lint
@@ -134,8 +138,9 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @citybuddy/api prisma:generate
-      - run: pnpm --filter @citybuddy/api prisma migrate deploy
+      # 同 node job：走根脚本（`prisma:generate` 这个 script 在 apps/api 里不存在）
+      - run: pnpm db:generate
+      - run: pnpm db:deploy
       # 广场/详情/报名的用例都要吃种子数据（19 个活动 + seed 团长），
       # ⚠️ 漏这一步不会报错，只会让所有列表变空 → 断言以「找不到活动」失败，很难一眼看出原因。
       - run: pnpm db:seed

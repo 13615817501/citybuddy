@@ -1611,3 +1611,45 @@ U+FFFD 替换字符（`efbfbd…`），那是**写进去时就烂了**（冒烟�
 更一般的一条：**改配置 / 基建文件后要跑一次"真正加载它"的命令**
 （`playwright test --list` 就够，不必跑用例）—— 这类错误发生在**加载阶段**，
 `pnpm typecheck` 根本不覆盖 `tests/**`，光看类型检查会一路放过。
+
+---
+
+### 2026-11-21 · `pnpm --filter <pkg> <带冒号的名字>` 是**找脚本**，不是跑二进制
+
+**现象**：CI 的 node job **Failing after 1m** —— 挂在第 5 步
+`pnpm --filter @citybuddy/api prisma:generate`，`ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL`。
+本地 `pnpm lint / typecheck / test / test:hooks` 却全绿，一度以为是我改的
+`playwright.config.ts` 或 CI env 注入搞坏的。
+
+**真正原因**：`apps/api/package.json` 的 scripts 里**根本没有 `prisma:generate`**
+（也没有裸 `prisma`）。`pnpm --filter <pkg> prisma:generate` 把带冒号的那截**当脚本名去找**，
+找不到就直接 fail —— 它不会"顺便"去 `node_modules/.bin` 里找同名的 prisma 二进制。
+这两行是 `d659bb3` 建骨架时写错的，CI 从没绿过，只是之前 e2e job 更早就挂、没人翻到 node job 这一步。
+
+**判据**：怀疑某条 `pnpm --filter` / `pnpm run` 命令时，**先 `node -e` 读 package.json 确认脚本存在**，
+比反复跑命令猜快得多：
+`node -e "console.log('prisma:generate' in require('./apps/api/package.json').scripts)"` → `false`。
+
+**根本修法**：数据库相关一律走**根脚本**（`db:generate` / `db:deploy` / `db:seed`），
+它们是 schema 路径的唯一出处；不要在 workflow 里写 `--filter ... prisma:xxx` 这种"看着像二进制"的形式。
+⚠️ 同族坑：**改 workflow 里调用的命令，要确认那条命令在干净环境（CI）成立**，
+不能只凭本地能跑 —— 本地我平时跑的是 `pnpm codegen` / `pnpm db:migrate`，从没跑过 CI 那行，所以一直没发现。
+
+---
+
+### 2026-11-21 · 本地一条命令"红了"，先确认**依赖的服务还在不在**，别当成代码回归
+
+**现象**：修 CI 时本地跑 `pnpm db:deploy` 报
+`Please make sure your database server is running at localhost:5432`，
+`Test-NetConnection 5432` 也 False、`/health` 也连不上，差点去怀疑是迁移文件或连接串写坏了。
+
+**真正原因**：**Docker Desktop 的 daemon 掉了**（用户重启环境时带走），
+`docker port` 直接报 `failed to connect to the docker API at npipe:...`。
+容器没了 → 5432 没人监听 → 任何连库的命令都会"红"。这和代码无关。
+
+**判据**：连不上本地依赖时，**先看承载它的东西在不在**（`docker ps` / `docker port` / 端口探测），
+再去看代码。**基础设施没了**和**配置写错了**症状一样，后者会把你引去改本来正确的文件。
+
+**根本修法**：环境重启后，跑任何需要 DB / 对象存储的命令前，先确认 compose 起来了
+（根目录 `docker-compose.yml`：`docker compose up -d`）。这条和上一条（11-21 显示层 vs 数据层）同源：
+**先定位问题在哪一层，再动手**。
