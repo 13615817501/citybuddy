@@ -37,7 +37,7 @@
  * 想全局切：把各测试文件顶部的 `login` import 指向这里。
  */
 
-import { type Page, request } from "@playwright/test";
+import { type Page, request as playwrightRequest } from "@playwright/test";
 
 const API_URL = process.env.E2E_API_URL ?? "http://localhost:3000/api/v1";
 
@@ -76,39 +76,44 @@ interface LoginResponse {
  */
 export async function ciLogin(page: Page): Promise<void> {
   // ① 拿令牌 —— 用 Playwright 的 request context（与浏览器隔离，不会污染 cookie）
-  const res = await request.post(`${API_URL}/auth/login/wechat`, {
-    data: {
-      // 后端校验「code 以 WECHAT_DEV_CODE 开头」→ 放行
-      code: `dev-wechat-code-${CI_DEV_CODE_SUFFIX}`,
-      // 不提交偏好 / 常住区，保持账号干净（测试里自己选）
-    },
-    // CI 的 .env 里有 JWT_SECRET 等，但这里只是调自己的 API，不需要额外头
-  });
+  const apiContext = await playwrightRequest.newContext();
+  try {
+    const res = await apiContext.post(`${API_URL}/auth/login/wechat`, {
+      data: {
+        // 后端校验「code 以 WECHAT_DEV_CODE 开头」→ 放行
+        code: `dev-wechat-code-${CI_DEV_CODE_SUFFIX}`,
+        // 不提交偏好 / 常住区，保持账号干净（测试里自己选）
+      },
+      // CI 的 .env 里有 JWT_SECRET 等，但这里只是调自己的 API，不需要额外头
+    });
 
-  if (!res.ok()) {
-    const body = await res.text();
-    throw new Error(
-      `ciLogin: POST /auth/login/wechat 失败 ${res.status()} — ${body}`,
+    if (!res.ok()) {
+      const body = await res.text();
+      throw new Error(
+        `ciLogin: POST /auth/login/wechat 失败 ${res.status()} — ${body}`,
+      );
+    }
+
+    const { accessToken, user } = (await res.json()) as LoginResponse;
+    if (!accessToken || !user) {
+      throw new Error(
+        `ciLogin: 登录响应缺少 accessToken 或 user — ${JSON.stringify({ accessToken: !!accessToken, user: !!user })}`,
+      );
+    }
+
+    // ② 注入 localStorage —— 在**任何页面 JS 跑之前**执行
+    await page.addInitScript(
+      ({ token, profile }) => {
+        // ⚠️ 键名必须与 `apps/app/src/stores/user.ts` 里的 TOKEN_KEY / PROFILE_KEY 一致
+        // 当前值：cb_token / cb_profile（见 user.ts 顶部的常量）
+        window.localStorage.setItem("cb_token", token);
+        window.localStorage.setItem("cb_profile", JSON.stringify(profile));
+      },
+      { token: accessToken, profile: user },
     );
+  } finally {
+    await apiContext.dispose();
   }
-
-  const { accessToken, user } = (await res.json()) as LoginResponse;
-  if (!accessToken || !user) {
-    throw new Error(
-      `ciLogin: 登录响应缺少 accessToken 或 user — ${JSON.stringify({ accessToken: !!accessToken, user: !!user })}`,
-    );
-  }
-
-  // ② 注入 localStorage —— 在**任何页面 JS 跑之前**执行
-  await page.addInitScript(
-    ({ token, profile }) => {
-      // ⚠️ 键名必须与 `apps/app/src/stores/user.ts` 里的 TOKEN_KEY / PROFILE_KEY 一致
-      // 当前值：cb_token / cb_profile（见 user.ts 顶部的常量）
-      window.localStorage.setItem("cb_token", token);
-      window.localStorage.setItem("cb_profile", JSON.stringify(profile));
-    },
-    { token: accessToken, profile: user },
-  );
 
   // ③ 进应用 —— 启动时读到 localStorage 里的令牌 → 跳过授权页 → 直接去广场
   await page.goto("/");
