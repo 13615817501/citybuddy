@@ -79,31 +79,38 @@ function fakeActivity(
 
 /** mock `GET /activities`（**列表**，不是详情）。 */
 async function mockActivities(page: Page, items: unknown[]) {
-  // ⚠️ Playwright 的 route 匹配**完整 URL**（含 origin），不是只匹配 path。
-  // 用 glob `**/api/v1/activities*` 匹配 `http://localhost:5173/api/v1/activities?...`
-  await page.route("**/api/v1/activities*", async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        items,
-        page: 1,
-        pageSize: 10,
-        total: items.length,
-      }),
-    });
-  });
+  // ⚠️ 用函数谓词匹配 pathname，不用 glob——glob 在 Vite proxy 环境下不可靠
+  await page.route(
+    (url) => url.pathname === "/api/v1/activities",
+    async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          items,
+          page: 1,
+          pageSize: 10,
+          total: items.length,
+        }),
+      });
+    },
+  );
 }
 
 /** mock `GET /activities/{id}`（**详情**）。 */
 async function mockActivityDetail(page: Page, activity: unknown) {
-  await page.route("**/api/v1/activities/*", async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify(activity),
-    });
-  });
+  await page.route(
+    (url) =>
+      url.pathname.startsWith("/api/v1/activities/") &&
+      url.pathname !== "/api/v1/activities",
+    async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(activity),
+      });
+    },
+  );
 }
 
 test("广场页：落点、浏览、类目筛选、展示区域而非距离", async ({ page }) => {
@@ -196,15 +203,18 @@ test("广场页：列表请求失败时说明失败并可重试，不显示成�
 }) => {
   await ciLogin(page);
 
-  await page.route("**/api/v1/activities*", async (route) => {
-    await route.fulfill({
-      status: 500,
-      contentType: "application/json",
-      body: JSON.stringify({
-        error: { code: "INTERNAL_ERROR", message: "服务开小差了" },
-      }),
-    });
-  });
+  await page.route(
+    (url) => url.pathname === "/api/v1/activities",
+    async (route) => {
+      await route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: { code: "INTERNAL_ERROR", message: "服务开小差了" },
+        }),
+      });
+    },
+  );
   await page.reload({ waitUntil: "load" });
 
   // 失败态：说明失败 + 有重试入口
@@ -237,26 +247,32 @@ test("详情页：展示契约里有的维度，不展示距离 / 履约率 / �
     ),
   );
   // 名单（空）与紧急联系人（账号上没存过 → 404）
-  await page.route("**/api/v1/enrollments/activities/*", async (route) => {
-    if (route.request().method() !== "GET") return route.fallback();
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify([]),
-    });
-  });
-  await page.route("**/api/v1/emergency-contacts/me", async (route) => {
-    await route.fulfill({
-      status: 404,
-      contentType: "application/json",
-      body: JSON.stringify({
-        error: {
-          code: "EMERGENCY_CONTACT_NOT_FOUND",
-          message: "你还没有填写紧急联系人",
-        },
-      }),
-    });
-  });
+  await page.route(
+    (url) => url.pathname.startsWith("/api/v1/enrollments/activities/"),
+    async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([]),
+      });
+    },
+  );
+  await page.route(
+    (url) => url.pathname === "/api/v1/emergency-contacts/me",
+    async (route) => {
+      await route.fulfill({
+        status: 404,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: {
+            code: "EMERGENCY_CONTACT_NOT_FOUND",
+            message: "你还没有填写紧急联系人",
+          },
+        }),
+      });
+    },
+  );
 
   await page.goto(
     "/#/pages/activity-detail/index?id=11111111-1111-4111-8111-111111111111",
@@ -309,32 +325,38 @@ test("详情页：未勾免责协议 / 紧急联系人不全，都拦在提交�
 
   /** 报名请求**一次都不该发出去**。 */
   let enrollCalls = 0;
-  await page.route("**/api/v1/enrollments/activities/*", async (route) => {
-    if (route.request().method() === "POST") {
-      enrollCalls += 1;
+  await page.route(
+    (url) => url.pathname.startsWith("/api/v1/enrollments/activities/"),
+    async (route) => {
+      if (route.request().method() === "POST") {
+        enrollCalls += 1;
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({}),
+        });
+      }
+      // GET → 空名单
       return route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify({}),
+        body: JSON.stringify([]),
       });
-    }
-    // GET → 空名单
-    return route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify([]),
-    });
-  });
+    },
+  );
 
-  await page.route("**/api/v1/emergency-contacts/me", async (route) => {
-    await route.fulfill({
-      status: 404,
-      contentType: "application/json",
-      body: JSON.stringify({
-        error: { code: "EMERGENCY_CONTACT_NOT_FOUND", message: "没填过" },
-      }),
-    });
-  });
+  await page.route(
+    (url) => url.pathname === "/api/v1/emergency-contacts/me",
+    async (route) => {
+      await route.fulfill({
+        status: 404,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: { code: "EMERGENCY_CONTACT_NOT_FOUND", message: "没填过" },
+        }),
+      });
+    },
+  );
 
   await page.goto(
     "/#/pages/activity-detail/index?id=11111111-1111-4111-8111-111111111111",
@@ -372,41 +394,47 @@ test("详情页：报名成功 → 看到入队暗号，团长联系方式明确
       "open",
     ),
   );
-  await page.route("**/api/v1/enrollments/activities/*", async (route) => {
-    if (route.request().method() !== "POST") {
+  await page.route(
+    (url) => url.pathname.startsWith("/api/v1/enrollments/activities/"),
+    async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify([]),
+        });
+        return;
+      }
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify([]),
+        body: JSON.stringify({
+          id: "33333333-3333-4333-8333-333333333333",
+          activityId: "11111111-1111-4111-8111-111111111111",
+          userId: "44444444-4444-4444-8444-444444444444",
+          userNickname: "我",
+          status: "pending",
+          emergencyContactName: "张阿姨",
+          emergencyContactPhone: "******",
+          agreementAcceptedAt: "2026-11-18T00:00:00.000Z",
+          secretCode: { phrase: "挥手三次", kind: "action" },
+          createdAt: "2026-11-18T00:00:00.000Z",
+        }),
       });
-      return;
-    }
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        id: "33333333-3333-4333-8333-333333333333",
-        activityId: "11111111-1111-4111-8111-111111111111",
-        userId: "44444444-4444-4444-8444-444444444444",
-        userNickname: "我",
-        status: "pending",
-        emergencyContactName: "张阿姨",
-        emergencyContactPhone: "******",
-        agreementAcceptedAt: "2026-11-18T00:00:00.000Z",
-        secretCode: { phrase: "挥手三次", kind: "action" },
-        createdAt: "2026-11-18T00:00:00.000Z",
-      }),
-    });
-  });
-  await page.route("**/api/v1/emergency-contacts/me", async (route) => {
-    await route.fulfill({
-      status: 404,
-      contentType: "application/json",
-      body: JSON.stringify({
-        error: { code: "EMERGENCY_CONTACT_NOT_FOUND", message: "没填过" },
-      }),
-    });
-  });
+    },
+  );
+  await page.route(
+    (url) => url.pathname === "/api/v1/emergency-contacts/me",
+    async (route) => {
+      await route.fulfill({
+        status: 404,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: { code: "EMERGENCY_CONTACT_NOT_FOUND", message: "没填过" },
+        }),
+      });
+    },
+  );
 
   await page.goto(
     "/#/pages/activity-detail/index?id=11111111-1111-4111-8111-111111111111",
@@ -440,18 +468,21 @@ test("详情页：活动不存在时说明「不存在或已下架」并给返�
   await ciLogin(page);
 
   await mockActivities(page, []);
-  await page.route("**/api/v1/activities/*", async (route) => {
-    await route.fulfill({
-      status: 404,
-      contentType: "application/json",
-      body: JSON.stringify({
-        error: {
-          code: "ACTIVITY_NOT_FOUND",
-          message: "活动不存在或已下架",
-        },
-      }),
-    });
-  });
+  await page.route(
+    (url) => url.pathname.startsWith("/api/v1/activities/"),
+    async (route) => {
+      await route.fulfill({
+        status: 404,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: {
+            code: "ACTIVITY_NOT_FOUND",
+            message: "活动不存在或已下架",
+          },
+        }),
+      });
+    },
+  );
 
   await page.goto(
     "/#/pages/activity-detail/index?id=11111111-1111-4111-8111-111111111111",
