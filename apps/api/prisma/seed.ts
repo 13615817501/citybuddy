@@ -70,13 +70,62 @@ const DAY = 24 * HOUR;
 
 /**
  * 最近的周六（今天若是周六则取今天）。
- * 种子数据以它为锚点 + 固定偏移，保证活动落在稳定的星期几。
+ *
+ * ⚠️ **「今天若是周六」有个坑**：`daysFromSaturday: 0` 的活动（今早 09:00 那批）
+ * 在**当天上午**就结束了，而广场列表按 `endsAt > now` 过滤
+ * （`activity.repository.ts` + 前端 `isListableActivity` 两道）
+ * → 它们**当天就查不到**，连官方种子活动也会消失。
+ * → `seedAnchor()` 会在这种情况下把锚点顺延一周。
  */
 function nextSaturday(): Date {
   const now = new Date();
   const saturday = new Date(now);
   saturday.setDate(now.getDate() + ((6 - now.getDay() + 7) % 7));
   saturday.setHours(0, 0, 0, 0);
+  return saturday;
+}
+
+/** 某个活动在锚点上的**开始时刻**。 */
+function scheduledAtOf(anchor: Date, a: SeedActivity): Date {
+  const scheduledAt = new Date(anchor.getTime() + a.daysFromSaturday * DAY);
+  scheduledAt.setHours(a.hour, 0, 0, 0);
+  return scheduledAt;
+}
+
+/** 某个活动在锚点上的**结束时刻**（= 开始 + 时长，与后端同一条算式）。 */
+function endsAtOf(anchor: Date, a: SeedActivity): Date {
+  return new Date(
+    scheduledAtOf(anchor, a).getTime() + a.durationMinutes * 60_000,
+  );
+}
+
+/**
+ * 种子活动的锚点 —— 「最近的周六」，**但 day-0 的活动必须还没结束**。
+ *
+ * ⚠️ **为什么要多这一步**：`nextSaturday()` 在「今天是周六」时返回**今天**，
+ * 于是 day-0 的活动（今早 09:00 那批）在当天上午就结束 → 广场列表
+ * 按 `endsAt > now` 过滤 → **它们当天就查不到**（实测：周六下午跑 seed，
+ * 官方种子活动已经从广场消失了）。
+ * → day-0 活动已结束时，锚点**顺延一周**。
+ *   顺延**不改变星期几**，所以「周末 / 晚上 / 白天」这类时间约束仍可复现。
+ */
+function seedAnchor(activities: SeedActivity[]): Date {
+  const now = new Date();
+  const saturday = nextSaturday();
+
+  // day-0 活动里**最早结束**的那个 —— 锚点必须让它还在未来
+  // ⚠️ 用**毫秒数**累加，别用 `new Date(Infinity)` 当初值 ——
+  // 那是 Invalid Date（getTime() 返回 NaN），任何比较都是 false，
+  // 「顺延一周」的分支就永远不会触发（踩过）。
+  const day0 = activities.filter((a) => a.daysFromSaturday === 0);
+  const earliestDay0End = day0.reduce((min, a) => {
+    const end = endsAtOf(saturday, a).getTime();
+    return end < min ? end : min;
+  }, Number.POSITIVE_INFINITY);
+
+  if (earliestDay0End <= now.getTime()) {
+    saturday.setDate(saturday.getDate() + 7);
+  }
   return saturday;
 }
 
@@ -486,11 +535,10 @@ async function main(): Promise<void> {
   // ---- 活动
   // 锚定到「最近的周六」+ 固定偏移 —— 让每个活动落在稳定的星期几，
   // 这样「周末」「晚上」「白天」这类时间约束的评测结果不随运行日期漂移。
-  const anchor = nextSaturday();
+  const anchor = seedAnchor(ACTIVITIES);
   for (const a of ACTIVITIES) {
     // 定时到当天的指定整点
-    const scheduledAt = new Date(anchor.getTime() + a.daysFromSaturday * DAY);
-    scheduledAt.setHours(a.hour, 0, 0, 0);
+    const scheduledAt = scheduledAtOf(anchor, a);
 
     const status =
       a.status ?? (a.enrolledCount >= a.capacity ? "FULL" : "OPEN");
@@ -532,6 +580,28 @@ async function main(): Promise<void> {
       update: content,
       create: { id: a.id, ...content },
     });
+  }
+
+  /**
+   * ⚠️ **守卫 —— 不是注释，是真的会抛**：
+   * 广场列表按 `endsAt > now` 过滤（后端 repository + 前端 `isListableActivity`），
+   * 所以「已结束」的活动**当天就查不到**。seed 的 `daysFromSaturday: 0`
+   * 那批（今早 09:00 / 14:00）在「今天正好是周六」时会当场过期 →
+   * 官方种子活动从广场消失、e2e 的列表断言集体失败。
+   * → 断言「除显式标记 COMPLETED 的边界样本外，所有活动都在未来」，
+   *   不满足就**直接抛错**，别让人从"列表空了"倒推回这里。
+   */
+  const expired = ACTIVITIES.filter(
+    (a) =>
+      a.status !== "COMPLETED" && endsAtOf(anchor, a).getTime() <= Date.now(),
+  );
+  if (expired.length > 0) {
+    throw new Error(
+      `seed 守卫：有 ${expired.length} 个活动已结束（广场列表按 endsAt > now 过滤，查询不到）：` +
+        expired
+          .map((a) => `${a.title}(${endsAtOf(anchor, a).toISOString()})`)
+          .join("、"),
+    );
   }
 
   // ---- 敏感词

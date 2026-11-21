@@ -1533,6 +1533,11 @@ tabbar 非当前态改成 `autoAwesomeMuted`（**与主色版 path 数据逐字�
 
 **教训**：这类"再加一层 X"的指示，本质是**用户在描述他看到的毛病**（这里是"卡面被染紫"），
 不是他要的东西。**先把毛病定位准**（真凶是绘制顺序，见上面那条），
+比照着描述叠加新样式省得多 —— 而且加完的东西一旦不如划稿，还得再删一遍。
+
+**根本修法**：收到"加个什么"时，先问一句「你是觉得现在哪里不对」，
+把**症状**和**药方**分开接。
+
 ---
 
 ### 2026-11-20 · 两个 Playwright run **并发** → 假失败（断言看着像真 bug）
@@ -1548,14 +1553,152 @@ A 刚把常住区改成徐汇，B 又改回黄浦，A 的回读自然拿到 B �
 
 **如何确认**：把前一个 run 彻底停掉后**单独重跑一次** → `25 passed (2.1m)`，exit 0。
 
-**如何修复**：不用修代码 —— 但**先排除并发，再怀疑断言**。
+⚠️ **但这条「并发」结论下一轮就被推翻了一半**（见下面 2026-11-21 那条）：
+并发只是把它**放大**，真正的根因在这条用例自己 —— **单 run 的并行 worker 下它也会挂**。
 
-**根本修法**：**e2e 共享账号 + 共享数据库 = 天然串行**，一次只允许一个 run。
-被中断的 run 必须确认它真的退出了（残留 worker 不会自己停），
-否则下一次的结果不可信 —— 而"不可信的结果"比"没有结果"更贵，因为它会把人引去改本来正确的断言。
-⚠️ 顺带一条：这两次 run 又往库里造了占位账号与报名记录 → **演示前清脏数据**（见收尾交接单第 4 节）。
+**根本修法**：先排除并发、再怀疑断言 —— 但「停干净重跑就绿」只算**证据**，不算**结论**；
+把它当结论记下来，同样的失败下一条还会再来一次。
 
-比照着描述叠加新样式省得多 —— 而且加完的东西一旦不如划稿，还得再删一遍。
+---
 
-**根本修法**：收到"加个什么"时，先问一句「你是觉得现在哪里不对」，
-把**症状**和**药方**分开接。
+### 2026-11-21 · 同一条 e2e 用例：单独跑绿、全量跑红 —— 别把"并发"当根因
+
+**现象**：修 CI 时全量跑 `pnpm test:e2e` → `c01-auth.spec.ts`「回访登录不静默丢弃」挂，
+`preferenceSubTags` 期望 `["徒步骑行"]`、实到 `[]`。**单独把这条 spec 跑两次，都是 `6 passed`。**
+
+**根因**：本地 `fullyParallel: true` 且 `workers` 不限（CI 才限成 1）→ 多个 worker 共用
+**同一个 API 进程 + 同一个数据库**，而这条用例第 193 行用固定 `waitForTimeout(1500)` 之后才回读
+—— 负载一高，写入还没落地就读，读到的是中间态。
+上一条（2026-11-20）说的"并发跑两个 run"只是把同一个问题**放大**，不是根因。
+
+**怎么判**：同一条用例**单独重跑 2–3 次**。绿 → 时序 / 资源竞争；还红 → 才是真回归。
+只看一次红就下结论，会把人引去改本来正确的断言。
+
+**根本修法**：写回读断言之前，**等那次写入的响应**（或等 UI 上可见的结果），别等固定毫秒数。
+CI 侧已经有 `workers: 1` 兜住，但本地多 worker 才是开发者天天面对的形态。
+
+---
+
+### 2026-11-21 · 看到"乱码"先分清**显示层**还是**数据层**，再决定修不修
+
+**现象**：用 PowerShell `Get-Content` 打印 `ci.yml`，中文注释显示成「涓戠」一类乱码，
+我直接判定「文件编码坏了」，还把它列进了待修清单。
+
+**实际**：按字节复核（`readFileSync` 拿 Buffer → `toString('utf8')` → 再 encode 回来比对）——
+**文件本身是正常的 UTF-8**，注释完好。乱码来自**控制台代码页**（PowerShell 5.1 默认按 GBK 输出）。
+同一族现象还有 `package.json` 的 `description`、`schema.prisma` 的注释：都不是文件坏了。
+
+**但反例也要记住**：这一族里**确实有真的数据层损坏** —— 数据库里有一个账号的昵称是
+U+FFFD 替换字符（`efbfbd…`），那是**写进去时就烂了**（冒烟脚本用错编码发的请求）。
+所以不能反过来一律当显示问题。
+
+**根本修法**：**怀疑编码时，先证明它在哪一层** ——
+显示层：换 UTF-8 的读取工具或 `chcp 65001` 再看一眼；
+数据层：直接看字节（`encode(col,'hex')` / 编解码往返是否一致）。
+**没证明就动手"修"，轻则白改一遍文件，重则把好数据改坏。**
+
+---
+
+### 2026-11-21 · Playwright 配置文件里不能用 `import.meta`
+
+**现象**：给 `playwright.config.ts` 加 `webServer` 时，取仓库根用了
+`fileURLToPath(new URL('../../', import.meta.url))` →
+`SyntaxError: Cannot use 'import.meta' outside a module`，`playwright test` 连一条用例都没列出来。
+
+**原因**：Playwright 把 `.ts` 配置**编译成 CJS** 再 `require`，`import.meta` 在 CJS 里非法。
+
+**根本修法**：配置文件里用 `__dirname`（`path.resolve(__dirname, '../..')`）。
+更一般的一条：**改配置 / 基建文件后要跑一次"真正加载它"的命令**
+（`playwright test --list` 就够，不必跑用例）—— 这类错误发生在**加载阶段**，
+`pnpm typecheck` 根本不覆盖 `tests/**`，光看类型检查会一路放过。
+
+---
+
+### 2026-11-21 · `pnpm --filter <pkg> <带冒号的名字>` 是**找脚本**，不是跑二进制
+
+**现象**：CI 的 node job **Failing after 1m** —— 挂在第 5 步
+`pnpm --filter @citybuddy/api prisma:generate`，`ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL`。
+本地 `pnpm lint / typecheck / test / test:hooks` 却全绿，一度以为是我改的
+`playwright.config.ts` 或 CI env 注入搞坏的。
+
+**真正原因**：`apps/api/package.json` 的 scripts 里**根本没有 `prisma:generate`**
+（也没有裸 `prisma`）。`pnpm --filter <pkg> prisma:generate` 把带冒号的那截**当脚本名去找**，
+找不到就直接 fail —— 它不会"顺便"去 `node_modules/.bin` 里找同名的 prisma 二进制。
+这两行是 `d659bb3` 建骨架时写错的，CI 从没绿过，只是之前 e2e job 更早就挂、没人翻到 node job 这一步。
+
+**判据**：怀疑某条 `pnpm --filter` / `pnpm run` 命令时，**先 `node -e` 读 package.json 确认脚本存在**，
+比反复跑命令猜快得多：
+`node -e "console.log('prisma:generate' in require('./apps/api/package.json').scripts)"` → `false`。
+
+**根本修法**：数据库相关一律走**根脚本**（`db:generate` / `db:deploy` / `db:seed`），
+它们是 schema 路径的唯一出处；不要在 workflow 里写 `--filter ... prisma:xxx` 这种"看着像二进制"的形式。
+⚠️ 同族坑：**改 workflow 里调用的命令，要确认那条命令在干净环境（CI）成立**，
+不能只凭本地能跑 —— 本地我平时跑的是 `pnpm codegen` / `pnpm db:migrate`，从没跑过 CI 那行，所以一直没发现。
+
+---
+
+### 2026-11-21 · 本地一条命令"红了"，先确认**依赖的服务还在不在**，别当成代码回归
+
+**现象**：修 CI 时本地跑 `pnpm db:deploy` 报
+`Please make sure your database server is running at localhost:5432`，
+`Test-NetConnection 5432` 也 False、`/health` 也连不上，差点去怀疑是迁移文件或连接串写坏了。
+
+**真正原因**：**Docker Desktop 的 daemon 掉了**（用户重启环境时带走），
+`docker port` 直接报 `failed to connect to the docker API at npipe:...`。
+容器没了 → 5432 没人监听 → 任何连库的命令都会"红"。这和代码无关。
+
+**判据**：连不上本地依赖时，**先看承载它的东西在不在**（`docker ps` / `docker port` / 端口探测），
+再去看代码。**基础设施没了**和**配置写错了**症状一样，后者会把你引去改本来正确的文件。
+
+**根本修法**：环境重启后，跑任何需要 DB / 对象存储的命令前，先确认 compose 起来了
+（根目录 `docker-compose.yml`：`docker compose up -d`）。这条和上一条（11-21 显示层 vs 数据层）同源：
+**先定位问题在哪一层，再动手**。
+
+---
+
+### 2026-11-21 · mock 里写死的**活动时间会过期** —— 过了那天就集体"消失"
+
+**现象**：`c03-plaza-detail.spec.ts` 的三个广场用例在 CI 挂了两轮，
+报错看着像"mock 没生效"：列表里找不到 `周六滨江羽毛球新手局`，
+横幅拿到的也不是 mock 里的 `官方破冰局`。
+
+**真正原因**：mock 的 fixture 写死了
+`scheduledAt: "2026-11-21T01:00:00.000Z"` + `durationMinutes: 120`
+→ 结束时刻 `2026-11-21T03:00:00Z`；CI 在 `14:05Z` 跑 → **活动已结束 11 小时**。
+
+广场页的前端守卫（`apps/app/src/utils/activity-view.ts` 的 `isListableActivity`）会滤掉已结束的：
+
+    const endsAt = activityEndsAt(activity);
+    if (endsAt && endsAt.getTime() <= now.getTime()) return false;
+
+→ mock **确实被拦截、也确实返回了**，但列表是空的。所以症状是"数据不见了"，
+而不是"请求没发出去" —— **这是最容易判错的一步**。
+
+**为什么横幅的报错最有欺骗性**：它拿到的 `官方认证活动` 不是某个活动的名字，
+而是 `plaza/index.vue` 里 `officialActivity?.title ?? "官方认证活动"` 的**兜底文案**
+（列表空 → 找不到官方活动 → 落到兜底）。看到它要想到"**列表是空的**"，
+而不是"前端把这个活动改名了"。
+
+**怎么判**：CI 日志里出现 `GET /api/v1/activities` 的真实 API 命中，
+**不代表 mock 没生效** —— 那可能正是 mock 之前的 `ciLogin` 导航。
+判断依据是**页面拿到什么**，不是"API 有没有被调用"。
+另外：`GET /api/v1/activities/...` 返回 404 `ACTIVITY_NOT_FOUND` 也是**正常**的
+（详情页 mock 只挡了列表端点）。
+
+**根本修法**：mock 的时间**永远相对于"现在"生成**，别写死日期：
+
+    function mockScheduledAt(): string {
+      const future = new Date();
+      future.setDate(future.getDate() + 7);
+      future.setHours(19, 0, 0, 0);
+      return future.toISOString();
+    }
+
+⚠️ 同族坑：**`apps/api/prisma/seed.ts` 的 `nextSaturday()` 也有这个毛病** ——
+它在"今天是周六"时取**今天**，于是 day-0 的活动（今早 09:00 那批）下午就过期了。
+seed 的注释写着"保证活动始终在未来"，实际只在"当天早上跑"时成立。
+
+⚠️ 另一条同族的：**断言看到兜底文案时，先问"是不是列表空了"**。
+本次差点把断言改成兜底文案 —— 那是**把用例改成断言错误行为**，
+而 design.md 明确要求"标题取列表里第一个官方活动的真实名字"。
+**断言报错时，先确认断言描述的是"期望的行为"还是"当前实现的巧合"。**

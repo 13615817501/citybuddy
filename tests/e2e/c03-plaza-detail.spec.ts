@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
+import { ciLogin } from "./helpers";
 
 /**
  * C 端广场页与活动详情页的端到端验证（0008b）。
@@ -20,6 +21,12 @@ import type { Page } from "@playwright/test";
  * 断言「哪些该出现、哪些不该出现」。
  * 「真链路」另有一个**不 mock** 的用例，只断言「请求成功、页面不报错」。
  *
+ * ## CI 登录策略
+ *
+ * 使用 `ciLogin(page)`（见 `helpers.ts`）绕过 UI 登录，直接注入令牌。
+ * **mock 必须在 `ciLogin` 之前设置**——`ciLogin` 内部会导航到广场页并触发
+ * `/activities` 请求，如果 mock 还没就位，广场会拿到真实种子数据。
+ *
  * 跑法：先起 `pnpm dev:app`（H5，5173）与 `pnpm dev:api`（3000），再
  * `pnpm test:e2e`。
  */
@@ -30,14 +37,21 @@ test.setTimeout(120_000);
 /** 手机视口 —— 设计稿基于 390×844。 */
 test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
 
-/** 登录（走界面上的「微信一键授权登录」，本机用开发码）。 */
-async function login(page: Page) {
-  await page.goto("/");
-  await page.waitForURL(/\/pages\/auth\/index/);
-  await page.locator("uni-button.cta").first().click();
-  // ⚠️ 登录后的落点是**活动广场页**（`0008b` 起的改动）
-  await page.waitForURL(/\/pages\/plaza\/index/, { timeout: 20_000 });
-  await page.waitForLoadState("load");
+/**
+ * mock 活动的开始时刻 —— **固定在将来**。
+ *
+ * ⚠️ **为什么不能写死一个日期**（踩过）：
+ * 广场页有一道前端守卫 `isListableActivity`（`apps/app/src/utils/activity-view.ts`）——
+ * `endsAt = scheduledAt + durationMinutes`，**`endsAt <= now` 的活动不显示**。
+ * → mock 里写死一个过去的日期，mock **确实生效了**，但列表会被这道守卫清空，
+ *   断言就以「找不到活动」失败（而横幅会落到兜底文案「官方认证活动」）。
+ * → 这里取「现在 + 7 天」，**任何时候跑都在未来**。
+ */
+function mockScheduledAt(): string {
+  const future = new Date();
+  future.setDate(future.getDate() + 7);
+  future.setHours(19, 0, 0, 0);
+  return future.toISOString();
 }
 
 /** 一个活动（字段与 `ActivityDto` 一致，省略用不上的）。 */
@@ -67,7 +81,7 @@ function fakeActivity(
     address: "滨江大道 100 号",
     latitude: 31.2,
     longitude: 121.5,
-    scheduledAt: "2026-11-21T01:00:00.000Z",
+    scheduledAt: mockScheduledAt(),
     durationMinutes: 120,
     capacity: 8,
     enrolledCount: 3,
@@ -82,35 +96,47 @@ function fakeActivity(
 
 /** mock `GET /activities`（**列表**，不是详情）。 */
 async function mockActivities(page: Page, items: unknown[]) {
-  await page.route(/\/api\/v1\/activities(\?|$)/, async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        items,
-        page: 1,
-        pageSize: 10,
-        total: items.length,
-      }),
-    });
-  });
+  // ⚠️ 用函数谓词匹配 pathname，不用 glob——glob 在 Vite proxy 环境下不可靠
+  await page.route(
+    (url) => url.pathname === "/api/v1/activities",
+    async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          items,
+          page: 1,
+          pageSize: 10,
+          total: items.length,
+        }),
+      });
+    },
+  );
 }
 
 /** mock `GET /activities/{id}`（**详情**）。 */
 async function mockActivityDetail(page: Page, activity: unknown) {
-  await page.route(/\/api\/v1\/activities\/[0-9a-fA-F-]{36}/, async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify(activity),
-    });
-  });
+  await page.route(
+    (url) =>
+      url.pathname.startsWith("/api/v1/activities/") &&
+      url.pathname !== "/api/v1/activities",
+    async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(activity),
+      });
+    },
+  );
 }
 
 test("广场页：落点、浏览、类目筛选、展示区域而非距离", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
 
+  await ciLogin(page);
+
+  // ciLogin 后设 mock，然后 reload 让广场重新加载（拿 mock 数据）
   await mockActivities(page, [
     fakeActivity(
       "11111111-1111-4111-8111-111111111111",
@@ -123,8 +149,7 @@ test("广场页：落点、浏览、类目筛选、展示区域而非距离", as
       "full",
     ),
   ]);
-
-  await login(page);
+  await page.reload({ waitUntil: "load" });
 
   // ---- ① 落点就是广场页
   await expect(page.getByText("探索同城局")).toBeVisible();
@@ -151,6 +176,8 @@ test("广场页：落点、浏览、类目筛选、展示区域而非距离", as
 });
 
 test("广场页：已下架 / 已取消 / 已结束的活动都不显示", async ({ page }) => {
+  await ciLogin(page);
+
   await mockActivities(page, [
     fakeActivity(
       "11111111-1111-4111-8111-111111111111",
@@ -178,8 +205,7 @@ test("广场页：已下架 / 已取消 / 已结束的活动都不显示", async
       "ongoing",
     ),
   ]);
-
-  await login(page);
+  await page.reload({ waitUntil: "load" });
 
   await expect(page.getByText("正在报名的局").first()).toBeVisible();
   for (const gone of ["已下架的局", "已取消的局", "已结束的局", "进行中的局"]) {
@@ -192,9 +218,11 @@ test("广场页：已下架 / 已取消 / 已结束的活动都不显示", async
 test("广场页：列表请求失败时说明失败并可重试，不显示成没有活动", async ({
   page,
 }) => {
-  let failed = false;
-  await page.route(/\/api\/v1\/activities(\?|$)/, async (route) => {
-    if (failed) {
+  await ciLogin(page);
+
+  await page.route(
+    (url) => url.pathname === "/api/v1/activities",
+    async (route) => {
       await route.fulfill({
         status: 500,
         contentType: "application/json",
@@ -202,18 +230,9 @@ test("广场页：列表请求失败时说明失败并可重试，不显示成�
           error: { code: "INTERNAL_ERROR", message: "服务开小差了" },
         }),
       });
-      return;
-    }
-    await route.fulfill({
-      status: 500,
-      contentType: "application/json",
-      body: JSON.stringify({
-        error: { code: "INTERNAL_ERROR", message: "服务开小差了" },
-      }),
-    });
-  });
-
-  await login(page);
+    },
+  );
+  await page.reload({ waitUntil: "load" });
 
   // 失败态：说明失败 + 有重试入口
   await expect(page.getByText("服务开小差了").first()).toBeVisible();
@@ -222,7 +241,6 @@ test("广场页：列表请求失败时说明失败并可重试，不显示成�
   await expect(page.getByText("当前没有可浏览的活动")).toHaveCount(0);
 
   // 重试后仍然失败 —— 页面不崩
-  failed = true;
   await page.getByText("重试").first().click();
   await page.waitForTimeout(1000);
   await expect(page.getByText("服务开小差了").first()).toBeVisible();
@@ -234,6 +252,9 @@ test("详情页：展示契约里有的维度，不展示距离 / 履约率 / �
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
 
+  await ciLogin(page);
+
+  await mockActivities(page, []);
   await mockActivityDetail(
     page,
     fakeActivity(
@@ -243,31 +264,36 @@ test("详情页：展示契约里有的维度，不展示距离 / 履约率 / �
     ),
   );
   // 名单（空）与紧急联系人（账号上没存过 → 404）
-  await page.route(/\/api\/v1\/enrollments\/activities\//, async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify([]),
-    });
-  });
-  await page.route(/\/api\/v1\/emergency-contacts\/me/, async (route) => {
-    await route.fulfill({
-      status: 404,
-      contentType: "application/json",
-      body: JSON.stringify({
-        error: {
-          code: "EMERGENCY_CONTACT_NOT_FOUND",
-          message: "你还没有填写紧急联系人",
-        },
-      }),
-    });
-  });
+  await page.route(
+    (url) => url.pathname.startsWith("/api/v1/enrollments/activities/"),
+    async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([]),
+      });
+    },
+  );
+  await page.route(
+    (url) => url.pathname === "/api/v1/emergency-contacts/me",
+    async (route) => {
+      await route.fulfill({
+        status: 404,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: {
+            code: "EMERGENCY_CONTACT_NOT_FOUND",
+            message: "你还没有填写紧急联系人",
+          },
+        }),
+      });
+    },
+  );
 
-  await login(page);
   await page.goto(
     "/#/pages/activity-detail/index?id=11111111-1111-4111-8111-111111111111",
   );
-  await page.reload({ waitUntil: "load" });
   await page.waitForTimeout(2000);
 
   await expect(page.getByText("活动详情", { exact: true })).toBeVisible();
@@ -302,6 +328,9 @@ test("详情页：展示契约里有的维度，不展示距离 / 履约率 / �
 test("详情页：未勾免责协议 / 紧急联系人不全，都拦在提交之前", async ({
   page,
 }) => {
+  await ciLogin(page);
+
+  await mockActivities(page, []);
   await mockActivityDetail(
     page,
     fakeActivity(
@@ -310,40 +339,45 @@ test("详情页：未勾免责协议 / 紧急联系人不全，都拦在提交�
       "open",
     ),
   );
-  await page.route(/\/api\/v1\/enrollments\/activities\//, async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify([]),
-    });
-  });
-  await page.route(/\/api\/v1\/emergency-contacts\/me/, async (route) => {
-    await route.fulfill({
-      status: 404,
-      contentType: "application/json",
-      body: JSON.stringify({
-        error: { code: "EMERGENCY_CONTACT_NOT_FOUND", message: "没填过" },
-      }),
-    });
-  });
 
   /** 报名请求**一次都不该发出去**。 */
   let enrollCalls = 0;
-  await page.route(/\/api\/v1\/enrollments\/activities\//, async (route) => {
-    if (route.request().method() !== "POST") return route.fallback();
-    enrollCalls += 1;
-    return route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({}),
-    });
-  });
+  await page.route(
+    (url) => url.pathname.startsWith("/api/v1/enrollments/activities/"),
+    async (route) => {
+      if (route.request().method() === "POST") {
+        enrollCalls += 1;
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({}),
+        });
+      }
+      // GET → 空名单
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([]),
+      });
+    },
+  );
 
-  await login(page);
+  await page.route(
+    (url) => url.pathname === "/api/v1/emergency-contacts/me",
+    async (route) => {
+      await route.fulfill({
+        status: 404,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: { code: "EMERGENCY_CONTACT_NOT_FOUND", message: "没填过" },
+        }),
+      });
+    },
+  );
+
   await page.goto(
     "/#/pages/activity-detail/index?id=11111111-1111-4111-8111-111111111111",
   );
-  await page.reload({ waitUntil: "load" });
   await page.waitForTimeout(2000);
 
   // ① 不勾协议 → 拦住
@@ -366,6 +400,9 @@ test("详情页：未勾免责协议 / 紧急联系人不全，都拦在提交�
 test("详情页：报名成功 → 看到入队暗号，团长联系方式明确说明尚未上线", async ({
   page,
 }) => {
+  await ciLogin(page);
+
+  await mockActivities(page, []);
   await mockActivityDetail(
     page,
     fakeActivity(
@@ -374,47 +411,51 @@ test("详情页：报名成功 → 看到入队暗号，团长联系方式明确
       "open",
     ),
   );
-  await page.route(/\/api\/v1\/enrollments\/activities\//, async (route) => {
-    if (route.request().method() !== "POST") {
+  await page.route(
+    (url) => url.pathname.startsWith("/api/v1/enrollments/activities/"),
+    async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify([]),
+        });
+        return;
+      }
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify([]),
+        body: JSON.stringify({
+          id: "33333333-3333-4333-8333-333333333333",
+          activityId: "11111111-1111-4111-8111-111111111111",
+          userId: "44444444-4444-4444-8444-444444444444",
+          userNickname: "我",
+          status: "pending",
+          emergencyContactName: "张阿姨",
+          emergencyContactPhone: "******",
+          agreementAcceptedAt: "2026-11-18T00:00:00.000Z",
+          secretCode: { phrase: "挥手三次", kind: "action" },
+          createdAt: "2026-11-18T00:00:00.000Z",
+        }),
       });
-      return;
-    }
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        id: "33333333-3333-4333-8333-333333333333",
-        activityId: "11111111-1111-4111-8111-111111111111",
-        userId: "44444444-4444-4444-8444-444444444444",
-        userNickname: "我",
-        status: "pending",
-        emergencyContactName: "张阿姨",
-        emergencyContactPhone: "******",
-        agreementAcceptedAt: "2026-11-18T00:00:00.000Z",
-        secretCode: { phrase: "挥手三次", kind: "action" },
-        createdAt: "2026-11-18T00:00:00.000Z",
-      }),
-    });
-  });
-  await page.route(/\/api\/v1\/emergency-contacts\/me/, async (route) => {
-    await route.fulfill({
-      status: 404,
-      contentType: "application/json",
-      body: JSON.stringify({
-        error: { code: "EMERGENCY_CONTACT_NOT_FOUND", message: "没填过" },
-      }),
-    });
-  });
+    },
+  );
+  await page.route(
+    (url) => url.pathname === "/api/v1/emergency-contacts/me",
+    async (route) => {
+      await route.fulfill({
+        status: 404,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: { code: "EMERGENCY_CONTACT_NOT_FOUND", message: "没填过" },
+        }),
+      });
+    },
+  );
 
-  await login(page);
   await page.goto(
     "/#/pages/activity-detail/index?id=11111111-1111-4111-8111-111111111111",
   );
-  await page.reload({ waitUntil: "load" });
   await page.waitForTimeout(2000);
 
   await page.locator("uni-input input").first().fill("张阿姨");
@@ -441,24 +482,28 @@ test("详情页：报名成功 → 看到入队暗号，团长联系方式明确
 test("详情页：活动不存在时说明「不存在或已下架」并给返回入口", async ({
   page,
 }) => {
-  await page.route(/\/api\/v1\/activities\/[0-9a-fA-F-]{36}/, async (route) => {
-    await route.fulfill({
-      status: 404,
-      contentType: "application/json",
-      body: JSON.stringify({
-        error: {
-          code: "ACTIVITY_NOT_FOUND",
-          message: "活动不存在或已下架",
-        },
-      }),
-    });
-  });
+  await ciLogin(page);
 
-  await login(page);
+  await mockActivities(page, []);
+  await page.route(
+    (url) => url.pathname.startsWith("/api/v1/activities/"),
+    async (route) => {
+      await route.fulfill({
+        status: 404,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: {
+            code: "ACTIVITY_NOT_FOUND",
+            message: "活动不存在或已下架",
+          },
+        }),
+      });
+    },
+  );
+
   await page.goto(
     "/#/pages/activity-detail/index?id=11111111-1111-4111-8111-111111111111",
   );
-  await page.reload({ waitUntil: "load" });
   await page.waitForTimeout(2000);
 
   await expect(page.getByText("活动不存在或已下架").first()).toBeVisible();
@@ -477,7 +522,7 @@ test("真链路：登录 → 广场 → 详情，请求成功且页面无运行�
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
 
-  await login(page);
+  await ciLogin(page);
   await expect(page.getByText("探索同城局")).toBeVisible();
 
   const card = page.locator(".pcard").first();
@@ -500,12 +545,22 @@ test("真链路：登录 → 广场 → 详情，请求成功且页面无运行�
 test("详情页：分享活动 → 复制活动链接，链接能直接打开这个活动", async ({
   page,
 }) => {
-  await login(page);
+  await ciLogin(page);
+
+  await mockActivities(page, []);
+  await mockActivityDetail(
+    page,
+    fakeActivity(
+      "00000000-0000-4000-8000-000000000001",
+      "被分享的活动",
+      "open",
+    ),
+  );
+
   await page.goto(
     "/#/pages/activity-detail/index?id=00000000-0000-4000-8000-000000000001",
   );
-  await page.reload({ waitUntil: "load" });
-  await page.waitForTimeout(2200);
+  await page.waitForTimeout(2000);
 
   await page.locator(".actionbar__side").click();
   // 反馈是「已复制」，**不是**「即将上线」
@@ -521,7 +576,7 @@ test("详情页：分享活动 → 复制活动链接，链接能直接打开这
  * 比没有更误导（且下面紧挨着的 Agent 卡就是同一个功能的入口）。
  */
 test("广场页：没有那个假搜索胶囊，AI 找局入口是 Agent 卡", async ({ page }) => {
-  await login(page);
+  await ciLogin(page);
   await expect(page.getByText("探索同城局")).toBeVisible();
 
   // ⚠️ **假搜索胶囊不在**
@@ -535,14 +590,15 @@ test("广场页：没有那个假搜索胶囊，AI 找局入口是 Agent 卡", a
  * 广场页的「官方认证」横幅：**箭头 = 可进入** → 点了真跳到那个官方活动。
  */
 test("广场页：官方认证横幅点进去就是那个官方活动的详情页", async ({ page }) => {
+  await ciLogin(page);
+
   await mockActivities(page, [
     fakeActivity("11111111-1111-4111-8111-111111111111", "普通活动", "open"),
     fakeActivity("22222222-2222-4222-8222-222222222222", "官方破冰局", "open", {
       isOfficial: true,
     }),
   ]);
-
-  await login(page);
+  await page.reload({ waitUntil: "load" });
 
   // 横幅标题是**那个官方活动的真实名字**（不是写死的一句）
   await expect(page.locator(".banner__title")).toHaveText("官方破冰局");

@@ -100,9 +100,7 @@ async def test_text_parses_fenced_json() -> None:
     """模型常自带 ```json 围栏 —— 不剥围栏就解析不了。"""
     service = _service(payload='```json\n{"verdict": "reject", "categories": ["gamble"]}\n```')
 
-    result = await service.moderate_text(
-        TextModerationRequest(title="赌一局", description="")
-    )
+    result = await service.moderate_text(TextModerationRequest(title="赌一局", description=""))
 
     assert result.verdict == "reject"
     assert result.categories == ["gamble"]
