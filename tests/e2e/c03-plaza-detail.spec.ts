@@ -82,7 +82,9 @@ function fakeActivity(
 
 /** mock `GET /activities`（**列表**，不是详情）。 */
 async function mockActivities(page: Page, items: unknown[]) {
-  await page.route(/\/api\/v1\/activities(\?|$)/, async (route) => {
+  // ⚠️ Playwright 的 route 匹配**完整 URL**（含 origin），不是只匹配 path。
+  // 用 glob `**/api/v1/activities*` 匹配 `http://localhost:5173/api/v1/activities?...`
+  await page.route("**/api/v1/activities*", async (route) => {
     await route.fulfill({
       status: 200,
       contentType: "application/json",
@@ -98,7 +100,7 @@ async function mockActivities(page: Page, items: unknown[]) {
 
 /** mock `GET /activities/{id}`（**详情**）。 */
 async function mockActivityDetail(page: Page, activity: unknown) {
-  await page.route(/\/api\/v1\/activities\/[0-9a-fA-F-]{36}/, async (route) => {
+  await page.route("**/api/v1/activities/*", async (route) => {
     await route.fulfill({
       status: 200,
       contentType: "application/json",
