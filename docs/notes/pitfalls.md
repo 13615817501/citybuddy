@@ -1653,3 +1653,52 @@ U+FFFD 替换字符（`efbfbd…`），那是**写进去时就烂了**（冒烟�
 **根本修法**：环境重启后，跑任何需要 DB / 对象存储的命令前，先确认 compose 起来了
 （根目录 `docker-compose.yml`：`docker compose up -d`）。这条和上一条（11-21 显示层 vs 数据层）同源：
 **先定位问题在哪一层，再动手**。
+
+---
+
+### 2026-11-21 · mock 里写死的**活动时间会过期** —— 过了那天就集体"消失"
+
+**现象**：`c03-plaza-detail.spec.ts` 的三个广场用例在 CI 挂了两轮，
+报错看着像"mock 没生效"：列表里找不到 `周六滨江羽毛球新手局`，
+横幅拿到的也不是 mock 里的 `官方破冰局`。
+
+**真正原因**：mock 的 fixture 写死了
+`scheduledAt: "2026-11-21T01:00:00.000Z"` + `durationMinutes: 120`
+→ 结束时刻 `2026-11-21T03:00:00Z`；CI 在 `14:05Z` 跑 → **活动已结束 11 小时**。
+
+广场页的前端守卫（`apps/app/src/utils/activity-view.ts` 的 `isListableActivity`）会滤掉已结束的：
+
+    const endsAt = activityEndsAt(activity);
+    if (endsAt && endsAt.getTime() <= now.getTime()) return false;
+
+→ mock **确实被拦截、也确实返回了**，但列表是空的。所以症状是"数据不见了"，
+而不是"请求没发出去" —— **这是最容易判错的一步**。
+
+**为什么横幅的报错最有欺骗性**：它拿到的 `官方认证活动` 不是某个活动的名字，
+而是 `plaza/index.vue` 里 `officialActivity?.title ?? "官方认证活动"` 的**兜底文案**
+（列表空 → 找不到官方活动 → 落到兜底）。看到它要想到"**列表是空的**"，
+而不是"前端把这个活动改名了"。
+
+**怎么判**：CI 日志里出现 `GET /api/v1/activities` 的真实 API 命中，
+**不代表 mock 没生效** —— 那可能正是 mock 之前的 `ciLogin` 导航。
+判断依据是**页面拿到什么**，不是"API 有没有被调用"。
+另外：`GET /api/v1/activities/...` 返回 404 `ACTIVITY_NOT_FOUND` 也是**正常**的
+（详情页 mock 只挡了列表端点）。
+
+**根本修法**：mock 的时间**永远相对于"现在"生成**，别写死日期：
+
+    function mockScheduledAt(): string {
+      const future = new Date();
+      future.setDate(future.getDate() + 7);
+      future.setHours(19, 0, 0, 0);
+      return future.toISOString();
+    }
+
+⚠️ 同族坑：**`apps/api/prisma/seed.ts` 的 `nextSaturday()` 也有这个毛病** ——
+它在"今天是周六"时取**今天**，于是 day-0 的活动（今早 09:00 那批）下午就过期了。
+seed 的注释写着"保证活动始终在未来"，实际只在"当天早上跑"时成立。
+
+⚠️ 另一条同族的：**断言看到兜底文案时，先问"是不是列表空了"**。
+本次差点把断言改成兜底文案 —— 那是**把用例改成断言错误行为**，
+而 design.md 明确要求"标题取列表里第一个官方活动的真实名字"。
+**断言报错时，先确认断言描述的是"期望的行为"还是"当前实现的巧合"。**
