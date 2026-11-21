@@ -158,7 +158,6 @@ function toggle(label: PreferenceSubTag) {
 
 /** 授权登录：勾协议 → 拿凭证 → 提交偏好与常住区 → 登录成功。 */
 async function onLogin() {
-  console.error("[onLogin] called, agreed=", agreed.value, "busy=", busy.value);
   if (!agreed.value) {
     uni.showToast({
       title: "请先同意服务协议与隐私政策",
@@ -173,13 +172,9 @@ async function onLogin() {
   busy.value = true;
   errorText.value = "";
   try {
-    console.error("[onLogin] calling getWechatAuthCode()");
     const code = await getWechatAuthCode();
-    console.error("[onLogin] got code:", code);
     await doLogin(code);
-    console.error("[onLogin] doLogin succeeded");
   } catch (error) {
-    console.error("[onLogin] error:", error);
     // 本机没配 WECHAT_APP_ID → 真授权必然 503，开发环境退回固定码
     if (isServiceUnavailable(error) && !isProduction()) {
       try {

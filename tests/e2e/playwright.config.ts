@@ -76,9 +76,11 @@ const webServer = USE_LOCAL_SERVERS
         // 但 Vite 的 `import.meta.env` 在冷启动时可能没正确继承
         // （uni-app 插件有自己的 env 处理逻辑，会覆盖 process.env）。
         // 显式传确保 H5 dev server 一定能拿到，登录流程才能走通。
+        //
+        // ⚠️ **故意不传 `VITE_API_BASE_URL`** —— H5 应用会回退到相对路径 `/api/v1`，
+        // 走 Vite dev server 的 proxy（`/api` → `http://localhost:3000`），
+        // 同源请求，不触发 CORS。写绝对地址反而会被浏览器拦（刚踩过的坑）。
         env: {
-          VITE_API_BASE_URL:
-            process.env.VITE_API_BASE_URL ?? "http://localhost:3000/api/v1",
           VITE_WECHAT_DEV_CODE:
             process.env.VITE_WECHAT_DEV_CODE ?? "dev-wechat-code",
           VITE_APP_ENV: process.env.VITE_APP_ENV ?? "development",

@@ -126,7 +126,9 @@ jobs:
       # 这正是规格要求的行为；真链路那条用例只断言「请求成功、页面不报错」，不断言有几条结果。
       # 依赖上游模型的输出做断言 = CI 随机红（见 `c02-discovery.spec.ts` 顶部的说明）。
       # 前端（vite 的 envDir 指向仓库根，CI 里没有 .env → 读这里的过程环境变量）
-      VITE_API_BASE_URL: http://localhost:3000/api/v1
+      # ⚠️ 故意不写 VITE_API_BASE_URL —— 让 H5 回退到相对路径 `/api/v1`，
+      # 走 Vite dev server 的 proxy（`/api` → `http://localhost:3000`），
+      # 同源请求，不触发 CORS。写绝对地址反而会被浏览器拦。
       VITE_WECHAT_DEV_CODE: dev-wechat-code
     steps:
       - uses: actions/checkout@v4
@@ -164,8 +166,10 @@ jobs:
           S3_BUCKET=citybuddy
           S3_PUBLIC_BASE_URL=http://localhost:9000/citybuddy
           WECHAT_DEV_CODE=dev-wechat-code
-          VITE_API_BASE_URL=http://localhost:3000/api/v1
           VITE_WECHAT_DEV_CODE=dev-wechat-code
           VITE_APP_ENV=development
+          # ⚠️ 故意不写 VITE_API_BASE_URL —— H5 应用会回退到相对路径 `/api/v1`，
+          # 走 Vite dev server 的 proxy（`/api` → `http://localhost:3000`），
+          # 同源请求，不触发 CORS。写绝对地址反而会被浏览器拦（刚刚踩的坑）。
           EOF
       - run: pnpm test:e2e

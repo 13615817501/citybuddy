@@ -77,16 +77,7 @@ test("C 端授权登录：区划分组来自接口、偏好映射走 shared、JW
   page,
 }) => {
   const errors: string[] = [];
-  page.on("pageerror", (error) => {
-    console.log("[pageerror]", error.message);
-    errors.push(error.message);
-  });
-  // ⚠️ 额外捕获 console.error —— 登录流程的调试日志走这里
-  page.on("console", (msg) => {
-    if (msg.type() === "error") {
-      console.log("[console.error]", msg.text());
-    }
-  });
+  page.on("pageerror", (error) => errors.push(error.message));
 
   // ---- 入口重定向到授权页
   await page.goto("/");
