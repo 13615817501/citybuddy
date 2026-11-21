@@ -37,6 +37,23 @@ test.setTimeout(120_000);
 /** 手机视口 —— 设计稿基于 390×844。 */
 test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
 
+/**
+ * mock 活动的开始时刻 —— **固定在将来**。
+ *
+ * ⚠️ **为什么不能写死一个日期**（踩过）：
+ * 广场页有一道前端守卫 `isListableActivity`（`apps/app/src/utils/activity-view.ts`）——
+ * `endsAt = scheduledAt + durationMinutes`，**`endsAt <= now` 的活动不显示**。
+ * → mock 里写死一个过去的日期，mock **确实生效了**，但列表会被这道守卫清空，
+ *   断言就以「找不到活动」失败（而横幅会落到兜底文案「官方认证活动」）。
+ * → 这里取「现在 + 7 天」，**任何时候跑都在未来**。
+ */
+function mockScheduledAt(): string {
+  const future = new Date();
+  future.setDate(future.getDate() + 7);
+  future.setHours(19, 0, 0, 0);
+  return future.toISOString();
+}
+
 /** 一个活动（字段与 `ActivityDto` 一致，省略用不上的）。 */
 function fakeActivity(
   id: string,
@@ -64,7 +81,7 @@ function fakeActivity(
     address: "滨江大道 100 号",
     latitude: 31.2,
     longitude: 121.5,
-    scheduledAt: "2026-11-21T01:00:00.000Z",
+    scheduledAt: mockScheduledAt(),
     durationMinutes: 120,
     capacity: 8,
     enrolledCount: 3,
