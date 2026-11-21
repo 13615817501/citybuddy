@@ -46,6 +46,22 @@ const webServer = USE_LOCAL_SERVERS
         // nest 冷启动 + Prisma client 生成后的首次编译，给 3 分钟
         timeout: 180_000,
         reuseExistingServer: !process.env.CI,
+        // ⚠️ 显式传 API 所需的环境变量 —— CI 的 job env 有这些值，
+        // 但显式传确保不会因继承问题丢失。
+        env: {
+          DATABASE_URL:
+            process.env.DATABASE_URL ??
+            "postgresql://citybuddy:change-me@localhost:5432/citybuddy?schema=public",
+          DIRECT_URL:
+            process.env.DIRECT_URL ??
+            "postgresql://citybuddy:change-me@localhost:5432/citybuddy?schema=public",
+          JWT_SECRET:
+            process.env.JWT_SECRET ?? "ci-only-not-a-real-secret-0123456789",
+          PHONE_ENCRYPTION_KEY:
+            process.env.PHONE_ENCRYPTION_KEY ??
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+          WECHAT_DEV_CODE: process.env.WECHAT_DEV_CODE ?? "dev-wechat-code",
+        },
         stdout: "pipe" as const,
         stderr: "pipe" as const,
       },
@@ -56,6 +72,17 @@ const webServer = USE_LOCAL_SERVERS
         url: BASE_URL,
         timeout: 180_000,
         reuseExistingServer: !process.env.CI,
+        // ⚠️ **显式传 VITE_ 环境变量** —— CI 的 job env 虽然设了这些值，
+        // 但 Vite 的 `import.meta.env` 在冷启动时可能没正确继承
+        // （uni-app 插件有自己的 env 处理逻辑，会覆盖 process.env）。
+        // 显式传确保 H5 dev server 一定能拿到，登录流程才能走通。
+        env: {
+          VITE_API_BASE_URL:
+            process.env.VITE_API_BASE_URL ?? "http://localhost:3000/api/v1",
+          VITE_WECHAT_DEV_CODE:
+            process.env.VITE_WECHAT_DEV_CODE ?? "dev-wechat-code",
+          VITE_APP_ENV: process.env.VITE_APP_ENV ?? "development",
+        },
         stdout: "pipe" as const,
         stderr: "pipe" as const,
       },
