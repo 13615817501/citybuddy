@@ -255,6 +255,26 @@ describe("ActivityService", () => {
       expect(fields).toContain("capacity");
     });
 
+    it("场地设施说明超长时 details 指明 venueNotes", async () => {
+      const { shape, fields } = await reject({
+        ...validDto,
+        venueNotes: "長".repeat(201),
+      });
+
+      expect(shape).toEqual({ status: 422, code: "VALIDATION_ERROR" });
+      expect(fields).toContain("venueNotes");
+    });
+
+    it("集合特征超长时 details 指明 meetingFeature", async () => {
+      const { shape, fields } = await reject({
+        ...validDto,
+        meetingFeature: "長".repeat(201),
+      });
+
+      expect(shape).toEqual({ status: 422, code: "VALIDATION_ERROR" });
+      expect(fields).toContain("meetingFeature");
+    });
+
     it("上传地址请求体只收三个字段：多带一个字段就被拒（文件不经后端）", async () => {
       const pipe = createValidationPipe();
       const error = await pipe
@@ -816,6 +836,30 @@ describe("ActivityService", () => {
 
       expect(result.id).toBe("activity-1");
       expect(result.meetingFeature).toBeNull();
+    });
+
+    it("填了场地设施说明与装备清单时原样返回，省略时都是 null", async () => {
+      (repository.create as jest.Mock).mockResolvedValue(
+        makeRow({
+          venueNotes: "配备中央空调与淋浴更衣室",
+          equipmentNotes: "需自备羽毛球拍",
+        }),
+      );
+
+      const filled = await service.create("host-1", {
+        ...validDto,
+        venueNotes: "配备中央空调与淋浴更衣室",
+        equipmentNotes: "需自备羽毛球拍",
+      });
+
+      expect(filled.venueNotes).toBe("配备中央空调与淋浴更衣室");
+      expect(filled.equipmentNotes).toBe("需自备羽毛球拍");
+
+      (repository.create as jest.Mock).mockResolvedValue(makeRow());
+      const omitted = await service.create("host-1", validDto);
+
+      expect(omitted.venueNotes).toBeNull();
+      expect(omitted.equipmentNotes).toBeNull();
     });
 
     it("填了集合特征时正常发布，且原样返回", async () => {
