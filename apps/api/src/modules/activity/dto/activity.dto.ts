@@ -169,6 +169,15 @@ export class CreateActivityDto {
   @MaxLength(200)
   equipmentNotes?: string;
 
+  @ApiPropertyOptional({
+    description:
+      "集合特征（团长自填的线下相认依据，例：「穿蓝色冲锋衣，3 号场门口」）",
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  meetingFeature?: string;
+
   @ApiProperty()
   @Type(() => Number)
   @IsLatitude()
@@ -464,6 +473,14 @@ export class ActivityDto {
     type: String,
   })
   equipmentNotes!: string | null;
+
+  @ApiProperty({
+    description:
+      "集合特征（团长写）—— 线下相认的依据；没写就是 null（页面显示占位说明，不编）",
+    nullable: true,
+    type: String,
+  })
+  meetingFeature!: string | null;
 
   @ApiProperty({ description: "纬度" })
   latitude!: number;

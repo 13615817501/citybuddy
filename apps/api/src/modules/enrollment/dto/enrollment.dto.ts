@@ -37,18 +37,6 @@ export class CreateEnrollmentDto {
   agreementAccepted!: boolean;
 }
 
-/** 入场暗号（响应体）。 */
-export class SecretCodeDto {
-  @ApiProperty({ description: "暗号短语", example: "红色外套" })
-  phrase!: string;
-
-  @ApiProperty({
-    description: "暗号类型",
-    enum: ["outfit", "item", "action"],
-  })
-  kind!: string;
-}
-
 /**
  * 报名记录响应体。
  *
@@ -89,13 +77,6 @@ export class EnrollmentDto {
   @ApiProperty({ description: "勾选免责协议的时间（ISO8601）" })
   agreementAcceptedAt!: string;
 
-  @ApiProperty({
-    description: "入场暗号（平台不索取微信号，线下靠暗号相认）",
-    nullable: true,
-    type: SecretCodeDto,
-  })
-  secretCode!: SecretCodeDto | null;
-
   @ApiProperty({ description: "创建时间（ISO8601）" })
   createdAt!: string;
 }
@@ -103,9 +84,8 @@ export class EnrollmentDto {
 /**
  * 报名人名单项 —— 活动详情页的「已报名搭子头像」。
  *
- * ⚠️ **刻意不含**紧急联系人姓名 / 电话与入场暗号：
- * - 紧急联系人只对本人与平台可见（PRD 硬约束）；
- * - 入场暗号是**本人可见**的（`GET /enrollments/{id}/secret-code` 有越权守卫）。
+ * ⚠️ **刻意不含**紧急联系人姓名 / 电话：
+ * - 紧急联系人只对本人与平台可见（PRD 硬约束）。
  *
  * 名单是给多方看的对象，联系方式不该挂在它上面 —— 不是「记得别带出去」，
  * 而是**结构上就装不下**。

@@ -11,7 +11,8 @@ import { ciLogin } from "./helpers";
  *   ③ **已下架 / 已取消 / 已结束的活动不显示**；
  *   ④ 点卡片进详情页，详情页**不展示距离、履约率、成局次数**，只展示契约里有的；
  *   ⑤ **报名两道硬门槛**：不勾协议 → 拦住；不填紧急联系人 → 拦住；
- *   ⑥ 报名成功 → 看到**入队暗号**，且**团长联系方式明确说明尚未上线**；
+ *   ⑥ 报名成功 → 看到**集合特征与指引**（团长自填的集合特征 + 活动时间与集合地点），
+ *      且**明确说明当前无法通过平台联系团长**（不出现微信号 / 二维码）；
  *   ⑦ 失败态**不显示成「没有活动」**。
  *
  * ⚠️ **为什么要 mock 掉 `GET /activities`**：
@@ -79,6 +80,10 @@ function fakeActivity(
     cityCode: "310000",
     districtCode: "310115",
     address: "滨江大道 100 号",
+    venueNotes: "配备中央空调与淋浴更衣室",
+    equipmentNotes: "需自备羽毛球拍",
+    /** 集合特征（团长自填的线下相认依据） */
+    meetingFeature: "穿蓝色冲锋衣，3 号场门口等",
     latitude: 31.2,
     longitude: 121.5,
     scheduledAt: mockScheduledAt(),
@@ -321,6 +326,11 @@ test("详情页：展示契约里有的维度，不展示距离 / 履约率 / �
   ).toBeVisible();
   await expect(page.getByText(/活动结束/).first()).toBeVisible();
   await expect(page.getByText("端到端测试用的活动").first()).toBeVisible();
+  // **集合特征与指引**：标题 + 团长自填的集合特征（详情页与报名成功页同名）
+  await expect(page.getByText("集合特征与指引").first()).toBeVisible();
+  await expect(
+    page.getByText("穿蓝色冲锋衣，3 号场门口等").first(),
+  ).toBeVisible();
 
   expect(errors, "页面不应有运行时错误").toEqual([]);
 });
@@ -397,7 +407,7 @@ test("详情页：未勾免责协议 / 紧急联系人不全，都拦在提交�
   expect(enrollCalls, "紧急联系人不全时不该发报名请求").toBe(0);
 });
 
-test("详情页：报名成功 → 看到入队暗号，团长联系方式明确说明尚未上线", async ({
+test("详情页：报名成功 → 看到集合特征与指引，团长联系方式说明当前无法联系", async ({
   page,
 }) => {
   await ciLogin(page);
@@ -434,7 +444,6 @@ test("详情页：报名成功 → 看到入队暗号，团长联系方式明确
           emergencyContactName: "张阿姨",
           emergencyContactPhone: "******",
           agreementAcceptedAt: "2026-11-18T00:00:00.000Z",
-          secretCode: { phrase: "挥手三次", kind: "action" },
           createdAt: "2026-11-18T00:00:00.000Z",
         }),
       });
@@ -466,17 +475,60 @@ test("详情页：报名成功 → 看到入队暗号，团长联系方式明确
 
   // 报名成功
   await expect(page.getByText("预约席位锁定成功")).toBeVisible();
-  // 入队暗号
-  await expect(page.getByText("挥手三次").first()).toBeVisible();
-  // ⚠️ **团长联系方式尚未上线** —— 且**不展示任何微信号**
+  // 集合特征与指引（标题两处统一）
+  await expect(page.getByText("集合特征与指引").first()).toBeVisible();
+  // 集合特征 = 团长自填的那句（mock 的 activity.meetingFeature）
   await expect(
-    page.getByText(/团长联系方式功能尚未上线/).first(),
+    page.getByText("穿蓝色冲锋衣，3 号场门口等").first(),
+  ).toBeVisible();
+  // ⚠️ **当前无法通过平台联系团长** —— 且**不展示任何微信号**
+  await expect(
+    page.getByText(/当前无法通过平台联系团长/).first(),
   ).toBeVisible();
   // ⚠️ 断言的是「**微信号 / 二维码 / 一个像微信号的 ID**」都不在页面上 ——
-  // 注意别把「暂不展示团长**微信**」这句说明本身也算进去（它说的是「不展示」）。
+  // 注意别把「无法通过平台联系团长」这句说明本身也算进去（它说的是「无法联系」）。
   await expect(
     page.getByText(/微信号|二维码|[a-z]+_[a-z]+\d+/).first(),
   ).toHaveCount(0);
+  // ⚠️ **旧暗号整套删除** —— 页面上不该再有「入队暗号」的字样
+  await expect(page.getByText(/入队暗号/).first()).toHaveCount(0);
+});
+
+test("详情页：团长没写集合特征时显示占位说明，不编造", async ({ page }) => {
+  await ciLogin(page);
+
+  await mockActivities(page, []);
+  await mockActivityDetail(
+    page,
+    fakeActivity(
+      "11111111-1111-4111-8111-111111111111",
+      "周六滨江羽毛球新手局",
+      "open",
+      { meetingFeature: null },
+    ),
+  );
+  await page.route(
+    (url) => url.pathname.startsWith("/api/v1/enrollments/activities/"),
+    async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([]),
+      });
+    },
+  );
+
+  await page.goto(
+    "/#/pages/activity-detail/index?id=11111111-1111-4111-8111-111111111111",
+  );
+  await page.waitForTimeout(2000);
+
+  await expect(page.getByText("集合特征与指引").first()).toBeVisible();
+  // 占位说明 —— 告诉用户这一栏该填什么，**不编造**一句集合特征
+  await expect(
+    page.getByText(/例如：穿白色T恤、背红色背包、手拿一本书等/).first(),
+  ).toBeVisible();
 });
 
 test("详情页：活动不存在时说明「不存在或已下架」并给返回入口", async ({

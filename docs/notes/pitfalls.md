@@ -1702,3 +1702,115 @@ seed 的注释写着"保证活动始终在未来"，实际只在"当天早上跑
 本次差点把断言改成兜底文案 —— 那是**把用例改成断言错误行为**，
 而 design.md 明确要求"标题取列表里第一个官方活动的真实名字"。
 **断言报错时，先确认断言描述的是"期望的行为"还是"当前实现的巧合"。**
+
+---
+
+### 2026-11-22 · 中文 Requirement 标题差一个「的」字就匹配不上
+
+**现象**：`openspec validate` 报
+`enrollment MODIFIED failed for header "### Requirement: 报名成功后展示团长的联系方式" - not found`。
+主规格里明明有这一条，看着像"内容写错了"。
+
+**原因**：主规格的标题是「报名成功后展示团长**联系方式**」（**没有「的」**），
+我在增量里写成了「报名成功后展示团长**的**联系方式」。OpenSpec 的匹配是**逐字**的
+（`normalizeRequirementName` 只做大小写与空白归一，不做中文改写）——
+中文里差一个字就是两个 requirement。
+
+**如何定位**：报错是 **INFO 级**的（不挡 `validate` 通过），措辞是"not found"，
+很容易读成"这条 requirement 不存在"。真正的线索是**逐字比对**：
+把主规格那一行和增量那一行都 `sed -n` 出来并排看，差的那个「的」立刻就看见了。
+
+**如何修复**：标题改成与主规格**完全一致**（`报名成功后展示团长联系方式`）。
+**根本修法**：改写既有 requirement 前，先把主规格的 `### Requirement:` 那一行
+**原样抄下来**，不要凭记忆重写 —— 中文标题没有编译期检查，逐字比对是唯一的护栏。
+
+---
+
+### 2026-11-22 · `prisma generate` 被**跑着的 dev server** 锁住
+
+**现象**：`pnpm db:generate` 报
+`EPERM: operation not permitted, rename '...query_engine-windows.dll.node.tmp18584' -> '...query_engine-windows.dll.node'`。
+
+**原因**：`query_engine-windows.dll.node` 正被**运行中的 API 进程**加载着
+（`nest start --watch` 起的 node 进程）。Windows 上文件被占用时不能覆盖，
+Prisma 只能先写 `.tmp` 再 rename —— rename 失败。
+
+**如何定位**：错误里那个 `.tmp<数字>` 后缀是 Prisma 的原子替换中间文件；
+真因是**目标文件被占用**，不是权限配置不对。`Get-CimInstance Win32_Process`
+一看就知道是 `apps/api` 的 `nest start --watch` 持有它。
+
+**如何修复**：**先停 API dev server，再 generate / migrate，最后重启**。
+**根本修法**：凡是改 Prisma schema 的流程（generate → migrate → seed），
+都把「停 API」当作**前置步骤**写进 checklist —— 而不是等报错才想起来。
+
+---
+
+### 2026-11-22 · Docker Desktop **整个退出**了 —— 不是被我杀的
+
+**现象**：跑 `prisma migrate dev` 报 `P1001: Can't reach database server at localhost:5432`。
+但一分钟前 `docker ps` 还正常、容器全是 healthy。
+
+**原因**：Docker Desktop 的**进程整个没了**（`com.docker.backend` 与
+`Docker Desktop` 都不在进程列表里）。我只杀了 API 的 node 进程，跟它无关 ——
+大概率是 Desktop 自己崩了或被系统重启掉了。
+
+**如何定位**：`docker ps` 报
+`failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine` ——
+这是 **daemon 不可达**，不是「容器没起」。再 `Get-Process | Where ProcessName -like '*ocker*'`
+确认 Desktop 进程真的不在，而不是卡住。
+
+**如何修复**：手动启动 `D:\Program Files\Docker\Docker Desktop.exe`，**等 daemon 真的就绪**
+（`docker ps` 能通）再重跑迁移 —— 进程起来 ≠ daemon 就绪。
+**根本修法**：把「DB 连不上」和「容器没起」分开查：先 `docker ps` 通不通，
+再看容器状态；`docker ps` 本身失败 = daemon 掉了，跟容器无关。
+
+---
+
+### 2026-11-22 · 令牌里的 `roles` 不再管用 —— 鉴权改成回查数据库后，造令牌必须**真的改库**
+
+**现象**：冒烟脚本里「平台角色查紧急联系人 → 2xx」与「平台看到的是明文」两条长期红着，
+报 403 `ROLE_REQUIRED`。脚本明明签了 `roles: ["operator"]` 的令牌。
+
+**原因**：`0008b` 顺手修了个**真漏洞** —— `JwtStrategy` 过去只验签名，
+**人被封禁 / 账号已不存在，旧令牌照样能用**。改成每次鉴权都回查用户之后，
+**角色也一并从库里取**（`RolesGuard` 读 `request.user.roles`，那是 DB 的角色）。
+→ 令牌里的 `roles` 声明**完全失效**；脚本还在用老办法造令牌，必然 403。
+
+**如何定位**：报错是 403 `ROLE_REQUIRED`（不是 401），说明**令牌验过了**、
+是**角色不匹配**。顺着 `RolesGuard` → `request.user.roles` →
+`JwtStrategy.validate()` 里那句 `select: { id, roles, status, bannedUntil }`
+看过去，才看到 roles 来自 DB 而不是令牌。
+
+**如何修复**：脚本改成**真的给这个账号 operator 角色**（`prisma.user.update`），
+测完**还原**（脚本本来就有一套「冒烟结束前把 X 还原了」的套路）。
+**根本修法**：改鉴权语义时，**造令牌的工具要跟着改** ——
+「令牌里声明身份」和「令牌只是身份的一个引用」是两种完全不同的信任模型，
+后者下所有「造一个特权令牌」的脚本都会静默退化成普通用户。
+
+⚠️ **这类失败很隐蔽**：它不是「新写的测试挂了」，而是**早就红的**。
+`0008b` 的验收记录里只有 lint / typecheck / 单测 / e2e，**没有 smoke** ——
+于是这条一直没人看见。**冒烟脚本也是测试的一种**，归档前的验证清单里不能漏它。
+
+---
+
+### 2026-11-22 · Windows 上 `curl -d '{"中文":"…"}'` 会把中文**弄坏** —— 用它验合规，结论是反的
+
+**现象**：冒烟「集合特征里写微信号 → 应被规则层拒掉」这条，**真 HTTP 抽验时返回了 201**
+（活动真的建出来了），而单测里同样的内容**确实被拒**了 —— 两边结论相反。
+
+**原因**：不是实现的问题，是**载荷在传输途中被改了编码**。
+Windows 的 `curl` 从 bash 收到的命令行参数按本地代码页解释，JSON 里的中文变成乱码；
+响应里回显的标题也是乱码（`���������Ϲ�ð��`）—— 这是**证据**。
+乱码之后，「加我微信 zhouqi_0822 就行」里的中文关键字「微信」已经不成字了，
+规则层的正则自然匹配不上 → **放行**。
+
+**如何定位**：先看**响应里的中文是不是乱码**。是 → 载荷坏了，不是规则层坏了。
+单测（不走 shell）绿、真 HTTP 红，就该先怀疑**两者之间的那层**（shell / 编码 / 代理），
+而不是先怀疑业务代码。
+
+**如何修复**：验收用**纯 ASCII** 的载荷（规则层对 `wechat abcdef123`、
+`13800138000` 这类形态一样命中，且不会被编码搞坏）；要验中文内容，
+就把 JSON 写进文件再 `curl -d @payload.json`（文件按 UTF-8 写，curl 按字节原样发）。
+
+⚠️ 同族提醒：**凡是「单测绿、真 HTTP 红」的用例，先看响应里中文是不是原样** ——
+乱码会让「应该被拒」的内容变成「看不出违规」，结论正好反过来。

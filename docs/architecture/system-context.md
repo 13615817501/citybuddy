@@ -45,7 +45,7 @@ erDiagram
 | --------------- | ---------------------------------------------------------- |
 | `User`          | 用户。既是局长也是搭子；带信用分、偏好标签、封禁状态       |
 | `Activity`      | 活动（局）：时间、地点、人数上限、费用模式、状态、是否官方 |
-| `Enrollment`    | 报名：紧急联系人、免责协议时间、入场暗号                   |
+| `Enrollment`    | 报名：紧急联系人、免责协议时间                             |
 | `Report`        | 举报：针对活动或用户                                       |
 | `SensitiveWord` | 敏感词库                                                   |
 | `MatchLog`      | AI 匹配日志：意图提取、三路召回打分、降级标记              |
@@ -73,19 +73,20 @@ sequenceDiagram
 
   U->>API: POST /enrollments/activities/{id}
   Note over API: 事务：校验名额 → 建报名 → 占名额 → 活动转 full
-  API-->>U: 报名成功 + 入场暗号
+  API-->>U: 报名成功
 ```
 
 ## 关键约束
 
-| 约束                              | 落地位置                                                  |
-| --------------------------------- | --------------------------------------------------------- |
-| 不展示微信号/二维码、不做站内聊天 | `packages/shared/src/contracts/enrollment.ts`（暗号模型） |
-| 报名必须勾选免责协议              | `apps/api/src/modules/enrollment/enrollment.service.ts`   |
-| 名额校验与占用必须原子            | `EnrollmentRepository.enrollWithQuota`                    |
-| AI 匹配 5s 超时必须降级           | `apps/api/src/modules/discovery/discovery.service.ts`     |
-| 发布前必须过合规检测              | `apps/api/src/modules/activity/activity.service.ts`       |
-| 契约单一来源                      | `packages/shared`                                         |
+| 约束                               | 落地位置                                                                          |
+| ---------------------------------- | --------------------------------------------------------------------------------- |
+| 不展示微信号/二维码、不做站内聊天  | `packages/shared/src/contracts/enrollment.ts`（报名记录里**没有任何相认类字段**） |
+| 团长自填集合特征，双方线下互相核对 | `packages/shared/src/contracts/activity.ts`（`meetingFeature`）                   |
+| 报名必须勾选免责协议               | `apps/api/src/modules/enrollment/enrollment.service.ts`                           |
+| 名额校验与占用必须原子             | `EnrollmentRepository.enrollWithQuota`                                            |
+| AI 匹配 5s 超时必须降级            | `apps/api/src/modules/discovery/discovery.service.ts`                             |
+| 发布前必须过合规检测               | `apps/api/src/modules/activity/activity.service.ts`                               |
+| 契约单一来源                       | `packages/shared`                                                                 |
 
 ## 一致性策略
 

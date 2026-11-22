@@ -13,7 +13,7 @@
     "dev:api": "pnpm --filter @citybuddy/api dev",
     "dev:admin": "pnpm --filter @citybuddy/admin dev",
     "dev:app": "pnpm --filter @citybuddy/app dev:h5",
-    "dev:ai": "pnpm --filter @citybuddy/ai-service dev",
+    "dev:ai": "cd apps/ai-service && uv run uvicorn app.main:app --reload --port 8765",
     "build": "pnpm -r build",
     "lint": "pnpm -r lint",
     "typecheck": "pnpm -r typecheck",

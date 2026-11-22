@@ -111,8 +111,6 @@ describe("DTO 与实际返回值不漂移", () => {
       emergencyContactName: "张三",
       emergencyContactPhone: "13800000000",
       agreementAcceptedAt: new Date("2026-11-01T09:00:00Z"),
-      secretCode: "红色外套",
-      secretCodeKind: "OUTFIT",
       createdAt: new Date("2026-11-01T09:00:00Z"),
     };
 

@@ -23,7 +23,7 @@ src/
 ├─ prisma/            PrismaService / PrismaModule
 └─ modules/
    ├─ activity/       活动广场、详情、发局、取消
-   ├─ enrollment/     报名、名额原子校验、入场暗号
+   ├─ enrollment/     报名、名额原子校验
    ├─ discovery/      AI 找局（5s 超时 → 降级为条件筛选）
    ├─ admin/          B 端：看板、审核、用户、举报、敏感词、AI 调试台
    ├─ auth/           登录与令牌

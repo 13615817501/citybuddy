@@ -17,7 +17,7 @@ src/contracts/
 ├─ common.ts     分页、错误响应、错误码
 ├─ user.ts       用户、信用分、偏好标签
 ├─ activity.ts   活动（局）：类别、状态、费用模式、列表与创建
-├─ enrollment.ts 报名、紧急联系人、入场暗号、名额
+├─ enrollment.ts 报名、紧急联系人、名额
 └─ trust.ts      举报、敏感词、合规检测结果、匹配日志
 ```
 

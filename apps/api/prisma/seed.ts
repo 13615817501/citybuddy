@@ -63,6 +63,8 @@ interface SeedActivity {
   venueNotes?: string;
   /** 装备清单（详情页「装备自备与提供清单」区块） */
   equipmentNotes?: string;
+  /** 集合特征（团长自填的线下相认依据） */
+  meetingFeature?: string;
 }
 
 const HOUR = 3600 * 1000;
@@ -142,6 +144,7 @@ const ACTIVITIES: SeedActivity[] = [
     venueNotes: "配备中央空调、淋浴更衣室及地下停车场",
     equipmentNotes:
       "需自备羽毛球拍（穿平底运动鞋）；团长统一提供尤尼克斯羽毛球（YONEX AS-05）及急救创口贴。",
+    meetingFeature: "穿蓝色冲锋衣，在 3 号场门口等，手里拿一副红柄球拍",
     latitude: 31.226,
     longitude: 121.501,
     daysFromSaturday: 0,
@@ -161,6 +164,7 @@ const ACTIVITIES: SeedActivity[] = [
     tags: ["篮球", "半场"],
     district: "杨浦",
     address: "五角场邯郸路 216 号篮球公园",
+    meetingFeature: "戴鸭舌帽、背黑色双肩包，在篮球公园北侧入口",
     latitude: 31.303,
     longitude: 121.518,
     daysFromSaturday: 2,
@@ -179,6 +183,7 @@ const ACTIVITIES: SeedActivity[] = [
     tags: ["跑步", "夜跑"],
     district: "徐汇",
     address: "徐汇滨江龙腾大道",
+    meetingFeature: "穿荧光绿 T 恤、戴头灯，在龙腾大道 3 号灯柱下集合",
     latitude: 31.196,
     longitude: 121.452,
     daysFromSaturday: 1,
@@ -558,6 +563,7 @@ async function main(): Promise<void> {
       address: a.address,
       venueNotes: a.venueNotes ?? null,
       equipmentNotes: a.equipmentNotes ?? null,
+      meetingFeature: a.meetingFeature ?? null,
       latitude: a.latitude,
       longitude: a.longitude,
       scheduledAt,

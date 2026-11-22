@@ -47,6 +47,12 @@ playwright-report/
 test-results/
 .local/
 
+# Next.js 生成的类型声明 —— 每次 `next dev` / `next build` 都会重新生成，
+# 且引用的是 `.next/types/**`（同样是构建产物）。
+# ⚠️ 别跟着 Next.js 官方文档把它提交进版本库：它在本仓库从未被跟踪过，
+#    实测删掉它 `tsc --noEmit` 依然通过（退出码 0）→ 纯生成物，忽略即可。
+apps/admin/next-env.d.ts
+
 # ---- AI harness local state ----
 .harness/
 .claude/settings.local.json

@@ -40,6 +40,28 @@ import type {
 const PUBLISH_MODERATION_BUDGET_MS = 20000;
 
 /**
+ * 团长自填的**自由文本字段** —— 都会被展示给**其他用户**，所以都要过规则层。
+ *
+ * 为什么单独判一次（不并进 `checkText`）：
+ * - 它们会被展示出来，团长在里面写微信号 / 手机号，就等于用平台自己的版面
+ *   给站外引流 —— 撞 PRD §6「绝对禁止明文展示个人微信号或二维码」的红线；
+ * - 规则层（本地、确定性）恰好覆盖这一类：`CONTACT_PATTERNS` 的联系方式形态
+ *   + `HARD_BLOCKED_WORDS` 的硬命中词。
+ *
+ * 为什么**不**进 AI 语义层：语义层判的是招嫖 / 赌博的**变体**（绕词），
+ * 对这几个 ≤200 字的短字段收益低；走语义层还要改 ai-service 的
+ * `TextModerationRequest` 契约与 prompt 版本（本轮不碰 AI）。
+ *
+ * ⚠️ `venueNotes` / `equipmentNotes` 是 `0008b` 加的，当时**漏了**这道检查 ——
+ * 它们是老字段不代表能当绕过风控的后门，所以和 `meetingFeature` 一起补齐。
+ */
+const HOST_FREE_TEXT_FIELDS = [
+  { key: "venueNotes", label: "场地设施说明" },
+  { key: "equipmentNotes", label: "装备清单" },
+  { key: "meetingFeature", label: "集合特征" },
+] as const;
+
+/**
  * AI 帮写的超时（毫秒）。
  *
  * 比判定更宽 —— 帮写要生成一整段文案，模型慢是常态
@@ -124,9 +146,10 @@ export function deriveActivityStatus(
     cityCode: row.cityCode,
     districtCode: row.districtCode,
     address: row.address,
-    // 场地设施说明 / 装备清单 —— 团长写的，没写就是 null（不编）
+    // 场地设施说明 / 装备清单 / 集合特征 —— 团长写的，没写就是 null（不编）
     venueNotes: row.venueNotes ?? null,
     equipmentNotes: row.equipmentNotes ?? null,
+    meetingFeature: row.meetingFeature ?? null,
     latitude: Number(row.latitude),
     longitude: Number(row.longitude),
     scheduledAt: row.scheduledAt.toISOString(),
@@ -293,6 +316,22 @@ export class ActivityService {
           categories: textModeration.categories,
         },
       });
+    }
+
+    // ---- 团长自填的自由文本字段：逐个过**规则层**（理由见 HOST_FREE_TEXT_FIELDS）
+    for (const { key, label } of HOST_FREE_TEXT_FIELDS) {
+      const rules = matchSensitiveWords(dto[key] ?? "");
+      if (rules.hits.length > 0) {
+        throw new UnprocessableEntityException({
+          code: "MODERATION_REJECTED",
+          message: `${label}包含不合规信息，请修改后再发布`,
+          details: {
+            field: key,
+            hits: rules.hits,
+            categories: rules.categories,
+          },
+        });
+      }
     }
 
     if (coverKey) {

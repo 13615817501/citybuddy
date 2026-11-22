@@ -590,7 +590,7 @@
             "bearer": []
           }
         ],
-        "summary": "按活动列报名人（不含紧急联系人与入场暗号）",
+        "summary": "按活动列报名人（不含紧急联系人）",
         "tags": ["enrollments"]
       }
     },
@@ -619,40 +619,6 @@
           }
         ],
         "summary": "我参与的活动",
-        "tags": ["enrollments"]
-      }
-    },
-    "/enrollments/{id}/secret-code": {
-      "get": {
-        "operationId": "EnrollmentController_secretCode",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "入场暗号",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SecretCodeDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "查看入场暗号",
         "tags": ["enrollments"]
       }
     },
@@ -1648,6 +1614,11 @@
             "nullable": true,
             "description": "装备清单（团长写）—— 详情页「装备自备与提供清单」区块；没写就是 null"
           },
+          "meetingFeature": {
+            "type": "string",
+            "nullable": true,
+            "description": "集合特征（团长写）—— 线下相认的依据；没写就是 null（页面显示占位说明，不编）"
+          },
           "latitude": {
             "type": "number",
             "description": "纬度"
@@ -1726,6 +1697,7 @@
           "address",
           "venueNotes",
           "equipmentNotes",
+          "meetingFeature",
           "latitude",
           "longitude",
           "scheduledAt",
@@ -1821,6 +1793,11 @@
             "type": "string",
             "maxLength": 200,
             "description": "装备清单（详情页「装备自备与提供清单」区块）"
+          },
+          "meetingFeature": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "集合特征（团长自填的线下相认依据，例：「穿蓝色冲锋衣，3 号场门口」）"
           },
           "latitude": {
             "type": "number"
@@ -2108,22 +2085,6 @@
         },
         "required": ["agreementAccepted"]
       },
-      "SecretCodeDto": {
-        "type": "object",
-        "properties": {
-          "phrase": {
-            "type": "string",
-            "description": "暗号短语",
-            "example": "红色外套"
-          },
-          "kind": {
-            "type": "string",
-            "description": "暗号类型",
-            "enum": ["outfit", "item", "action"]
-          }
-        },
-        "required": ["phrase", "kind"]
-      },
       "EnrollmentDto": {
         "type": "object",
         "properties": {
@@ -2165,15 +2126,6 @@
             "type": "string",
             "description": "勾选免责协议的时间（ISO8601）"
           },
-          "secretCode": {
-            "nullable": true,
-            "description": "入场暗号（平台不索取微信号，线下靠暗号相认）",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/SecretCodeDto"
-              }
-            ]
-          },
           "createdAt": {
             "type": "string",
             "description": "创建时间（ISO8601）"
@@ -2188,7 +2140,6 @@
           "emergencyContactName",
           "emergencyContactPhone",
           "agreementAcceptedAt",
-          "secretCode",
           "createdAt"
         ]
       },
@@ -2426,6 +2377,11 @@
             "nullable": true,
             "description": "装备清单（团长写）—— 详情页「装备自备与提供清单」区块；没写就是 null"
           },
+          "meetingFeature": {
+            "type": "string",
+            "nullable": true,
+            "description": "集合特征（团长写）—— 线下相认的依据；没写就是 null（页面显示占位说明，不编）"
+          },
           "latitude": {
             "type": "number",
             "description": "纬度"
@@ -2520,6 +2476,7 @@
           "address",
           "venueNotes",
           "equipmentNotes",
+          "meetingFeature",
           "latitude",
           "longitude",
           "scheduledAt",

@@ -21,7 +21,6 @@ export const paths = {
   enrollmentByActivity: (activityId: string) =>
     `/enrollments/activities/${activityId}`,
   myEnrollments: "/enrollments/mine",
-  secretCode: (id: string) => `/enrollments/${id}/secret-code`,
   health: "/health",
   /** 行政区划列表（公开接口）—— 选常住区用 */
   geoDistricts: "/geo/districts",

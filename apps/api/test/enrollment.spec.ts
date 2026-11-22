@@ -21,7 +21,7 @@ import type { PrismaService } from "../src/prisma/prisma.service";
  *   · 报名资格与占名额是**同一条带护栏的语句** —— 不是「先查后写」；
  *   · 护栏不成立时，错误码说的是**真正的原因**（已取消 / 已下架 / 已截止 / 名额满）；
  *   · 紧急联系人可以**复用**账号上已保存的，但「只给一个」不成立；
- *   · 名单**结构上**就装不下紧急联系人与入场暗号。
+ *   · 名单**结构上**就装不下紧急联系人。
  *
  * ⚠️ **并发证明不了在这里做**：这里的 tx 是假的，`$transaction` 就是 `fn(tx)` ——
  * 它天然串行。真并发在**冒烟脚本**里打（真 HTTP + 真库）。
@@ -105,8 +105,6 @@ describe("EnrollmentRepository —— 报名资格判定与原子占名额", () 
               emergencyContactName: "v1.a.b.c",
               emergencyContactPhone: "v1.d.e.f",
               agreementAcceptedAt: new Date(),
-              secretCode: "红色外套",
-              secretCodeKind: "OUTFIT",
               createdAt: new Date(),
             }),
       },
@@ -125,8 +123,6 @@ describe("EnrollmentRepository —— 报名资格判定与原子占名额", () 
     emergencyContactName: "v1.aaa.bbb.ccc",
     emergencyContactPhone: "v1.ddd.eee.fff",
     agreementAcceptedAt: new Date(),
-    secretCode: "红色外套",
-    secretCodeKind: "OUTFIT" as const,
   };
 
   it("资格判定与占名额是**同一条带护栏的语句**（不是先查后写）", async () => {
@@ -361,8 +357,6 @@ describe("EnrollmentService —— 报名错误码与紧急联系人复用", () 
               emergencyContactName: data.emergencyContactName,
               emergencyContactPhone: data.emergencyContactPhone,
               agreementAcceptedAt: new Date(),
-              secretCode: "红色外套",
-              secretCodeKind: "OUTFIT",
               createdAt: new Date(),
             },
             enrolledCount: 1,
@@ -682,17 +676,14 @@ describe("toActivityParticipant —— 名单的安全默认值", () => {
     emergencyContactName: "v1.aaa.bbb.ccc",
     emergencyContactPhone: "v1.ddd.eee.fff",
     agreementAcceptedAt: new Date("2026-11-01T09:00:00Z"),
-    secretCode: "红色外套",
-    secretCodeKind: "OUTFIT",
     createdAt: new Date("2026-11-01T09:00:00Z"),
   };
 
-  it("名单项**没有**紧急联系人姓名 / 电话 / 入场暗号这三个键", () => {
+  it("名单项**没有**紧急联系人姓名 / 电话这两个键", () => {
     const participant = toActivityParticipant(row as never);
 
     expect(Object.keys(participant)).not.toContain("emergencyContactName");
     expect(Object.keys(participant)).not.toContain("emergencyContactPhone");
-    expect(Object.keys(participant)).not.toContain("secretCode");
     expect(Object.keys(participant)).not.toContain("agreementAcceptedAt");
   });
 
@@ -766,7 +757,7 @@ describe("EnrollmentService —— 按活动列报名人", () => {
     });
   });
 
-  it("名单里不含紧急联系人与暗号", async () => {
+  it("名单里不含紧急联系人", async () => {
     const { service } = makeService({
       rows: [
         {
@@ -778,8 +769,6 @@ describe("EnrollmentService —— 按活动列报名人", () => {
           emergencyContactName: "v1.a.b.c",
           emergencyContactPhone: "v1.d.e.f",
           agreementAcceptedAt: new Date(),
-          secretCode: "红色外套",
-          secretCodeKind: "OUTFIT",
           createdAt: new Date(),
         },
       ],
@@ -789,6 +778,5 @@ describe("EnrollmentService —— 按活动列报名人", () => {
 
     expect(participants).toHaveLength(1);
     expect(Object.keys(participants[0])).not.toContain("emergencyContactName");
-    expect(Object.keys(participants[0])).not.toContain("secretCode");
   });
 });

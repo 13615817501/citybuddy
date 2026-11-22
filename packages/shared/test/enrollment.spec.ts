@@ -66,7 +66,7 @@ describe("ActivityParticipantSchema —— 报名人名单契约（0006a）", ()
     expect(Object.keys(parsed).sort()).toEqual([
       "createdAt",
       // 信用分与偏好细分标签 —— 界面上显示成「信用94 · 新手友好」那一类。
-      // ⚠️ **它们不是联系方式类字段**，下面的护栏照旧盯着紧急联系人与暗号。
+      // ⚠️ **它们不是联系方式类字段**，下面的护栏照旧盯着紧急联系人。
       "creditScore",
       "preferenceSubTags",
       "status",
@@ -76,16 +76,14 @@ describe("ActivityParticipantSchema —— 报名人名单契约（0006a）", ()
     ]);
   });
 
-  it("**装不下**紧急联系人姓名 / 电话与入场暗号", () => {
+  it("**装不下**紧急联系人姓名 / 电话", () => {
     const parsed = ActivityParticipantSchema.parse({
       ...participant,
       emergencyContactName: "张三",
       emergencyContactPhone: "13800000000",
-      secretCode: { phrase: "红色外套", kind: "outfit" },
     });
     expect(parsed).not.toHaveProperty("emergencyContactName");
     expect(parsed).not.toHaveProperty("emergencyContactPhone");
-    expect(parsed).not.toHaveProperty("secretCode");
   });
 
   it("没有头像时是 null（不是 undefined、也不是空串）", () => {

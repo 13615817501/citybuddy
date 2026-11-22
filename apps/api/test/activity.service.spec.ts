@@ -255,6 +255,26 @@ describe("ActivityService", () => {
       expect(fields).toContain("capacity");
     });
 
+    it("场地设施说明超长时 details 指明 venueNotes", async () => {
+      const { shape, fields } = await reject({
+        ...validDto,
+        venueNotes: "長".repeat(201),
+      });
+
+      expect(shape).toEqual({ status: 422, code: "VALIDATION_ERROR" });
+      expect(fields).toContain("venueNotes");
+    });
+
+    it("集合特征超长时 details 指明 meetingFeature", async () => {
+      const { shape, fields } = await reject({
+        ...validDto,
+        meetingFeature: "長".repeat(201),
+      });
+
+      expect(shape).toEqual({ status: 422, code: "VALIDATION_ERROR" });
+      expect(fields).toContain("meetingFeature");
+    });
+
     it("上传地址请求体只收三个字段：多带一个字段就被拒（文件不经后端）", async () => {
       const pipe = createValidationPipe();
       const error = await pipe
@@ -728,6 +748,131 @@ describe("ActivityService", () => {
       await service.create("host-1", validDto);
 
       expect(moderation.checkCoverImage as jest.Mock).not.toHaveBeenCalled();
+    });
+
+    // 集合特征会被展示给**其他用户** —— 团长在里面写微信号 / 手机号，
+    // 等于用平台自己的版面给站外引流（PRD §6 红线）。
+    // 它只过规则层，不进 AI 语义层（理由见 activity.service.ts 的注释）。
+    it("集合特征含微信号形态时应拒绝发布，且活动不被创建", async () => {
+      const error = await service
+        .create("host-1", {
+          ...validDto,
+          meetingFeature: "加我微信 zhouqi_0822 就行",
+        })
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(UnprocessableEntityException);
+      expect(errorShape(error)).toEqual({
+        status: 422,
+        code: "MODERATION_REJECTED",
+      });
+      expect(repository.create as jest.Mock).not.toHaveBeenCalled();
+    });
+
+    it("集合特征含手机号形态时应拒绝发布，且活动不被创建", async () => {
+      const error = await service
+        .create("host-1", {
+          ...validDto,
+          meetingFeature: "打我电话 13800138000",
+        })
+        .catch((e: unknown) => e);
+
+      expect(errorShape(error)).toEqual({
+        status: 422,
+        code: "MODERATION_REJECTED",
+      });
+      expect(repository.create as jest.Mock).not.toHaveBeenCalled();
+    });
+
+    // 0008b 加 venueNotes / equipmentNotes 时漏了这道检查 —— 老字段不是后门。
+    // 这两个字段同样会展示给其他用户，写微信号就等于用平台版面给站外引流。
+    it("场地设施说明含微信号形态时应拒绝发布，且活动不被创建", async () => {
+      const error = await service
+        .create("host-1", {
+          ...validDto,
+          venueNotes: "场地很好，详情加微信 zhouqi_0822",
+        })
+        .catch((e: unknown) => e);
+
+      expect(errorShape(error)).toEqual({
+        status: 422,
+        code: "MODERATION_REJECTED",
+      });
+      expect(repository.create as jest.Mock).not.toHaveBeenCalled();
+    });
+
+    it("装备清单含手机号形态时应拒绝发布，且活动不被创建", async () => {
+      const error = await service
+        .create("host-1", {
+          ...validDto,
+          equipmentNotes: "球拍可租，联系 13800138000",
+        })
+        .catch((e: unknown) => e);
+
+      expect(errorShape(error)).toEqual({
+        status: 422,
+        code: "MODERATION_REJECTED",
+      });
+      expect(repository.create as jest.Mock).not.toHaveBeenCalled();
+    });
+
+    it("被拒时错误里指明是**哪个字段**不合规", async () => {
+      const error = (await service
+        .create("host-1", {
+          ...validDto,
+          equipmentNotes: "球拍可租，联系 13800138000",
+        })
+        .catch((e: unknown) => e)) as {
+        getResponse: () => { details?: { field?: string } };
+      };
+
+      expect(error.getResponse().details?.field).toBe("equipmentNotes");
+    });
+
+    it("省略集合特征时正常发布，且集合特征为 null", async () => {
+      (repository.create as jest.Mock).mockResolvedValue(makeRow());
+
+      const result = await service.create("host-1", validDto);
+
+      expect(result.id).toBe("activity-1");
+      expect(result.meetingFeature).toBeNull();
+    });
+
+    it("填了场地设施说明与装备清单时原样返回，省略时都是 null", async () => {
+      (repository.create as jest.Mock).mockResolvedValue(
+        makeRow({
+          venueNotes: "配备中央空调与淋浴更衣室",
+          equipmentNotes: "需自备羽毛球拍",
+        }),
+      );
+
+      const filled = await service.create("host-1", {
+        ...validDto,
+        venueNotes: "配备中央空调与淋浴更衣室",
+        equipmentNotes: "需自备羽毛球拍",
+      });
+
+      expect(filled.venueNotes).toBe("配备中央空调与淋浴更衣室");
+      expect(filled.equipmentNotes).toBe("需自备羽毛球拍");
+
+      (repository.create as jest.Mock).mockResolvedValue(makeRow());
+      const omitted = await service.create("host-1", validDto);
+
+      expect(omitted.venueNotes).toBeNull();
+      expect(omitted.equipmentNotes).toBeNull();
+    });
+
+    it("填了集合特征时正常发布，且原样返回", async () => {
+      (repository.create as jest.Mock).mockResolvedValue(
+        makeRow({ meetingFeature: "穿蓝色冲锋衣，在 3 号场门口等" }),
+      );
+
+      const result = await service.create("host-1", {
+        ...validDto,
+        meetingFeature: "穿蓝色冲锋衣，在 3 号场门口等",
+      });
+
+      expect(result.meetingFeature).toBe("穿蓝色冲锋衣，在 3 号场门口等");
     });
   });
 

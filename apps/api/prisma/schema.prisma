@@ -57,12 +57,6 @@ enum EnrollmentStatus {
   ATTENDED
 }
 
-enum SecretCodeKind {
-  OUTFIT
-  ITEM
-  ACTION
-}
-
 enum ReportTargetType {
   ACTIVITY
   USER
@@ -180,6 +174,12 @@ model Activity {
   /// 例：「需自备羽毛球拍（穿平底运动鞋）；团长统一提供尤尼克斯羽毛球及急救创口贴。」
   /// **可空**：没写就不渲染那个区块（不编）。
   equipmentNotes String? @map("equipment_notes") @db.VarChar(200)
+  /// 集合特征（团长写）—— 线下相认的依据。
+  /// 例：「穿蓝色冲锋衣，3 号场门口」。
+  /// **可空**：没写就显示占位说明（不编）。
+  /// ⚠️ 不是「暗号」：暗号由平台随机分配、只有本人可见，团长手里一份都没有，
+  /// 从来没能起过「线下相认」的作用；集合特征由团长自己写，双方持有同一句。
+  meetingFeature String? @map("meeting_feature") @db.VarChar(200)
   latitude Decimal    @db.Decimal(10, 7)
   longitude Decimal   @db.Decimal(10, 7)
   scheduledAt DateTime @map("scheduled_at")
@@ -240,9 +240,6 @@ model Enrollment {
   emergencyContactPhone String @map("emergency_contact_phone") @db.VarChar(200)
   /// 勾选《线下活动安全免责协议》的时间
   agreementAcceptedAt DateTime @map("agreement_accepted_at")
-  /// 入场暗号：平台不索取微信号，线下靠暗号相认
-  secretCode      String?         @map("secret_code") @db.VarChar(30)
-  secretCodeKind  SecretCodeKind? @map("secret_code_kind")
 
   activity Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
   user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)

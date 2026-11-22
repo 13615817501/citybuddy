@@ -10,7 +10,6 @@ import type {
   ActivityParticipantDto,
   CreateEnrollmentDto,
   EnrollmentDto,
-  SecretCodeDto,
 } from "@citybuddy/api-client";
 import { request } from "./client";
 
@@ -57,7 +56,7 @@ export const enrollmentApi = {
   /**
    * 按活动列报名人。
    *
-   * ⚠️ 名单**结构上就不含**紧急联系人与入场暗号（契约 `ActivityParticipantDto`
+   * ⚠️ 名单**结构上就不含**紧急联系人（契约 `ActivityParticipantDto`
    * 只有 `userId` / `userNickname` / `userAvatarUrl` / `status` / `createdAt`）——
    * 紧急联系人只对本人与平台可见。
    *
@@ -68,17 +67,5 @@ export const enrollmentApi = {
       paths.enrollmentByActivity(activityId),
       { method: "GET" },
     );
-  },
-
-  /**
-   * 本人的入队暗号。
-   *
-   * ⚠️ 报名成功的响应里**已经带了** `secretCode` —— 这个端点是兜底用的
-   * （报名响应没带暗号时再取一次）。
-   */
-  getSecretCode(enrollmentId: string) {
-    return request<SecretCodeDto>(paths.secretCode(enrollmentId), {
-      method: "GET",
-    });
   },
 };
