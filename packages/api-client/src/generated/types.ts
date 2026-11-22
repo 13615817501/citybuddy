@@ -89,6 +89,10 @@ export interface ActivityDto {
    */
   equipmentNotes: string | null;
   /**
+   * 集合特征（团长写）—— 线下相认的依据；没写就是 null（页面显示占位说明，不编）
+   */
+  meetingFeature: string | null;
+  /**
    * 纬度
    */
   latitude: number;
@@ -337,6 +341,10 @@ export interface CreateActivityDto {
    * 装备清单（详情页「装备自备与提供清单」区块）
    */
   equipmentNotes?: string;
+  /**
+   * 集合特征（团长自填的线下相认依据，例：「穿蓝色冲锋衣，3 号场门口」）
+   */
+  meetingFeature?: string;
   latitude: number;
   longitude: number;
   /**
@@ -550,6 +558,10 @@ export interface DiscoveryItemDto {
    */
   equipmentNotes: string | null;
   /**
+   * 集合特征（团长写）—— 线下相认的依据；没写就是 null（页面显示占位说明，不编）
+   */
+  meetingFeature: string | null;
+  /**
    * 纬度
    */
   latitude: number;
@@ -681,10 +693,6 @@ export interface EnrollmentDto {
    * 勾选免责协议的时间（ISO8601）
    */
   agreementAcceptedAt: string;
-  /**
-   * 入场暗号（平台不索取微信号，线下靠暗号相认）
-   */
-  secretCode: SecretCodeDto | null;
   /**
    * 创建时间（ISO8601）
    */
@@ -900,17 +908,6 @@ export interface ReviewListDto {
    * 评价列表
    */
   items: ReviewDto[];
-}
-
-export interface SecretCodeDto {
-  /**
-   * 暗号短语
-   */
-  phrase: string;
-  /**
-   * 暗号类型
-   */
-  kind: "outfit" | "item" | "action";
 }
 
 export interface SubmitReviewDto {

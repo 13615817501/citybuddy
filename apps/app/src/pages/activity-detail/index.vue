@@ -19,7 +19,6 @@ import type {
   ActivityDto,
   ActivityParticipantDto,
   EnrollmentDto,
-  SecretCodeDto,
 } from "@citybuddy/api-client";
 import { activityApi } from "@/api/activity";
 import { enrollmentApi } from "@/api/enrollment";
@@ -79,7 +78,6 @@ const enrollBlocked = ref(false);
 
 /** 报名成功的结果。 */
 const enrolled = ref<EnrollmentDto | null>(null);
-const secretCode = ref<SecretCodeDto | null>(null);
 const showSuccess = ref(false);
 
 /* ---------------- 展示层 ---------------- */
@@ -204,8 +202,32 @@ const emptySeats = computed(() => {
   return Math.max(0, activity.value.capacity - activity.value.enrolledCount);
 });
 
-/** 报名成功弹层里展示的暗号文案。 */
-const secretPhrase = computed(() => secretCode.value?.phrase ?? "");
+/**
+ * 「集合特征与指引」区块里的**集合特征**（团长自填）。
+ *
+ * ⚠️ 团长没写就是空串 —— 页面显示占位说明，**不编造**一句相认暗号。
+ */
+const meetingFeatureText = computed(() => activity.value?.meetingFeature ?? "");
+/**
+ * 占位说明 —— 团长没写集合特征时显示。
+ *
+ * 它同时说清了三件事：这一栏该填什么、填了有什么用、谁会看到。
+ */
+const meetingFeaturePlaceholder =
+  "例如：穿白色T恤、背红色背包、手拿一本书等，方便搭子找到你";
+/**
+ * 「集合特征与指引」区块里的**指引**一行 —— 活动时间 + 集合地点。
+ *
+ * ⚠️ 时间是**活动的开始与结束时刻**（真实值），不是编出来的「提前10分钟集合」——
+ * 那句「提前10分钟集合」是页面上的固定提示语（`.quick__sub`），
+ * 与本区块无关；这里给的是真数据。
+ */
+const guideMetaText = computed(() => {
+  const time = timeText.value;
+  const place = locationText.value;
+  if (time && place) return `${time} · ${place}`;
+  return time || place || "";
+});
 
 onLoad((options) => {
   const id = options?.id;
@@ -240,7 +262,6 @@ function resetState() {
   enrollError.value = "";
   enrollBlocked.value = false;
   enrolled.value = null;
-  secretCode.value = null;
   showSuccess.value = false;
   pageState.value = "loading";
   errorText.value = "";
@@ -408,18 +429,11 @@ async function onEnroll() {
         : {}),
     });
     enrolled.value = result;
-    secretCode.value = result.secretCode ?? null;
     /**
-     * 报名响应里**通常已经带了**暗号 —— 没有再兜底取一次。
-     * 取不到也不影响「报名成功」，只是暗号暂时显示不出来。
+     * 报名成功后的「集合特征与指引」全部取自**活动本身**
+     * （`activity.meetingFeature` / `scheduledAt` / `address`）——
+     * 报名响应里没有、也不需要再兜底去取一次。
      */
-    if (!secretCode.value) {
-      try {
-        secretCode.value = await enrollmentApi.getSecretCode(result.id);
-      } catch {
-        secretCode.value = null;
-      }
-    }
     showSuccess.value = true;
     // 刷新名额与名单
     await Promise.all([loadActivity(), loadParticipants()]);
@@ -459,13 +473,13 @@ function handleEnrollError(error: unknown) {
   toast(message);
 }
 
-/** 复制入队暗号。 */
-function onCopySecret() {
-  const phrase = secretPhrase.value;
-  if (!phrase) return;
+/** 复制集合特征 —— 让搭子能直接转发给同伴。 */
+function onCopyMeetingFeature() {
+  const feature = meetingFeatureText.value;
+  if (!feature) return;
   uni.setClipboardData({
-    data: phrase,
-    success: () => toast("暗号已复制"),
+    data: feature,
+    success: () => toast("集合特征已复制"),
     fail: () => toast("复制失败，请手动记下"),
   });
 }
@@ -757,6 +771,32 @@ function toast(title: string) {
               <text class="equipment__text">{{ activity.equipmentNotes }}</text>
             </view>
           </view>
+
+          <!--
+            「集合特征与指引」——
+            **集合特征是团长写的**（`meetingFeature`），没写就显示占位说明，**不编造**。
+            指引一行是**真数据**（活动时间 + 集合地点），不是编出来的集合安排。
+            与报名成功弹层同名同结构（产品 2026-11-22 拍板：两处标题统一）。
+          -->
+          <view class="guide">
+            <image
+              class="ic guide__icon"
+              :src="iconUrl('exploreOutlinePrimary')"
+              mode="aspectFit"
+            />
+            <view class="guide__body">
+              <text class="guide__title">集合特征与指引</text>
+              <text v-if="guideMetaText" class="guide__meta">{{
+                guideMetaText
+              }}</text>
+              <text v-if="meetingFeatureText" class="guide__text">{{
+                meetingFeatureText
+              }}</text>
+              <text v-else class="guide__text guide__text--placeholder">{{
+                meetingFeaturePlaceholder
+              }}</text>
+            </view>
+          </view>
         </view>
 
         <!-- ④ 同行伙伴席位 -->
@@ -1029,36 +1069,44 @@ function toast(title: string) {
           <text class="modal__text"
             >您已成功报名【{{ activity.title }}】第{{
               activity.enrolledCount + 1
-            }}个席位。请记住下面的入队暗号，线下用它相认。</text
+            }}个席位。请记住下面的集合特征，线下按它相认。</text
           >
 
-          <view class="secret">
-            <view class="secret__head">
-              <text class="secret__label">入队暗号</text>
-              <text v-if="secretPhrase" class="secret__phrase">{{
-                secretPhrase
+          <!--
+            「集合特征与指引」—— 与活动详情页**同名同结构**
+            （产品 2026-11-22 拍板：两处标题统一）。
+            集合特征是**团长写的**（`meetingFeature`），没写就显示占位说明，**不编造**。
+          -->
+          <view class="guide guide--card">
+            <view class="guide__body">
+              <text class="guide__title">集合特征与指引</text>
+              <text v-if="guideMetaText" class="guide__meta">{{
+                guideMetaText
               }}</text>
-              <text v-else class="secret__phrase secret__phrase--empty"
-                >暗号暂时取不到，可稍后重试</text
-              >
+              <text v-if="meetingFeatureText" class="guide__text">{{
+                meetingFeatureText
+              }}</text>
+              <text v-else class="guide__text guide__text--placeholder">{{
+                meetingFeaturePlaceholder
+              }}</text>
             </view>
             <view
-              v-if="secretPhrase"
-              class="secret__copy"
-              @click="onCopySecret"
+              v-if="meetingFeatureText"
+              class="guide__copy"
+              @click="onCopyMeetingFeature"
             >
               <image
-                class="ic secret__copy-icon"
+                class="ic guide__copy-icon"
                 :src="iconUrl('contentCopy')"
                 mode="aspectFit"
               />
-              <text class="secret__copy-text">复制暗号</text>
+              <text class="guide__copy-text">复制集合特征</text>
             </view>
           </view>
 
           <view class="notice notice--pending">
             <text class="notice__text"
-              >团长联系方式功能尚未上线，报名成功后暂不展示团长微信，请线下与团长确认集合。</text
+              >当前无法通过平台联系团长，请按下方集合指引线下集合。</text
             >
           </view>
 
@@ -2168,44 +2216,81 @@ function toast(title: string) {
   color: var(--cb-on-surface-variant);
 }
 
-.secret {
+/* 「集合特征与指引」—— 活动详情页与报名成功弹层**同名同结构** */
+.guide {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  align-items: flex-start;
   gap: var(--cb-space-md);
-  padding: var(--cb-space-lg);
+  padding: var(--cb-space-md);
   border-radius: var(--cb-radius-md);
-  background: var(--cb-surface-container);
+  background: var(--cb-surface-container-low);
 }
 
-.secret__head {
+.guide__icon {
+  width: 36rpx;
+  height: 36rpx;
+  flex-shrink: 0;
+}
+
+.guide__body {
   display: flex;
   flex-direction: column;
   gap: 4rpx;
   min-width: 0;
+  flex: 1;
 }
 
-.secret__label {
+.guide__title {
+  font-size: var(--cb-font-label-md);
+  line-height: var(--cb-lh-label-md);
+  font-weight: 600;
+  color: var(--cb-on-surface);
+}
+
+/** 指引一行 —— 活动时间 + 集合地点（真实值）。 */
+.guide__meta {
   font-size: var(--cb-font-body-sm);
   line-height: var(--cb-lh-body-sm);
   color: var(--cb-on-surface-variant);
 }
 
-.secret__phrase {
+/** 集合特征正文 —— 团长写的。 */
+.guide__text {
+  font-size: var(--cb-font-body-md);
+  line-height: var(--cb-lh-body-md);
+  color: var(--cb-on-surface);
+}
+
+/** 团长没写时的占位说明 —— 不编造集合特征。 */
+.guide__text--placeholder {
+  font-size: var(--cb-font-body-sm);
+  line-height: var(--cb-lh-body-sm);
+  color: var(--cb-on-surface-variant);
+}
+
+/* 报名成功弹层里的那张卡 —— 底色更重、集合特征更醒目 */
+.guide--card {
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--cb-space-lg);
+  background: var(--cb-surface-container);
+}
+
+.guide--card .guide__text {
   font-size: var(--cb-font-headline-sm);
   line-height: var(--cb-lh-headline-sm);
   font-weight: 700;
   color: var(--cb-primary);
 }
 
-.secret__phrase--empty {
+.guide--card .guide__text--placeholder {
   font-size: var(--cb-font-body-sm);
   line-height: var(--cb-lh-body-sm);
   font-weight: 400;
   color: var(--cb-on-surface-variant);
 }
 
-.secret__copy {
+.guide__copy {
   display: flex;
   align-items: center;
   gap: 8rpx;
@@ -2215,12 +2300,12 @@ function toast(title: string) {
   flex-shrink: 0;
 }
 
-.secret__copy-icon {
+.guide__copy-icon {
   width: 28rpx;
   height: 28rpx;
 }
 
-.secret__copy-text {
+.guide__copy-text {
   font-size: var(--cb-font-label-md);
   line-height: var(--cb-lh-label-md);
   font-weight: 600;

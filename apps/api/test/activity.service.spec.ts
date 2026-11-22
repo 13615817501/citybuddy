@@ -729,6 +729,62 @@ describe("ActivityService", () => {
 
       expect(moderation.checkCoverImage as jest.Mock).not.toHaveBeenCalled();
     });
+
+    // 集合特征会被展示给**其他用户** —— 团长在里面写微信号 / 手机号，
+    // 等于用平台自己的版面给站外引流（PRD §6 红线）。
+    // 它只过规则层，不进 AI 语义层（理由见 activity.service.ts 的注释）。
+    it("集合特征含微信号形态时应拒绝发布，且活动不被创建", async () => {
+      const error = await service
+        .create("host-1", {
+          ...validDto,
+          meetingFeature: "加我微信 zhouqi_0822 就行",
+        })
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(UnprocessableEntityException);
+      expect(errorShape(error)).toEqual({
+        status: 422,
+        code: "MODERATION_REJECTED",
+      });
+      expect(repository.create as jest.Mock).not.toHaveBeenCalled();
+    });
+
+    it("集合特征含手机号形态时应拒绝发布，且活动不被创建", async () => {
+      const error = await service
+        .create("host-1", {
+          ...validDto,
+          meetingFeature: "打我电话 13800138000",
+        })
+        .catch((e: unknown) => e);
+
+      expect(errorShape(error)).toEqual({
+        status: 422,
+        code: "MODERATION_REJECTED",
+      });
+      expect(repository.create as jest.Mock).not.toHaveBeenCalled();
+    });
+
+    it("省略集合特征时正常发布，且集合特征为 null", async () => {
+      (repository.create as jest.Mock).mockResolvedValue(makeRow());
+
+      const result = await service.create("host-1", validDto);
+
+      expect(result.id).toBe("activity-1");
+      expect(result.meetingFeature).toBeNull();
+    });
+
+    it("填了集合特征时正常发布，且原样返回", async () => {
+      (repository.create as jest.Mock).mockResolvedValue(
+        makeRow({ meetingFeature: "穿蓝色冲锋衣，在 3 号场门口等" }),
+      );
+
+      const result = await service.create("host-1", {
+        ...validDto,
+        meetingFeature: "穿蓝色冲锋衣，在 3 号场门口等",
+      });
+
+      expect(result.meetingFeature).toBe("穿蓝色冲锋衣，在 3 号场门口等");
+    });
   });
 
   // ---------------------------------------------------------------- AI 帮写（P3）

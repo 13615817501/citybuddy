@@ -86,9 +86,8 @@
 | POST | `/api/v1/activities/{id}/cancel`           | 取消活动（仅发起人；活动开始后不可取消）                                                         | 是   |
 | POST | `/api/v1/discovery`                        | AI 找局（自然语言）                                                                              | 是   |
 | POST | `/api/v1/enrollments/activities/{id}`      | 报名                                                                                             | 是   |
-| GET  | `/api/v1/enrollments/activities/{id}`      | 按活动列报名人（**不含**紧急联系人与入场暗号）                                                   | 是   |
+| GET  | `/api/v1/enrollments/activities/{id}`      | 按活动列报名人（**不含**紧急联系人）                                                             | 是   |
 | GET  | `/api/v1/enrollments/mine`                 | 我参与的活动                                                                                     | 是   |
-| GET  | `/api/v1/enrollments/{id}/secret-code`     | 查看入场暗号                                                                                     | 是   |
 | PUT  | `/api/v1/activities/{id}/reviews/{userId}` | 团长评价参加者（重复提交以最新一次覆盖；活动结束后可用）                                         | 是   |
 | GET  | `/api/v1/activities/{id}/reviews`          | 我作为团长给出的评价（某个活动）                                                                 | 是   |
 | GET  | `/api/v1/users/me`                         | 个人中心：资料 + 有效信用分 + 评价与履约概况                                                     | 是   |
@@ -181,32 +180,36 @@ C 端的「选常住区 / 改偏好」落在两个端点上：
 C 端的「活动广场」（设计稿 C02）与「活动详情」（设计稿 C05）**没有新增任何端点**，
 本模块**纯前端**（不动 `apps/api`、不改契约、无迁移）：
 
-| 端点                                       | 页面上的哪一处                             | 鉴权 |
-| ------------------------------------------ | ------------------------------------------ | ---- |
-| `GET /api/v1/activities`                   | 广场列表（分页 + 类目筛选）                | 是   |
-| `GET /api/v1/activities/{id}`              | 详情页的主体                               | 是   |
-| `GET /api/v1/enrollments/activities/{id}`  | 详情页的「同行伙伴席位」名单               | 是   |
-| `POST /api/v1/enrollments/activities/{id}` | 详情页的「立即确认报名」                   | 是   |
-| `GET /api/v1/enrollments/{id}/secret-code` | 报名成功后的入队暗号（报名响应没带时兜底） | 是   |
-| `GET /api/v1/emergency-contacts/me`        | 报名表单「账号上已存紧急联系人」的判断     | 是   |
+| 端点                                       | 页面上的哪一处                         | 鉴权 |
+| ------------------------------------------ | -------------------------------------- | ---- |
+| `GET /api/v1/activities`                   | 广场列表（分页 + 类目筛选）            | 是   |
+| `GET /api/v1/activities/{id}`              | 详情页的主体                           | 是   |
+| `GET /api/v1/enrollments/activities/{id}`  | 详情页的「同行伙伴席位」名单           | 是   |
+| `POST /api/v1/enrollments/activities/{id}` | 详情页的「立即确认报名」               | 是   |
+| `GET /api/v1/emergency-contacts/me`        | 报名表单「账号上已存紧急联系人」的判断 | 是   |
 
 ### ⚠️ 活动详情与报名人名单带的**新增字段**（0008b 验收后补的一轮）
 
 **全是加法**（旧客户端不受影响）：
 
-| 字段                | 在哪                     | 来自                                   | 为什么有它                                        |
-| ------------------- | ------------------------ | -------------------------------------- | ------------------------------------------------- |
-| `hostAvatarUrl`     | `ActivityDto`            | `users.avatar_url`                     | 详情页显示团长的**头像照片**（没上传过就是 null） |
-| `venueNotes`        | `ActivityDto` / 发局请求 | `activities.venue_notes`（团长写）     | 详情页位置行下方的**场地设施说明**                |
-| `equipmentNotes`    | `ActivityDto` / 发局请求 | `activities.equipment_notes`（团长写） | 详情页「**装备自备与提供清单**」区块              |
-| `creditScore`       | `ActivityParticipantDto` | `users.credit_score`                   | 席位格子里「**信用分 96**」                       |
-| `preferenceSubTags` | `ActivityParticipantDto` | `users.preference_sub_tags`            | 席位格子里「**信用94 · 新手友好**」的后半截       |
+| 字段                | 在哪                     | 来自                                   | 为什么有它                                             |
+| ------------------- | ------------------------ | -------------------------------------- | ------------------------------------------------------ |
+| `hostAvatarUrl`     | `ActivityDto`            | `users.avatar_url`                     | 详情页显示团长的**头像照片**（没上传过就是 null）      |
+| `venueNotes`        | `ActivityDto` / 发局请求 | `activities.venue_notes`（团长写）     | 详情页位置行下方的**场地设施说明**                     |
+| `equipmentNotes`    | `ActivityDto` / 发局请求 | `activities.equipment_notes`（团长写） | 详情页「**装备自备与提供清单**」区块                   |
+| `meetingFeature`    | `ActivityDto` / 发局请求 | `activities.meeting_feature`（团长写） | 详情页与报名成功页的「**集合特征与指引**」里的集合特征 |
+| `creditScore`       | `ActivityParticipantDto` | `users.credit_score`                   | 席位格子里「**信用分 96**」                            |
+| `preferenceSubTags` | `ActivityParticipantDto` | `users.preference_sub_tags`            | 席位格子里「**信用94 · 新手友好**」的后半截            |
 
-⚠️ **`venueNotes` / `equipmentNotes` 是可空的** —— 团长没写就是 `null`，
-C 端**不显示那一行 / 不渲染那个区块**（**不编**）。
+⚠️ **`venueNotes` / `equipmentNotes` / `meetingFeature` 是可空的** —— 团长没写就是 `null`，
+C 端**不显示那一行 / 不渲染那个区块**（**不编**）；集合特征那一栏改为显示**占位说明**
+（告诉用户这一栏该填什么），**不编造**一句相认暗号。
 
-⚠️ **报名人名单仍然「装不下」紧急联系人与暗号** —— 契约里没有那两类字段
+⚠️ **报名人名单仍然「装不下」紧急联系人** —— 契约里没有那类字段
 （`packages/shared/test/enrollment.spec.ts` 有护栏盯着）。
+
+⚠️ **集合特征（`meetingFeature`）是活动级字段，不是报名级** —— 它写在 `activities` 上，
+详情页与报名成功页都展示；报名记录里**没有任何「相认类」字段**（旧的入场暗号已整套删除）。
 
 ### ⚠️ 两套状态过滤口径**不一样**
 
@@ -337,7 +340,7 @@ C 端的「AI 智能寻局」页（设计稿 C03）只用到**两个已有端点
 ]
 ```
 
-- **不含**紧急联系人姓名 / 电话，**不含**入场暗号（暗号是本人可见的）；
+- **不含**紧急联系人姓名 / 电话（紧急联系人只对本人与平台可见）；
 - **已取消的报名不在名单里**（名单是「当前参加的人」，不是报名历史）；
 - 活动不存在 → 404 `ACTIVITY_NOT_FOUND`（与「名单为空」区分开）。
 
@@ -381,6 +384,12 @@ C 端的「AI 智能寻局」页（设计稿 C03）只用到**两个已有端点
   只有「引流词 + 联系方式形态」或「引流词 + 引流动作邻近」才拦；
 - **封面图按内容判定**：发局时把图片从对象存储**读回**，用文件头（magic bytes）
   校验真实类型 —— 扩展名不能信（客户端可以把违规内容改名成 `.jpg` 直传）。
+- **集合特征（`meetingFeature`）只过规则层**（0006b）：它会被展示给**其他用户**
+  （详情页与报名成功页），团长在里面写微信号 / 手机号就等于用平台自己的版面给站外引流
+  —— 撞 PRD §6「绝对禁止明文展示个人微信号或二维码」。命中即拒（422 `MODERATION_REJECTED`），
+  **活动不落库**。它**不进 AI 语义层**：语义层判的是招嫖 / 赌博的绕词变体，
+  对一句 200 字以内的集合说明收益低，而走语义层要改 ai-service 的契约与 prompt 版本
+  —— 那是 `0008c` 的事。
 
 ### AI 帮写
 

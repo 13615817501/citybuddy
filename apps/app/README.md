@@ -27,7 +27,7 @@ src/
 │  ├─ user.ts          我的资料 / 更新偏好与常住区域
 │  ├─ discovery.ts     AI 找局（POST /discovery）+ 普通条件筛选（GET /activities）
 │  ├─ activity.ts      活动详情（GET /activities/{id}）
-│  ├─ enrollment.ts    报名（POST）+ 同行名单（GET）+ 入队暗号（GET）
+│  ├─ enrollment.ts    报名（POST）+ 同行名单（GET）
 │  └─ emergency-contact.ts 本人已存的紧急联系人（**404 = 没存过，不是失败**）
 ├─ stores/user.ts      Pinia：令牌、用户资料、退出登录
 ├─ constants/
@@ -180,5 +180,6 @@ pnpm test:e2e                         # tests/e2e/{c01-auth,c02-discovery,c03-pl
 `c03-plaza-detail.spec.ts` 验证广场与详情：登录后**落在广场页**、
 列表展示**区域而非距离**、**已下架 / 已取消 / 已结束的活动不显示**、
 失败态**不显示成「没有活动」**；详情页不展示距离 / 履约率 / 成局次数，
-**不勾免责协议与紧急联系人不全都拦在提交之前**，报名成功能看到**入队暗号**，
-且**团长联系方式明确说明尚未上线**。
+**不勾免责协议与紧急联系人不全都拦在提交之前**，报名成功能看到**集合特征与指引**
+（团长自填的集合特征 + 活动时间与集合地点；团长没写时显示占位说明，**不编造**），
+且**明确说明当前无法通过平台联系团长**。

@@ -75,6 +75,17 @@ export const ActivitySchema = z.object({
    * **没写就是 null** —— 页面不渲染那个区块，**不编**。
    */
   equipmentNotes: z.string().max(200).nullable().default(null),
+  /**
+   * 集合特征（团长写）—— 线下相认的依据。
+   *
+   * 例：「穿蓝色冲锋衣，3 号场门口」。
+   * **没写就是 null** —— 页面显示占位说明，**不编**。
+   *
+   * ⚠️ **它不是「暗号」**：暗号由平台随机分配、只有本人可见，团长手里
+   * 一份都没有，因此从来没能起过「线下相认」的作用。集合特征由**团长自己写**
+   * —— 双方持有同一句，才能真的互相核对。
+   */
+  meetingFeature: z.string().max(200).nullable().default(null),
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),
   /** 开始时间 ISO8601 */
@@ -227,6 +238,8 @@ export const CreateActivitySchema = z.object({
   venueNotes: z.string().max(200).nullable().default(null),
   /** 装备清单（可省略）—— 详情页「装备自备与提供清单」区块 */
   equipmentNotes: z.string().max(200).nullable().default(null),
+  /** 集合特征（可省略）—— 团长自填的线下相认依据 */
+  meetingFeature: z.string().max(200).nullable().default(null),
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),
   scheduledAt: z.string(),

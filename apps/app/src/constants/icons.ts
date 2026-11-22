@@ -102,7 +102,7 @@ export const ICON_PATHS = {
   checkCircle: "/static/icons/check-circle.svg",
   /** 报名成功弹层的关闭按钮 */
   close: "/static/icons/close.svg",
-  /** 复制入队暗号 */
+  /** 复制集合特征 */
   contentCopy: "/static/icons/content-copy.svg",
   /** 报名成功弹层的履约提醒 */
   info: "/static/icons/info.svg",

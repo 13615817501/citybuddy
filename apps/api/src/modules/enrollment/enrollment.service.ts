@@ -1,6 +1,5 @@
 import {
   ConflictException,
-  ForbiddenException,
   Injectable,
   NotFoundException,
   UnprocessableEntityException,
@@ -13,21 +12,6 @@ import {
   type EnrollmentRow,
 } from "./enrollment.repository";
 import type { CreateEnrollmentDto } from "./dto/enrollment.dto";
-
-/** 暗号词库 —— 平台不索取微信号，线下靠暗号相认。 */
-const SECRET_CODE_POOL: ReadonlyArray<{
-  phrase: string;
-  kind: "OUTFIT" | "ITEM" | "ACTION";
-}> = [
-  { phrase: "红色外套", kind: "OUTFIT" },
-  { phrase: "黄色帽子", kind: "OUTFIT" },
-  { phrase: "白色帆布鞋", kind: "OUTFIT" },
-  { phrase: "黑色双肩包", kind: "ITEM" },
-  { phrase: "蓝色保温杯", kind: "ITEM" },
-  { phrase: "一束向日葵", kind: "ACTION" },
-  { phrase: "挥手三次", kind: "ACTION" },
-  { phrase: "先说「好巧」", kind: "ACTION" },
-];
 
 /**
  * 紧急联系人电话的掩码 —— **任何视角都是它**。
@@ -65,13 +49,6 @@ export function toEnrollment(
     // 加密字段不回传明文
     emergencyContactPhone: EMERGENCY_CONTACT_PHONE_MASK,
     agreementAcceptedAt: row.agreementAcceptedAt.toISOString(),
-    secretCode: row.secretCode
-      ? {
-          phrase: row.secretCode,
-          kind: row.secretCodeKind?.toLowerCase() as
-            "outfit" | "item" | "action",
-        }
-      : null,
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -112,14 +89,10 @@ export class EnrollmentService {
     //    （主规格 E2「供后续报名复用」；见 design.md D4）
     const contact = await this.resolveEmergencyContact(userId, dto);
 
-    // 4. 暗号随机分配
-    const secret =
-      SECRET_CODE_POOL[Math.floor(Math.random() * SECRET_CODE_POOL.length)];
-
-    // 5. **先加密再落库** —— 明文不进 repository 的参数（design.md D6）
+    // 4. **先加密再落库** —— 明文不进 repository 的参数（design.md D6）
     const encrypted = this.emergencyContact.encryptContact(contact);
 
-    // 6. 报名 + 占名额 + 写账号级紧急联系人（同事务，资格判定与占名额在里面）
+    // 5. 报名 + 占名额 + 写账号级紧急联系人（同事务，资格判定与占名额在里面）
     try {
       const { enrollment } = await this.repository.enrollWithQuota(
         activityId,
@@ -128,8 +101,6 @@ export class EnrollmentService {
           emergencyContactName: encrypted.name,
           emergencyContactPhone: encrypted.phone,
           agreementAcceptedAt: new Date(),
-          secretCode: secret.phrase,
-          secretCodeKind: secret.kind,
         },
       );
       // 报名人是本人视角 ⇒ 姓名带出（电话仍是掩码）
@@ -236,35 +207,6 @@ export class EnrollmentService {
     }
   }
 
-  async secretCode(
-    enrollmentId: string,
-    userId: string,
-  ): Promise<{ phrase: string; kind: string }> {
-    const row = await this.repository.findById(enrollmentId);
-    if (!row) {
-      throw new NotFoundException({
-        code: "ENROLLMENT_NOT_FOUND",
-        message: "报名记录不存在",
-      });
-    }
-    if (row.userId !== userId) {
-      throw new ForbiddenException({
-        code: "ROLE_REQUIRED",
-        message: "只能查看自己的入场暗号",
-      });
-    }
-    if (!row.secretCode) {
-      throw new NotFoundException({
-        code: "ENROLLMENT_NOT_FOUND",
-        message: "尚未生成入场暗号",
-      });
-    }
-    return {
-      phrase: row.secretCode,
-      kind: row.secretCodeKind?.toLowerCase() ?? "outfit",
-    };
-  }
-
   /**
    * 我参与的活动 —— **本人视角**，所以紧急联系人姓名带出（电话仍是掩码）。
    *
@@ -308,9 +250,10 @@ export class EnrollmentService {
  * 这是 0004b 留的**安全默认值**，名单接口靠「不传」继承它，
  * 而不是靠「每个调用方都记得脱敏」。
  *
- * ⚠️ **暗号不取**：`toEnrollment` 会把 `row.secretCode` 原样带出来，
- * 而暗号是**本人可见**的（`GET /enrollments/{id}/secret-code` 有 403 守卫）——
- * 名单里带出去等于绕过那道守卫，把每个人的暗号公开。
+ * ⚠️ **报名记录里没有任何「相认类」字段**：旧的入场暗号由平台随机分配、
+ * 只有本人可见，团长手里一份都没有 —— 它从来没起过「线下相认」的作用，
+ * 已随 `0006b` 整套删除。现在报名记录里只剩紧急联系人（本人视角可见姓名、
+ * 任何视角都是掩码）。
  *
  * 名单**结构上**就不含联系方式类字段（spec：「名单 SHALL NOT 包含…」）。
  */

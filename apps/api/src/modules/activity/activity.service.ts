@@ -124,9 +124,10 @@ export function deriveActivityStatus(
     cityCode: row.cityCode,
     districtCode: row.districtCode,
     address: row.address,
-    // 场地设施说明 / 装备清单 —— 团长写的，没写就是 null（不编）
+    // 场地设施说明 / 装备清单 / 集合特征 —— 团长写的，没写就是 null（不编）
     venueNotes: row.venueNotes ?? null,
     equipmentNotes: row.equipmentNotes ?? null,
+    meetingFeature: row.meetingFeature ?? null,
     latitude: Number(row.latitude),
     longitude: Number(row.longitude),
     scheduledAt: row.scheduledAt.toISOString(),
@@ -291,6 +292,29 @@ export class ActivityService {
         details: {
           hits: textModeration.hits,
           categories: textModeration.categories,
+        },
+      });
+    }
+
+    // ---- 集合特征：**只过规则层**，不进 AI 语义层
+    //
+    // 为什么单独判一次：集合特征会被展示给**其他用户**（详情页与报名成功页），
+    // 团长在里面写微信号 / 手机号 / 邮箱 / 网址，就等于用平台自己的版面
+    // 给站外引流 —— 撞 PRD §6「绝对禁止明文展示个人微信号或二维码」的红线。
+    //
+    // 为什么**不**进 AI 语义层：语义层判的是招嫖 / 赌博的**变体**（绕词），
+    // 对一句 200 字以内的集合说明收益低；而规则层已经覆盖了真正要紧的
+    // 那一类（`CONTACT_PATTERNS` 的联系方式形态 + `HARD_BLOCKED_WORDS` 的硬命中词）。
+    // 走语义层还要改 ai-service 的 `TextModerationRequest` 契约与 prompt 版本，
+    // 那是 0008c 的事 —— 本轮不碰 AI。
+    const featureRules = matchSensitiveWords(dto.meetingFeature ?? "");
+    if (featureRules.hits.length > 0) {
+      throw new UnprocessableEntityException({
+        code: "MODERATION_REJECTED",
+        message: "集合特征包含不合规信息，请修改后再发布",
+        details: {
+          hits: featureRules.hits,
+          categories: featureRules.categories,
         },
       });
     }

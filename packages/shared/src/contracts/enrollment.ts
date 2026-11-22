@@ -10,18 +10,7 @@ export const EnrollmentStatus = [
 export type EnrollmentStatus = (typeof EnrollmentStatus)[number];
 
 /**
- * 入场暗号 —— 合规替代方案。
- * 平台不索取微信号，也不在站内聊天；线下靠暗号相认。
- */
-export const SecretCodeSchema = z.object({
-  /** 暗号本体，如「红色外套」 */
-  phrase: z.string().min(1).max(30),
-  /** 暗号类型：着装 / 物品 / 动作 */
-  kind: z.enum(["outfit", "item", "action"]).default("outfit"),
-});
-export type SecretCode = z.infer<typeof SecretCodeSchema>;
-
-/** 报名。 */
+ * 报名。 */
 export const EnrollmentSchema = z.object({
   id: z.string().uuid(),
   activityId: z.string().uuid(),
@@ -40,7 +29,6 @@ export const EnrollmentSchema = z.object({
   emergencyContactPhone: z.string().min(1).max(20),
   /** 已勾选《线下活动安全免责协议》的时间 */
   agreementAcceptedAt: z.string(),
-  secretCode: SecretCodeSchema.nullable().default(null),
   createdAt: z.string(),
 });
 export type Enrollment = z.infer<typeof EnrollmentSchema>;
@@ -80,9 +68,8 @@ export type EnrollmentQuota = z.infer<typeof EnrollmentQuotaSchema>;
 /**
  * 报名人名单项 —— 活动详情页的「已报名搭子头像」。
  *
- * ⚠️ **刻意不含**紧急联系人姓名 / 电话与入场暗号：
- * - 紧急联系人只对本人与平台可见（PRD 硬约束）；
- * - 入场暗号是**本人可见**的（`GET /enrollments/{id}/secret-code` 有越权守卫）。
+ * ⚠️ **刻意不含**紧急联系人姓名 / 电话：
+ * - 紧急联系人只对本人与平台可见（PRD 硬约束）。
  *
  * 这不是「记得别带出去」，而是**结构上就装不下** ——
  * 名单接口是给多方看的对象，联系方式不该挂在它上面。

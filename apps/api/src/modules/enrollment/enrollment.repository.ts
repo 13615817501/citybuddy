@@ -63,8 +63,6 @@ export class EnrollmentRepository {
       /** 密文 */
       emergencyContactPhone: string;
       agreementAcceptedAt: Date;
-      secretCode: string;
-      secretCodeKind: "OUTFIT" | "ITEM" | "ACTION";
     },
   ): Promise<{ enrollment: EnrollmentRow; enrolledCount: number }> {
     try {

@@ -208,8 +208,6 @@ describe("toEnrollment —— 紧急联系人的可见性（安全默认值）",
     emergencyContactName: "v1.aaa.bbb.ccc.ddd",
     emergencyContactPhone: "v1.eee.fff.ggg.hhh",
     agreementAcceptedAt: new Date("2026-11-01T09:00:00Z"),
-    secretCode: "红色外套",
-    secretCodeKind: "OUTFIT",
     createdAt: new Date("2026-11-01T09:00:00Z"),
   };
 
@@ -253,8 +251,6 @@ describe("EnrollmentService —— 报名路径加密", () => {
             emergencyContactName: data.emergencyContactName,
             emergencyContactPhone: data.emergencyContactPhone,
             agreementAcceptedAt: new Date(),
-            secretCode: "红色外套",
-            secretCodeKind: "OUTFIT",
             createdAt: new Date(),
           },
           enrolledCount: 1,
@@ -313,8 +309,6 @@ describe("EnrollmentService —— 报名路径加密", () => {
           emergencyContactName: crypto.encryptEmergencyContact("妈妈"),
           emergencyContactPhone: crypto.encryptEmergencyContact("13800138000"),
           agreementAcceptedAt: new Date(),
-          secretCode: null,
-          secretCodeKind: null,
           createdAt: new Date(),
         },
       ],
@@ -351,8 +345,6 @@ describe("EnrollmentRepository —— 报名与账号级紧急联系人原子写
           emergencyContactName: "v1.a.b.c",
           emergencyContactPhone: "v1.d.e.f",
           agreementAcceptedAt: new Date(),
-          secretCode: "红色外套",
-          secretCodeKind: "OUTFIT",
           createdAt: new Date(),
         }),
       },
@@ -371,8 +363,6 @@ describe("EnrollmentRepository —— 报名与账号级紧急联系人原子写
     emergencyContactName: "v1.aaa.bbb.ccc",
     emergencyContactPhone: "v1.ddd.eee.fff",
     agreementAcceptedAt: new Date(),
-    secretCode: "红色外套",
-    secretCodeKind: "OUTFIT" as const,
   };
 
   it("账号级紧急联系人与报名记录写在**同一个事务**里", async () => {

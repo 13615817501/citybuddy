@@ -142,6 +142,7 @@ export class ActivityRepository {
         // 场地设施说明 / 装备清单（可省略）—— 团长写的
         venueNotes: dto.venueNotes ?? null,
         equipmentNotes: dto.equipmentNotes ?? null,
+        meetingFeature: dto.meetingFeature ?? null,
         latitude: dto.latitude,
         longitude: dto.longitude,
         scheduledAt,

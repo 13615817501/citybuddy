@@ -549,25 +549,61 @@ check(
 );
 
 if (jwtSecret) {
-  const now = Math.floor(Date.now() / 1000);
-  const operatorToken = signJwt(
-    { sub: targetUserId, roles: ["operator"], iat: now - 60, exp: now + 900 },
-    jwtSecret,
-  );
-  const platformContact = await get(
-    `/admin/users/${targetUserId}/emergency-contact`,
-    operatorToken,
-  );
-  check(
-    "平台角色查紧急联系人 → 2xx",
-    platformContact.status >= 200 && platformContact.status < 300,
-    `status=${platformContact.status}`,
-  );
-  check(
-    "平台看到的是明文",
-    platformContact.body?.phone === EMERGENCY_CONTACT.phone,
-    JSON.stringify(platformContact.body),
-  );
+  // ⚠️ **roles 来自数据库，不来自令牌** —— `0008b` 顺手修的真漏洞：
+  // `JwtStrategy` 每次鉴权都回查用户（被封禁 / 账号已不存在 → 旧令牌立即失效），
+  // 角色也就一并从库里取。**令牌里塞 `roles` 不再有任何作用** →
+  // 要测「平台角色查得到明文」，必须**真的给这个账号 operator 角色**。
+  //
+  // ⚠️ 这段曾长期红着：令牌里塞了 `roles: ["operator"]` 却查不到 403，
+  // 根因就是「角色早就改成从库里取」而脚本没跟着改。
+  const dbUrlForOperator = readRootEnvValue("DATABASE_URL");
+  const operatorPrisma = dbUrlForOperator
+    ? new PrismaClient({ datasources: { db: { url: dbUrlForOperator } } })
+    : null;
+  let rolesBefore = null;
+  try {
+    if (operatorPrisma) {
+      const row = await operatorPrisma.user.findUnique({
+        where: { id: targetUserId },
+        select: { roles: true },
+      });
+      rolesBefore = row?.roles ?? null;
+      await operatorPrisma.user.update({
+        where: { id: targetUserId },
+        data: { roles: ["member", "operator"] },
+      });
+    }
+    const now = Math.floor(Date.now() / 1000);
+    const operatorToken = signJwt(
+      { sub: targetUserId, roles: ["operator"], iat: now - 60, exp: now + 900 },
+      jwtSecret,
+    );
+    const platformContact = await get(
+      `/admin/users/${targetUserId}/emergency-contact`,
+      operatorToken,
+    );
+    check(
+      "平台角色查紧急联系人 → 2xx",
+      platformContact.status >= 200 && platformContact.status < 300,
+      `status=${platformContact.status}`,
+    );
+    check(
+      "平台看到的是明文",
+      platformContact.body?.phone === EMERGENCY_CONTACT.phone,
+      JSON.stringify(platformContact.body),
+    );
+  } finally {
+    // 还原角色 —— 冒烟造出来的 operator 角色不能留在库里
+    if (operatorPrisma) {
+      if (rolesBefore) {
+        await operatorPrisma.user.update({
+          where: { id: targetUserId },
+          data: { roles: rolesBefore },
+        });
+      }
+      await operatorPrisma.$disconnect();
+    }
+  }
 } else {
   check("拿得到 JWT_SECRET（用来造平台令牌）", false, "平台可见性没测到");
 }
@@ -794,7 +830,7 @@ if (dbUrlForCompliance) {
 // 这一节打的是**真 HTTP + 真库**上的报名约束：
 //   · 活动已开始 / 已取消 / 已下架 → 报名被拒，且错误码说的是**真正的原因**；
 //   · 只剩一个名额时**真并发**两个请求 → 只成功一个，且人数**没有超占**；
-//   · 名单接口返回报名人，但**不含**紧急联系人与入场暗号。
+//   · 名单接口返回报名人，但**不含**紧急联系人。
 //
 // 为什么这些场景**直接写库**造：发局接口会拒掉「开始时间在过去」的活动
 // （ACTIVITY_ALREADY_STARTED），也没法把容量精确造到「只剩一个名额」。
@@ -928,8 +964,6 @@ if (dbUrlForEnrollment) {
         emergencyContactName: "v1.smoke.smoke.smoke",
         emergencyContactPhone: "v1.smoke.smoke.smoke",
         agreementAcceptedAt: new Date(),
-        secretCode: "红色外套",
-        secretCodeKind: "OUTFIT",
       },
     });
 
@@ -1016,11 +1050,9 @@ if (dbUrlForEnrollment) {
         !rosterText.includes(EMERGENCY_CONTACT.phone),
         rosterText.slice(0, 160),
       );
-      check(
-        "名单**不含**入场暗号",
-        !rosterText.includes("红色外套"),
-        rosterText.slice(0, 160),
-      );
+      // ⚠️ 旧的「名单不含入场暗号」断言已随暗号机制整套删除（0006b）：
+      // 报名记录里不再有任何「相认类」字段 —— 集合特征是**活动级**的，
+      // 由团长写在活动上，不在名单里。
 
       const rosterAnon = await get(
         `/enrollments/activities/${createdActivityId}`,
@@ -1235,5 +1267,5 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(
-  "冒烟通过：登录 → AI 找局 → 意图 → 理由 → 鉴权（含坏令牌 401）→ 微信建号 → 偏好与区域落库 → **区划列表（公开接口）+ 回访登录更新偏好与区域（不再静默丢弃）+ 已登录主动更新偏好（非法取值被拒）** → 封面图直传 → 紧急联系人（加密落库 + 仅本人与平台可查）→ 内容合规（违规文案与伪装封面图被拒且未落库）→ AI 帮写 → 报名资格（已开始/已取消/已下架均被拒）+ 真并发名额（只成功一个、不超占）+ 报名人名单（不含紧急联系人与暗号）→ 评价与信用分（团长评价 2xx + 信用分真的变了 + 变动留痕 + 重复评价覆盖 + 非团长 403 + 未结束 422），全链路 OK。",
+  "冒烟通过：登录 → AI 找局 → 意图 → 理由 → 鉴权（含坏令牌 401）→ 微信建号 → 偏好与区域落库 → **区划列表（公开接口）+ 回访登录更新偏好与区域（不再静默丢弃）+ 已登录主动更新偏好（非法取值被拒）** → 封面图直传 → 紧急联系人（加密落库 + 仅本人与平台可查）→ 内容合规（违规文案与伪装封面图被拒且未落库）→ AI 帮写 → 报名资格（已开始/已取消/已下架均被拒）+ 真并发名额（只成功一个、不超占）+ 报名人名单（不含紧急联系人）→ 评价与信用分（团长评价 2xx + 信用分真的变了 + 变动留痕 + 重复评价覆盖 + 非团长 403 + 未结束 422），全链路 OK。",
 );
