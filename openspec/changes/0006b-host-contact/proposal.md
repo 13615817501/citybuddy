@@ -21,7 +21,7 @@
 1. **新增「集合特征」**：团长在发局时自填的一段线下相认文本（可空、≤200 字），与 `venueNotes` / `equipmentNotes` 同构（一个可空列 + 契约加法 + 发局请求一个字段）。C 端**活动详情页**与**报名成功页**都呈现「集合特征与指引」区块（集合时间 + 集合地点 + 集合特征），两处标题统一（产品 2026-11-22 拍板）。
 2. **整套删除随机暗号机制**：共享契约的 `SecretCodeSchema` / `Enrollment.secretCode`、服务端的 `SECRET_CODE_POOL`、Prisma 的 `secret_code` / `secret_code_kind` 两列与 `SecretCodeKind` 枚举、`GET /enrollments/{id}/secret-code` 端点、`packages/api-client` 的 `paths.secretCode`、C 端的「入队暗号」UI 与 e2e mock 断言 —— **不留半成品**（这是规格先行留下的落差，`docs/plan/roadmap.md` 第 300 行要求「实现时必须一起改」）。
 3. **消解规格冲突**：把「联系方式以什么形态给」写进规格 —— `enrollment` 的「报名成功后展示团长的联系方式」改为**阶段中立的条件式**（形态钉死为「团长自填手机号」，未提供时说明当前无法通过平台联系团长，且不编造联系方式），与 `0008b` 对 `c-end-activity-detail` 做过的那次改写同一手法。
-4. **新集合特征过合规规则层**：团长自填的自由文本会被展示给其他用户，因此必须走 `matchSensitiveWords`（拦微信号 / 手机号 / 邮箱 / 网址 / 引流形态），命中即拒绝发布（`MODERATION_REJECTED`）—— 否则等于开了一个「用集合特征绕过平台引流」的洞。
+4. **团长自填的三个自由文本字段都过合规规则层**：`meetingFeature`（本轮新增）与 `venueNotes` / `equipmentNotes`（`0008b` 加的、当时漏了这道检查）都会被展示给其他用户，因此统一走 `matchSensitiveWords`（拦微信号 / 手机号 / 邮箱 / 网址 / 引流形态），命中即拒绝发布（`MODERATION_REJECTED`，错误里指明是哪个字段）—— 否则等于开了一个「用平台自己的版面给站外引流」的洞。
 
 ### BREAKING
 
@@ -33,7 +33,7 @@
 - **团长手机号联系方式本体的实现**（字段 + 加密落库 + 报名成功页展示 + C 端举报入口 + 解密失败降级 + 手机号端到端断言）→ 全部归 `0008c`；本轮只把**形态决策**写进规格与 roadmap。
 - **发局表单的输入位**（C 端发局页归 `0008c`）→ 本轮只做「列 + 契约 + API 接受 + seed」，与 `0008b` 落 `venueNotes` / `equipmentNotes` 的做法一致。
 - **详情页的集合指引区块的具体版式** → 本轮按设计稿 C05 的既有区块样式（与「装备自备与提供清单」同级）新增一块「集合特征与指引」；若要额外动 `0008b` 验收过的版面结构，留到 `0008c`。
-- **`venueNotes` / `equipmentNotes` 也没有过合规检测**（既有洞，不是本轮引入的）→ 记为 Action Item，不混进本轮。
+- ~~**`venueNotes` / `equipmentNotes` 也没有过合规检测**~~ → **已按用户 2026-11-22 决定补齐**（不再是 Out of Scope）：这两个字段与 `meetingFeature` 一起过规则层，老字段不当绕过风控的后门。见「What Changes」第 4 条。
 - **C 端「导出报名表」（PRD B 路）** → 规格里还没有这条需求，归 `0008c`；本轮不写进规格。
 - **`enrollment`「能按活动查看报名人名单」里「名单 SHALL NOT 包含…入场暗号」** —— 本轮删暗号机制后这条引用变过时，但保留不违反任何行为；清理归 `0008c`。
 

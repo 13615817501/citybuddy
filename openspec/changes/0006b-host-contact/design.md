@@ -22,16 +22,15 @@
 - 团长在发局时可自填**集合特征**（一段自由文本，可空、≤200 字，与 `venueNotes` / `equipmentNotes` 同构）；**活动详情页**与**报名成功页**都呈现「集合特征与指引」区块（集合时间 + 集合地点 + 集合特征），两处标题统一（产品 2026-11-22 拍板）。
 - 集合特征**过合规规则层**（`matchSensitiveWords`，拦微信号 / 手机号 / 邮箱 / 网址 / 引流形态）—— 否则等于给「用集合特征绕过平台引流」开了个洞，违反 PRD:112。
 - 在规格层把**形态写死**（团长自填手机号），并用阶段中立条件式（不写「尚未上线」这种时间断言）；让 `0008c` 落地时按拍板结果实现，不用再重新讨论形态。
-- 保留 `venueNotes` / `equipmentNotes` 没做合规检测的既有洞 —— **不**本轮一并修（`openspec` apply 规则「顺手发现的小问题单独列出询问，不混入本次改动」），作为已知 Action Item 记下。
+- **补齐 `venueNotes` / `equipmentNotes` 的合规缺口**（用户 2026-11-22 拍板：「不能因为它们是老字段就留有绕过风控的后门」）—— 与 `meetingFeature` 一起过规则层，三个字段同一套判定、同一个错误码，错误里指明是哪个字段。
 
 **Non-Goals:**
 
 - ❌ 团长手机号字段本体（字段、加密、展示、举报入口、解密降级、端到端断言）→ `0008c`。
 - ❌ C 端发局表单的集合特征输入位 → `0008c`（本轮只做「列 + 契约 + API 接受 + seed」，与 `0008b` 的 `venueNotes` 同构）。
-- ❌ 报名成功页之外的地方（详情页、广场列表）展示集合特征 —— 本轮只动报名成功弹层；详情页保持 0008b 验收过的版面不动。
+- ❌ 广场列表展示集合特征 —— 本轮只动**详情页与报名成功页**（两处标题统一「集合特征与指引」，产品 2026-11-22 拍板）；广场列表的卡片版式是 `0008b` 验收过的，不动。
 - ❌ B 路「导出报名表」（PRD §4.1 个人中心 → 0008c；规格里还没有这条需求）。
-- ❌ 改 ai-service / prompt —— 本轮只过本地规则层；AI 语义层不碰集合特征（详见 Risks）。
-- ❌ 顺手修 `venueNotes` / `equipmentNotes` 的合规缺口（见上）。
+- ❌ 改 ai-service / prompt —— 本轮三个自由文本字段只过本地规则层，AI 语义层一概不碰（详见 D3 / Risks）。
 
 ## Decisions
 
@@ -58,18 +57,21 @@
 - `0002-mvp-scope-convergence` 归档时就用过 `REMOVED Requirements` 删除「报名成功后生成入场暗号」；本轮是**代码**侧同步删除。
 - Prisma `DROP TYPE "SecretCodeKind"` + `DROP COLUMN` 的迁移不可逆，但丢失的是无意义的随机短语数据（seed 里的暗号也全是无意义的「红色外套」「挥手三次」），可以接受。
 
-### D3. 集合特征只过**本地规则层**（`matchSensitiveWords`），不进 AI 语义层
+### D3. 团长自填的三个自由文本字段都只过**本地规则层**（`matchSensitiveWords`），不进 AI 语义层
+
+**覆盖字段**：`meetingFeature`（本轮新增）、`venueNotes`、`equipmentNotes`（`0008b` 加的，当时**漏了**这道检查 —— 用户 2026-11-22 拍板补齐：「不能因为它们是老字段就留有绕过风控的后门」）。三者同一套判定、同一个错误码，错误的 `details.field` 指明是哪一项不合规。
 
 **理由**：
 
 - PRD:112 红线（严禁明文展示个人微信号 / 二维码）+ spec `enrollment:137`（不出现微信号 / 二维码 / 引导添加第三方）—— **规则层恰好覆盖这两条**：`CONTACT_PATTERNS` 正则匹配微信号形态 / 手机号 / QQ / 邮箱 / 网址，`HARD_BLOCKED_WORDS` 覆盖黄赌毒硬命中词。
-- 语义层（AI 服务 `POST /moderation/text`）主要判招嫖 / 赌博的**变体**（绕词）；对一句「集合特征」收益低，且 `0006b` 本轮不碰 ai-service（交接单 §4 明确）。
-- 改动面：只在 `activity.service.create()` 里加一个本地调用 + 同样的 `MODERATION_REJECTED` 错误码；**不动** `ModerationService.checkText` 的签名，**不动** `TextModerationRequest` 的契约，**不动** ai-service 的 prompt 文件。
+- 这三个字段都会被**展示给其他用户**（详情页 / 报名成功页），团长在里面写联系方式就等于用平台自己的版面给站外引流。
+- 语义层（AI 服务 `POST /moderation/text`）主要判招嫖 / 赌博的**变体**（绕词）；对这几个 ≤200 字的短字段收益低，且 `0006b` 本轮不碰 ai-service（交接单 §4 明确）。
+- 改动面：只在 `activity.service.create()` 里加一段本地循环 + 同样的 `MODERATION_REJECTED` 错误码；**不动** `ModerationService.checkText` 的签名，**不动** `TextModerationRequest` 的契约，**不动** ai-service 的 prompt 文件。
 
 **代价**：
 
-- 集合特征里写「来我这儿玩有惊喜」这种**语义变体**的规则层抓不到（只有 `HARD_BLOCKED_WORDS` 硬命中词表）。可接受：集合特征是短文本（≤200 字），语义层对它的边际收益低。
-- 与 `venueNotes` / `equipmentNotes` 一样**没过 AI 语义层** —— 这是**一致性**（同样没查），不是新引入的不一致。`venueNotes` / `equipmentNotes` 的合规缺口作为 Action Item 记录，本轮不修。
+- 写「来我这儿玩有惊喜」这种**语义变体**规则层抓不到（只有 `HARD_BLOCKED_WORDS` 硬命中词表）。可接受：这几个都是短文本，语义层对它们的边际收益低。
+- 与标题 / 描述的处理**不一致**（那两个字段规则层 + AI 语义层都过）。这是刻意的取舍，理由见上；若运营发现这几个字段出现绕词引流，再接入语义层（要改 ai-service 契约与 prompt 版本）。
 
 ### D4. 报名成功页的文案处理（阶段中立）
 

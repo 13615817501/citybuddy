@@ -764,6 +764,51 @@ describe("ActivityService", () => {
       expect(repository.create as jest.Mock).not.toHaveBeenCalled();
     });
 
+    // 0008b 加 venueNotes / equipmentNotes 时漏了这道检查 —— 老字段不是后门。
+    // 这两个字段同样会展示给其他用户，写微信号就等于用平台版面给站外引流。
+    it("场地设施说明含微信号形态时应拒绝发布，且活动不被创建", async () => {
+      const error = await service
+        .create("host-1", {
+          ...validDto,
+          venueNotes: "场地很好，详情加微信 zhouqi_0822",
+        })
+        .catch((e: unknown) => e);
+
+      expect(errorShape(error)).toEqual({
+        status: 422,
+        code: "MODERATION_REJECTED",
+      });
+      expect(repository.create as jest.Mock).not.toHaveBeenCalled();
+    });
+
+    it("装备清单含手机号形态时应拒绝发布，且活动不被创建", async () => {
+      const error = await service
+        .create("host-1", {
+          ...validDto,
+          equipmentNotes: "球拍可租，联系 13800138000",
+        })
+        .catch((e: unknown) => e);
+
+      expect(errorShape(error)).toEqual({
+        status: 422,
+        code: "MODERATION_REJECTED",
+      });
+      expect(repository.create as jest.Mock).not.toHaveBeenCalled();
+    });
+
+    it("被拒时错误里指明是**哪个字段**不合规", async () => {
+      const error = (await service
+        .create("host-1", {
+          ...validDto,
+          equipmentNotes: "球拍可租，联系 13800138000",
+        })
+        .catch((e: unknown) => e)) as {
+        getResponse: () => { details?: { field?: string } };
+      };
+
+      expect(error.getResponse().details?.field).toBe("equipmentNotes");
+    });
+
     it("省略集合特征时正常发布，且集合特征为 null", async () => {
       (repository.create as jest.Mock).mockResolvedValue(makeRow());
 
