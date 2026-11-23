@@ -136,32 +136,32 @@
 
 ## 8. 验证
 
-- [ ] 8.1 `pnpm lint && pnpm typecheck && pnpm test` 全绿 ——
+- [x] 8.1 `pnpm lint && pnpm typecheck && pnpm test` 全绿 ——
       验证：贴真实输出（**未跑不许写「应该能过」**）
-- [ ] 8.2 跑 e2e（**本地加 `--workers=1`**，这套用例共用开发码账号与数据库，
+- [x] 8.2 跑 e2e（**本地加 `--workers=1`**，这套用例共用开发码账号与数据库，
       并行跑会假失败）——
       验证：新增的发局与举报用例通过；`git diff --exit-code` 确认 seed 与 mock 的
       **时间是相对「现在」生成的**（写死的日期会过期，症状伪装成「mock 没生效」）
-- [ ] 8.3 跑 `pnpm --filter @citybuddy/api smoke` ——
+- [x] 8.3 跑 `pnpm --filter @citybuddy/api smoke` ——
       验证：全绿（⚠️ **冒烟脚本也是测试的一种**，归档前的验证清单里不能漏它；
       `0006b` 那次「长期红着没人看见」就是这么漏的）
-- [ ] 8.4 `openspec validate --all --strict` 全绿 ——
+- [x] 8.4 `openspec validate --all --strict` 全绿 ——
       验证：贴真实输出
 
 ## 9. 文档
 
-- [ ] 9.1 更新 `docs/api/README.md`：新增路由（发局相关 + `GET /activities/{id}/host-contact` +
+- [x] 9.1 更新 `docs/api/README.md`：新增路由（发局相关 + `GET /activities/{id}/host-contact` +
       `POST /reports`），并把团长手机号补进**「明文出口」表**（现在是第三处）——
       验证：表里每一处明文出口都能在代码里指出对应的解密点
-- [ ] 9.2 更新 `docs/architecture/system-context.md`、`packages/shared/README.md`、
+- [x] 9.2 更新 `docs/architecture/system-context.md`、`packages/shared/README.md`、
       `apps/api/README.md`、`apps/app/README.md` ——
       验证：每个改动过的配置/接口在文档里都有对应描述
-- [ ] 9.3 更新 `docs/plan/roadmap.md`：技术债 ⑬ / ⑯ / ⑰ 标为已做，
+- [x] 9.3 更新 `docs/plan/roadmap.md`：技术债 ⑬ / ⑯ / ⑰ 标为已做，
       `0008c-1` 行补上实际交付内容 ——
       验证：roadmap 里不再有「触发条件：0008c-1 开工」这种已过期的表述
-- [ ] 9.4 在 `docs/notes/pitfalls.md` 记本轮踩的坑（**当场记**）——
+- [x] 9.4 在 `docs/notes/pitfalls.md` 记本轮踩的坑（**当场记**）——
       验证：每条都写清「现象 / 原因 / 如何定位 / 如何修复」四段
-- [ ] 9.5 更新 `docs/handoff/README.md` 索引并写收尾交接单 ——
+- [x] 9.5 更新 `docs/handoff/README.md` 索引并写收尾交接单 ——
       验证：索引里有一行指向新交接单
 
 ## Workflow follow-up

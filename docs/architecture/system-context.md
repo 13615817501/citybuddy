@@ -41,14 +41,15 @@ erDiagram
   User ||--o{ MatchLog : "匹配日志"
 ```
 
-| 实体            | 说明                                                       |
-| --------------- | ---------------------------------------------------------- |
-| `User`          | 用户。既是局长也是搭子；带信用分、偏好标签、封禁状态       |
-| `Activity`      | 活动（局）：时间、地点、人数上限、费用模式、状态、是否官方 |
-| `Enrollment`    | 报名：紧急联系人、免责协议时间                             |
-| `Report`        | 举报：针对活动或用户                                       |
-| `SensitiveWord` | 敏感词库                                                   |
-| `MatchLog`      | AI 匹配日志：意图提取、三路召回打分、降级标记              |
+| 实体            | 说明                                                                                 |
+| --------------- | ------------------------------------------------------------------------------------ |
+| `User`          | 用户。既是局长也是搭子；带信用分、偏好标签、封禁状态                                 |
+| `Activity`      | 活动（局）：时间、地点、人数上限、费用模式、状态、是否官方；**团长联系方式（密文）** |
+| `Enrollment`    | 报名：紧急联系人、免责协议时间                                                       |
+| `Report`        | 举报：针对活动或用户（**多态指针** —— 两个外键列各管一种）                           |
+| `CoverUpload`   | 封面图上传记录：`(coverKey, userId)` —— 用来校验封面图 key 的归属                    |
+| `SensitiveWord` | 敏感词库                                                                             |
+| `MatchLog`      | AI 匹配日志：意图提取、三路召回打分、降级标记                                        |
 
 ## 数据流：找局 → 报名 → 线下相认
 
@@ -82,6 +83,10 @@ sequenceDiagram
 | ---------------------------------- | --------------------------------------------------------------------------------- |
 | 不展示微信号/二维码、不做站内聊天  | `packages/shared/src/contracts/enrollment.ts`（报名记录里**没有任何相认类字段**） |
 | 团长自填集合特征，双方线下互相核对 | `packages/shared/src/contracts/activity.ts`（`meetingFeature`）                   |
+| **团长联系方式仅报名者可见**       | `GET /activities/{id}/host-contact`（独立端点，**不在活动详情里**）               |
+| **团长联系方式加密存储**           | `activities.host_contact_phone` + **独立的 HKDF 派生域**（不复用手机号那组）      |
+| **解密失败降级而非报错**           | `ActivityService.hostContact`（catch → `phone: null` + 日志，**不是 500**）       |
+| **举报多态外键**                   | `reports.target_activity_id` / `target_user_id` 两列各带各的外键                  |
 | 报名必须勾选免责协议               | `apps/api/src/modules/enrollment/enrollment.service.ts`                           |
 | 名额校验与占用必须原子             | `EnrollmentRepository.enrollWithQuota`                                            |
 | AI 匹配 5s 超时必须降级            | `apps/api/src/modules/discovery/discovery.service.ts`                             |
