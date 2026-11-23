@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { AiModule } from "../../common/ai/ai.module";
+import { SecretCryptoService } from "../../common/crypto/secret-crypto.service";
 import { ActivityFeedbackModule } from "../activity-feedback/activity-feedback.module";
 import { ModerationModule } from "../moderation/moderation.module";
 import { StorageModule } from "../storage/storage.module";
@@ -15,7 +16,14 @@ import { EmbeddingService } from "./embedding.service";
   // ActivityFeedbackModule 提供评价汇总与有效信用分（活动详情要展示团长的评价）
   imports: [StorageModule, ModerationModule, AiModule, ActivityFeedbackModule],
   controllers: [ActivityController],
-  providers: [ActivityService, ActivityRepository, EmbeddingService],
+  providers: [
+    ActivityService,
+    ActivityRepository,
+    EmbeddingService,
+    // 团长联系方式的加解密入口（主密钥的持有者）——
+    // 与紧急联系人同一约定：加解密只该有一个入口。
+    SecretCryptoService,
+  ],
   exports: [ActivityService, ActivityRepository, EmbeddingService],
 })
 export class ActivityModule {}

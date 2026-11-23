@@ -7,8 +7,9 @@ import {
   Optional,
   UnprocessableEntityException,
 } from "@nestjs/common";
-import type { Activity } from "@citybuddy/shared";
+import type { Activity, HostContact } from "@citybuddy/shared";
 import { AiServiceClient } from "../../common/ai/ai-service.client";
+import { SecretCryptoService } from "../../common/crypto/secret-crypto.service";
 import {
   COVER_CONTENT_TYPES,
   COVER_MAX_BYTES,
@@ -150,8 +151,10 @@ export function deriveActivityStatus(
     venueNotes: row.venueNotes ?? null,
     equipmentNotes: row.equipmentNotes ?? null,
     meetingFeature: row.meetingFeature ?? null,
-    latitude: Number(row.latitude),
-    longitude: Number(row.longitude),
+    // ⚠️ **null 要保持 null** —— `Number(null)` 是 0，
+    // 那会把「没坐标」说成「在赤道上」（0,0 是几内亚湾外海！）。
+    latitude: row.latitude === null ? null : Number(row.latitude),
+    longitude: row.longitude === null ? null : Number(row.longitude),
     scheduledAt: row.scheduledAt.toISOString(),
     durationMinutes: row.durationMinutes,
     capacity: row.capacity,
@@ -173,6 +176,8 @@ export class ActivityService {
     private readonly storage: StorageService,
     private readonly moderation: ModerationService,
     private readonly ai: AiServiceClient,
+    /** 团长联系方式的加解密入口（主密钥的持有者） */
+    private readonly crypto: SecretCryptoService,
     /**
      * 向量化是可选依赖：活动发布不依赖它（规格要求 embedding 失败不能影响发布），
      * 因此用 @Optional() 让本服务在没装向量化能力的部署下也能工作。
@@ -236,6 +241,49 @@ export class ActivityService {
   }
 
   /**
+   * 取该活动的团长联系方式 —— **只有该活动的未取消报名者能拿到**。
+   *
+   * ⚠️ **为什么是独立端点而不是活动详情的一部分**：
+   * `GET /activities/{id}` 对**所有登录用户**开放 ——
+   * 把手机号放进详情就等于发给未报名者（违反 `enrollment` 的可见性约束）。
+   *
+   * ⚠️ **解密失败降级为 `phone: null`，绝不抛 500**：
+   * 密钥轮换后旧密文解不开，那是**运维事件**（要告警、要轮换），
+   * 不是用户事件 —— 对用户来说「联系不上团长」是合理的降级，
+   * 而 500 会把整页报名结果打断。
+   * 可观测性靠**日志**（含活动 id，**不含**手机号），不靠给用户报错。
+   */
+  async hostContact(activityId: string, userId: string): Promise<HostContact> {
+    const row = await this.repository.findHostContactFor(activityId, userId);
+    if (!row) {
+      throw new NotFoundException({
+        code: "ACTIVITY_NOT_FOUND",
+        message: "活动不存在",
+      });
+    }
+    if (!row.enrolled) {
+      throw new ForbiddenException({
+        code: "ACTIVITY_NOT_ENROLLED",
+        message: "报名该活动后才能查看团长联系方式",
+      });
+    }
+    // 团长没填 → 本来就没有
+    if (!row.hostContactPhone) return { phone: null };
+
+    try {
+      return { phone: this.crypto.decryptHostContact(row.hostContactPhone) };
+    } catch (error: unknown) {
+      // ⚠️ **不把异常抛出去**（见方法注释）—— 降级成「尚未提供」。
+      // 日志里**不写手机号**，只写活动 id（够运维定位是哪个活动）。
+      this.logger.error(
+        `host-contact-decrypt-failed activityId=${activityId} ` +
+          `reason=${error instanceof Error ? error.message : String(error)}`,
+      );
+      return { phone: null };
+    }
+  }
+
+  /**
    * 签发封面图上传地址。
    *
    * **文件流不经过业务后端** —— 这里只返回一个有时效的 PUT 地址，
@@ -269,6 +317,16 @@ export class ActivityService {
     // 错误码按 docs/api/README.md 的错误码表来：
     // 参数类 → 422 VALIDATION_ERROR；「开始时间已过」是业务规则 → 422 ACTIVITY_ALREADY_STARTED。
     // （之前这里抛的是 BadRequestException = 400，与错误码表对不上。）
+    //
+    // ⚠️ **标题先 trim 再判空**：`@MinLength(1)` 只看长度，
+    // `"   "`（三个空格）会被当成有效标题放行（技术债 ⑯）。
+    const title = dto.title.trim();
+    if (!title) {
+      throw new UnprocessableEntityException({
+        code: "VALIDATION_ERROR",
+        message: "活动主题不能为空",
+      });
+    }
     if (new Date(dto.scheduledAt).getTime() <= Date.now()) {
       throw new UnprocessableEntityException({
         code: "ACTIVITY_ALREADY_STARTED",
@@ -291,6 +349,18 @@ export class ActivityService {
     }
     const coverUrl = coverKey ? this.storage.publicUrlOf(coverKey) : null;
 
+    // ---- 团长联系方式：**先加密**，再交给仓库（仓库只见密文）
+    //
+    // ⚠️ **它不进合规规则层**（也不进 AI 语义层）：
+    // 规则层里有手机号形态的检测规则（`matchSensitiveWords` 命中 `1[3-9]\d{9}`），
+    // 它若也过那一层，**每个合法号码都会被当成「引流内容」拒掉** ——
+    // 团长根本发不出带手机号的局。
+    // 它与 `HOST_FREE_TEXT_FIELDS` 那三个字段的**形态不同**：
+    // 那三个是「要被展示给别人的自由文本」，这个是「平台批准的联系方式字段」。
+    const hostContactPhone = dto.hostContactPhone?.trim()
+      ? this.crypto.encryptHostContact(dto.hostContactPhone.trim())
+      : null;
+
     // ---- 合规检测：**在创建活动之前**跑，命中即拒（活动不落库）
     //
     // 顺序：先文本后封面图 —— 文本检测不花钱（规则层短路），
@@ -301,7 +371,7 @@ export class ActivityService {
     const deadline = Date.now() + PUBLISH_MODERATION_BUDGET_MS;
     const textModeration = await this.moderation.checkText(
       {
-        title: dto.title,
+        title,
         description: dto.description ?? "",
         tags: dto.tags ?? [],
       },
@@ -352,10 +422,15 @@ export class ActivityService {
       }
     }
 
-    const row = await this.repository.create(hostId, dto, {
-      key: coverKey,
-      url: coverUrl,
-    });
+    const row = await this.repository.create(
+      hostId,
+      { ...dto, title },
+      {
+        key: coverKey,
+        url: coverUrl,
+      },
+      hostContactPhone,
+    );
     // 发布成功即返回，向量化在后台跑（不阻塞响应、失败不影响发布）。
     this.scheduleEmbedding(row.id);
     return toActivity(row, { publicBaseUrl: this.storage.publicBaseUrl });

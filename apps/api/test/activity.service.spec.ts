@@ -17,6 +17,7 @@ import { CreditService } from "../src/modules/activity-feedback/credit.service";
 import { StorageService } from "../src/modules/storage/storage.service";
 import { ModerationService } from "../src/modules/moderation/moderation.service";
 import { AiServiceClient } from "../src/common/ai/ai-service.client";
+import { SecretCryptoService } from "../src/common/crypto/secret-crypto.service";
 import { createValidationPipe } from "../src/common/pipes/validation.pipe";
 import { CreateActivityDto } from "../src/modules/activity/dto/activity.dto";
 import { CoverUploadUrlRequestDto } from "../src/modules/activity/dto/activity.dto";
@@ -84,6 +85,7 @@ describe("ActivityService", () => {
     findMany: jest.fn(),
     create: jest.fn(),
     cancel: jest.fn(),
+    findHostContactFor: jest.fn(),
   } as unknown as ActivityRepository;
 
   const storage = {
@@ -109,6 +111,17 @@ describe("ActivityService", () => {
     effectiveScores: jest.fn(),
     effectiveScore: jest.fn(),
   } as unknown as CreditService;
+
+  // 团长联系方式的加解密（0008c-1）——
+  // 默认「加密成功」，密文带一个可辨认的前缀，便于断言「仓库收到的是密文」。
+  const crypto = {
+    encryptHostContact: jest
+      .fn()
+      .mockImplementation((plain: string) => `enc:${plain}`),
+    decryptHostContact: jest
+      .fn()
+      .mockImplementation((cipher: string) => cipher.replace(/^enc:/, "")),
+  } as unknown as SecretCryptoService;
 
   beforeEach(async () => {
     jest.resetAllMocks();
@@ -138,6 +151,15 @@ describe("ActivityService", () => {
     });
     (creditService.effectiveScores as jest.Mock).mockResolvedValue(new Map());
     (creditService.effectiveScore as jest.Mock).mockResolvedValue(70);
+    // 团长联系方式的加解密 ——
+    // ⚠️ `jest.resetAllMocks()` 会**清掉实现**（不只是调用记录），
+    // 所以默认实现必须在这里重新设一遍，否则它会返回 undefined。
+    (crypto.encryptHostContact as jest.Mock).mockImplementation(
+      (plain: string) => `enc:${plain}`,
+    );
+    (crypto.decryptHostContact as jest.Mock).mockImplementation(
+      (cipher: string) => cipher.replace(/^enc:/, ""),
+    );
     const moduleRef = await Test.createTestingModule({
       providers: [
         ActivityService,
@@ -147,6 +169,7 @@ describe("ActivityService", () => {
         { provide: AiServiceClient, useValue: ai },
         { provide: ActivityFeedbackRepository, useValue: feedbackRepository },
         { provide: CreditService, useValue: creditService },
+        { provide: SecretCryptoService, useValue: crypto },
       ],
     }).compile();
 
@@ -672,6 +695,7 @@ describe("ActivityService", () => {
         "host-1",
         expect.objectContaining({ coverKey }),
         { key: coverKey, url: `http://localhost:9000/citybuddy/${coverKey}` },
+        null,
       );
     });
 
@@ -684,6 +708,7 @@ describe("ActivityService", () => {
         "host-1",
         expect.anything(),
         { key: null, url: null },
+        null,
       );
     });
   });
@@ -938,6 +963,146 @@ describe("ActivityService", () => {
       await service.copywriting(request);
 
       expect(repository.create as jest.Mock).not.toHaveBeenCalled();
+    });
+  });
+  // ---------------------------------------------------------------- 团长联系方式（0008c-1）
+
+  describe("团长联系方式（0008c-1）", () => {
+    it("带合法手机号发局时应发布成功 —— 不因手机号形态被当成引流拒掉", async () => {
+      (repository.create as jest.Mock).mockResolvedValue(makeRow());
+
+      const result = await service.create("host-1", {
+        ...validDto,
+        hostContactPhone: "13800138000",
+      });
+
+      expect(result.id).toBe("activity-1");
+      // ⚠️ **关键断言**：它**没有**进合规规则层
+      // —— 规则层里有手机号形态的检测规则，进去就会被拒。
+      expect(moderation.checkText as jest.Mock).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "周末爬山" }),
+        expect.anything(),
+      );
+    });
+
+    it("团长联系方式写入的是**密文**（仓库层只见密文）", async () => {
+      (repository.create as jest.Mock).mockResolvedValue(makeRow());
+
+      await service.create("host-1", {
+        ...validDto,
+        hostContactPhone: "13800138000",
+      });
+
+      expect(crypto.encryptHostContact as jest.Mock).toHaveBeenCalledWith(
+        "13800138000",
+      );
+      // 仓库收到的第 4 个参数是密文，不是明文
+      const call = (repository.create as jest.Mock).mock.calls[0];
+      expect(call[3]).toBe("enc:13800138000");
+    });
+
+    it("没填团长联系方式时传 null，不加密空串", async () => {
+      (repository.create as jest.Mock).mockResolvedValue(makeRow());
+
+      await service.create("host-1", validDto);
+
+      expect(crypto.encryptHostContact as jest.Mock).not.toHaveBeenCalled();
+      const call = (repository.create as jest.Mock).mock.calls[0];
+      expect(call[3]).toBeNull();
+    });
+
+    it("标题只有空白字符时视为缺失（技术债 ⑯），活动不落库", async () => {
+      const error = await service
+        .create("host-1", { ...validDto, title: "   " })
+        .catch((e: unknown) => e);
+
+      expect(errorShape(error)).toEqual({
+        status: 422,
+        code: "VALIDATION_ERROR",
+      });
+      expect(repository.create as jest.Mock).not.toHaveBeenCalled();
+    });
+
+    it("标题会先 trim 再落库", async () => {
+      (repository.create as jest.Mock).mockResolvedValue(makeRow());
+
+      await service.create("host-1", { ...validDto, title: "  周末爬山  " });
+
+      const call = (repository.create as jest.Mock).mock.calls[0];
+      expect(call[1].title).toBe("周末爬山");
+    });
+  });
+
+  describe("读取团长联系方式（0008c-1）", () => {
+    beforeEach(() => {
+      (repository.findHostContactFor as jest.Mock).mockReset();
+    });
+
+    it("已报名且团长填了号码时返回该手机号", async () => {
+      (repository.findHostContactFor as jest.Mock).mockResolvedValue({
+        enrolled: true,
+        hostContactPhone: "enc:13800138000",
+      });
+
+      const result = await service.hostContact("activity-1", "user-1");
+
+      expect(result).toEqual({ phone: "13800138000" });
+    });
+
+    it("已报名但团长没填号码时返回 phone: null", async () => {
+      (repository.findHostContactFor as jest.Mock).mockResolvedValue({
+        enrolled: true,
+        hostContactPhone: null,
+      });
+
+      const result = await service.hostContact("activity-1", "user-1");
+
+      expect(result).toEqual({ phone: null });
+    });
+
+    it("未报名时拒绝（403）—— 不泄露该活动有没有填联系方式", async () => {
+      (repository.findHostContactFor as jest.Mock).mockResolvedValue({
+        enrolled: false,
+        hostContactPhone: "enc:13800138000",
+      });
+
+      const error = await service
+        .hostContact("activity-1", "user-1")
+        .catch((e: unknown) => e);
+
+      expect(errorShape(error)).toEqual({
+        status: 403,
+        code: "ACTIVITY_NOT_ENROLLED",
+      });
+      expect(crypto.decryptHostContact as jest.Mock).not.toHaveBeenCalled();
+    });
+
+    it("活动不存在时是 404", async () => {
+      (repository.findHostContactFor as jest.Mock).mockResolvedValue(null);
+
+      const error = await service
+        .hostContact("activity-1", "user-1")
+        .catch((e: unknown) => e);
+
+      expect(errorShape(error)).toEqual({
+        status: 404,
+        code: "ACTIVITY_NOT_FOUND",
+      });
+    });
+
+    it("解密失败时降级成 phone: null，**不抛错**（密钥轮换后旧密文解不开）", async () => {
+      (repository.findHostContactFor as jest.Mock).mockResolvedValue({
+        enrolled: true,
+        hostContactPhone: "enc:13800138000",
+      });
+      (crypto.decryptHostContact as jest.Mock).mockImplementation(() => {
+        throw new Error("Unsupported state or unable to authenticate data");
+      });
+
+      const result = await service.hostContact("activity-1", "user-1");
+
+      // ⚠️ **不能是 500** —— 那是运维事件（密钥轮换），不是用户事件
+      expect(result).toEqual({ phone: null });
     });
   });
 });

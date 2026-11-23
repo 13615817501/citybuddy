@@ -178,15 +178,44 @@ export class CreateActivityDto {
   @MaxLength(200)
   meetingFeature?: string;
 
-  @ApiProperty()
+  /**
+   * 团长自填的手机号 —— 该活动的联系方式（可省略）。
+   *
+   * ⚠️ **它不进合规规则层**：规则层里有手机号形态的检测规则
+   * （`matchSensitiveWords` 会命中 `1[3-9]\d{9}`），
+   * 它若也过那一层，**每个合法号码都会被当成引流拒掉**。
+   * 它有自己的字段与自己的格式校验。
+   *
+   * ⚠️ **它不进 `ActivityDto`** —— 详情接口对所有登录用户开放，
+   * 放进去就等于把手机号发给未报名者。读取走独立端点。
+   */
+  @ApiPropertyOptional({
+    description:
+      "团长自填的手机号（该活动的联系方式，可省略）—— 不进合规规则层",
+    example: "13800138000",
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(/^1[3-9]\d{9}$/, { message: "团长联系方式格式不正确" })
+  hostContactPhone?: string;
+
+  /**
+   * 经纬度 —— **可省略**。
+   *
+   * ⚠️ 本期地理粒度只到行政区划（PRD §4.1），C 端发局页只收「选区 + 详细地址」；
+   * 且当前**没有任何查询读这两列** → 强制必填等于逼前端编数据。
+   */
+  @ApiPropertyOptional()
+  @IsOptional()
   @Type(() => Number)
   @IsLatitude()
-  latitude!: number;
+  latitude?: number;
 
-  @ApiProperty()
+  @ApiPropertyOptional()
+  @IsOptional()
   @Type(() => Number)
   @IsLongitude()
-  longitude!: number;
+  longitude?: number;
 
   @ApiProperty({ description: "ISO8601 时间" })
   @IsISO8601()
@@ -218,6 +247,24 @@ export class CreateActivityDto {
   @IsInt()
   @Min(0)
   feeCents?: number;
+}
+
+/**
+ * 团长联系方式（读取结果）。
+ *
+ * ⚠️ **`phone` 为 `null` 有两种含义**：团长没填，或密文解不开
+ * （密钥轮换后旧密文解不开）。两种都按「尚未提供」处理 ——
+ * 页面说明当前无法通过平台联系团长，**不编造、也不报错**。
+ */
+export class HostContactDto {
+  @ApiProperty({
+    description:
+      "团长填写的手机号；未提供或无法解密时为 null（页面按「尚未提供」处理）",
+    nullable: true,
+    type: String,
+    example: "13800138000",
+  })
+  phone!: string | null;
 }
 
 /** 取消活动请求。 */
@@ -482,11 +529,19 @@ export class ActivityDto {
   })
   meetingFeature!: string | null;
 
-  @ApiProperty({ description: "纬度" })
-  latitude!: number;
+  @ApiProperty({
+    description: "纬度；本期可为空（地理粒度只到行政区划，不提供公里级距离）",
+    nullable: true,
+    type: Number,
+  })
+  latitude!: number | null;
 
-  @ApiProperty({ description: "经度" })
-  longitude!: number;
+  @ApiProperty({
+    description: "经度；本期可为空（地理粒度只到行政区划，不提供公里级距离）",
+    nullable: true,
+    type: Number,
+  })
+  longitude!: number | null;
 
   @ApiProperty({ description: "开始时间（ISO8601）" })
   scheduledAt!: string;

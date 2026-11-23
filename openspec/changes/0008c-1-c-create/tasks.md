@@ -8,36 +8,40 @@
 
 ## 1. 共享契约（packages/shared）
 
-- [ ] 1.1 在 `contracts/common.ts` 导出 `PhoneSchema`（严格版 `/^1[3-9]\d{9}$/`），
+- [x] 1.1 在 `contracts/common.ts` 导出 `PhoneSchema`（严格版 `/^1[3-9]\d{9}$/`），
       并把 `contracts/auth.ts` 里那条**内联**的正则改成引用它 ——
       验证：`packages/shared` 单测里加一条「`PhoneSchema` 与 `auth.ts` 的登录手机号校验结果一致」，且
       `contracts/user.ts` 与 `contracts/enrollment.ts` 的**宽松**版（紧急联系人 `min(6).max(20)`）**保持不变**
       —— 验证：`git diff` 显示这两个文件只改了 import 行
-- [ ] 1.2 在 `contracts/activity.ts` 的 `CreateActivitySchema` 加 `hostContactPhone`（选填、严格手机号），
+- [x] 1.2 在 `contracts/activity.ts` 的 `CreateActivitySchema` 加 `hostContactPhone`（选填、严格手机号），
       把 `latitude` / `longitude` 改为**可省略**，把 `ActivitySchema` 里这两项改为 `number | null` ——
       验证：`packages/shared` 单测断言「省略坐标能通过 `CreateActivitySchema` 校验」「填了非法手机号不通过」
-- [ ] 1.3 新增 `contracts/enrollment.ts` 的团长联系方式响应 schema
+- [x] 1.3 新增 `contracts/enrollment.ts` 的团长联系方式响应 schema
       （`{ phone: string | null }`）与 `contracts/trust.ts` 的 `CreateReportSchema`
       （`targetType` / `targetId` / `reason` 1–500）——
       验证：`packages/shared` 单测断言「原因为空不通过」「原因 501 字不通过」
-- [ ] 1.4 跑 `pnpm codegen` 重新生成 `packages/api-client`，
-      并确认 `git diff --exit-code openapi.json packages/api-client/src/generated` 的**输出符合预期**
-      （本轮**应当有** diff —— 契约变了；确认 diff 里出现 `hostContactPhone` 与举报相关类型）——
-      验证：`packages/api-client` 的 `paths` 里**手工**补上
-      `hostContact`（`/activities/{id}/host-contact`）与 `reports`（`/reports`），
-      且**不跑 codegen 去「生成」`paths`**（那个文件是手工维护的）
+- [x] 1.4 在 `packages/api-client/src/index.ts`（**手工维护**的文件）里补上
+      `hostContact`（`/activities/{id}/host-contact`）与 `reports`（`/reports`）两个路径常量 ——
+      验证：`paths` 里出现这两个条目，且**不跑 codegen 去「生成」`paths`**
+      （那个文件是手工维护的，只有 `src/generated/**` 是生成物）
+- [ ] 1.5 跑 `pnpm codegen` 重新生成 `packages/api-client` ——
+      ⚠️ **这一步必须放在第 3、4 组之后**：`openapi.json` 是从 **API 自己的 NestJS DTO**
+      生成的（不是从 `packages/shared`），所以要等 `CreateActivityDto` 与举报 DTO
+      改完（第 3.3、4.1 步）才有东西可生成。
+      验证：`git diff openapi.json packages/api-client/src/generated` 的 diff 里出现
+      `hostContactPhone` 与举报相关类型；**没跑过 codegen 就手改生成物 = 违规**
 
 ## 2. 数据库与迁移
 
-- [ ] 2.1 改 `apps/api/prisma/schema.prisma`：`activities` 加 `hostContactPhone`（可空、`VarChar(200)`、密文），
+- [x] 2.1 改 `apps/api/prisma/schema.prisma`：`activities` 加 `hostContactPhone`（可空、`VarChar(200)`、密文），
       `latitude` / `longitude` 改为可空 ——
       验证：`git diff` 显示列名映射为 snake_case（`host_contact_phone`）
-- [ ] 2.2 改 `Report` 模型：**拆掉 `targetId` 上那个指向 `activities` 的伪外键**
+- [x] 2.2 改 `Report` 模型：**拆掉 `targetId` 上那个指向 `activities` 的伪外键**
       （见 design.md D2 —— 实测插 USER 类型举报会违反外键），拆成两列各带自己的外键 ——
       验证：在跑着的库上执行 `INSERT ... target_type='USER'` **能成功**（此前必失败）
-- [ ] 2.3 新建 `CoverUpload` 模型（`coverKey` 唯一 + `userId` + `createdAt`）——
+- [x] 2.3 新建 `CoverUpload` 模型（`coverKey` 唯一 + `userId` + `createdAt`）——
       验证：模型编译通过，且 `coverKey` 上有唯一索引
-- [ ] 2.4 **先停 API dev server**（否则 `prisma generate` 会被锁 DLL 报 EPERM，见 pitfalls 2026-11-22），
+- [x] 2.4 **先停 API dev server**（否则 `prisma generate` 会被锁 DLL 报 EPERM，见 pitfalls 2026-11-22），
       再 `pnpm db:migrate` 生成迁移（**不手写 `ALTER TABLE`、不改已合并的迁移文件**），
       然后 `pnpm db:generate` 并重启 API ——
       验证：迁移文件在 `apps/api/prisma/migrations/` 下且 `git status` 只多出这一个目录；
@@ -45,29 +49,29 @@
 
 ## 3. 后端：团长联系方式（加密 → 存储 → 读取 → 降级）
 
-- [ ] 3.1 在 `apps/api/src/common/crypto/phone-crypto.ts` 里为团长联系方式**新增一组派生参数**
+- [x] 3.1 在 `apps/api/src/common/crypto/phone-crypto.ts` 里为团长联系方式**新增一组派生参数**
       （新 salt + 新 info，**一个字都不改**手机号与紧急联系人那两组），
       并导出加解密函数 —— 验证：`apps/api/test/phone-crypto.spec.ts` 加断言
       「团长联系方式的密文用手机号那组的密钥**解不开**」（域之间互相独立）
-- [ ] 3.2 在 `SecretCryptoService` 上加 `encryptHostContact` / `decryptHostContact` ——
+- [x] 3.2 在 `SecretCryptoService` 上加 `encryptHostContact` / `decryptHostContact` ——
       验证：单测断言「主密钥缺失时抛 `INTERNAL_ERROR` 而不是加密出一串乱码」
-- [ ] 3.3 改 `CreateActivityDto` 与 `CreateActivitySchema`：加 `hostContactPhone`（严格手机号校验），
+- [x] 3.3 改 `CreateActivityDto` 与 `CreateActivitySchema`：加 `hostContactPhone`（严格手机号校验），
       `latitude`/`longitude` 改为可省略 ——
       验证：`apps/api/test/` 单测断言「填了非法手机号 → 422 `VALIDATION_ERROR`」
       「不传坐标也能通过校验」
-- [ ] 3.4 改 `activity.repository.create` 写入密文（**写入前加密**，仓库层只见密文），
+- [x] 3.4 改 `activity.repository.create` 写入密文（**写入前加密**，仓库层只见密文），
       改 `activity.service.create` 把手机号**排除在合规规则层之外**
       （⚠️ 见 design.md D4 —— `matchSensitiveWords` 里有手机号形态的规则，
       进去就会把每个合法号码当引流拒掉）——
       验证：单测断言「带合法手机号发局 → **发布成功**，不返回 `MODERATION_REJECTED`」
-- [ ] 3.5 改 `activity.service.create`：**标题 `trim()` 后判空**（技术债 ⑯）——
+- [x] 3.5 改 `activity.service.create`：**标题 `trim()` 后判空**（技术债 ⑯）——
       验证：单测断言「标题为 `"   "` → 422 `VALIDATION_ERROR`，活动未创建」
-- [ ] 3.6 新增 `GET /activities/{id}/host-contact`：**只有该活动的未取消报名者能取到**，
+- [x] 3.6 新增 `GET /activities/{id}/host-contact`：**只有该活动的未取消报名者能取到**，
       返回 `{ phone: string | null }`；未报名 → 403；解密失败 → **`phone: null` + 记 error 日志**，
       **不抛 500**（见 design.md D7）——
       验证：单测覆盖四条：已报名且团长填了 → 返回手机号；已报名但团长没填 → `null`；
       未报名 → 403；**解密失败 → `null` 且不抛错**
-- [ ] 3.7 补技术债 ⑬ 的端到端断言（`apps/api/test/`）：同一手机号两次登录命中**同一个账号**；
+- [x] 3.7 补技术债 ⑬ 的端到端断言（`apps/api/test/`）：同一手机号两次登录命中**同一个账号**；
       库里的密文解密后 **== 原始手机号**；用错误密钥解密 → 抛错且上层降级为 `null` ——
       验证：三条断言全绿（这是本模块**第一个生产解密调用点**，断言必须在这里）
 

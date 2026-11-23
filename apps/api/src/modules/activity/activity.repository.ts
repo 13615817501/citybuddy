@@ -105,6 +105,42 @@ export class ActivityRepository {
   }
 
   /**
+   * 取某个活动的团长联系方式（**密文**），并同时判断请求者是不是该活动的报名者。
+   *
+   * ⚠️ **可见性判定在这一层做**，不是「上层拿到密文再判断」——
+   * 密文一旦被取出来就出了这道门，判定必须与读取**在同一次查询里**。
+   *
+   * ⚠️ **已取消的报名不算**（`status != CANCELLED`）：
+   * 取消报名的人可能已经不去、也可能跟团长有过节 —— 两种情况都不该继续看到联系方式。
+   *
+   * @returns 活动不存在 → `null`；存在但未报名 → `{ enrolled: false }`；
+   *          已报名 → `{ enrolled: true, hostContactPhone }`（未填时为 `null`）
+   */
+  async findHostContactFor(
+    activityId: string,
+    userId: string,
+  ): Promise<{
+    enrolled: boolean;
+    hostContactPhone: string | null;
+  } | null> {
+    const activity = await this.prisma.activity.findUnique({
+      where: { id: activityId },
+      select: { hostContactPhone: true },
+    });
+    if (!activity) return null;
+
+    const enrollment = await this.prisma.enrollment.findFirst({
+      where: { activityId, userId, status: { not: "CANCELLED" } },
+      select: { id: true },
+    });
+
+    return {
+      enrolled: enrollment !== null,
+      hostContactPhone: activity.hostContactPhone,
+    };
+  }
+
+  /**
    * 写入一个新活动。
    *
    * `cover` 里的 `key` 是**事实源**（对象存储的对象 key），
@@ -114,6 +150,13 @@ export class ActivityRepository {
     hostId: string,
     dto: CreateActivityDto,
     cover: { key: string | null; url: string | null },
+    /**
+     * 团长联系方式 —— **密文**。
+     *
+     * ⚠️ 仓库层只见密文（与紧急联系人同一约定）：
+     * 加密在 service 里做，仓库不碰明文、也不持有密钥。
+     */
+    encryptedHostContactPhone: string | null = null,
   ): Promise<ActivityRow> {
     // 行政区划编码在这里补（Repository 边界）——
     // 名字到编码的转换只在这里发生，各端不必各自实现一套。
@@ -143,8 +186,10 @@ export class ActivityRepository {
         venueNotes: dto.venueNotes ?? null,
         equipmentNotes: dto.equipmentNotes ?? null,
         meetingFeature: dto.meetingFeature ?? null,
-        latitude: dto.latitude,
-        longitude: dto.longitude,
+        // 团长联系方式 —— **密文**（service 加密后传进来，仓库不碰明文）
+        hostContactPhone: encryptedHostContactPhone,
+        latitude: dto.latitude ?? null,
+        longitude: dto.longitude ?? null,
         scheduledAt,
         durationMinutes,
         // 结束时刻：开始时间 + 时长。**时刻落库、状态不落库** ——
