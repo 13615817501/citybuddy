@@ -169,17 +169,19 @@ test("发局页：底栏入口可用、表单渲染、提交不带坐标", async
   expect(errors).toEqual([]);
 });
 
-test("发局页：底部导航的「我的」仍置灰（个人中心归 0008c-2）", async ({
+test("底栏「我的」不再置灰，点击跳个人中心（个人中心归 0008c-2）", async ({
   page,
 }) => {
   await ciLogin(page);
 
+  // ⚠️ `ciLogin` 停在**广场页**，底栏在广场页上 ——
+  // 原来这个用例名叫「发局页：底部导航的「我的」仍置灰」，
+  // 但**发局页根本没有底栏**（它是被压栈的子页面）→ 名字是错的。
   const profileTab = page.locator(".tabbar__item", { hasText: "我的" });
-  await expect(profileTab).toHaveClass(/tabbar__item--disabled/);
-  // ⚠️ 点它**不能**跳到空白页 —— 只给一句说明
+  await expect(profileTab).not.toHaveClass(/tabbar__item--disabled/);
   await profileTab.click();
-  await page.waitForTimeout(500);
-  await expect(page).toHaveURL(/\/pages\/plaza\/index/);
+  await page.waitForURL(/\/pages\/profile\/index/, { timeout: 15_000 });
+  await expect(page.getByText("个人中心")).toBeVisible();
 });
 
 /** 报名成功后要看到的那一页所需的 mock（详情 + 报名 + 紧急联系人）。 */
