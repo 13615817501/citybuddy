@@ -241,6 +241,42 @@ export class EnrollmentRepository {
     });
     return activity !== null;
   }
+
+  /**
+   * 导出报名表 —— 显式 SELECT 字段，**物理排除紧急联系人**。
+   *
+   * ⚠️ **安全红线**：这里绝不 SELECT emergency_contact_name / emergency_contact_phone。
+   * 即便上层忘了过滤，这里结构上就不含敏感字段。
+   */
+  async listForExport(activityId: string): Promise<
+    Array<{
+      status: string;
+      createdAt: Date;
+      user: { nickname: string };
+    }>
+  > {
+    return this.prisma.enrollment.findMany({
+      where: { activityId, status: { not: "CANCELLED" } },
+      select: {
+        // ⚠️ 显式指定字段 —— 绝不用 SELECT *
+        status: true,
+        createdAt: true,
+        user: { select: { nickname: true } },
+        // ⚠️ 刻意不 select emergencyContactName / emergencyContactPhone
+      },
+      orderBy: { createdAt: "asc" },
+    });
+  }
+
+  /** 查询活动的 hostId 与 endsAt —— 导出报名表权限校验用。 */
+  async findActivityHostAndEnds(
+    activityId: string,
+  ): Promise<{ hostId: string; endsAt: Date } | null> {
+    return this.prisma.activity.findUnique({
+      where: { id: activityId },
+      select: { hostId: true, endsAt: true },
+    });
+  }
 }
 
 /**

@@ -34,6 +34,21 @@ export class ActivityController {
     return this.activityService.list(query);
   }
 
+  /**
+   * 我发起的活动列表 —— 从令牌取 userId，不含已取消。
+   *
+   * ⚠️ **独立端点，不复用 `GET /activities?hostId=xxx`** ——
+   * 那个接口让客户端传 hostId，存在越权风险。
+   */
+  @Get("hosted-by-me")
+  @ApiOperation({
+    summary: "我发起的活动列表（不含已取消，按创建时间倒序）",
+  })
+  @ApiOkResponse({ description: "活动列表", type: ActivityListDto })
+  hostedByMe(@CurrentUser() user: AuthUser) {
+    return this.activityService.hostedByMe(user.id);
+  }
+
   @Get(":id")
   @ApiOperation({ summary: "活动详情" })
   @ApiOkResponse({ description: "活动详情", type: ActivityDto })

@@ -125,3 +125,23 @@ export class ActivityParticipantDto {
   @ApiProperty({ description: "报名时间（ISO8601）" })
   createdAt!: string;
 }
+
+/**
+ * 导出报名表响应 —— 预签名 S3 下载链接。
+ *
+ * ⚠️ **CSV 内容不含紧急联系人**：后端生成 CSV 时显式 SELECT nickname/createdAt/status，
+ * 物理排除 emergency_contact_name / emergency_contact_phone（安全红线）。
+ */
+export class EnrollmentExportDto {
+  @ApiProperty({
+    description:
+      "预签名 S3 下载链接（15 分钟时效）；H5 直接跳转，小程序用 wx.downloadFile + wx.openDocument",
+  })
+  url!: string;
+
+  @ApiProperty({
+    description: "链接有效期（秒）",
+    example: 900,
+  })
+  expiresIn!: number;
+}

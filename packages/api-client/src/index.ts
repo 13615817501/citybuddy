@@ -57,6 +57,23 @@ export const paths = {
    * **不是**「请求失败」（`0008a-1` 踩过「把失败显示成没有数据」的坑）。
    */
   emergencyContactsMe: "/emergency-contacts/me",
+  /** 待评价活动列表（我作为团长、已结束、尚未评价全部参加者） */
+  pendingReviews: "/users/me/pending-reviews",
+  /** 我收到的评价 */
+  myRatings: "/users/me/ratings",
+  /** 我的信用分变动历史 */
+  myCreditRecords: "/users/me/credit-records",
+  /** 我发起的活动列表 */
+  hostedByMe: "/activities/hosted-by-me",
+  /** 导出报名表 CSV */
+  enrollmentExport: (activityId: string) =>
+    `/enrollments/activities/${activityId}/export`,
+  /** 提交评价 */
+  submitReview: (activityId: string, revieweeId: string) =>
+    `/activities/${activityId}/reviews/${revieweeId}`,
+  /** 查看某活动团长已给出的评价 */
+  reviewsByActivity: (activityId: string) =>
+    `/activities/${activityId}/reviews`,
 } as const;
 
 /**

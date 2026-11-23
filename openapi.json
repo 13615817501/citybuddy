@@ -256,6 +256,31 @@
         "tags": ["activities"]
       }
     },
+    "/activities/hosted-by-me": {
+      "get": {
+        "operationId": "ActivityController_hostedByMe",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "活动列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityListDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "我发起的活动列表（不含已取消，按创建时间倒序）",
+        "tags": ["activities"]
+      }
+    },
     "/activities/{id}": {
       "get": {
         "operationId": "ActivityController_detail",
@@ -654,6 +679,41 @@
           }
         ],
         "summary": "我参与的活动",
+        "tags": ["enrollments"]
+      }
+    },
+    "/enrollments/activities/{activityId}/export": {
+      "get": {
+        "description": "返回预签名下载链接（15 分钟时效）。H5 用 window.location.href 下载；小程序用 wx.downloadFile + wx.openDocument。非发起人返回 403 ACTIVITY_NOT_HOST；活动未结束返回 409 ACTIVITY_NOT_ENDED。",
+        "operationId": "EnrollmentController_exportEnrollments",
+        "parameters": [
+          {
+            "name": "activityId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV 下载链接",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnrollmentExportDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "导出报名表 CSV（仅发起人、活动结束后）",
         "tags": ["enrollments"]
       }
     },
@@ -1168,6 +1228,31 @@
           }
         ],
         "summary": "我的信用分变动历史（倒序）",
+        "tags": ["users"]
+      }
+    },
+    "/users/me/pending-reviews": {
+      "get": {
+        "operationId": "UserController_pendingReviews",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "待评价活动列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingReviewActivityListDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "待评价活动列表（我作为团长、已结束、尚未评价全部参加者）",
         "tags": ["users"]
       }
     },
@@ -2268,6 +2353,21 @@
           "createdAt"
         ]
       },
+      "EnrollmentExportDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "预签名 S3 下载链接（15 分钟时效）；H5 直接跳转，小程序用 wx.downloadFile + wx.openDocument"
+          },
+          "expiresIn": {
+            "type": "number",
+            "description": "链接有效期（秒）",
+            "example": 900
+          }
+        },
+        "required": ["url", "expiresIn"]
+      },
       "EmergencyContactDto": {
         "type": "object",
         "properties": {
@@ -2738,6 +2838,11 @@
             "description": "明确未到场次数",
             "example": 1
           },
+          "hostedCount": {
+            "type": "number",
+            "description": "成局次数（作为发起人且已结束的活动数）：activities WHERE hostId = me AND endsAt <= now AND status != CANCELLED",
+            "example": 18
+          },
           "city": {
             "type": "string",
             "nullable": true,
@@ -2783,6 +2888,7 @@
           "fulfillmentRate",
           "attendedCount",
           "absentCount",
+          "hostedCount",
           "city",
           "district",
           "cityCode",
@@ -2871,6 +2977,52 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CreditRecordDto"
+            }
+          }
+        },
+        "required": ["items"]
+      },
+      "PendingReviewActivityDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "活动 ID",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "description": "活动标题"
+          },
+          "endsAt": {
+            "type": "string",
+            "description": "活动结束时间（ISO8601）"
+          },
+          "participantCount": {
+            "type": "number",
+            "description": "未取消的报名者总数"
+          },
+          "reviewedCount": {
+            "type": "number",
+            "description": "已评价的人数"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "endsAt",
+          "participantCount",
+          "reviewedCount"
+        ]
+      },
+      "PendingReviewActivityListDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "description": "待评价活动列表",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PendingReviewActivityDto"
             }
           }
         },

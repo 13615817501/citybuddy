@@ -10,6 +10,7 @@ import {
   EnrollmentService,
   toEnrollment,
 } from "../src/modules/enrollment/enrollment.service";
+import type { StorageService } from "../src/modules/storage/storage.service";
 import type { PrismaService } from "../src/prisma/prisma.service";
 
 /**
@@ -264,7 +265,17 @@ describe("EnrollmentService —— 报名路径加密", () => {
     } as unknown as EnrollmentRepository;
 
     const emergencyContact = makeService().service;
-    const service = new EnrollmentService(repository, emergencyContact);
+    const storage = {
+      buildExportKey: jest.fn().mockReturnValue("exports/test.csv"),
+      uploadBuffer: jest
+        .fn()
+        .mockResolvedValue({ publicUrl: "https://example.com/test.csv" }),
+    } as unknown as StorageService;
+    const service = new EnrollmentService(
+      repository,
+      emergencyContact,
+      storage,
+    );
     return { service, enrollWithQuota, listByUser };
   }
 

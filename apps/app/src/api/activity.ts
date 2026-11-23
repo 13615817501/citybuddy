@@ -8,6 +8,7 @@
 import { paths } from "@citybuddy/api-client";
 import type {
   ActivityDto,
+  ActivityListDto,
   CopywritingRequestDto,
   CopywritingResponseDto,
   CoverUploadUrlRequestDto,
@@ -80,6 +81,13 @@ export const activityApi = {
       method: "POST",
       data: payload,
     });
+  },
+
+  /**
+   * 我发起的活动列表 —— 不含已取消，按创建时间倒序。
+   */
+  hostedByMe() {
+    return request<ActivityListDto>(paths.hostedByMe, { method: "GET" });
   },
 };
 

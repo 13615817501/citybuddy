@@ -1253,6 +1253,73 @@ if (dbUrlForEnrollment) {
     } else {
       check("造得出被评价的参加者", false, "评价链路没测到");
     }
+
+    // ---- 19. C 端个人中心（0008c-2）：hosted-by-me + pending-reviews + export
+    //
+    // 这一节打的是个人中心的新端点：
+    //   · hosted-by-me 返回我发起的活动；
+    //   · pending-reviews 返回待评价活动；
+    //   · export 端点权限校验（非发起人 → 403）。
+    //
+    // 导出 CSV 的**内容安全**（物理排除紧急联系人）由 e2e 覆盖。
+    const hostedByMeRes = await get("/activities/hosted-by-me", wechatToken);
+    check(
+      "hosted-by-me 返回 2xx",
+      hostedByMeRes.status >= 200 && hostedByMeRes.status < 300,
+      `status=${hostedByMeRes.status}`,
+    );
+    check(
+      "hosted-by-me 返回的是数组",
+      Array.isArray(hostedByMeRes.body?.items),
+      `items=${JSON.stringify(hostedByMeRes.body?.items).slice(0, 80)}`,
+    );
+
+    const pendingReviewsRes = await get("/users/me/pending-reviews", wechatToken);
+    check(
+      "pending-reviews 返回 2xx",
+      pendingReviewsRes.status >= 200 && pendingReviewsRes.status < 300,
+      `status=${pendingReviewsRes.status}`,
+    );
+    check(
+      "pending-reviews 返回的是数组",
+      Array.isArray(pendingReviewsRes.body?.items),
+      `items=${JSON.stringify(pendingReviewsRes.body?.items).slice(0, 80)}`,
+    );
+
+    // 导出：非发起人 → 403
+    if (createdActivityId) {
+      const otherForExport = await post("/auth/login/sms", {
+        phone: "13900000004",
+        code: CODE,
+      });
+      const otherForExportToken = otherForExport.body?.accessToken;
+      if (typeof otherForExportToken === "string") {
+        const exportRes = await get(
+          `/enrollments/activities/${createdActivityId}/export`,
+          otherForExportToken,
+        );
+        check(
+          "非发起人导出 → 403 ACTIVITY_NOT_HOST",
+          exportRes.status === 403 &&
+            exportRes.body?.error?.code === "ACTIVITY_NOT_HOST",
+          `status=${exportRes.status} code=${exportRes.body?.error?.code}`,
+        );
+      }
+    }
+
+    // 导出：活动未结束 → 409
+    if (createdActivityId) {
+      const notEndedExportRes = await get(
+        `/enrollments/activities/${createdActivityId}/export`,
+        wechatToken,
+      );
+      check(
+        "活动未结束导出 → 409 ACTIVITY_NOT_ENDED",
+        notEndedExportRes.status === 409 &&
+          notEndedExportRes.body?.error?.code === "ACTIVITY_NOT_ENDED",
+        `status=${notEndedExportRes.status} code=${notEndedExportRes.body?.error?.code}`,
+      );
+    }
   } finally {
     await prisma.$disconnect();
   }
@@ -1267,5 +1334,5 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(
-  "冒烟通过：登录 → AI 找局 → 意图 → 理由 → 鉴权（含坏令牌 401）→ 微信建号 → 偏好与区域落库 → **区划列表（公开接口）+ 回访登录更新偏好与区域（不再静默丢弃）+ 已登录主动更新偏好（非法取值被拒）** → 封面图直传 → 紧急联系人（加密落库 + 仅本人与平台可查）→ 内容合规（违规文案与伪装封面图被拒且未落库）→ AI 帮写 → 报名资格（已开始/已取消/已下架均被拒）+ 真并发名额（只成功一个、不超占）+ 报名人名单（不含紧急联系人）→ 评价与信用分（团长评价 2xx + 信用分真的变了 + 变动留痕 + 重复评价覆盖 + 非团长 403 + 未结束 422），全链路 OK。",
+  "冒烟通过：登录 → AI 找局 → 意图 → 理由 → 鉴权（含坏令牌 401）→ 微信建号 → 偏好与区域落库 → **区划列表（公开接口）+ 回访登录更新偏好与区域（不再静默丢弃）+ 已登录主动更新偏好（非法取值被拒）** → 封面图直传 → 紧急联系人（加密落库 + 仅本人与平台可查）→ 内容合规（违规文案与伪装封面图被拒且未落库）→ AI 帮写 → 报名资格（已开始/已取消/已下架均被拒）+ 真并发名额（只成功一个、不超占）+ 报名人名单（不含紧急联系人）→ 评价与信用分（团长评价 2xx + 信用分真的变了 + 变动留痕 + 重复评价覆盖 + 非团长 403 + 未结束 422）→ **C 端个人中心（hosted-by-me + pending-reviews + 导出权限校验）**，全链路 OK。",
 );

@@ -10,6 +10,7 @@ import type {
   ActivityParticipantDto,
   CreateEnrollmentDto,
   EnrollmentDto,
+  EnrollmentExportDto,
 } from "@citybuddy/api-client";
 import { request } from "./client";
 
@@ -54,6 +55,13 @@ export const enrollmentApi = {
   },
 
   /**
+   * 我参与的活动列表。
+   */
+  listMine() {
+    return request<EnrollmentDto[]>(paths.myEnrollments, { method: "GET" });
+  },
+
+  /**
    * 按活动列报名人。
    *
    * ⚠️ 名单**结构上就不含**紧急联系人（契约 `ActivityParticipantDto`
@@ -67,5 +75,18 @@ export const enrollmentApi = {
       paths.enrollmentByActivity(activityId),
       { method: "GET" },
     );
+  },
+
+  /**
+   * 导出报名表 CSV —— 仅发起人、活动结束后可用。
+   *
+   * 返回预签名下载链接，前端按平台做下载：
+   * - H5：`window.location.href = url`
+   * - 小程序：`wx.downloadFile` + `wx.openDocument`
+   */
+  exportEnrollments(activityId: string) {
+    return request<EnrollmentExportDto>(paths.enrollmentExport(activityId), {
+      method: "GET",
+    });
   },
 };

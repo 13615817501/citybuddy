@@ -221,6 +221,39 @@ export class ActivityService {
     };
   }
 
+  /**
+   * 我发起的活动列表 —— 从令牌取 userId，不含已取消，按创建时间倒序。
+   *
+   * 状态判定：已结束的活动（endsAt <= now）也纳入，因为「我发起的」要展示全部历史。
+   */
+  async hostedByMe(userId: string): Promise<{
+    items: Activity[];
+    page: number;
+    pageSize: number;
+    total: number;
+  }> {
+    const { rows, total } = await this.repository.findHostedByMe(userId);
+    const now = new Date();
+    const publicBaseUrl = this.storage.publicBaseUrl;
+    const [rating, creditScore] = await Promise.all([
+      this.feedbackRepository.statsOf(userId),
+      this.creditService.effectiveScore(userId),
+    ]);
+    return {
+      items: rows.map((row) =>
+        toActivity(row, {
+          now,
+          publicBaseUrl,
+          hostRating: { average: rating.average, count: rating.count },
+          hostCreditScore: creditScore,
+        }),
+      ),
+      page: 1,
+      pageSize: total,
+      total,
+    };
+  }
+
   async detail(id: string): Promise<Activity> {
     const row = await this.repository.findById(id);
     if (!row) {

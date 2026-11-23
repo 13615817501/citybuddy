@@ -11,6 +11,7 @@ import {
   ActivityParticipantDto,
   CreateEnrollmentDto,
   EnrollmentDto,
+  EnrollmentExportDto,
 } from "./dto/enrollment.dto";
 import { EnrollmentService } from "./enrollment.service";
 
@@ -48,5 +49,26 @@ export class EnrollmentController {
   @ApiOkResponse({ description: "报名列表", type: [EnrollmentDto] })
   listMine(@CurrentUser() user: AuthUser) {
     return this.enrollmentService.listMine(user.id);
+  }
+
+  /**
+   * 导出报名表 —— 仅活动发起人可用，活动未结束时拒绝。
+   *
+   * ⚠️ **CSV 内容不含紧急联系人**：安全红线，仓库层物理排除。
+   */
+  @Get("activities/:activityId/export")
+  @ApiOperation({
+    summary: "导出报名表 CSV（仅发起人、活动结束后）",
+    description:
+      "返回预签名下载链接（15 分钟时效）。" +
+      "H5 用 window.location.href 下载；小程序用 wx.downloadFile + wx.openDocument。" +
+      "非发起人返回 403 ACTIVITY_NOT_HOST；活动未结束返回 409 ACTIVITY_NOT_ENDED。",
+  })
+  @ApiOkResponse({ description: "CSV 下载链接", type: EnrollmentExportDto })
+  exportEnrollments(
+    @CurrentUser() user: AuthUser,
+    @Param("activityId") activityId: string,
+  ) {
+    return this.enrollmentService.exportEnrollments(activityId, user.id);
   }
 }

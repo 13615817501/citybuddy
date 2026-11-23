@@ -105,6 +105,32 @@ export class ActivityRepository {
   }
 
   /**
+   * 我发起的活动 —— 不含已取消，按创建时间倒序。
+   * 包含已结束的活动（「我发起的」展示全部历史）。
+   */
+  async findHostedByMe(
+    hostId: string,
+  ): Promise<{ rows: ActivityRow[]; total: number }> {
+    const where: Prisma.ActivityWhereInput = {
+      hostId,
+      status: { not: "CANCELLED" },
+    };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.activity.findMany({
+        where,
+        include: {
+          host: {
+            select: { nickname: true, avatarUrl: true, creditScore: true },
+          },
+        },
+        orderBy: [{ createdAt: "desc" }],
+      }),
+      this.prisma.activity.count({ where }),
+    ]);
+    return { rows, total };
+  }
+
+  /**
    * 记一条封面图上传 —— 用来日后校验「这个 key 是不是本次用户自己上传的」。
    *
    * ⚠️ **为什么需要这张表**：封面图的 key 是服务端生成的

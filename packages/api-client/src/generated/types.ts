@@ -724,6 +724,17 @@ export interface EnrollmentDto {
   createdAt: string;
 }
 
+export interface EnrollmentExportDto {
+  /**
+   * 预签名 S3 下载链接（15 分钟时效）；H5 直接跳转，小程序用 wx.downloadFile + wx.openDocument
+   */
+  url: string;
+  /**
+   * 链接有效期（秒）
+   */
+  expiresIn: number;
+}
+
 export interface ErrorBodyDto {
   /**
    * 错误码 —— 前端按 code 分支，不按 HTTP 状态猜
@@ -813,6 +824,10 @@ export interface MeProfileDto {
    */
   absentCount: number;
   /**
+   * 成局次数（作为发起人且已结束的活动数）：activities WHERE hostId = me AND endsAt <= now AND status != CANCELLED
+   */
+  hostedCount: number;
+  /**
    * 常住城市（中文名）
    */
   city: string | null;
@@ -836,6 +851,36 @@ export interface MeProfileDto {
    * 偏好细分标签（用户真正勾的那几个）—— 回显用
    */
   preferenceSubTags: string[];
+}
+
+export interface PendingReviewActivityDto {
+  /**
+   * 活动 ID
+   */
+  id: string;
+  /**
+   * 活动标题
+   */
+  title: string;
+  /**
+   * 活动结束时间（ISO8601）
+   */
+  endsAt: string;
+  /**
+   * 未取消的报名者总数
+   */
+  participantCount: number;
+  /**
+   * 已评价的人数
+   */
+  reviewedCount: number;
+}
+
+export interface PendingReviewActivityListDto {
+  /**
+   * 待评价活动列表
+   */
+  items: PendingReviewActivityDto[];
 }
 
 export interface PreferencesDto {

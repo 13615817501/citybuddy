@@ -40,6 +40,27 @@
         "navigationStyle": "custom",
         "navigationBarTitleText": "发起活动"
       }
+    },
+    {
+      "path": "pages/profile/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "个人中心"
+      }
+    },
+    {
+      "path": "pages/review/pending",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "待评价"
+      }
+    },
+    {
+      "path": "pages/review/submit",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "评价参加者"
+      }
     }
   ],
   "globalStyle": {

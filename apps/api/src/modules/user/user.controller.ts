@@ -12,6 +12,7 @@ import {
 import {
   CreditRecordListDto,
   MeProfileDto,
+  PendingReviewActivityListDto,
   PreferencesDto,
   PublicProfileDto,
   ReviewListDto,
@@ -51,6 +52,18 @@ export class UserController {
   @ApiOkResponse({ description: "变动记录", type: CreditRecordListDto })
   myCreditRecords(@CurrentUser() user: AuthUser) {
     return this.userService.myCreditRecords(user.id);
+  }
+
+  @Get("me/pending-reviews")
+  @ApiOperation({
+    summary: "待评价活动列表（我作为团长、已结束、尚未评价全部参加者）",
+  })
+  @ApiOkResponse({
+    description: "待评价活动列表",
+    type: PendingReviewActivityListDto,
+  })
+  pendingReviews(@CurrentUser() user: AuthUser) {
+    return this.userService.pendingReviews(user.id);
   }
 
   /**

@@ -138,6 +138,40 @@ export class StorageService {
   }
 
   /**
+   * 上传一段 Buffer 并返回公开访问地址 —— 导出报名表用。
+   *
+   * key 格式：`exports/{yyyy}/{mm}/{uuid}.csv`
+   * 桶已有公开读策略，上传后直接可通过 publicUrl 访问。
+   */
+  async uploadBuffer(
+    buffer: Buffer,
+    key: string,
+    contentType: string,
+  ): Promise<{ publicUrl: string }> {
+    await this.ensureBucket();
+    await this.s3().send(
+      new PutObjectCommand({
+        Bucket: this.bucket(),
+        Key: key,
+        Body: buffer,
+        ContentType: contentType,
+      }),
+    );
+    return { publicUrl: this.publicUrlOf(key) };
+  }
+
+  /**
+   * 生成 exports/ 前缀的对象 key。
+   * 格式：`exports/{yyyy}/{mm}/{uuid}.csv`
+   */
+  buildExportKey(): string {
+    const now = new Date();
+    const year = now.getUTCFullYear();
+    const month = String(now.getUTCMonth() + 1).padStart(2, "0");
+    return `exports/${year}/${month}/${randomUUID()}.csv`;
+  }
+
+  /**
    * 生成对象 key —— **服务端生成，客户端不能自定义**。
    *
    * 格式：`activities/{yyyy}/{mm}/{uuid}.{ext}`

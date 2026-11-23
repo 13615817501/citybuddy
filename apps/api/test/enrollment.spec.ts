@@ -12,6 +12,7 @@ import {
   EnrollmentService,
   toActivityParticipant,
 } from "../src/modules/enrollment/enrollment.service";
+import type { StorageService } from "../src/modules/storage/storage.service";
 import type { PrismaService } from "../src/prisma/prisma.service";
 
 /**
@@ -370,8 +371,15 @@ describe("EnrollmentService —— 报名错误码与紧急联系人复用", () 
       listByUser: jest.fn().mockResolvedValue([]),
     } as unknown as EnrollmentRepository;
 
+    const storage = {
+      buildExportKey: jest.fn().mockReturnValue("exports/test.csv"),
+      uploadBuffer: jest
+        .fn()
+        .mockResolvedValue({ publicUrl: "https://example.com/test.csv" }),
+    } as unknown as StorageService;
+
     return {
-      service: new EnrollmentService(repository, emergencyContact),
+      service: new EnrollmentService(repository, emergencyContact, storage),
       enrollWithQuota,
       emergencyContact,
     };
@@ -739,8 +747,15 @@ describe("EnrollmentService —— 按活动列报名人", () => {
       crypto,
     );
 
+    const storage = {
+      buildExportKey: jest.fn().mockReturnValue("exports/test.csv"),
+      uploadBuffer: jest
+        .fn()
+        .mockResolvedValue({ publicUrl: "https://example.com/test.csv" }),
+    } as unknown as StorageService;
+
     return {
-      service: new EnrollmentService(repository, emergencyContact),
+      service: new EnrollmentService(repository, emergencyContact, storage),
       listByActivity,
     };
   }
