@@ -1,5 +1,5 @@
 /**
- * 活动详情页与广场页的**展示层纯函数** —— 文案格式化与状态判定。
+ * 活动详情页、广场页与**发局页**的展示层纯函数 —— 文案格式化与状态判定。
  *
  * 全部抽成纯函数是为了**能在 node 环境单测**（`apps/app` 的 vitest 是 node 环境、
  * **没有 `uni` mock**，组件测不了，但「已下架的活动能不能报名」这种事必须钉住）。
@@ -422,4 +422,63 @@ export function activityLocationText(
   if (address) return address;
   if (district) return district;
   return (activity.city ?? "").trim();
+}
+
+/**
+ * 发局失败的**逐码话术**。
+ *
+ * ⚠️ **一个码一句，不统一报「发布失败」** —— 用户要知道**哪一项不对**、
+ * **下一步做什么**（同 `ENROLLMENT_ERROR_MESSAGES` 的规矩）。
+ *
+ * ⚠️ **`MODERATION_REJECTED` 单独处理**：它的 `details.field` 指明了
+ * **是哪个字段**被判违规（`venueNotes` / `equipmentNotes` / `meetingFeature`）
+ * → 前端照着它说，用户才知道改哪一栏。
+ */
+export const PUBLISH_ERROR_MESSAGES: Record<string, string> = {
+  /** 开始时间已经过去 */
+  ACTIVITY_ALREADY_STARTED: "活动开始时间必须晚于现在",
+  /** 文案或封面图被判违规 */
+  MODERATION_REJECTED: "活动内容包含不合规信息，请修改后再发布",
+  /** 参数校验失败（含空白标题、号码格式、人数超范围…） */
+  VALIDATION_ERROR: "请检查填写的内容后重试",
+  /** 对象存储不可用（封面图直传失败） */
+  STORAGE_SERVICE_UNAVAILABLE: "封面图上传服务暂时不可用，请稍后再试",
+  /** 登录状态失效 */
+  UNAUTHORIZED: "登录已过期，请重新登录",
+};
+
+/** 未知错误码的兜底话术 —— 也要说清楚、也要允许重试（不静默）。 */
+export const PUBLISH_ERROR_FALLBACK = "发布失败，请稍后重试";
+
+/**
+ * 发局失败时**指明是哪一项**不合法。
+ *
+ * ⚠️ 后端在 `details.field` 里给了字段名（`venueNotes` / `equipmentNotes` /
+ * `meetingFeature`），前端把它翻成人话 —— **不笼统地说「内容不合法」**，
+ * 那让用户不知道该改哪一栏。
+ */
+export function publishFieldErrorText(field: unknown): string | null {
+  if (typeof field !== "string" || !field) return null;
+  switch (field) {
+    case "venueNotes":
+      return "场地设施说明";
+    case "equipmentNotes":
+      return "装备清单";
+    case "meetingFeature":
+      return "集合特征";
+    case "hostContactPhone":
+      return "团长联系方式";
+    case "coverKey":
+      return "封面图";
+    case "title":
+      return "活动主题";
+    default:
+      return null;
+  }
+}
+
+/** 按错误码取发局失败的话术。 */
+export function publishErrorMessage(code: string | undefined | null): string {
+  if (!code) return PUBLISH_ERROR_FALLBACK;
+  return PUBLISH_ERROR_MESSAGES[code] ?? PUBLISH_ERROR_FALLBACK;
 }

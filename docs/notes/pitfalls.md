@@ -1814,3 +1814,64 @@ Windows 的 `curl` 从 bash 收到的命令行参数按本地代码页解释，J
 
 ⚠️ 同族提醒：**凡是「单测绿、真 HTTP 红」的用例，先看响应里中文是不是原样** ——
 乱码会让「应该被拒」的内容变成「看不出违规」，结论正好反过来。
+
+---
+
+### 2026-11-23 · `jest.resetAllMocks()` 清掉的是**实现**，不只是调用记录
+
+**现象**：给 `ActivityService` 加了 `crypto` 依赖后，单测里
+「团长联系方式写入的是密文」这条断言失败 —— `repository.create` 收到的第 4 个参数是
+`undefined` 而不是 `"enc:13800138000"`。
+
+**原因**：mock 是 `crypto.encryptHostContact = jest.fn().mockImplementation(p => \`enc:\${p}\`)`，
+但 `beforeEach`里有`jest.resetAllMocks()`—— 它**把实现也清掉了**（回到「什么都不做的空 mock」，
+调用时返回`undefined`），不只是清调用记录。
+
+**如何定位**：断言日志里「Received: undefined」而不是「Received: 别的字符串」——
+`undefined` 是「mock 没实现」的典型信号，不是业务逻辑算错了。
+
+**如何修复**：`jest.resetAllMocks()` 之后，把**默认实现**重新设一遍
+（和 storage/moderation 那些「默认合规、默认放行」的实现放在一起，`beforeEach` 里统一重置）。
+**根本修法**：mock 的**实现**（`mockImplementation`）要当作「这个依赖的默认行为」，
+和 `mockResolvedValue` 一样在 `beforeEach` 里显式重建，别指望它活过 `resetAllMocks`。
+
+---
+
+### 2026-11-23 · uni-app H5 端把 `placeholder` 渲染成**独立元素**，模板里也不支持 TS `as`
+
+**现象**：e2e 里 `page.getByPlaceholder(/穿蓝色冲锋衣/)` 找不到元素，
+超时 120s；而 `vue-tsc` 对 `@input="x = ($event.detail as { value: string }).value"`
+报 `TS1005: ';' expected`。
+
+**原因**：两个独立的 uni-app H5 编译行为叠在一起：
+① `placeholder` 在 H5 端被编译成**输入框旁边的独立 `<div>`**（不是原生 `placeholder` 属性），
+所以 Playwright 的 `getByPlaceholder` 找不到；
+② uni-app 模板表达式里**不支持 TypeScript 的类型断言**（`as X`），
+而且 `$event` 的类型是 DOM 的 `Event`（`detail` 是 `number`），不是 uni 的输入事件。
+
+**如何定位**：e2e 的 error-context.md 里页面快照明确显示
+「`generic: 例：穿蓝色冲锋衣，3 号场门口`」是输入框外的一个独立节点；
+`vue-tsc` 的报错位置精确指向模板里的 `as` 断言。
+
+**如何修复**：① 输入绑定统一用 **`v-model`**（uni-app 原生支持，
+不用手写 `@input` + 类型断言）；② e2e 定位**按卡片定位**（`.locator(".card", { hasText: "集合特征" }).locator("input")`），
+不用 `getByPlaceholder`。
+
+---
+
+### 2026-11-23 · `Number(null)` 是 `0` —— 可空坐标要显式判空，不能直接 `Number()`
+
+**现象**：给 `Activity` 的 `latitude`/`longitude` 改成可空后，`toActivity` 里的
+`Number(row.latitude)` 会把「没坐标」悄悄变成 `0`。
+
+**原因**：`Number(null)` 返回 `0`（不是 `NaN`，也不抛错）—— 于是「没填坐标」的活动
+被说成「在赤道上」（经纬度 `(0,0)` 是几内亚湾外海）。这是 JS 的经典脚枪，
+但只有把字段从「必填」改成「可空」时才被触发。
+
+**如何定位**：改字段可空后，检查所有「直接 `Number()` 这个字段」的地方——
+`Number(null) === 0` 是确定的，所以一旦有 `number | null` 的可空字段，就必须问
+「这里 null 该不该保持 null」。
+
+**如何修复**：`row.latitude === null ? null : Number(row.latitude)`。
+**根本修法**：任何「数据库列改可空」的改动，都要 grep 一遍读侧映射
+（`Number()` / `String()` / `?? 默认值`），确认 null 不会静默变成一个「看起来合法」的值。

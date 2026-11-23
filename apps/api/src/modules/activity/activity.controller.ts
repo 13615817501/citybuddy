@@ -18,6 +18,7 @@ import {
   CoverUploadUrlRequestDto,
   CoverUploadUrlResponseDto,
   CreateActivityDto,
+  HostContactDto,
 } from "./dto/activity.dto";
 
 @ApiTags("activities")
@@ -33,11 +34,44 @@ export class ActivityController {
     return this.activityService.list(query);
   }
 
+  /**
+   * 我发起的活动列表 —— 从令牌取 userId，不含已取消。
+   *
+   * ⚠️ **独立端点，不复用 `GET /activities?hostId=xxx`** ——
+   * 那个接口让客户端传 hostId，存在越权风险。
+   */
+  @Get("hosted-by-me")
+  @ApiOperation({
+    summary: "我发起的活动列表（不含已取消，按创建时间倒序）",
+  })
+  @ApiOkResponse({ description: "活动列表", type: ActivityListDto })
+  hostedByMe(@CurrentUser() user: AuthUser) {
+    return this.activityService.hostedByMe(user.id);
+  }
+
   @Get(":id")
   @ApiOperation({ summary: "活动详情" })
   @ApiOkResponse({ description: "活动详情", type: ActivityDto })
   detail(@Param("id") id: string) {
     return this.activityService.detail(id);
+  }
+
+  /**
+   * 该活动的团长联系方式 —— **只有该活动的未取消报名者能拿到**。
+   *
+   * ⚠️ **独立端点，不在活动详情里** —— 详情接口对所有登录用户开放，
+   * 把手机号放进去就等于发给未报名者。
+   */
+  @Get(":id/host-contact")
+  @ApiOperation({
+    summary: "该活动的团长联系方式（仅该活动的报名者可见）",
+    description:
+      "未报名该活动返回 403 ACTIVITY_NOT_ENROLLED；" +
+      "团长没填联系方式或联系方式无法解密时返回 phone=null（页面按「尚未提供」处理）。",
+  })
+  @ApiOkResponse({ description: "团长联系方式", type: HostContactDto })
+  hostContact(@CurrentUser() user: AuthUser, @Param("id") id: string) {
+    return this.activityService.hostContact(id, user.id);
   }
 
   @Post()
@@ -75,10 +109,10 @@ export class ActivityController {
     type: CoverUploadUrlResponseDto,
   })
   coverUploadUrl(
-    @CurrentUser() _user: AuthUser,
+    @CurrentUser() user: AuthUser,
     @Body() dto: CoverUploadUrlRequestDto,
   ) {
-    return this.activityService.createCoverUploadUrl(dto);
+    return this.activityService.createCoverUploadUrl(user.id, dto);
   }
 
   @Post(":id/cancel")

@@ -56,6 +56,13 @@ export class MeProfileDto {
   absentCount!: number;
 
   @ApiProperty({
+    description:
+      "成局次数（作为发起人且已结束的活动数）：activities WHERE hostId = me AND endsAt <= now AND status != CANCELLED",
+    example: 18,
+  })
+  hostedCount!: number;
+
+  @ApiProperty({
     description: "常住城市（中文名）",
     nullable: true,
     type: String,
@@ -134,6 +141,35 @@ export class ReviewListDto {
 export class CreditRecordListDto {
   @ApiProperty({ description: "信用分变动记录", type: [CreditRecordDto] })
   items!: CreditRecordDto[];
+}
+
+/**
+ * 待评价活动列表项 —— 当前用户作为团长、活动已结束、但尚未对全部参加者完成评价。
+ */
+export class PendingReviewActivityDto {
+  @ApiProperty({ description: "活动 ID", format: "uuid" })
+  id!: string;
+
+  @ApiProperty({ description: "活动标题" })
+  title!: string;
+
+  @ApiProperty({ description: "活动结束时间（ISO8601）" })
+  endsAt!: string;
+
+  @ApiProperty({ description: "未取消的报名者总数" })
+  participantCount!: number;
+
+  @ApiProperty({ description: "已评价的人数" })
+  reviewedCount!: number;
+}
+
+/** 待评价活动列表。 */
+export class PendingReviewActivityListDto {
+  @ApiProperty({
+    description: "待评价活动列表",
+    type: [PendingReviewActivityDto],
+  })
+  items!: PendingReviewActivityDto[];
 }
 
 /**

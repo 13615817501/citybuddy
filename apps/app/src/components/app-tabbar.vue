@@ -60,8 +60,14 @@ const items: TabItem[] = [
     iconActive: "autoAwesomePrimary",
     disabled: false,
   },
-  { key: "create", label: "发起", icon: "addCircle", disabled: true },
-  { key: "profile", label: "我的", icon: "person", disabled: true },
+  { key: "create", label: "发起", icon: "addCircle", disabled: false },
+  // ✅ 0008c-2 落地：个人中心页就绪，「我的」放开。
+  {
+    key: "profile",
+    label: "我的",
+    icon: "person",
+    disabled: false,
+  },
 ];
 
 const currentKey = computed(() => props.current);

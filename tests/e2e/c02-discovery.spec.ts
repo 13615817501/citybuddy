@@ -258,19 +258,24 @@ test("降级时明确告知「已按条件为你筛选」，不显示成没有�
   await expect(page.getByText("暂时没有符合条件的活动")).toHaveCount(0);
 });
 
-test("找局页：尚未上线的能力点了有明确提示，不静默无反应", async ({ page }) => {
+test("找局页：底栏「我的」跳个人中心，卡片「申请加入」跳详情页", async ({
+  page,
+}) => {
   await login(page);
   await gotoDiscovery(page);
   await mockDiscovery(page);
 
-  // 底部导航里**尚未上线**的入口（「发起」「我的」）
-  // ⚠️ 用**底栏项**定位，别用 `getByText("发起")` ——
-  // 页面上还有「让 AI 为你一键发起此局」，文字里也含「发起」。
-  await page.locator(".tabbar__item", { hasText: "发起" }).first().click();
-  await expect(page.getByText(/即将上线/).first()).toBeVisible();
+  // 底栏四个入口**全部已上线**（0008c-1 发局页 / 0008c-2 个人中心）。
+  // ⚠️ 之前这里断言点「我的」弹「即将上线」Toast —— 那是 0008c-2 落地前的占位行为，
+  // 现在它**真的跳到个人中心页**（`0008b` 的「别留看起来能点、其实没反应的控件」）。
+  // ⚠️ 用**底栏项**定位，别用 `getByText("我的")` ——
+  // 页面上还有别的含「我的」文案。
+  await page.locator(".tabbar__item", { hasText: "我的" }).first().click();
+  await page.waitForURL(/\/pages\/profile\/index/, { timeout: 20_000 });
+  await expect(page.getByText("个人中心")).toBeVisible();
 
-  // ⚠️ 卡片上的「申请加入」**现在跳活动详情页**（`0008b` 起）——
-  // 详情页已上线，不再是「即将上线」。
+  // 回到找局页 —— 卡片上的「申请加入」**跳活动详情页**（`0008b` 起）。
+  await gotoDiscovery(page);
   await page.locator("textarea").fill("今天下午在浦东打羽毛球");
   await page.locator("uni-button.cta").first().click();
   await page.waitForTimeout(1500);

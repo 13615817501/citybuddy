@@ -7,6 +7,7 @@ import { ActivityService } from "../src/modules/activity/activity.service";
 import { ActivityFeedbackRepository } from "../src/modules/activity-feedback/activity-feedback.repository";
 import { CreditService } from "../src/modules/activity-feedback/credit.service";
 import { StorageService } from "../src/modules/storage/storage.service";
+import { SecretCryptoService } from "../src/common/crypto/secret-crypto.service";
 import {
   EMBEDDING_DIM,
   EmbeddingService,
@@ -293,12 +294,20 @@ describe("ActivityService 发布后触发向量化", () => {
       effectiveScores: jest.fn().mockResolvedValue(new Map()),
       effectiveScore: jest.fn().mockResolvedValue(60),
     } as unknown as CreditService;
+    // 团长联系方式的加解密（0008c-1）—— 本用例不关心，放个放行实现即可
+    const crypto = {
+      encryptHostContact: jest
+        .fn()
+        .mockImplementation((plain: string) => plain),
+      decryptHostContact: jest.fn().mockImplementation((c: string) => c),
+    } as unknown as SecretCryptoService;
     return {
       service: new ActivityService(
         repository,
         storage,
         moderation as never,
         ai as never,
+        crypto,
         embedding,
         feedbackRepository,
         creditService,

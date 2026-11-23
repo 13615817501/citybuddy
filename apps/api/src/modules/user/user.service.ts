@@ -44,9 +44,17 @@ export class UserService {
         message: "用户不存在",
       });
     }
-    const [stats, creditScore] = await Promise.all([
+    const [stats, creditScore, hostedCount] = await Promise.all([
       this.repository.statsOf(userId),
       this.credit.effectiveScore(userId),
+      // 成局次数：作为发起人且已结束的活动数（endsAt <= now AND status != CANCELLED）
+      this.prisma.activity.count({
+        where: {
+          hostId: userId,
+          endsAt: { lte: new Date() },
+          status: { not: "CANCELLED" },
+        },
+      }),
     ]);
 
     return {
@@ -59,6 +67,7 @@ export class UserService {
       fulfillmentRate: fulfillmentRateOf(stats),
       attendedCount: stats.attendedCount,
       absentCount: stats.absentCount,
+      hostedCount,
       city: user.city,
       district: user.homeDistrictCode
         ? (divisionByCode(user.homeDistrictCode)?.name ?? null)
@@ -109,6 +118,73 @@ export class UserService {
   /** 我的信用分变动历史（倒序）。 */
   async myCreditRecords(userId: string) {
     return this.credit.recordsOf(userId);
+  }
+
+  /**
+   * 待评价活动列表 —— 我作为团长、活动已结束、但尚未对全部参加者完成评价。
+   *
+   * ⚠️ **用 NOT EXISTS 在数据库层过滤**，禁止全量捞到内存 JS 过滤。
+   * 逻辑：一个活动 A 是「待评价」当且仅当：
+   * - hostId = me AND endsAt <= now AND status != CANCELLED
+   * - 存在至少一个未取消的报名者 P，使得 reviews 里没有 (activityId=A, revieweeId=P, reviewerId=me) 的记录
+   */
+  async pendingReviews(userId: string) {
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        id: string;
+        title: string;
+        ends_at: Date;
+        participant_count: number;
+        reviewed_count: number;
+      }>
+    >(
+      Prisma.sql`
+        SELECT
+          a.id,
+          a.title,
+          a.ends_at,
+          (
+            SELECT COUNT(*)::int
+            FROM enrollments e
+            WHERE e.activity_id = a.id
+              AND e.status != 'CANCELLED'
+          ) AS participant_count,
+          (
+            SELECT COUNT(*)::int
+            FROM reviews r
+            WHERE r.activity_id = a.id
+              AND r.reviewer_id = a.host_id
+          ) AS reviewed_count
+        FROM activities a
+        WHERE a.host_id = ${userId}::uuid
+          AND a.ends_at <= NOW()
+          AND a.status != 'CANCELLED'
+          AND EXISTS (
+            SELECT 1
+            FROM enrollments e
+            WHERE e.activity_id = a.id
+              AND e.status != 'CANCELLED'
+              AND NOT EXISTS (
+                SELECT 1
+                FROM reviews r
+                WHERE r.activity_id = a.id
+                  AND r.reviewee_id = e.user_id
+                  AND r.reviewer_id = a.host_id
+              )
+          )
+        ORDER BY a.ends_at DESC
+      `,
+    );
+
+    return {
+      items: rows.map((row) => ({
+        id: row.id,
+        title: row.title,
+        endsAt: row.ends_at.toISOString(),
+        participantCount: row.participant_count,
+        reviewedCount: row.reviewed_count,
+      })),
+    };
   }
 
   /**

@@ -212,10 +212,25 @@ function onTabDisabled(label: string) {
   toast(`${label}功能即将上线`);
 }
 
-/** 底部导航里已上线的入口。 */
+/**
+ * 底部导航里已上线的入口。
+ *
+ * ⚠️ **「发起」→ 发局页（0008c-1 落地），「我的」→ 个人中心页（0008c-2 落地）** ——
+ * 两者都是子页面，用 `navigateTo` 压栈。
+ * ⚠️ **广场与找局是平级的主页面** —— 用 `redirectTo` 把当前页换掉。
+ */
 function onTabNavigate(key: string) {
-  if (key !== "discovery") return;
-  onGoDiscovery();
+  if (key === "discovery") {
+    onGoDiscovery();
+    return;
+  }
+  if (key === "create") {
+    uni.navigateTo({ url: "/pages/create/index" });
+    return;
+  }
+  if (key === "profile") {
+    uni.navigateTo({ url: "/pages/profile/index" });
+  }
 }
 
 function toast(title: string) {

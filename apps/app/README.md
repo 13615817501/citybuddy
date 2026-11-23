@@ -26,8 +26,9 @@ src/
 │  ├─ geo.ts           行政区划列表（选常住区）
 │  ├─ user.ts          我的资料 / 更新偏好与常住区域
 │  ├─ discovery.ts     AI 找局（POST /discovery）+ 普通条件筛选（GET /activities）
-│  ├─ activity.ts      活动详情（GET /activities/{id}）
+│  ├─ activity.ts      活动详情 + 发局 + 封面图直传地址 + AI 帮写 + 团长联系方式
 │  ├─ enrollment.ts    报名（POST）+ 同行名单（GET）
+│  ├─ report.ts        提交举报（**只有提交，没有查询** —— 举报列表只对运营开放）
 │  └─ emergency-contact.ts 本人已存的紧急联系人（**404 = 没存过，不是失败**）
 ├─ stores/user.ts      Pinia：令牌、用户资料、退出登录
 ├─ constants/
@@ -46,7 +47,8 @@ src/
 │  ├─ initial-query.ts      初始检索词（**只取服务端的细分标签**）
 │  ├─ discovery-intent.ts   意图回显（**只渲染后端给了的维度**）
 │  ├─ discovery-view.ts     找局卡片文案格式化 + 页面状态判定
-│  └─ activity-view.ts      广场/详情页文案与状态判定（**状态口径、10 个报名错误码话术**）
+│  ├─ activity-view.ts      广场/详情/发局页文案与状态判定（**状态口径、10 个报名错误码话术、发局逐码话术**）
+│  └─ upload.ts             封面图**直传对象存储**（跨端读文件 + PUT）
 ├─ static/icons/       图标资源（**从设计稿提取 / 生成的 SVG**，见下）
 ├─ static/placeholders/ 占位图（活动封面图没有时用的默认图）
 ├─ styles/
@@ -57,7 +59,8 @@ src/
    ├─ auth/index.vue      授权登录与偏好设置（设计稿 C01）
    ├─ discovery/index.vue AI 智能寻局（设计稿 C03）
    ├─ plaza/index.vue     活动广场（设计稿 C02）
-   └─ activity-detail/index.vue 活动详情与报名（设计稿 C05）
+   ├─ activity-detail/index.vue 活动详情与报名（设计稿 C05）
+   └─ create/index.vue     发起活动（设计稿 C04）
 ```
 
 ## 图标资源

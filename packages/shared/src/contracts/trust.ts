@@ -24,6 +24,25 @@ export const ReportSchema = z.object({
 });
 export type Report = z.infer<typeof ReportSchema>;
 
+/**
+ * 提交举报。
+ *
+ * ⚠️ **原因必填**：举报是风控台账，「随手点一下」不构成线索。
+ *
+ * ⚠️ **`targetId` 的含义随 `targetType` 变**：活动 id 或用户 id。
+ * 举报团长滥用联系方式时 `targetType` 是 `user` ——
+ * 那正是「联系方式被滥用 → 举报受理 → 可封禁」这条链路需要的。
+ */
+export const CreateReportSchema = z.object({
+  /** 被举报对象类型：活动或用户 */
+  targetType: z.enum(ReportTargetType),
+  /** 被举报对象 id（活动 id 或用户 id） */
+  targetId: z.string().uuid(),
+  /** 举报原因（1–500 字，必填） */
+  reason: z.string().min(1).max(500),
+});
+export type CreateReport = z.infer<typeof CreateReportSchema>;
+
 /** 敏感词库条目。 */
 export const SensitiveWordSchema = z.object({
   id: z.string().uuid(),

@@ -574,6 +574,61 @@ const ICONS = {
   },
 
   /**
+   * photo-camera —— 发局页「更换主题封面」（设计稿字形 photo_camera）。
+   *
+   * ⚠️ 设计稿 C04 用的是 Material Symbols 的**字体字形**（photo_camera），
+   * 字形在 CDN 上、小程序端拿不到 → 按其官方路径重绘成 SVG（优先级 ②）。
+   *
+   * 形态：相机机身 + 上凸的取景器 + 圆形镜头。
+   */
+  "photo-camera.svg": {
+    source: "设计稿字形 photo_camera",
+    content: stroke(
+      '<path d="M3.5 8.5h3.2l1.5-2.2h7.6l1.5 2.2h3.2v11H3.5z"/><circle cx="12" cy="14" r="3.4"/>',
+      "#3525cd",
+    ),
+  },
+
+  /**
+   * group —— 发局页「群名单」入口的图标（设计稿字形 group）。
+   *
+   * 形态：三个圆头小人并排（中间那个稍高）。
+   */
+  "group.svg": {
+    source: "设计稿字形 group",
+    content: stroke(
+      '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19.5c0-3 2.5-5 5.5-5s5.5 2 5.5 5"/><circle cx="17.5" cy="9.5" r="2.5"/><path d="M16.5 14.6c2.4.3 4 2 4 4.4"/>',
+      "#3525cd",
+    ),
+  },
+
+  /**
+   * phone —— 报名成功页的「团长联系方式」（设计稿字形 phone）。
+   *
+   * 形态：一台听筒斜放的座机。
+   */
+  "phone.svg": {
+    source: "设计稿字形 phone",
+    content: stroke(
+      '<path d="M6.5 3.5 9 4l-.7 3.2-2-.8a11 11 0 0 0 3.3 3.3l-.8-2L12 6.9l.5 2.5c.3 1.5-.7 2.9-2.2 3.2-4.7 1-9.9-4.2-8.9-8.9.3-1.5 1.7-2.5 3.2-2.2Z"/>',
+      "#3525cd",
+    ),
+  },
+
+  /**
+   * report —— 举报入口的图标（设计稿字形 report）。
+   *
+   * 形态：一张纸 + 一个感叹号（举报「说明 + 警示」）。
+   */
+  "report.svg": {
+    source: "设计稿字形 report",
+    content: stroke(
+      '<path d="M5.5 3.5h9l4 4v13h-13z"/><path d="M14.5 3.5v4h4"/><path d="M12 9.5v4.5"/><path d="M12 17h.01"/>',
+      "#3525cd",
+    ),
+  },
+
+  /**
    * check —— 免责协议勾选框里的对勾。
    *
    * ⚠️ **只有对勾、没有外圈** —— 外圈由 CSS 画（未勾选是空心圈，
