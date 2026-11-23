@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PhoneSchema } from "./common";
 import { PreferenceSubTagSchema, PreferenceTag, UserSchema } from "./user";
 
 /** 令牌对。 */
@@ -25,11 +26,8 @@ export const WechatLoginRequestSchema = z.object({
   code: z.string().min(1).max(256),
   nickname: z.string().min(1).max(50).optional(),
   avatarUrl: z.string().url().max(500).optional(),
-  /** 中国大陆手机号 */
-  phone: z
-    .string()
-    .regex(/^1[3-9]\d{9}$/, "手机号格式不正确")
-    .optional(),
+  /** 中国大陆手机号（严格版，判定标准见 `PhoneSchema`） */
+  phone: PhoneSchema.optional(),
   /** 偏好标签 —— 只接受 `PreferenceTag` 里的值（设计稿的细分标签由前端映射后提交） */
   preferenceTags: z
     .array(z.enum(PreferenceTag))

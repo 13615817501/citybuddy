@@ -105,6 +105,98 @@ export class ActivityRepository {
   }
 
   /**
+   * 我发起的活动 —— 不含已取消，按创建时间倒序。
+   * 包含已结束的活动（「我发起的」展示全部历史）。
+   */
+  async findHostedByMe(
+    hostId: string,
+  ): Promise<{ rows: ActivityRow[]; total: number }> {
+    const where: Prisma.ActivityWhereInput = {
+      hostId,
+      status: { not: "CANCELLED" },
+    };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.activity.findMany({
+        where,
+        include: {
+          host: {
+            select: { nickname: true, avatarUrl: true, creditScore: true },
+          },
+        },
+        orderBy: [{ createdAt: "desc" }],
+      }),
+      this.prisma.activity.count({ where }),
+    ]);
+    return { rows, total };
+  }
+
+  /**
+   * 记一条封面图上传 —— 用来日后校验「这个 key 是不是本次用户自己上传的」。
+   *
+   * ⚠️ **为什么需要这张表**：封面图的 key 是服务端生成的
+   * （`activities/{yyyy}/{mm}/{uuid}.{ext}`），**格式里带不出归属** ——
+   * uuid 是随机的，看不出是谁传的。要判断归属，必须另存一份映射。
+   *
+   * ⚠️ **为什么不把用户 id 编进 key**：那会改 key 的格式 →
+   * 已有活动的 `cover_key` 全废、对象存储里的旧对象成了孤儿；
+   * 而且 key 会出现在公开的 `coverUrl` 里 → 把用户 id 暴露在公开 URL 上。
+   */
+  async recordCoverUpload(coverKey: string, userId: string): Promise<void> {
+    await this.prisma.coverUpload.create({ data: { coverKey, userId } });
+  }
+
+  /**
+   * 这个封面图 key 是不是该用户上传的。
+   *
+   * ⚠️ **查无此 key 也返回 false** —— 也就是说，
+   * **只有本次登录用户自己签发过的 key 才算数**。
+   * 这样「把别人已上传的 key 挂到自己的活动上」这条路是堵死的。
+   */
+  async isCoverKeyOwnedBy(coverKey: string, userId: string): Promise<boolean> {
+    const row = await this.prisma.coverUpload.findUnique({
+      where: { coverKey },
+      select: { userId: true },
+    });
+    return row?.userId === userId;
+  }
+
+  /**
+   * 取某个活动的团长联系方式（**密文**），并同时判断请求者是不是该活动的报名者。
+   *
+   * ⚠️ **可见性判定在这一层做**，不是「上层拿到密文再判断」——
+   * 密文一旦被取出来就出了这道门，判定必须与读取**在同一次查询里**。
+   *
+   * ⚠️ **已取消的报名不算**（`status != CANCELLED`）：
+   * 取消报名的人可能已经不去、也可能跟团长有过节 —— 两种情况都不该继续看到联系方式。
+   *
+   * @returns 活动不存在 → `null`；存在但未报名 → `{ enrolled: false }`；
+   *          已报名 → `{ enrolled: true, hostContactPhone }`（未填时为 `null`）
+   */
+  async findHostContactFor(
+    activityId: string,
+    userId: string,
+  ): Promise<{
+    enrolled: boolean;
+    hostContactPhone: string | null;
+  } | null> {
+    const activity = await this.prisma.activity.findUnique({
+      where: { id: activityId },
+      select: { hostContactPhone: true },
+    });
+    if (!activity) return null;
+
+    const enrollment = await this.prisma.enrollment.findFirst({
+      where: { activityId, userId, status: { not: "CANCELLED" } },
+      select: { id: true },
+    });
+
+    return {
+      enrolled: enrollment !== null,
+      hostContactPhone: activity.hostContactPhone,
+    };
+  }
+
+  /**
    * 写入一个新活动。
    *
    * `cover` 里的 `key` 是**事实源**（对象存储的对象 key），
@@ -114,6 +206,13 @@ export class ActivityRepository {
     hostId: string,
     dto: CreateActivityDto,
     cover: { key: string | null; url: string | null },
+    /**
+     * 团长联系方式 —— **密文**。
+     *
+     * ⚠️ 仓库层只见密文（与紧急联系人同一约定）：
+     * 加密在 service 里做，仓库不碰明文、也不持有密钥。
+     */
+    encryptedHostContactPhone: string | null = null,
   ): Promise<ActivityRow> {
     // 行政区划编码在这里补（Repository 边界）——
     // 名字到编码的转换只在这里发生，各端不必各自实现一套。
@@ -143,8 +242,10 @@ export class ActivityRepository {
         venueNotes: dto.venueNotes ?? null,
         equipmentNotes: dto.equipmentNotes ?? null,
         meetingFeature: dto.meetingFeature ?? null,
-        latitude: dto.latitude,
-        longitude: dto.longitude,
+        // 团长联系方式 —— **密文**（service 加密后传进来，仓库不碰明文）
+        hostContactPhone: encryptedHostContactPhone,
+        latitude: dto.latitude ?? null,
+        longitude: dto.longitude ?? null,
         scheduledAt,
         durationMinutes,
         // 结束时刻：开始时间 + 时长。**时刻落库、状态不落库** ——

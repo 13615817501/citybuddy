@@ -52,12 +52,23 @@ const HKDF_SALT = "citybuddy.phone.v1";
  * salt 与 info 一起决定派生出的子密钥：两边都换 ⇒ 两把完全独立的密钥。
  */
 const HKDF_SALT_EMERGENCY = "citybuddy.emergency.v1";
+/**
+ * 团长联系方式域的盐 —— 与手机号域、紧急联系人域**都分开**。
+ *
+ * ⚠️ **新增用途就新增一组参数**（文件头那条规矩）：
+ * 团长联系方式是**第三个**数据域，它会用自己的子密钥。
+ * 复用手机号那组会让「一处泄露连坐一处」—— 拿到活动联系方式密文的人
+ * 就能解出账号手机号的密文。
+ */
+const HKDF_SALT_HOST_CONTACT = "citybuddy.host-contact.v1";
 
 /** 主密钥 → 子密钥的用途标识。 */
 const KEY_INFO_ENCRYPT = "phone-encrypt";
 const KEY_INFO_HASH = "phone-hash";
 /** 紧急联系人域的用途标识 —— 与手机号域分开。 */
 const KEY_INFO_EMERGENCY_ENCRYPT = "emergency-contact-encrypt";
+/** 团长联系方式域的用途标识 —— 与前两个域都分开。 */
+const KEY_INFO_HOST_CONTACT_ENCRYPT = "host-contact-encrypt";
 
 /**
  * 从 base64 主密钥派生子密钥。
@@ -214,4 +225,41 @@ export function isEncryptedPhone(value: string): boolean {
  */
 export function isEncryptedSecret(value: string): boolean {
   return isEncryptedPhone(value);
+}
+
+/**
+ * 加密团长联系方式（手机号）。
+ *
+ * **用第三个数据域的子密钥** —— 与账号手机号、紧急联系人各一把。
+ * 密文格式与前两者一致（`v1.` 前缀）。
+ */
+export function encryptHostContact(
+  plain: string,
+  masterKeyBase64: string,
+): string {
+  return encryptWith(
+    plain,
+    masterKeyBase64,
+    HKDF_SALT_HOST_CONTACT,
+    KEY_INFO_HOST_CONTACT_ENCRYPT,
+  );
+}
+
+/**
+ * 解密团长联系方式。
+ *
+ * ⚠️ **调用方必须自己 catch** —— 密钥轮换后旧密文解不开，
+ * 那是**运维事件**不是用户事件：上层应当降级成「尚未提供联系方式」，
+ * 而不是让接口 500（见 `activity.service.ts` 的读取路径）。
+ */
+export function decryptHostContact(
+  cipher: string,
+  masterKeyBase64: string,
+): string {
+  return decryptWith(
+    cipher,
+    masterKeyBase64,
+    HKDF_SALT_HOST_CONTACT,
+    KEY_INFO_HOST_CONTACT_ENCRYPT,
+  );
 }

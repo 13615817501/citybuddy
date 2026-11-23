@@ -256,6 +256,31 @@
         "tags": ["activities"]
       }
     },
+    "/activities/hosted-by-me": {
+      "get": {
+        "operationId": "ActivityController_hostedByMe",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "活动列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityListDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "我发起的活动列表（不含已取消，按创建时间倒序）",
+        "tags": ["activities"]
+      }
+    },
     "/activities/{id}": {
       "get": {
         "operationId": "ActivityController_detail",
@@ -287,6 +312,41 @@
           }
         ],
         "summary": "活动详情",
+        "tags": ["activities"]
+      }
+    },
+    "/activities/{id}/host-contact": {
+      "get": {
+        "description": "未报名该活动返回 403 ACTIVITY_NOT_ENROLLED；团长没填联系方式或联系方式无法解密时返回 phone=null（页面按「尚未提供」处理）。",
+        "operationId": "ActivityController_hostContact",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "团长联系方式",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostContactDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "该活动的团长联系方式（仅该活动的报名者可见）",
         "tags": ["activities"]
       }
     },
@@ -619,6 +679,41 @@
           }
         ],
         "summary": "我参与的活动",
+        "tags": ["enrollments"]
+      }
+    },
+    "/enrollments/activities/{activityId}/export": {
+      "get": {
+        "description": "返回预签名下载链接（15 分钟时效）。H5 用 window.location.href 下载；小程序用 wx.downloadFile + wx.openDocument。非发起人返回 403 ACTIVITY_NOT_HOST；活动未结束返回 409 ACTIVITY_NOT_ENDED。",
+        "operationId": "EnrollmentController_exportEnrollments",
+        "parameters": [
+          {
+            "name": "activityId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV 下载链接",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnrollmentExportDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "导出报名表 CSV（仅发起人、活动结束后）",
         "tags": ["enrollments"]
       }
     },
@@ -1136,6 +1231,31 @@
         "tags": ["users"]
       }
     },
+    "/users/me/pending-reviews": {
+      "get": {
+        "operationId": "UserController_pendingReviews",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "待评价活动列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingReviewActivityListDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "待评价活动列表（我作为团长、已结束、尚未评价全部参加者）",
+        "tags": ["users"]
+      }
+    },
     "/users/me/preferences": {
       "put": {
         "description": "没提交的字段保持原值；preferenceTags 传空数组表示清空偏好。偏好标签取值非法返回 422 PREFERENCE_TAG_INVALID，区域编码无法识别返回 422 VALIDATION_ERROR。",
@@ -1228,6 +1348,35 @@
         },
         "summary": "可选择的行政区划列表（城市与区域）",
         "tags": ["geo"]
+      }
+    },
+    "/reports": {
+      "post": {
+        "description": "被举报对象可以是活动或用户；原因必填。举报团长滥用联系方式时 targetType 传 user。",
+        "operationId": "ReportController_submit",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateReportDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "举报已受理（待处理）"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "提交举报",
+        "tags": ["reports"]
       }
     }
   },
@@ -1621,11 +1770,13 @@
           },
           "latitude": {
             "type": "number",
-            "description": "纬度"
+            "nullable": true,
+            "description": "纬度；本期可为空（地理粒度只到行政区划，不提供公里级距离）"
           },
           "longitude": {
             "type": "number",
-            "description": "经度"
+            "nullable": true,
+            "description": "经度；本期可为空（地理粒度只到行政区划，不提供公里级距离）"
           },
           "scheduledAt": {
             "type": "string",
@@ -1736,6 +1887,18 @@
         },
         "required": ["items", "page", "pageSize", "total"]
       },
+      "HostContactDto": {
+        "type": "object",
+        "properties": {
+          "phone": {
+            "type": "string",
+            "nullable": true,
+            "description": "团长填写的手机号；未提供或无法解密时为 null（页面按「尚未提供」处理）",
+            "example": "13800138000"
+          }
+        },
+        "required": ["phone"]
+      },
       "CreateActivityDto": {
         "type": "object",
         "properties": {
@@ -1799,8 +1962,15 @@
             "maxLength": 200,
             "description": "集合特征（团长自填的线下相认依据，例：「穿蓝色冲锋衣，3 号场门口」）"
           },
+          "hostContactPhone": {
+            "type": "string",
+            "description": "团长自填的手机号（该活动的联系方式，可省略）—— 不进合规规则层",
+            "pattern": "/^1[3-9]\\d{9}$/",
+            "example": "13800138000"
+          },
           "latitude": {
-            "type": "number"
+            "type": "number",
+            "description": "经纬度 —— **可省略**。\n\n⚠️ 本期地理粒度只到行政区划（PRD §4.1），C 端发局页只收「选区 + 详细地址」；\n且当前**没有任何查询读这两列** → 强制必填等于逼前端编数据。"
           },
           "longitude": {
             "type": "number"
@@ -1831,15 +2001,7 @@
             "description": "费用（分）；AA 模式为人均"
           }
         },
-        "required": [
-          "title",
-          "category",
-          "city",
-          "latitude",
-          "longitude",
-          "scheduledAt",
-          "capacity"
-        ]
+        "required": ["title", "category", "city", "scheduledAt", "capacity"]
       },
       "CopywritingRequestDto": {
         "type": "object",
@@ -2191,6 +2353,21 @@
           "createdAt"
         ]
       },
+      "EnrollmentExportDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "预签名 S3 下载链接（15 分钟时效）；H5 直接跳转，小程序用 wx.downloadFile + wx.openDocument"
+          },
+          "expiresIn": {
+            "type": "number",
+            "description": "链接有效期（秒）",
+            "example": 900
+          }
+        },
+        "required": ["url", "expiresIn"]
+      },
       "EmergencyContactDto": {
         "type": "object",
         "properties": {
@@ -2384,11 +2561,13 @@
           },
           "latitude": {
             "type": "number",
-            "description": "纬度"
+            "nullable": true,
+            "description": "纬度；本期可为空（地理粒度只到行政区划，不提供公里级距离）"
           },
           "longitude": {
             "type": "number",
-            "description": "经度"
+            "nullable": true,
+            "description": "经度；本期可为空（地理粒度只到行政区划，不提供公里级距离）"
           },
           "scheduledAt": {
             "type": "string",
@@ -2659,6 +2838,11 @@
             "description": "明确未到场次数",
             "example": 1
           },
+          "hostedCount": {
+            "type": "number",
+            "description": "成局次数（作为发起人且已结束的活动数）：activities WHERE hostId = me AND endsAt <= now AND status != CANCELLED",
+            "example": 18
+          },
           "city": {
             "type": "string",
             "nullable": true,
@@ -2704,6 +2888,7 @@
           "fulfillmentRate",
           "attendedCount",
           "absentCount",
+          "hostedCount",
           "city",
           "district",
           "cityCode",
@@ -2792,6 +2977,52 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CreditRecordDto"
+            }
+          }
+        },
+        "required": ["items"]
+      },
+      "PendingReviewActivityDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "活动 ID",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "description": "活动标题"
+          },
+          "endsAt": {
+            "type": "string",
+            "description": "活动结束时间（ISO8601）"
+          },
+          "participantCount": {
+            "type": "number",
+            "description": "未取消的报名者总数"
+          },
+          "reviewedCount": {
+            "type": "number",
+            "description": "已评价的人数"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "endsAt",
+          "participantCount",
+          "reviewedCount"
+        ]
+      },
+      "PendingReviewActivityListDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "description": "待评价活动列表",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PendingReviewActivityDto"
             }
           }
         },
@@ -2957,6 +3188,30 @@
           }
         },
         "required": ["code", "name", "fullName", "cityCode"]
+      },
+      "CreateReportDto": {
+        "type": "object",
+        "properties": {
+          "targetType": {
+            "enum": ["activity", "user"],
+            "type": "string",
+            "description": "被举报对象类型：活动或用户",
+            "example": "user"
+          },
+          "targetId": {
+            "type": "string",
+            "description": "被举报对象 id（活动 id 或用户 id）",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "举报原因（1–500 字，必填）",
+            "example": "团长用这个号码骚扰我"
+          }
+        },
+        "required": ["targetType", "targetId", "reason"]
       }
     }
   }

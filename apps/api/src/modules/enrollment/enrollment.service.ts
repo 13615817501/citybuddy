@@ -1,11 +1,13 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
   UnprocessableEntityException,
 } from "@nestjs/common";
 import type { ActivityParticipant, Enrollment } from "@citybuddy/shared";
 import { EmergencyContactService } from "../emergency-contact/emergency-contact.service";
+import { StorageService } from "../storage/storage.service";
 import {
   EnrollmentRepository,
   type EnrollmentParticipantRow,
@@ -58,6 +60,7 @@ export class EnrollmentService {
   constructor(
     private readonly repository: EnrollmentRepository,
     private readonly emergencyContact: EmergencyContactService,
+    private readonly storage: StorageService,
   ) {}
 
   async enroll(
@@ -240,6 +243,79 @@ export class EnrollmentService {
     const rows = await this.repository.listByActivity(activityId);
     return rows.map(toActivityParticipant);
   }
+
+  /**
+   * 导出报名表 —— 生成 CSV 并上传 S3，返回下载链接。
+   *
+   * ⚠️ **安全红线**：CSV 只含昵称 / 报名时间 / 报名状态，物理排除紧急联系人。
+   * 仓库层的 `listForExport` 显式 SELECT 字段，结构上就不含敏感字段。
+   */
+  async exportEnrollments(
+    activityId: string,
+    userId: string,
+  ): Promise<{ url: string; expiresIn: number }> {
+    // 权限校验：必须是活动发起人
+    const activity = await this.repository.findActivityHostAndEnds(activityId);
+    if (!activity) {
+      throw new NotFoundException({
+        code: "ACTIVITY_NOT_FOUND",
+        message: "活动不存在",
+      });
+    }
+    if (activity.hostId !== userId) {
+      throw new ForbiddenException({
+        code: "ACTIVITY_NOT_HOST",
+        message: "只有活动发起人可以导出报名表",
+      });
+    }
+    // 活动未结束时不可导出
+    if (activity.endsAt > new Date()) {
+      throw new ConflictException({
+        code: "ACTIVITY_NOT_ENDED",
+        message: "活动结束后才能导出报名表",
+      });
+    }
+
+    // 显式 SELECT 字段，物理排除紧急联系人
+    const rows = await this.repository.listForExport(activityId);
+
+    // 生成 CSV（UTF-8 with BOM，Excel 友好）
+    const BOM = "﻿";
+    const header = "昵称,报名时间,报名状态\n";
+    const csvRows = rows
+      .map((row) => {
+        const nickname = escapeCsvField(row.user.nickname);
+        const createdAt = row.createdAt.toISOString();
+        const status = row.status.toLowerCase();
+        return `${nickname},${createdAt},${status}`;
+      })
+      .join("\n");
+    const csvContent = BOM + header + csvRows;
+    const buffer = Buffer.from(csvContent, "utf-8");
+
+    // 上传 S3
+    const key = this.storage.buildExportKey();
+    const { publicUrl } = await this.storage.uploadBuffer(
+      buffer,
+      key,
+      "text/csv; charset=utf-8",
+    );
+
+    // 有效期 15 分钟（与封面图上传 URL 同口径）
+    const expiresIn = 900;
+
+    return { url: publicUrl, expiresIn };
+  }
+}
+
+/**
+ * CSV 字段转义 —— 含逗号、引号或换行时用双引号包裹，内部双引号翻倍。
+ */
+function escapeCsvField(value: string): string {
+  if (/[,"\n\r]/.test(value)) {
+    return `"${value.replace(/"/g, '""')}"`;
+  }
+  return value;
 }
 
 /**

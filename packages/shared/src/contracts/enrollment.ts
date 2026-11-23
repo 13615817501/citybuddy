@@ -88,3 +88,21 @@ export const ActivityParticipantSchema = z.object({
   createdAt: z.string(),
 });
 export type ActivityParticipant = z.infer<typeof ActivityParticipantSchema>;
+
+/**
+ * 团长联系方式（读取结果）。
+ *
+ * ⚠️ **它是一个独立端点的返回，不是活动详情的一部分** ——
+ * `GET /activities/{id}` 对**所有登录用户**开放，
+ * 把手机号放进详情就等于发给未报名者。
+ * 只有**该活动的未取消报名者**能取到它。
+ *
+ * ⚠️ **`phone` 为 `null` 有两种含义**：团长没填，或密文解不开
+ * （密钥轮换后旧密文解不开）。两种都按「尚未提供」处理 ——
+ * 页面说明当前无法通过平台联系团长，**不编造、也不报错**。
+ */
+export const HostContactSchema = z.object({
+  /** 团长填写的手机号；未提供或无法解密时为 `null` */
+  phone: z.string().min(1).max(20).nullable().default(null),
+});
+export type HostContact = z.infer<typeof HostContactSchema>;

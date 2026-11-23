@@ -17,6 +17,14 @@ const props = defineProps<{
   divisions: AdministrativeDivisionDto[];
   /** 是否可打开（列表没加载出来时置灰） */
   disabled?: boolean;
+  /**
+   * 字段标签 —— 默认「常住区域」。
+   *
+   * ⚠️ **为什么做成参数**：发局表单（0008c-1）也要选区，但那里叫「活动区域」。
+   * 复制一份组件会让两处的样式与交互慢慢分叉 →
+   * 同一个组件、标签由调用方给。
+   */
+  label?: string;
 }>();
 
 const emit = defineEmits<{
@@ -41,7 +49,7 @@ const selectedName = computed(() => {
     @click="!disabled && emit('open')"
   >
     <view class="picker__label">
-      <text class="picker__label-text">常住区域</text>
+      <text class="picker__label-text">{{ props.label ?? "常住区域" }}</text>
       <text v-if="selectedName" class="picker__value">{{ selectedName }}</text>
       <text v-else class="picker__placeholder">{{
         disabled ? "加载中…" : "未选择"

@@ -208,9 +208,19 @@ function onOpenActivity(item: DiscoveryItem) {
   uni.navigateTo({ url: `/pages/activity-detail/index?id=${item.id}` });
 }
 
-/** 「让 AI 为你一键发起此局」—— 发局页归 `0008c`。 */
+/**
+ * 「让 AI 为你一键发起此局」→ **真的进发局页**（0008c-1 落地）。
+ *
+ * ⚠️ 之前这里弹的是「发局功能即将上线」—— 现在发局页存在了，
+ * 再弹那句就是**一个死控件**（`0008b` 的「别留看起来能点、其实没反应的控件」）。
+ *
+ * ⚠️ **不预填任何字段** —— 设计稿说「AI 可秒级为您生成专属活动」，
+ * 但契约里**没有「用这次搜索的意图生成活动」这个能力**
+ * （`POST /activities/copywriting` 只是帮写文案，不是生成整场活动）。
+ * → 跳到发局页，让用户自己填。
+ */
 function onCreateEvent() {
-  toast("发局功能即将上线");
+  uni.navigateTo({ url: "/pages/create/index" });
 }
 
 /** 底部导航里尚未上线的入口。 */
@@ -227,6 +237,11 @@ function onTabDisabled(label: string) {
 function onTabNavigate(key: string) {
   if (key === "plaza") {
     uni.redirectTo({ url: "/pages/plaza/index" });
+    return;
+  }
+  // 「发起」→ 发局页（0008c-1 落地）
+  if (key === "create") {
+    uni.navigateTo({ url: "/pages/create/index" });
   }
 }
 

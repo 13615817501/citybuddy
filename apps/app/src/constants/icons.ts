@@ -116,6 +116,17 @@ export const ICON_PATHS = {
   shieldLight: "/static/icons/shield-light.svg",
   /** 详情页「装备自备与提供清单」的图标 */
   equipmentList: "/static/icons/equipment-list.svg",
+
+  // ---- 0008c-1：C 端发局页（设计稿 C04） ----
+
+  /** 发局页「更换主题封面」 */
+  photoCamera: "/static/icons/photo-camera.svg",
+  /** 个人中心「群名单」入口（0008c-2 用） */
+  group: "/static/icons/group.svg",
+  /** 报名成功页的「团长联系方式」 */
+  phone: "/static/icons/phone.svg",
+  /** 举报入口 */
+  report: "/static/icons/report.svg",
 } as const;
 
 export type IconName = keyof typeof ICON_PATHS;

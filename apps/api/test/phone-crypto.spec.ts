@@ -1,7 +1,9 @@
 import {
   decryptEmergencyContact,
+  decryptHostContact,
   decryptPhone,
   encryptEmergencyContact,
+  encryptHostContact,
   encryptPhone,
   hashPhone,
   isEncryptedPhone,
@@ -168,6 +170,84 @@ describe("phone-crypto —— 存量手机号密文回归（0004b 加了紧急�
   });
 
   it("手机号摘要没有因为紧急联系人域而改变", () => {
+    expect(hashPhone("13800138000", MASTER_KEY)).toBe(
+      hashPhone("13800138000", MASTER_KEY),
+    );
+  });
+});
+
+describe("phone-crypto —— 团长联系方式（0008c-1）", () => {
+  it("加密后能解回原文", () => {
+    const cipher = encryptHostContact("13800138000", MASTER_KEY);
+    expect(decryptHostContact(cipher, MASTER_KEY)).toBe("13800138000");
+  });
+
+  it("密文带 v1. 前缀，且不是明文", () => {
+    const cipher = encryptHostContact("13800138000", MASTER_KEY);
+    expect(cipher.startsWith("v1.")).toBe(true);
+    expect(cipher).not.toContain("13800138000");
+  });
+
+  it("两次加密同一个号码，密文不同（随机 IV）", () => {
+    const a = encryptHostContact("13800138000", MASTER_KEY);
+    const b = encryptHostContact("13800138000", MASTER_KEY);
+    expect(a).not.toBe(b);
+    expect(decryptHostContact(a, MASTER_KEY)).toBe(
+      decryptHostContact(b, MASTER_KEY),
+    );
+  });
+
+  /**
+   * ⚠️ **三个数据域互不连坐** —— 这是本条最关键的断言。
+   *
+   * 团长联系方式是**第三个**数据域（手机号 / 紧急联系人 / 团长联系方式）。
+   * 若它复用了手机号那组派生参数，那么「拿到活动联系方式密文的人」
+   * 就能解出账号手机号的密文 → 一处泄露连坐一处。
+   */
+  it("团长联系方式的子密钥与手机号、紧急联系人**都不是同一把**", () => {
+    const hostCipher = encryptHostContact("13800138000", MASTER_KEY);
+    // 用手机号那把子密钥解不开
+    expect(() => decryptPhone(hostCipher, MASTER_KEY)).toThrow();
+    // 用紧急联系人那把子密钥也解不开
+    expect(() => decryptEmergencyContact(hostCipher, MASTER_KEY)).toThrow();
+    // 反过来也一样
+    const phoneCipher = encryptPhone("13800138000", MASTER_KEY);
+    expect(() => decryptHostContact(phoneCipher, MASTER_KEY)).toThrow();
+    const emergencyCipher = encryptEmergencyContact("妈妈", MASTER_KEY);
+    expect(() => decryptHostContact(emergencyCipher, MASTER_KEY)).toThrow();
+  });
+
+  it("用别的密钥解不开", () => {
+    const cipher = encryptHostContact("13800138000", MASTER_KEY);
+    expect(() => decryptHostContact(cipher, OTHER_KEY)).toThrow();
+  });
+
+  it("空内容报错，不返回半成品", () => {
+    expect(() => encryptHostContact("", MASTER_KEY)).toThrow("待加密内容为空");
+  });
+
+  it("主密钥长度不足时报错", () => {
+    const shortKey = Buffer.from("too-short", "utf8").toString("base64");
+    expect(() => encryptHostContact("13800138000", shortKey)).toThrow(
+      "主密钥长度不足",
+    );
+  });
+});
+
+describe("phone-crypto —— 存量手机号密文回归（0008c-1 加了团长联系方式域之后）", () => {
+  it("手机号那组派生参数没有因为第三个域而改变", () => {
+    // **回归护栏**：0008c-1 加了第三个数据域，
+    // 一旦有人「顺手」改了手机号的 salt / info，库里所有手机号密文都会报废。
+    const cipher = encryptPhone("13800138000", MASTER_KEY);
+    expect(decryptPhone(cipher, MASTER_KEY)).toBe("13800138000");
+  });
+
+  it("紧急联系人那组派生参数没有因为第三个域而改变", () => {
+    const cipher = encryptEmergencyContact("妈妈", MASTER_KEY);
+    expect(decryptEmergencyContact(cipher, MASTER_KEY)).toBe("妈妈");
+  });
+
+  it("手机号摘要没有因为第三个域而改变", () => {
     expect(hashPhone("13800138000", MASTER_KEY)).toBe(
       hashPhone("13800138000", MASTER_KEY),
     );

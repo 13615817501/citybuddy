@@ -36,34 +36,37 @@
 
 见 `packages/shared/src/contracts/common.ts` 的 `ErrorCode`。前端**按 code 分支**，不按 HTTP 状态猜。
 
-| 码                            | HTTP | 含义                                                   |
-| ----------------------------- | ---- | ------------------------------------------------------ |
-| `UNAUTHORIZED`                | 401  | 未登录或令牌失效                                       |
-| `ROLE_REQUIRED`               | 403  | 角色不匹配 / 无权访问该资源                            |
-| `VALIDATION_ERROR`            | 422  | 参数校验失败                                           |
-| `STORAGE_SERVICE_UNAVAILABLE` | 503  | 对象存储不可用（封面图直传）                           |
-| `WECHAT_AUTH_FAILED`          | 401  | 微信授权凭证无效 / 已过期 / 已用过                     |
-| `WECHAT_SERVICE_UNAVAILABLE`  | 503  | 微信授权服务不可用（上游错误或超时）                   |
-| `PHONE_IN_USE`                | 422  | 手机号已归属其他账号                                   |
-| `PREFERENCE_TAG_INVALID`      | 422  | 偏好标签不在约定集合内（拒绝，不静默丢弃）             |
-| `EMERGENCY_CONTACT_NOT_FOUND` | 404  | 本人尚未填写紧急联系人                                 |
-| `ACTIVITY_NOT_FOUND`          | 404  | 活动不存在或已下架                                     |
-| `ACTIVITY_FULL`               | 409  | 名额已满                                               |
-| `ACTIVITY_CANCELLED`          | 409  | 活动已取消                                             |
-| `ACTIVITY_OFFLINE`            | 409  | 活动已被强制下架                                       |
-| `ACTIVITY_ALREADY_STARTED`    | 422  | 开始时间必须晚于当前时间 / 活动已开始，取消被拒        |
-| `ACTIVITY_NOT_HOST`           | 403  | 不是该活动的发起人（资源归属，非角色不匹配）           |
-| `ENROLLMENT_DUPLICATED`       | 409  | 重复报名                                               |
-| `ENROLLMENT_NOT_FOUND`        | 404  | 报名记录不存在                                         |
-| `ENROLLMENT_CLOSED`           | 422  | 报名已截止（活动已开始）                               |
-| `AGREEMENT_REQUIRED`          | 422  | 未勾选《线下活动安全免责协议》                         |
-| `EMERGENCY_CONTACT_REQUIRED`  | 422  | 缺紧急联系人姓名或电话（`details.missing` 指明缺哪项） |
-| `MODERATION_REJECTED`         | 422  | 内容未通过合规检测                                     |
-| `ACTIVITY_NOT_ENDED`          | 422  | 活动尚未结束，不能评价                                 |
-| `REVIEW_TARGET_NOT_ENROLLED`  | 422  | 评价目标未报名（含**已取消报名**的人）                 |
-| `REVIEW_NOT_FOUND`            | 404  | 评价记录不存在                                         |
-| `USER_BANNED`                 | 403  | 账号被封禁                                             |
-| `AI_UNAVAILABLE`              | 503  | AI 服务不可用（通常已降级，不会直接返回）              |
+| 码                            | HTTP | 含义                                                         |
+| ----------------------------- | ---- | ------------------------------------------------------------ |
+| `UNAUTHORIZED`                | 401  | 未登录或令牌失效                                             |
+| `ROLE_REQUIRED`               | 403  | 角色不匹配 / 无权访问该资源                                  |
+| `VALIDATION_ERROR`            | 422  | 参数校验失败                                                 |
+| `STORAGE_SERVICE_UNAVAILABLE` | 503  | 对象存储不可用（封面图直传）                                 |
+| `WECHAT_AUTH_FAILED`          | 401  | 微信授权凭证无效 / 已过期 / 已用过                           |
+| `WECHAT_SERVICE_UNAVAILABLE`  | 503  | 微信授权服务不可用（上游错误或超时）                         |
+| `PHONE_IN_USE`                | 422  | 手机号已归属其他账号                                         |
+| `PREFERENCE_TAG_INVALID`      | 422  | 偏好标签不在约定集合内（拒绝，不静默丢弃）                   |
+| `EMERGENCY_CONTACT_NOT_FOUND` | 404  | 本人尚未填写紧急联系人                                       |
+| `ACTIVITY_NOT_FOUND`          | 404  | 活动不存在或已下架                                           |
+| `ACTIVITY_FULL`               | 409  | 名额已满                                                     |
+| `ACTIVITY_CANCELLED`          | 409  | 活动已取消                                                   |
+| `ACTIVITY_OFFLINE`            | 409  | 活动已被强制下架                                             |
+| `ACTIVITY_ALREADY_STARTED`    | 422  | 开始时间必须晚于当前时间 / 活动已开始，取消被拒              |
+| `ACTIVITY_NOT_HOST`           | 403  | 不是该活动的发起人（资源归属，非角色不匹配）                 |
+| `ACTIVITY_NOT_ENROLLED`       | 403  | **未报名**该活动（查看团长联系方式等「仅报名者可见」的资源） |
+| `ENROLLMENT_DUPLICATED`       | 409  | 重复报名                                                     |
+| `ENROLLMENT_NOT_FOUND`        | 404  | 报名记录不存在                                               |
+| `ENROLLMENT_CLOSED`           | 422  | 报名已截止（活动已开始）                                     |
+| `AGREEMENT_REQUIRED`          | 422  | 未勾选《线下活动安全免责协议》                               |
+| `EMERGENCY_CONTACT_REQUIRED`  | 422  | 缺紧急联系人姓名或电话（`details.missing` 指明缺哪项）       |
+| `MODERATION_REJECTED`         | 422  | 内容未通过合规检测                                           |
+| `ACTIVITY_NOT_ENDED`          | 422  | 活动尚未结束，不能评价                                       |
+| `REVIEW_TARGET_NOT_ENROLLED`  | 422  | 评价目标未报名（含**已取消报名**的人）                       |
+| `REVIEW_NOT_FOUND`            | 404  | 评价记录不存在                                               |
+| `USER_BANNED`                 | 403  | 账号被封禁                                                   |
+| `USER_NOT_FOUND`              | 404  | 用户不存在                                                   |
+| `REPORT_NOT_FOUND`            | 404  | 举报记录不存在（运营侧处理时）                               |
+| `AI_UNAVAILABLE`              | 503  | AI 服务不可用（通常已降级，不会直接返回）                    |
 
 > **参数校验失败统一 422 / `VALIDATION_ERROR`**（Nest 默认是 400 / `BAD_REQUEST`，
 > 与这张表对不上）。前端按 `error.code` 分支，不按 HTTP 状态猜。
@@ -80,9 +83,10 @@
 | GET  | `/api/v1/geo/districts`                    | 可选的行政区划列表（选常住区用）—— **区划字典只有后端这一份**                                    | 否   |
 | GET  | `/api/v1/activities`                       | 活动广场列表（**C 端找局页的「转为筛选」也用它** —— 不调 AI 的条件筛选）                         | 是   |
 | GET  | `/api/v1/activities/{id}`                  | 活动详情（含团长的评价均分 / 条数与有效信用分）                                                  | 是   |
-| POST | `/api/v1/activities`                       | 发起活动（封面图传 `coverKey`，不传 `coverUrl`）                                                 | 是   |
+| POST | `/api/v1/activities`                       | 发起活动（封面图传 `coverKey`，不传 `coverUrl`；团长联系方式选填）                               | 是   |
 | POST | `/api/v1/activities/copywriting`           | AI 帮写文案（失败时返回用户原本的输入）                                                          | 是   |
 | POST | `/api/v1/activities/cover-upload-url`      | 取封面图预签名上传地址（文件直传对象存储，不经后端）                                             | 是   |
+| GET  | `/api/v1/activities/{id}/host-contact`     | 该活动的团长联系方式（**仅该活动的未取消报名者可见**）                                           | 是   |
 | POST | `/api/v1/activities/{id}/cancel`           | 取消活动（仅发起人；活动开始后不可取消）                                                         | 是   |
 | POST | `/api/v1/discovery`                        | AI 找局（自然语言）                                                                              | 是   |
 | POST | `/api/v1/enrollments/activities/{id}`      | 报名                                                                                             | 是   |
@@ -97,6 +101,7 @@
 | GET  | `/api/v1/users/{id}`                       | 他人档案（**只有公开字段**：昵称 / 头像 / 信用分 / 评价汇总）                                    | 是   |
 | GET  | `/api/v1/emergency-contacts/me`            | 我的紧急联系人（**仅本人可见**，返回明文）                                                       | 是   |
 | PUT  | `/api/v1/emergency-contacts/me`            | 设置 / 更新我的紧急联系人（加密存储，仅本人可写）                                                | 是   |
+| POST | `/api/v1/reports`                          | 提交举报（被举报对象可以是**活动**或**用户**；原因必填）                                         | 是   |
 
 ### B 端（operator / admin）
 
@@ -273,11 +278,11 @@ C 端的「AI 智能寻局」页（设计稿 C03）只用到**两个已有端点
 
 紧急联系人**只对本人与平台可见**（PRD 硬约束）。落到实现上是三件事：
 
-| 层             | 做法                                                                                              |
-| -------------- | ------------------------------------------------------------------------------------------------- |
-| **存储**       | 姓名与电话都是**密文**（`v1.` 前缀）；紧急联系人用自己的 HKDF 子密钥                              |
-| **明文出口**   | 只有两个：`GET /emergency-contacts/me`（本人）、`GET /admin/users/{id}/emergency-contact`（平台） |
-| **报名记录里** | 电话**恒为掩码** `******`；姓名**只在本人视角**返回，其它视角为 `null`                            |
+| 层             | 做法                                                                                                                                                                                                                                                     |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **存储**       | 姓名与电话都是**密文**（`v1.` 前缀）；紧急联系人用自己的 HKDF 子密钥                                                                                                                                                                                     |
+| **明文出口**   | 紧急联系人的只有两个：`GET /emergency-contacts/me`（本人）、`GET /admin/users/{id}/emergency-contact`（平台）。**团长联系方式是另一个独立的数据域**（自己的子密钥），它的明文出口只有一个：`GET /activities/{id}/host-contact`（见「团长联系方式」一节） |
+| **报名记录里** | 电话**恒为掩码** `******`；姓名**只在本人视角**返回，其它视角为 `null`                                                                                                                                                                                   |
 
 > **报名名单拿不到紧急联系人**：报名记录的映射函数默认不带姓名
 > （安全默认值），所以「按活动列报名人」的接口**不改代码**也看不到它。
@@ -366,6 +371,64 @@ C 端的「AI 智能寻局」页（设计稿 C03）只用到**两个已有端点
 
 > 换部署地址（域名 / CDN）时**只改 `S3_PUBLIC_BASE_URL`** ——
 > 库里存的是对象 key，封面图地址是读取时现算的，不用回填数据。
+
+### ⚠️ 封面图 key 的**归属校验**（0008c-1）
+
+发局时带回的 `coverKey` 必须**是本次登录用户自己签发过的**：
+
+| 层           | 做法                                                            |
+| ------------ | --------------------------------------------------------------- |
+| **签发时**   | `cover-upload-url` 把 `(coverKey, userId)` 记进 `cover_uploads` |
+| **发局时**   | 查这个 key 在不在、属不属于当前用户；**查无此 key 也不通过**    |
+| **不通过时** | 422 `VALIDATION_ERROR`「封面图对象标识不合法」，活动不落库      |
+
+> ⚠️ **key 的格式里带不出归属**（`activities/{yyyy}/{mm}/{uuid}.{ext}`，uuid 是随机的）
+> → 必须另存一份映射。**没有**把用户 id 编进 key —— 那会改 key 格式
+> （已有活动的 `cover_key` 全废、对象存储里的旧对象成孤儿），
+> 而且 key 会出现在公开的 `coverUrl` 里。
+
+## 团长联系方式（0008c-1）
+
+团长在发局时**自填一个手机号**（选填）作为该活动的联系方式。它会被展示给
+**该活动的报名者** —— 供双方线下自行联系。
+
+| 层                 | 做法                                                                                        |
+| ------------------ | ------------------------------------------------------------------------------------------- |
+| **存储**           | `activities.host_contact_phone` 存**密文**（`v1.` 前缀）；**可空**                          |
+| **密钥**           | **独立的 HKDF 派生域**（`citybuddy.host-contact.v1`）——与账号手机号、紧急联系人各一把子密钥 |
+| **明文出口**       | **只有一个**：`GET /activities/{id}/host-contact`                                           |
+| **不在活动详情里** | 详情接口对**所有登录用户**开放 —— 放进去就等于发给未报名者                                  |
+| **可见性**         | **仅该活动的未取消报名者**；未报名 → 403 `ACTIVITY_NOT_ENROLLED`                            |
+| **解密失败**       | 降级成 `phone: null` + 记 error 日志，**不是 500**（密钥轮换是运维事件）                    |
+
+> ⚠️ **团长手机号不进合规规则层** —— 规则层里有手机号形态的检测规则
+> （`matchSensitiveWords` 命中 `1[3-9]\d{9}`），它若也过那一层，
+> **每个合法号码都会被当成「引流内容」拒掉**。
+> 它有自己的字段与自己的格式校验（`PhoneSchema`）。
+
+> ⚠️ **发局时的经纬度可省略** —— 本期地理粒度只到行政区划（PRD §4.1），
+> 且**没有任何查询读这两列** → 强制必填等于逼前端编数据。
+
+## 举报（0008c-1）
+
+`POST /api/v1/reports` —— 用户提交举报（**运营侧的处理**在 `admin` 模块，
+那边已有 `GET /admin/reports` 与 `POST /admin/reports/:id/resolve`）。
+
+| 项         | 说明                                                           |
+| ---------- | -------------------------------------------------------------- |
+| **对象**   | `targetType` = `activity`（举报活动）或 `user`（**举报团长**） |
+| **原因**   | 必填，1–500 字                                                 |
+| **受理**   | 以待处理状态写入，运营后台可见                                 |
+| **不存在** | 404（活动 → `ACTIVITY_NOT_FOUND`，用户 → `USER_NOT_FOUND`）    |
+
+> ⚠️ **举报人身份不外泄**：C 端**只有提交，没有查询** —— 举报列表在 `admin` 侧，
+> 受类级 `@Roles("operator", "admin")` 守卫保护。
+
+> ⚠️ **`target_id` 本身不带外键** —— 被举报对象可能是活动**也可能是用户**，
+> 一个列挂不了两个外键。真正的外键在 `target_activity_id` 与 `target_user_id` 两列上。
+> （⚠️ 此前 `target_id` 挂着指向 `activities` 的**伪外键**，
+> 那会让 `target_type='USER'` 的举报**必然违反外键** —— 而「联系方式被滥用 →
+> 举报团长 → 可封禁」正需要举报**用户**。0008c-1 已拆开。）
 
 ## 内容合规与 AI 帮写（0005b）
 
