@@ -6,7 +6,9 @@ import {
 import { ConfigService } from "@nestjs/config";
 import {
   decryptEmergencyContact,
+  decryptHostContact,
   encryptEmergencyContact,
+  encryptHostContact,
 } from "./phone-crypto";
 
 /**
@@ -38,6 +40,22 @@ export class SecretCryptoService {
   /** 解密紧急联系人（姓名或电话）。 */
   decryptEmergencyContact(cipher: string): string {
     return decryptEmergencyContact(cipher, this.key());
+  }
+
+  /** 加密团长联系方式（手机号）—— 独立数据域，与手机号、紧急联系人各一把子密钥。 */
+  encryptHostContact(plain: string): string {
+    return encryptHostContact(plain, this.key());
+  }
+
+  /**
+   * 解密团长联系方式。
+   *
+   * ⚠️ **调用方必须自己 catch** —— 密钥轮换后旧密文解不开。
+   * 那是**运维事件**（要告警、要轮换密钥），不是用户事件 →
+   * 上层应当降级成「尚未提供联系方式」，**不是**让接口 500。
+   */
+  decryptHostContact(cipher: string): string {
+    return decryptHostContact(cipher, this.key());
   }
 
   /**

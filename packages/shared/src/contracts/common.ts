@@ -1,5 +1,25 @@
 import { z } from "zod";
 
+/**
+ * 中国大陆手机号（严格版）。
+ *
+ * ⚠️ **这是「手机号」判定标准的唯一事实源** —— 登录手机号、团长联系方式都用它。
+ * 同一件事的判定标准必须只有一处，否则会出现「前端校验过了、后端校验不过」
+ * 这种以最难查的形式出现的不一致（`0006b` 的「手机号那组的 salt 与 info 一个字都不能改」
+ * 是同一类教训）。
+ *
+ * ⚠️ **它与「紧急联系人电话」不是一回事** —— 那两个字段是**故意宽松**的
+ * （`min(6).max(20)`，允许座机与境外号码），**不要**改成这一份。
+ * 那是一个不同的产品决定。
+ *
+ * ⚠️ **它与合规规则层的「手机号形态」检测也不是一回事** ——
+ * 后者要能命中「加我微信 abc123」这类**夹带**形态，所以刻意宽松。
+ */
+export const PhoneSchema = z
+  .string()
+  .regex(/^1[3-9]\d{9}$/, "手机号格式不正确");
+export type Phone = z.infer<typeof PhoneSchema>;
+
 /** 统一分页请求参数。 */
 export const PaginationQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -34,6 +54,8 @@ export const ErrorCode = {
   ACTIVITY_ALREADY_STARTED: "ACTIVITY_ALREADY_STARTED",
   /// 不是该活动的发起人（资源归属问题，与「角色不匹配」是两回事）—— 403
   ACTIVITY_NOT_HOST: "ACTIVITY_NOT_HOST",
+  /// **未报名**该活动（查看团长联系方式等「仅报名者可见」的资源）—— 403
+  ACTIVITY_NOT_ENROLLED: "ACTIVITY_NOT_ENROLLED",
   /// 活动尚未结束，不能评价 —— 422
   ACTIVITY_NOT_ENDED: "ACTIVITY_NOT_ENDED",
   ENROLLMENT_NOT_FOUND: "ENROLLMENT_NOT_FOUND",

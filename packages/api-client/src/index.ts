@@ -16,11 +16,26 @@
 export const paths = {
   activities: "/activities",
   activityById: (id: string) => `/activities/${id}`,
+  /**
+   * 该活动的团长联系方式 —— **只有该活动的未取消报名者能取到**。
+   *
+   * ⚠️ **它是一个独立端点，不在活动详情里** ——
+   * `GET /activities/{id}` 对**所有登录用户**开放，
+   * 把手机号放进详情就等于发给未报名者（违反 `enrollment` 的可见性约束）。
+   */
+  hostContact: (id: string) => `/activities/${id}/host-contact`,
   discovery: "/discovery",
   enrollments: "/enrollments",
   enrollmentByActivity: (activityId: string) =>
     `/enrollments/activities/${activityId}`,
   myEnrollments: "/enrollments/mine",
+  /**
+   * 提交举报 —— 被举报对象可以是活动或用户。
+   *
+   * ⚠️ 举报「团长滥用联系方式」时 `targetType` 是 `user`，
+   * 那正是「联系方式被滥用 → 举报受理 → 可封禁」这条链路需要的。
+   */
+  reports: "/reports",
   health: "/health",
   /** 行政区划列表（公开接口）—— 选常住区用 */
   geoDistricts: "/geo/districts",

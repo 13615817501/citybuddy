@@ -126,7 +126,12 @@ model User {
 
   hostedActivities Activity[]   @relation("ActivityHost")
   enrollments      Enrollment[]
+  /// 本人提交的举报
   reports          Report[]     @relation("ReportAuthor")
+  /// 本人被举报的记录（举报团长滥用联系方式时落在这一侧）
+  reportsAgainst   Report[]     @relation("ReportTargetUser")
+  /// 本人上传的封面图 —— 用来校验发局时的封面图 key 归属
+  coverUploads     CoverUpload[]
   matchLogs        MatchLog[]
   /// 账号级的紧急联系人（一人一条）—— 0004b
   emergencyContact UserEmergencyContact? @relation("UserEmergencyContact")
@@ -180,8 +185,19 @@ model Activity {
   /// ⚠️ 不是「暗号」：暗号由平台随机分配、只有本人可见，团长手里一份都没有，
   /// 从来没能起过「线下相认」的作用；集合特征由团长自己写，双方持有同一句。
   meetingFeature String? @map("meeting_feature") @db.VarChar(200)
-  latitude Decimal    @db.Decimal(10, 7)
-  longitude Decimal   @db.Decimal(10, 7)
+  /// 团长自填的手机号 —— 该活动的联系方式（**密文**）。
+  /// 例：「13800138000」。
+  /// **可空**：团长可以不留（那就不展示联系方式，页面说明无法联系团长）。
+  /// ⚠️ **密文**：它会被展示给该活动的报名者 → 是 PII → 加密落库。
+  /// ⚠️ **用独立的密钥派生域**（与 `users.phone`、紧急联系人各一把子密钥）——
+  /// 复用会让一处泄露连坐另一处。
+  hostContactPhone String? @map("host_contact_phone") @db.VarChar(200)
+  /// 经纬度。
+  /// **可空**：本期地理粒度只到行政区划（PRD §4.1），C 端发局页只收「选区 + 详细地址」。
+  /// ⚠️ 当前**没有任何查询读这两列**（检索走 BM25 + 区划/地址文本匹配），
+  /// 所以它们现在是「有就存、没有就空」，不是必填。
+  latitude Decimal?   @db.Decimal(10, 7)
+  longitude Decimal?  @db.Decimal(10, 7)
   scheduledAt DateTime @map("scheduled_at")
   durationMinutes Int  @default(120) @map("duration_minutes")
   /// 活动结束时刻（= scheduled_at + duration_minutes）。
@@ -209,6 +225,7 @@ model Activity {
   host User @relation("ActivityHost", fields: [hostId], references: [id], onDelete: Cascade)
 
   enrollments Enrollment[]
+  /// 被举报这个活动的记录
   reports      Report[]      @relation("ReportActivity")
   reviews      Review[]
 
@@ -364,14 +381,30 @@ model Report {
   id         String           @id @default(uuid()) @db.Uuid
   reporterId String           @map("reporter_id") @db.Uuid
   targetType ReportTargetType @map("target_type")
+  /// 被举报对象的 id。
+  ///
+  /// ⚠️ **它自己不带外键** —— 被举报对象可能是活动**也可能是用户**
+  /// （举报团长滥用联系方式时就是用户），一个列挂不了两个外键。
+  /// ⚠️ **不要把它改回「指向 activities 的外键」**：
+  /// 那个伪外键会让 `target_type='USER'` 的举报**必然违反外键**
+  /// （实测插一行就报 `violates foreign key constraint "reports_target_id_fkey"`），
+  /// 而「联系方式被滥用 → 举报受理 → 可封禁」正需要举报**用户**。
+  /// 关联由下面两列各带各的外键表达。
   targetId   String           @map("target_id") @db.Uuid
+  /// 被举报的活动（`target_type = ACTIVITY` 时有值）
+  targetActivityId String?     @map("target_activity_id") @db.Uuid
+  /// 被举报的用户（`target_type = USER` 时有值）
+  targetUserId     String?     @map("target_user_id") @db.Uuid
   reason     String           @db.VarChar(500)
   status     ReportStatus     @default(PENDING)
   /// 处理备注
   resolution String?          @db.VarChar(500)
 
   reporter User      @relation("ReportAuthor", fields: [reporterId], references: [id], onDelete: Cascade)
-  activity Activity? @relation("ReportActivity", fields: [targetId], references: [id], onDelete: Cascade)
+  /// 被举报的活动 —— 级联删除：活动没了，挂在它身上的举报也没意义
+  targetActivity Activity? @relation("ReportActivity", fields: [targetActivityId], references: [id], onDelete: Cascade)
+  /// 被举报的用户 —— 级联删除：人没了，举报他的记录同样没意义
+  targetUser     User?    @relation("ReportTargetUser", fields: [targetUserId], references: [id], onDelete: Cascade)
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -379,6 +412,25 @@ model Report {
   @@index([status])
   @@index([targetType, targetId])
   @@map("reports")
+}
+
+/// 封面图上传记录 —— 用来校验「这个对象 key 是不是本次用户自己上传的」。
+///
+/// ⚠️ **为什么需要这张表**：封面图的 key 是服务端生成的
+/// （`activities/{yyyy}/{mm}/{uuid}.{ext}`），**格式里带不出归属** ——
+/// uuid 是随机的，看不出是谁传的。要判断归属，必须另存一份映射。
+model CoverUpload {
+  id        String   @id @default(uuid()) @db.Uuid
+  /// 对象存储里的 key —— 唯一（一个 key 只对应一次签发）
+  coverKey  String   @unique @map("cover_key") @db.VarChar(300)
+  /// 上传这个 key 的用户
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("cover_uploads")
 }
 
 model SensitiveWord {

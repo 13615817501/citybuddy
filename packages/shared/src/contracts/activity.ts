@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PhoneSchema } from "./common";
 
 /** 活动（局）类别。 */
 export const ActivityCategory = [
@@ -86,8 +87,8 @@ export const ActivitySchema = z.object({
    * —— 双方持有同一句，才能真的互相核对。
    */
   meetingFeature: z.string().max(200).nullable().default(null),
-  latitude: z.number().min(-90).max(90),
-  longitude: z.number().min(-180).max(180),
+  latitude: z.number().min(-90).max(90).nullable().default(null),
+  longitude: z.number().min(-180).max(180).nullable().default(null),
   /** 开始时间 ISO8601 */
   scheduledAt: z.string(),
   durationMinutes: z.number().int().min(15).max(1440).default(120),
@@ -240,8 +241,27 @@ export const CreateActivitySchema = z.object({
   equipmentNotes: z.string().max(200).nullable().default(null),
   /** 集合特征（可省略）—— 团长自填的线下相认依据 */
   meetingFeature: z.string().max(200).nullable().default(null),
-  latitude: z.number().min(-90).max(90),
-  longitude: z.number().min(-180).max(180),
+  /**
+   * 团长自填的手机号（可省略）—— 该活动的联系方式。
+   *
+   * ⚠️ **它不进合规规则层**：规则层里有手机号形态的检测规则，
+   * 团长手机号若也过那一层，**每个合法号码都会被当成引流拒掉**。
+   * 它有自己的字段与自己的格式校验（`PhoneSchema`）。
+   *
+   * ⚠️ **只有该活动的报名者能看到它** —— 读取走独立端点
+   * （`GET /activities/{id}/host-contact`），**不能**放进 `ActivitySchema`
+   * （详情接口对所有登录用户开放）。
+   */
+  hostContactPhone: PhoneSchema.nullable().default(null),
+  /**
+   * 经纬度。
+   *
+   * ⚠️ **本期可省略**：PRD §4.1 定本期地理粒度只到**行政区划**、
+   * 不提供公里级距离；而当前**没有任何查询读这两个坐标**
+   * （检索走 BM25 + 区划/地址文本匹配）→ 强制前端必填等于逼它编数据。
+   */
+  latitude: z.number().min(-90).max(90).optional(),
+  longitude: z.number().min(-180).max(180).optional(),
   scheduledAt: z.string(),
   durationMinutes: z.number().int().min(15).max(1440).default(120),
   capacity: z.number().int().min(2).max(500),
