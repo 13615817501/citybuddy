@@ -233,15 +233,19 @@ function onTabDisabled(label: string) {
  *
  * ⚠️ **广场与找局是平级的主页面** —— 用 `redirectTo` 把当前页换掉，
  * 页面栈保持扁平（反复切换不会把栈堆到小程序 10 层的上限）。
+ * ⚠️ **「发起」与「我的」是子页面** —— 用 `navigateTo` 压栈，用户可返回。
  */
 function onTabNavigate(key: string) {
   if (key === "plaza") {
     uni.redirectTo({ url: "/pages/plaza/index" });
     return;
   }
-  // 「发起」→ 发局页（0008c-1 落地）
   if (key === "create") {
     uni.navigateTo({ url: "/pages/create/index" });
+    return;
+  }
+  if (key === "profile") {
+    uni.navigateTo({ url: "/pages/profile/index" });
   }
 }
 
