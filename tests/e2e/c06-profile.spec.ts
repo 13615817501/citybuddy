@@ -18,7 +18,11 @@ test.describe("C06 个人中心", () => {
   }) => {
     await ciLogin(page);
     // 跳转到个人中心
-    await page.goto("/pages/profile/index");
+    // ⚠️ **必须带 `#`** —— H5 是 hash 路由（`manifest.json` 的 `router.mode = "hash"`）。
+    // 写成 `/pages/profile/index` 的话，浏览器请求的是 dev server 的那个路径，
+    // 应用启动时 hash 为空 → 路由回落到首页（`pages/index/index`），
+    // 页面永远停在广场，`getByText("个人中心")` 找不到。
+    await page.goto("/#/pages/profile/index");
     await page.waitForLoadState("load");
     // 页面至少渲染出「个人中心」标题
     await expect(page.getByText("个人中心")).toBeVisible();
@@ -212,9 +216,14 @@ test.describe("导出报名表", () => {
         accessToken: string;
       };
 
-      // 创建一个已结束的活动（用过去的时间）
-      const pastDate = new Date();
-      pastDate.setHours(pastDate.getHours() - 2);
+      // 创建一个活动（**开始时间必须在将来**）
+      // ⚠️ 之前这里用「过去的时间」想造一个已结束的活动 → API 直接 422
+      //    `ACTIVITY_ALREADY_STARTED`（`activity.service.ts` 拒绝创建已开始的活动）。
+      //    但**这条用例根本不需要已结束** —— 导出接口的校验顺序是
+      //    「先查是否发起人（403 ACTIVITY_NOT_HOST）→ 再查是否已结束（409 ACTIVITY_NOT_ENDED）」，
+      //    非发起人**先撞上 403** → 用将来的时间就够。
+      const future = new Date();
+      future.setHours(future.getHours() + 24);
       const createRes = await apiContext.post(`${API_URL}/activities`, {
         headers: {
           Authorization: `Bearer ${tokenA}`,
@@ -224,7 +233,7 @@ test.describe("导出报名表", () => {
           title: "e2e 导出测试活动",
           category: "sports",
           city: "上海",
-          scheduledAt: pastDate.toISOString(),
+          scheduledAt: future.toISOString(),
           durationMinutes: 30,
           capacity: 10,
         },
