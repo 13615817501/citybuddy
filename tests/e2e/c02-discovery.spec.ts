@@ -263,10 +263,13 @@ test("找局页：尚未上线的能力点了有明确提示，不静默无反�
   await gotoDiscovery(page);
   await mockDiscovery(page);
 
-  // 底部导航里**尚未上线**的入口（「发起」「我的」）
-  // ⚠️ 用**底栏项**定位，别用 `getByText("发起")` ——
-  // 页面上还有「让 AI 为你一键发起此局」，文字里也含「发起」。
-  await page.locator(".tabbar__item", { hasText: "发起" }).first().click();
+  // 底部导航里**尚未上线**的入口。
+  // ⚠️ **现在只有「我的」**（个人中心归 `0008c-2`）——
+  // 「发起」在 `0008c-1` 落地后**已经能用了**（发局页真做出来了），
+  // 它不再是「尚未上线」的那一个（它的 e2e 在 `c04-create.spec.ts`）。
+  // ⚠️ 用**底栏项**定位，别用 `getByText("我的")` ——
+  // 页面上还有别的含「我的」文案。
+  await page.locator(".tabbar__item", { hasText: "我的" }).first().click();
   await expect(page.getByText(/即将上线/).first()).toBeVisible();
 
   // ⚠️ 卡片上的「申请加入」**现在跳活动详情页**（`0008b` 起）——

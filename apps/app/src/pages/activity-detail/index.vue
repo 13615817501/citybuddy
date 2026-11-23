@@ -23,6 +23,7 @@ import type {
 import { activityApi } from "@/api/activity";
 import { enrollmentApi } from "@/api/enrollment";
 import { emergencyContactApi } from "@/api/emergency-contact";
+import { reportApi } from "@/api/report";
 import { ApiError, isUnauthorized } from "@/api/client";
 import { useUserStore } from "@/stores/user";
 import { iconUrl } from "@/constants/icons";
@@ -79,6 +80,23 @@ const enrollBlocked = ref(false);
 /** 报名成功的结果。 */
 const enrolled = ref<EnrollmentDto | null>(null);
 const showSuccess = ref(false);
+
+/**
+ * 团长的联系方式 —— **只有已报名者能取到**。
+ *
+ * ⚠️ **它不在活动详情里** —— 详情对所有登录用户开放，
+ * 手机号放进去就等于发给未报名者。所以单独取，取不到就是「没有」。
+ *
+ * ⚠️ **`phone` 为 `null` 有两种含义**：团长没填，或密文解不开。
+ * 两种都按「尚未提供」处理 —— 页面说明当前无法通过平台联系团长，**不编造**。
+ */
+const hostContactPhone = ref<string | null>(null);
+/** 「取过了吗」—— 用来区分「还没取」与「取到了但是没有」。 */
+const hostContactLoaded = ref(false);
+/** 举报理由（举报团长时填）。 */
+const reportReason = ref("");
+const reporting = ref(false);
+const reportDone = ref(false);
 
 /* ---------------- 展示层 ---------------- */
 
@@ -263,6 +281,11 @@ function resetState() {
   enrollBlocked.value = false;
   enrolled.value = null;
   showSuccess.value = false;
+  hostContactPhone.value = null;
+  hostContactLoaded.value = false;
+  reportReason.value = "";
+  reporting.value = false;
+  reportDone.value = false;
   pageState.value = "loading";
   errorText.value = "";
 }
@@ -437,6 +460,9 @@ async function onEnroll() {
     showSuccess.value = true;
     // 刷新名额与名单
     await Promise.all([loadActivity(), loadParticipants()]);
+    // ⚠️ **报名成功后立刻取团长联系方式** ——
+    // 报名关系刚建立，此刻才取得到（未报名时是 403）。
+    await loadHostContact();
   } catch (error) {
     handleEnrollError(error);
   } finally {
@@ -487,6 +513,70 @@ function onCopyMeetingFeature() {
 /** 关掉报名成功弹层。 */
 function onCloseSuccess() {
   showSuccess.value = false;
+}
+
+/**
+ * 取团长的联系方式 —— **只有已报名者取得到**。
+ *
+ * ⚠️ **403 不是错误** —— 未报名的人看不到团长联系方式，
+ * 那是**正常状态**（不是「取失败了」）。
+ * ⚠️ **不编造** —— 取不到就保持 `null`，页面显示「当前无法通过平台联系团长」。
+ */
+async function loadHostContact() {
+  if (!activityId.value) return;
+  try {
+    const result = await activityApi.hostContact(activityId.value);
+    hostContactPhone.value = result.phone;
+  } catch (error: unknown) {
+    // 403 = 没报名 → 没有联系方式；其它错误同样按「没有」处理，
+    // 但**不弹错误**（这是页面的一个区块，不是页面的主操作）。
+    if (!isUnauthorized(error) && error instanceof ApiError) {
+      // 403 ACTIVITY_NOT_ENROLLED 是预期状态，其他码才值得记一下
+      if (error.code !== "ACTIVITY_NOT_ENROLLED") {
+        errorText.value = "";
+      }
+    }
+    hostContactPhone.value = null;
+  } finally {
+    hostContactLoaded.value = true;
+  }
+}
+
+/**
+ * 举报团长（联系方式被滥用）。
+ *
+ * ⚠️ **举报对象是团长这个用户**（不是活动）——
+ * `enrollment` 规格要求「联系方式被滥用 → 举报受理 → 可封禁」，
+ * 被封禁的是**那个人**。
+ */
+async function onReport() {
+  const reason = reportReason.value.trim();
+  if (!reason) {
+    toast("请填写举报原因");
+    return;
+  }
+  if (!activity.value) return;
+  reporting.value = true;
+  try {
+    await reportApi.submit({
+      targetType: "user",
+      targetId: activity.value.hostId,
+      reason,
+    });
+    reportDone.value = true;
+    reportReason.value = "";
+    toast("举报已提交，我们会尽快处理");
+  } catch (error: unknown) {
+    if (isUnauthorized(error)) {
+      store.clear();
+      toast("登录已过期，请重新登录");
+      setTimeout(() => uni.redirectTo({ url: "/pages/auth/index" }), 800);
+      return;
+    }
+    toast(error instanceof Error ? error.message : "举报提交失败，请稍后重试");
+  } finally {
+    reporting.value = false;
+  }
 }
 
 function toast(title: string) {
@@ -1104,10 +1194,60 @@ function toast(title: string) {
             </view>
           </view>
 
-          <view class="notice notice--pending">
+          <!--
+            团长联系方式 —— **只有已报名者能取到**（独立端点，不在活动详情里）。
+            ⚠️ **取不到就说「联系不上」**，不编造、也不显示微信号二维码
+            （PRD §6 的硬约束）。
+          -->
+          <view v-if="hostContactPhone" class="contact">
+            <view class="contact__head">
+              <image
+                class="ic contact__icon"
+                :src="iconUrl('phone')"
+                mode="aspectFit"
+              />
+              <text class="contact__label">团长联系方式</text>
+            </view>
+            <text class="contact__phone">{{ hostContactPhone }}</text>
+            <text class="contact__hint">请通过电话与团长联系线下集合</text>
+          </view>
+
+          <view v-else-if="hostContactLoaded" class="notice notice--pending">
             <text class="notice__text"
               >当前无法通过平台联系团长，请按下方集合指引线下集合。</text
             >
+          </view>
+
+          <!-- 举报入口 —— 联系方式被滥用时，用户要有一个出口 -->
+          <view v-if="hostContactPhone && !reportDone" class="report">
+            <view class="report__head">
+              <image
+                class="ic report__icon"
+                :src="iconUrl('report')"
+                mode="aspectFit"
+              />
+              <text class="report__label">遇到骚扰？举报团长</text>
+            </view>
+            <textarea
+              class="report__input"
+              placeholder="请说明发生了什么（例：团长用这个号码反复骚扰我）"
+              maxlength="500"
+              v-model="reportReason"
+            />
+            <view class="report__submit cb-press" @click="onReport">
+              <text class="report__submit-text">{{
+                reporting ? "提交中…" : "提交举报"
+              }}</text>
+            </view>
+          </view>
+
+          <view v-else-if="reportDone" class="notice">
+            <image
+              class="ic notice__icon"
+              :src="iconUrl('checkCircle')"
+              mode="aspectFit"
+            />
+            <text class="notice__text">举报已提交，我们会尽快核实处理。</text>
           </view>
 
           <view class="notice">
@@ -2323,6 +2463,101 @@ function toast(title: string) {
 
 .notice--pending {
   background: rgba(255, 218, 214, 0.4);
+}
+
+/* ---------- 团长联系方式（报名成功后可见） ---------- */
+.contact {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+  padding: 24rpx;
+  border-radius: var(--cb-radius-md);
+  background: var(--cb-tertiary-fixed);
+}
+
+.contact__head {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+}
+
+.contact__icon {
+  width: 30rpx;
+  height: 30rpx;
+}
+
+.contact__label {
+  font-size: var(--cb-font-label-md);
+  line-height: var(--cb-lh-label-md);
+  font-weight: 600;
+  color: var(--cb-on-tertiary-container);
+}
+
+.contact__phone {
+  font-size: var(--cb-font-headline-lg);
+  line-height: var(--cb-lh-headline-lg);
+  font-weight: 700;
+  color: var(--cb-tertiary-container);
+}
+
+.contact__hint {
+  font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
+  color: var(--cb-on-surface-variant);
+}
+
+/* ---------- 举报入口 ---------- */
+.report {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  padding: 24rpx;
+  border-radius: var(--cb-radius-md);
+  background: var(--cb-surface-container);
+}
+
+.report__head {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+}
+
+.report__icon {
+  width: 30rpx;
+  height: 30rpx;
+}
+
+.report__label {
+  font-size: var(--cb-font-label-md);
+  line-height: var(--cb-lh-label-md);
+  font-weight: 600;
+  color: var(--cb-on-surface-variant);
+}
+
+.report__input {
+  width: 100%;
+  height: 140rpx;
+  padding: 16rpx;
+  border-radius: var(--cb-radius-sm);
+  background: var(--cb-surface-container-lowest);
+  border: 1rpx solid var(--cb-outline-variant);
+  font-size: var(--cb-font-body-sm);
+  line-height: var(--cb-lh-body-sm);
+  color: var(--cb-on-surface);
+}
+
+.report__submit {
+  align-self: flex-end;
+  padding: 14rpx 32rpx;
+  border-radius: var(--cb-radius-full);
+  background: var(--cb-primary-container);
+}
+
+.report__submit-text {
+  font-size: var(--cb-font-label-md);
+  line-height: var(--cb-lh-label-md);
+  font-weight: 600;
+  color: var(--cb-on-primary);
 }
 
 .notice__icon {

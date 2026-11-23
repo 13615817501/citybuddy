@@ -33,6 +33,13 @@
         "navigationStyle": "custom",
         "navigationBarTitleText": "活动详情"
       }
+    },
+    {
+      "path": "pages/create/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "发起活动"
+      }
     }
   ],
   "globalStyle": {

@@ -214,8 +214,14 @@ function onTabDisabled(label: string) {
 
 /** 底部导航里已上线的入口。 */
 function onTabNavigate(key: string) {
-  if (key !== "discovery") return;
-  onGoDiscovery();
+  if (key === "discovery") {
+    onGoDiscovery();
+    return;
+  }
+  // 「发起」→ 发局页（0008c-1 落地）
+  if (key === "create") {
+    uni.navigateTo({ url: "/pages/create/index" });
+  }
 }
 
 function toast(title: string) {

@@ -25,6 +25,10 @@ export const paths = {
    */
   hostContact: (id: string) => `/activities/${id}/host-contact`,
   discovery: "/discovery",
+  /** AI 帮写活动文案 */
+  activityCopywriting: "/activities/copywriting",
+  /** 取封面图的预签名上传地址（文件直传对象存储，不经后端） */
+  coverUploadUrl: "/activities/cover-upload-url",
   enrollments: "/enrollments",
   enrollmentByActivity: (activityId: string) =>
     `/enrollments/activities/${activityId}`,

@@ -60,7 +60,10 @@ const items: TabItem[] = [
     iconActive: "autoAwesomePrimary",
     disabled: false,
   },
-  { key: "create", label: "发起", icon: "addCircle", disabled: true },
+  { key: "create", label: "发起", icon: "addCircle", disabled: false },
+  // ⚠️ 「我的」仍置灰 —— 个人中心归 `0008c-2`。
+  // ⚠️ **别把两个一起放开** —— 两个都放开但只有一个有页面，
+  // 点「我的」就会跳到空白页（`0008b` 的「别留看起来能点、其实没反应的控件」）。
   { key: "profile", label: "我的", icon: "person", disabled: true },
 ];
 
