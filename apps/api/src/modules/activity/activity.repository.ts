@@ -105,6 +105,36 @@ export class ActivityRepository {
   }
 
   /**
+   * 记一条封面图上传 —— 用来日后校验「这个 key 是不是本次用户自己上传的」。
+   *
+   * ⚠️ **为什么需要这张表**：封面图的 key 是服务端生成的
+   * （`activities/{yyyy}/{mm}/{uuid}.{ext}`），**格式里带不出归属** ——
+   * uuid 是随机的，看不出是谁传的。要判断归属，必须另存一份映射。
+   *
+   * ⚠️ **为什么不把用户 id 编进 key**：那会改 key 的格式 →
+   * 已有活动的 `cover_key` 全废、对象存储里的旧对象成了孤儿；
+   * 而且 key 会出现在公开的 `coverUrl` 里 → 把用户 id 暴露在公开 URL 上。
+   */
+  async recordCoverUpload(coverKey: string, userId: string): Promise<void> {
+    await this.prisma.coverUpload.create({ data: { coverKey, userId } });
+  }
+
+  /**
+   * 这个封面图 key 是不是该用户上传的。
+   *
+   * ⚠️ **查无此 key 也返回 false** —— 也就是说，
+   * **只有本次登录用户自己签发过的 key 才算数**。
+   * 这样「把别人已上传的 key 挂到自己的活动上」这条路是堵死的。
+   */
+  async isCoverKeyOwnedBy(coverKey: string, userId: string): Promise<boolean> {
+    const row = await this.prisma.coverUpload.findUnique({
+      where: { coverKey },
+      select: { userId: true },
+    });
+    return row?.userId === userId;
+  }
+
+  /**
    * 取某个活动的团长联系方式（**密文**），并同时判断请求者是不是该活动的报名者。
    *
    * ⚠️ **可见性判定在这一层做**，不是「上层拿到密文再判断」——

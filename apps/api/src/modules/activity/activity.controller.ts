@@ -94,10 +94,10 @@ export class ActivityController {
     type: CoverUploadUrlResponseDto,
   })
   coverUploadUrl(
-    @CurrentUser() _user: AuthUser,
+    @CurrentUser() user: AuthUser,
     @Body() dto: CoverUploadUrlRequestDto,
   ) {
-    return this.activityService.createCoverUploadUrl(dto);
+    return this.activityService.createCoverUploadUrl(user.id, dto);
   }
 
   @Post(":id/cancel")

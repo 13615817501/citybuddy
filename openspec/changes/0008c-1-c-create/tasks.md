@@ -24,7 +24,7 @@
       `hostContact`（`/activities/{id}/host-contact`）与 `reports`（`/reports`）两个路径常量 ——
       验证：`paths` 里出现这两个条目，且**不跑 codegen 去「生成」`paths`**
       （那个文件是手工维护的，只有 `src/generated/**` 是生成物）
-- [ ] 1.5 跑 `pnpm codegen` 重新生成 `packages/api-client` ——
+- [x] 1.5 跑 `pnpm codegen` 重新生成 `packages/api-client` ——
       ⚠️ **这一步必须放在第 3、4 组之后**：`openapi.json` 是从 **API 自己的 NestJS DTO**
       生成的（不是从 `packages/shared`），所以要等 `CreateActivityDto` 与举报 DTO
       改完（第 3.3、4.1 步）才有东西可生成。
@@ -77,20 +77,25 @@
 
 ## 4. 后端：举报提交（C 端端点）
 
-- [ ] 4.1 新建 `apps/api/src/modules/report/` 模块（controller + service + DTO），
+- [x] 4.1 新建 `apps/api/src/modules/report/` 模块（controller + service + DTO），
       端点 `POST /reports`（仅登录用户），校验举报对象**存在**、原因**非空** ——
       验证：单测断言「举报不存在的对象 → 404」「原因为空 → 422」「未登录 → 401」
-- [ ] 4.2 举报 `targetType='user'` 时，`targetId` 写进**用户外键那列**（不是活动那列），
+- [x] 4.2 举报 `targetType='user'` 时，`targetId` 写进**用户外键那列**（不是活动那列），
       `targetType='activity'` 时写进活动那列 ——
       验证：单测断言「举报用户后，运营侧按用户查得到这条举报」
-- [ ] 4.3 举报记录 SHALL NOT 泄露举报人身份给其他用户（列表接口只对运营开放）——
+- [x] 4.3 举报记录 SHALL NOT 泄露举报人身份给其他用户（列表接口只对运营开放）——
       验证：单测断言「非运营角色拿不到举报列表」
 
 ## 5. 后端：封面图 key 归属（技术债 ⑰）
 
-- [ ] 5.1 改 `storage.service.createCoverUploadUrl`：签发时把 `(coverKey, userId)` 记进 `cover_uploads` ——
-      验证：单测断言「签发后库里能查到这条记录」
-- [ ] 5.2 改 `activity.service.create`：带了 `coverKey` 时校验它**属于当前用户**，
+- [x] 5.1 签发上传地址时把 `(coverKey, userId)` 记进 `cover_uploads` ——
+      ⚠️ **落在 `activity.service` 而不是 `storage.service`**：
+      `storage.service` 的职责边界是「只做签地址与算地址，**不碰业务数据**」，
+      往里塞数据库写入会破坏那条边界 → 由 activity 模块在拿到 `coverKey` 后登记。
+      ⚠️ **登记失败不阻断签发** —— 拿不到上传地址比登记不上更糟
+      （真出问题时会由 5.2 的校验挡住），但要记 error 日志。
+      验证：单测断言「签发后 `recordCoverUpload(coverKey, userId)` 被调用」
+- [x] 5.2 改 `activity.service.create`：带了 `coverKey` 时校验它**属于当前用户**，
       不属于 → 拒绝发布（不属主 key 或查无此 key）——
       验证：单测断言「用**别人**签发的 key 发局 → 422 `VALIDATION_ERROR`，活动未创建」
 

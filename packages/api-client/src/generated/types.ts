@@ -93,13 +93,13 @@ export interface ActivityDto {
    */
   meetingFeature: string | null;
   /**
-   * 纬度
+   * 纬度；本期可为空（地理粒度只到行政区划，不提供公里级距离）
    */
-  latitude: number;
+  latitude: number | null;
   /**
-   * 经度
+   * 经度；本期可为空（地理粒度只到行政区划，不提供公里级距离）
    */
-  longitude: number;
+  longitude: number | null;
   /**
    * 开始时间（ISO8601）
    */
@@ -345,8 +345,18 @@ export interface CreateActivityDto {
    * 集合特征（团长自填的线下相认依据，例：「穿蓝色冲锋衣，3 号场门口」）
    */
   meetingFeature?: string;
-  latitude: number;
-  longitude: number;
+  /**
+   * 团长自填的手机号（该活动的联系方式，可省略）—— 不进合规规则层
+   */
+  hostContactPhone?: string;
+  /**
+   * 经纬度 —— **可省略**。
+   *
+   * ⚠️ 本期地理粒度只到行政区划（PRD §4.1），C 端发局页只收「选区 + 详细地址」；
+   * 且当前**没有任何查询读这两列** → 强制必填等于逼前端编数据。
+   */
+  latitude?: number;
+  longitude?: number;
   /**
    * ISO8601 时间
    */
@@ -373,6 +383,21 @@ export interface CreateEnrollmentDto {
    * 必须为 true —— 未勾选《线下活动安全免责协议》不得报名
    */
   agreementAccepted: boolean;
+}
+
+export interface CreateReportDto {
+  /**
+   * 被举报对象类型：活动或用户
+   */
+  targetType: "activity" | "user";
+  /**
+   * 被举报对象 id（活动 id 或用户 id）
+   */
+  targetId: string;
+  /**
+   * 举报原因（1–500 字，必填）
+   */
+  reason: string;
 }
 
 export interface CreditRecordDto {
@@ -562,13 +587,13 @@ export interface DiscoveryItemDto {
    */
   meetingFeature: string | null;
   /**
-   * 纬度
+   * 纬度；本期可为空（地理粒度只到行政区划，不提供公里级距离）
    */
-  latitude: number;
+  latitude: number | null;
   /**
-   * 经度
+   * 经度；本期可为空（地理粒度只到行政区划，不提供公里级距离）
    */
-  longitude: number;
+  longitude: number | null;
   /**
    * 开始时间（ISO8601）
    */
@@ -719,6 +744,13 @@ export interface ErrorDto {
    * 错误详情
    */
   error: ErrorBodyDto;
+}
+
+export interface HostContactDto {
+  /**
+   * 团长填写的手机号；未提供或无法解密时为 null（页面按「尚未提供」处理）
+   */
+  phone: string | null;
 }
 
 export interface LoginBySmsDto {

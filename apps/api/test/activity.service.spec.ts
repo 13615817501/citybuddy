@@ -86,6 +86,8 @@ describe("ActivityService", () => {
     create: jest.fn(),
     cancel: jest.fn(),
     findHostContactFor: jest.fn(),
+    recordCoverUpload: jest.fn(),
+    isCoverKeyOwnedBy: jest.fn(),
   } as unknown as ActivityRepository;
 
   const storage = {
@@ -160,6 +162,9 @@ describe("ActivityService", () => {
     (crypto.decryptHostContact as jest.Mock).mockImplementation(
       (cipher: string) => cipher.replace(/^enc:/, ""),
     );
+    // 封面图归属：默认「是自己上传的」——
+    // 绝大多数用例测的是别的东西，归属校验有专门的用例覆盖。
+    (repository.isCoverKeyOwnedBy as jest.Mock).mockResolvedValue(true);
     const moduleRef = await Test.createTestingModule({
       providers: [
         ActivityService,
@@ -596,7 +601,7 @@ describe("ActivityService", () => {
 
     it("内容类型不在允许范围时返回 422 VALIDATION_ERROR", async () => {
       const error = await service
-        .createCoverUploadUrl({
+        .createCoverUploadUrl("user-1", {
           fileName: "a.gif",
           contentType: "image/gif",
           size: 1024,
@@ -612,7 +617,7 @@ describe("ActivityService", () => {
 
     it("体积超限时返回 422 VALIDATION_ERROR 并说明上限", async () => {
       const error = await service
-        .createCoverUploadUrl({
+        .createCoverUploadUrl("user-1", {
           fileName: "big.jpg",
           contentType: "image/jpeg",
           size: 6 * 1024 * 1024,
@@ -637,7 +642,7 @@ describe("ActivityService", () => {
         expiresIn: 900,
       });
 
-      const result = await service.createCoverUploadUrl({
+      const result = await service.createCoverUploadUrl("user-1", {
         fileName: "cover.jpg",
         contentType: "image/jpeg",
         size: 1024,
@@ -656,7 +661,7 @@ describe("ActivityService", () => {
       );
 
       const error = await service
-        .createCoverUploadUrl({
+        .createCoverUploadUrl("user-1", {
           fileName: "cover.jpg",
           contentType: "image/jpeg",
           size: 1024,
@@ -1103,6 +1108,75 @@ describe("ActivityService", () => {
 
       // ⚠️ **不能是 500** —— 那是运维事件（密钥轮换），不是用户事件
       expect(result).toEqual({ phone: null });
+    });
+  });
+
+  // ---------------------------------------------------------------- 封面图归属（技术债 ⑰）
+
+  describe("封面图 key 的归属校验（技术债 ⑰）", () => {
+    const coverKey =
+      "activities/2026/11/1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed.jpg";
+
+    it("签发上传地址时记下归属（key → 用户）", async () => {
+      (storage.createCoverUploadUrl as jest.Mock).mockResolvedValue({
+        uploadUrl: "http://minio/put",
+        coverKey,
+        coverUrl: `http://localhost:9000/citybuddy/${coverKey}`,
+        expiresIn: 900,
+      });
+
+      await service.createCoverUploadUrl("user-1", {
+        fileName: "a.jpg",
+        contentType: "image/jpeg",
+        size: 1000,
+      });
+
+      expect(repository.recordCoverUpload as jest.Mock).toHaveBeenCalledWith(
+        coverKey,
+        "user-1",
+      );
+    });
+
+    it("用**别人**签发的 key 发局时应拒绝（422），活动不落库", async () => {
+      (repository.isCoverKeyOwnedBy as jest.Mock).mockResolvedValue(false);
+
+      const error = await service
+        .create("user-1", { ...validDto, coverKey })
+        .catch((e: unknown) => e);
+
+      expect(errorShape(error)).toEqual({
+        status: 422,
+        code: "VALIDATION_ERROR",
+      });
+      expect(repository.create as jest.Mock).not.toHaveBeenCalled();
+    });
+
+    it("查无此 key 也要拒绝 —— 只有本次用户自己签发过的才算数", async () => {
+      (repository.isCoverKeyOwnedBy as jest.Mock).mockResolvedValue(false);
+
+      const error = await service
+        .create("user-1", { ...validDto, coverKey })
+        .catch((e: unknown) => e);
+
+      expect(errorShape(error).code).toBe("VALIDATION_ERROR");
+      expect(repository.create as jest.Mock).not.toHaveBeenCalled();
+    });
+
+    it("用**自己**签发的 key 发局时应正常发布", async () => {
+      (repository.isCoverKeyOwnedBy as jest.Mock).mockResolvedValue(true);
+      (repository.create as jest.Mock).mockResolvedValue(makeRow());
+
+      await service.create("user-1", { ...validDto, coverKey });
+
+      expect(repository.create as jest.Mock).toHaveBeenCalled();
+    });
+
+    it("不传封面图时不查归属", async () => {
+      (repository.create as jest.Mock).mockResolvedValue(makeRow());
+
+      await service.create("user-1", validDto);
+
+      expect(repository.isCoverKeyOwnedBy as jest.Mock).not.toHaveBeenCalled();
     });
   });
 });

@@ -288,8 +288,15 @@ export class ActivityService {
    *
    * **文件流不经过业务后端** —— 这里只返回一个有时效的 PUT 地址，
    * 客户端把文件直传对象存储，再把对象 key 回传给发局接口。
+   *
+   * ⚠️ **顺手记一条归属**（技术债 ⑰）：key 的格式里带不出归属，
+   * 所以要把「这个 key 是这个人签发的」记下来 ——
+   * 发局时据此校验，防止把别人已上传的 key 挂到自己的活动上。
    */
-  async createCoverUploadUrl(dto: CoverUploadUrlRequestDto): Promise<{
+  async createCoverUploadUrl(
+    userId: string,
+    dto: CoverUploadUrlRequestDto,
+  ): Promise<{
     uploadUrl: string;
     coverKey: string;
     coverUrl: string;
@@ -307,10 +314,21 @@ export class ActivityService {
         message: `封面图不能超过 ${Math.floor(COVER_MAX_BYTES / 1024 / 1024)} MB`,
       });
     }
-    return this.storage.createCoverUploadUrl({
+    const result = await this.storage.createCoverUploadUrl({
       fileName: dto.fileName,
       contentType: dto.contentType,
     });
+    // ⚠️ 归属登记失败**不阻断签发** —— 上传地址本身是有时效的，
+    // 拿不到地址比登记不上更糟（而且真出问题时会由发局时的校验挡住）。
+    try {
+      await this.repository.recordCoverUpload(result.coverKey, userId);
+    } catch (error: unknown) {
+      this.logger.error(
+        `cover-upload-record-failed coverKey=${result.coverKey} ` +
+          `reason=${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+    return result;
   }
 
   async create(hostId: string, dto: CreateActivityDto): Promise<Activity> {
@@ -342,6 +360,18 @@ export class ActivityService {
 
     const coverKey = dto.coverKey?.trim() ? dto.coverKey.trim() : null;
     if (coverKey && !isCoverKey(coverKey)) {
+      throw new UnprocessableEntityException({
+        code: "VALIDATION_ERROR",
+        message: "封面图对象标识不合法",
+      });
+    }
+    // ⚠️ **归属校验**（技术债 ⑰）：只验格式不够 ——
+    // 否则可以把**别人已上传的** key 挂到自己的活动上。
+    // 查无此 key 也算不通过（只有本次登录用户自己签发过的才算）。
+    if (
+      coverKey &&
+      !(await this.repository.isCoverKeyOwnedBy(coverKey, hostId))
+    ) {
       throw new UnprocessableEntityException({
         code: "VALIDATION_ERROR",
         message: "封面图对象标识不合法",
