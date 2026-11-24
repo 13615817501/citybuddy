@@ -30,8 +30,8 @@ export function AdminHeader({
   const title = TITLES[pathname] ?? "运营全景";
 
   return (
-    /* 布局规范 §2.1：顶栏 sticky top-0 z-50 吸顶（随主内容列自然流动，不 fixed） */
-    <header className="sticky top-0 z-50 flex h-16 items-center justify-between bg-surface/80 px-space-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)] backdrop-blur-xl">
+    /* 布局规范 §2.1：顶栏 sticky top-0 吸顶（设计稿 B02：z-30） */
+    <header className="sticky top-0 z-30 flex h-16 items-center justify-between bg-surface/90 px-space-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)] backdrop-blur">
       <div className="flex items-center gap-space-md">
         <div className="flex items-center gap-space-xs font-label-md text-label-md text-on-surface-variant">
           <span>控制台</span>

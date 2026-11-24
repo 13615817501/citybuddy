@@ -27,42 +27,98 @@ export class AdminService {
   // ---------------------------------------------------------- 看板
 
   /**
-   * 运营看板 —— 当日的五个指标。
+   * 运营看板 —— 当日指标（设计稿 B02 的 KPI 卡）。
    *
    * ⚠️ **AI 成功率与降级率不重复计数**：`matchLog.engine` 只有 `AI` / `FALLBACK`
    * 两个取值，而 `logMatch()` 里 `engine: degraded ? "FALLBACK" : "AI"` 与
    * `degraded` **恒等** → `engine = "AI"` 的记录一定 `degraded = false`，
    * `degraded = true` 的记录一定 `engine = "FALLBACK"`。
    * 两组**不重叠**，`total = aiSuccess + aiDegraded` 是对的。**别动它。**
+   *
+   * ⚠️ **设计稿里的「敏感拦截 N 次」没有落库**（被拦的活动压根不建行，
+   * 也就没有可数的记录）→ **不返回该字段**，界面上那一项不显示。
+   * 不编数字是硬规矩；真要这个数得先加一张拦截计数表。
    */
   async dashboard() {
     const since = startOfToday();
-    const [dau, publishedToday, aiSuccess, aiDegraded, pendingReports] =
-      await Promise.all([
-        // ⚠️ **匿名匹配不算一个人** —— `groupBy(by: ["userId"])` 会把
-        // `userId = null`（未登录用户）算成**一个**人。
-        // 过滤掉 null 之后，groupBy 的行数就是「今日有匹配行为的**用户**数」。
-        this.prisma.matchLog
-          .groupBy({
-            by: ["userId"],
-            where: { userId: { not: null }, createdAt: { gte: since } },
-          })
-          .then((rows) => rows.length),
-        this.prisma.activity.count({
-          where: { createdAt: { gte: since } },
-        }),
-        this.prisma.matchLog.count({
-          where: { engine: "AI", createdAt: { gte: since } },
-        }),
-        this.prisma.matchLog.count({
-          where: { degraded: true, createdAt: { gte: since } },
-        }),
-        this.prisma.report.count({ where: { status: "PENDING" } }),
-      ]);
+    const yesterday = startOfYesterday();
+    const weekStart = startOfWeek();
+    const [
+      dau,
+      dauYesterday,
+      publishedThisWeek,
+      publishedToday,
+      formedActivities,
+      officialSeedCount,
+      aiSuccess,
+      aiDegraded,
+      latencyAgg,
+      creditAdjustments,
+      pendingReports,
+    ] = await Promise.all([
+      // ⚠️ **匿名匹配不算一个人** —— `groupBy(by: ["userId"])` 会把
+      // `userId = null`（未登录用户）算成**一个**人。
+      // 过滤掉 null 之后，groupBy 的行数就是「今日有匹配行为的**用户**数」。
+      this.prisma.matchLog
+        .groupBy({
+          by: ["userId"],
+          where: { userId: { not: null }, createdAt: { gte: since } },
+        })
+        .then((rows) => rows.length),
+      // 昨日同期（环比用）—— 窗口是「昨天一整天」，不是「昨天的同一时刻」
+      this.prisma.matchLog
+        .groupBy({
+          by: ["userId"],
+          where: {
+            userId: { not: null },
+            createdAt: { gte: yesterday, lt: since },
+          },
+        })
+        .then((rows) => rows.length),
+      // 本周发布量（设计稿 B02 的 KPI 卡口径）—— **同时就是成局率的分母**，
+      // 不再单发一条 where 一模一样的 count（省一次 DB 往返）
+      this.prisma.activity.count({ where: { createdAt: { gte: weekStart } } }),
+      // 今日发布量（规格里的指标）
+      this.prisma.activity.count({ where: { createdAt: { gte: since } } }),
+      // 成局率：报名人数 ≥3 的活动（设计稿「成局率 (≥3人)」）
+      this.prisma.activity.count({
+        where: { createdAt: { gte: weekStart }, enrolledCount: { gte: 3 } },
+      }),
+      // 官方种子局数（设计稿 KPI 卡右下）
+      this.prisma.activity.count({
+        where: { createdAt: { gte: weekStart }, isOfficial: true },
+      }),
+      this.prisma.matchLog.count({
+        where: { engine: "AI", createdAt: { gte: since } },
+      }),
+      this.prisma.matchLog.count({
+        where: { degraded: true, createdAt: { gte: since } },
+      }),
+      // 平均延迟 —— matchLog.latencyMs 的均值（设计稿「平均延迟 820ms」）
+      this.prisma.matchLog.aggregate({
+        where: { createdAt: { gte: since } },
+        _avg: { latencyMs: true },
+      }),
+      // 信用纠偏单数（设计稿「信用纠偏 7单」）
+      this.prisma.creditAdjustment.count({
+        where: { createdAt: { gte: since }, revokedAt: null },
+      }),
+      this.prisma.report.count({ where: { status: "PENDING" } }),
+    ]);
 
     const total = aiSuccess + aiDegraded;
     return {
       dau,
+      dauYesterday,
+      publishedThisWeek,
+      // 成局率 = 本周成局活动 / 本周发布活动（分母为 0 时给 0，不给 NaN）
+      formedRate:
+        publishedThisWeek === 0
+          ? 0
+          : Math.round((formedActivities / publishedThisWeek) * 1000) / 10,
+      officialSeedCount,
+      avgLatencyMs: Math.round(latencyAgg._avg.latencyMs ?? 0),
+      creditAdjustments,
       publishedToday,
       aiMatchSuccessRate:
         total === 0 ? 0 : Math.round((aiSuccess / total) * 100),
@@ -336,4 +392,27 @@ export function startOfToday(now: Date = new Date()): Date {
       shifted.getUTCDate(),
     ) - offsetMs,
   );
+}
+
+/** 昨日的起点（东八区）—— 「环比昨日」用。 */
+export function startOfYesterday(now: Date = new Date()): Date {
+  return new Date(startOfToday(now).getTime() - 24 * 60 * 60 * 1000);
+}
+
+/**
+ * 本周起点（东八区，**周一 00:00**）——「本周活动发布量」用。
+ *
+ * ⚠️ 周一为界（ISO 惯例）。`getUTCDay()` 里周日=0 → 换算成「距周一的天数」。
+ */
+export function startOfWeek(now: Date = new Date()): Date {
+  const offsetMs = 8 * 60 * 60 * 1000;
+  const shifted = new Date(now.getTime() + offsetMs);
+  const dayOfWeek = shifted.getUTCDay(); // 0=周日
+  const daysSinceMonday = (dayOfWeek + 6) % 7;
+  const midnight = Date.UTC(
+    shifted.getUTCFullYear(),
+    shifted.getUTCMonth(),
+    shifted.getUTCDate(),
+  );
+  return new Date(midnight - daysSinceMonday * 24 * 60 * 60 * 1000 - offsetMs);
 }

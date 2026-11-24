@@ -44,8 +44,8 @@ export function AdminSidebar({
   const pathname = usePathname();
 
   return (
-    /* 布局规范 §2.1：侧边栏 fixed left-0 top-0 h-screen */
-    <aside className="fixed top-0 left-0 z-50 flex h-screen w-72 flex-col justify-between bg-surface-container-low p-space-lg shadow-[0_1px_8px_rgba(0,0,0,0.04)]">
+    /* 布局规范 §2.1：侧边栏 fixed left-0 top-0 h-screen（设计稿 B02：w-64） */
+    <aside className="fixed top-0 left-0 z-40 flex h-screen w-64 flex-col justify-between bg-surface-container-low p-space-lg shadow-[0_1px_8px_rgba(0,0,0,0.04)]">
       <div className="flex flex-col gap-space-lg">
         {/* 品牌区 */}
         <div className="flex items-center justify-between px-space-xs">

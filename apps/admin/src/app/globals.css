@@ -23,6 +23,24 @@
   user-select: none;
 }
 
+/* 登录页页面底（设计稿 2026-11-24 新稿）：两团柔和径向光压在 #faf8ff 上。
+ * ⚠️ 旧稿这层是 `bg-grid-pattern` 网格纹，新稿换成了径向光 —— 别把网格加回来。
+ * ⚠️ 用 CSS 类而不是 Tailwind 任意值：radial-gradient 带逗号，
+ *    塞进 `bg-[…]` 得把逗号全换成下划线，可读性就没了。 */
+.bg-login-radial {
+  background:
+    radial-gradient(circle at 15% 15%, rgba(99, 102, 241, 0.08) 0%, transparent 40%),
+    radial-gradient(circle at 85% 85%, rgba(113, 42, 226, 0.06) 0%, transparent 40%),
+    #faf8ff;
+}
+/* 深色品牌面板的网格纹（设计稿左侧面板，仍是网格不是径向光）。 */
+.dark-grid-pattern {
+  background-size: 24px 24px;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+}
+
 /* logo 图标的渐变字（cyan-300 → indigo-300，与设计稿 bg-clip-text 同色）。
  * ⚠️ 必须连 -webkit-text-fill-color 一起钉死：只写 color: transparent 时，
  * 个别 Chromium 版本对字体连字字形的 background-clip 会失效，图标退化成实心色块。 */

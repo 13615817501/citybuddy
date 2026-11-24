@@ -8,7 +8,10 @@
  * 检查项（与规范条目一一对应）：
  *  §2.1 控制台内页：`(console)` 下禁止 `overflow-y-auto` 与 `h-[calc(100vh…` 固定高度；
  *       顶栏必须 `sticky top-0`；侧边栏必须 `fixed` + `h-screen`；
- *  §2.2 登录页：必须 `min-h-screen`，禁止 `h-screen` 与 `<main>` 上的 `overflow-hidden`。
+ *  §2.2 登录页：必须 `min-h-screen`，禁止 `h-screen` 与 `<main>` 上的 `overflow-hidden`；
+ *       一个文档只允许一个 `<main>`（嵌套会让下面的检查只验到外层）；
+ *  §2.3 登录页营销区：必须带高度降级变体 `[@media(min-height:…px)]:`
+ *       （雷达卡 / 底部数据卡在矮视口要让位给业务表单）。
  *
  * 用法：`node scripts/check-b-end-layout.mjs`（已接入 `pnpm --filter @citybuddy/admin lint`）
  */
@@ -61,13 +64,23 @@ const header = read("components/admin-header.tsx");
 if (!/sticky top-0/.test(header)) {
   violations.push("components/admin-header.tsx: 顶栏必须 sticky top-0（规范 §2.1）");
 }
-if (/z-40/.test(header) && !/z-50/.test(header)) {
-  violations.push("components/admin-header.tsx: 顶栏层级应 z-50（规范 §2.1）");
+// ⚠️ 层级要**正面断言具体值**，不能只拦某一个错值 ——
+// 旧写法 `/z-40/.test(header) && !/z-50/` 在顶栏写成 z-30 时静默放行并报「✓ 通过」，
+// 于是文档写 z-50、代码是 z-30、守卫说没问题，三方不一致还没人发现（实测漏过）。
+if (!/\bz-30\b/.test(header)) {
+  violations.push(
+    "components/admin-header.tsx: 顶栏层级必须 z-30（规范 §2.1 层级表；占 z-50 会压住弹窗/抽屉）",
+  );
 }
 
 const sidebar = read("components/admin-sidebar.tsx");
 if (!/fixed /.test(sidebar) || !/h-screen/.test(sidebar)) {
   violations.push("components/admin-sidebar.tsx: 侧边栏必须 fixed + h-screen（规范 §2.1）");
+}
+if (!/\bz-40\b/.test(sidebar)) {
+  violations.push(
+    "components/admin-sidebar.tsx: 侧边栏层级必须 z-40（规范 §2.1 层级表；须高于顶栏、低于浮层）",
+  );
 }
 
 // ---------- §2.2 登录页 ----------
@@ -80,9 +93,29 @@ if (!/min-h-screen/.test(login)) {
 if (/(?<!min-)h-screen/.test(login)) {
   violations.push("app/login/page.tsx: 禁止 h-screen 死锁高度（规范 §2.2）");
 }
-const mainTag = login.match(/<main[^>]*>/)?.[0] ?? "";
-if (/overflow-hidden/.test(mainTag)) {
-  violations.push("app/login/page.tsx: <main> 禁止 overflow-hidden（小屏要能自然滚动，规范 §2.2）");
+// ⚠️ 检查**所有** <main>，不能只看第一个 —— 旧写法 `match(/<main[^>]*>/)?.[0]`
+// 在「外层 main 包一张卡片 main」的嵌套结构下只验外层，卡片上的 overflow-hidden
+// 直接漏网（实测漏过）。HTML 规范本身也要求一个文档最多一个 <main>。
+const mainTags = [...login.matchAll(/<main\b[^>]*>/g)].map((m) => m[0]);
+if (mainTags.length !== 1) {
+  violations.push(
+    `app/login/page.tsx: 一个文档只允许一个 <main>（当前 ${mainTags.length} 个）—— 嵌套会让无障碍层级与本守卫同时失效（规范 §2.2）`,
+  );
+}
+for (const tag of mainTags) {
+  if (/overflow-hidden/.test(tag)) {
+    violations.push("app/login/page.tsx: <main> 禁止 overflow-hidden（小屏要能自然滚动，规范 §2.2）");
+  }
+}
+
+// ---------- §2.3 营销区高度降级 ----------
+// ⚠️ 校验「存在高度媒体降级变体」而不是校验 850 这个具体数字 ——
+// 规范里 850 是阈值示例，真正要守住的是「矮视口下营销区给业务表单让位」这个行为。
+// 换稿/重写时最容易丢的就是这几段条件渲染，一丢页面在笔记本高度（约 800px）就出滚动条。
+if (!/\[@media\(min-height:\d+px\)\]:/.test(login)) {
+  violations.push(
+    "app/login/page.tsx: 营销区（雷达卡 / 底部数据卡）必须带高度降级变体 [@media(min-height:…px)]:（规范 §2.3 业务优先）",
+  );
 }
 
 // ---------- 输出 ----------
