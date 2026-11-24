@@ -68,7 +68,7 @@ export default function LoginPage() {
             CB
           </div>
           <div className="flex flex-col">
-            <span className="text-sm font-bold tracking-tight text-slate-900">
+            <span className="text-sm leading-none font-bold tracking-tight text-slate-900">
               CityBuddy
             </span>
             <span className="text-[10px] font-medium tracking-wide text-slate-500">
@@ -94,7 +94,7 @@ export default function LoginPage() {
           卡片上的 overflow-hidden 是**必要的**：裁掉左侧深色面板的圆角外溢。 */}
       <div className="my-auto flex w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl shadow-slate-200 md:flex-row">
         {/* ---------- 左侧：深色品牌面板 ---------- */}
-        <div className="dark-grid-pattern relative flex flex-col justify-between overflow-hidden bg-[#0c0d1e] p-8 text-white md:w-1/2 lg:p-10 [@media(min-height:850px)]:min-h-[480px]">
+        <div className="relative flex flex-col justify-between overflow-hidden bg-[#0c0d1e] p-8 text-white md:w-1/2 lg:p-10 [@media(min-height:850px)]:min-h-[480px]">
           {/* 装饰性渐变底纹环 */}
           <div className="pointer-events-none absolute -top-20 -left-20 h-72 w-72 rounded-full bg-[#3525cd]/25" />
           <div className="pointer-events-none absolute -right-20 -bottom-20 h-72 w-72 rounded-full bg-[#712ae2]/20" />
@@ -138,17 +138,13 @@ export default function LoginPage() {
                   99.8% 召回率
                 </span>
               </div>
-              {/* 雷达态势简图：三环 + 十字准线 + 三个热点（设计稿原样）。
-                  ⚠️ 旧实现是「网格底 + 两环 + 中心光点」，与新稿不符；
-                  2026-11-24 换稿时一并对齐。 */}
+              {/* 雷达态势简图：三环 + 三个热点（设计稿原样，**无十字准线** ——
+                  第三版稿把准线删了，别加回来）。 */}
               <div className="relative flex h-28 w-full items-center justify-center rounded-xl border border-indigo-500/20 bg-[#0d0e1c]/60">
                 {/* 极坐标网格圈 */}
                 <div className="absolute inset-0 m-auto h-24 w-24 rounded-full border border-indigo-500/30" />
                 <div className="absolute inset-0 m-auto h-16 w-16 rounded-full border border-indigo-500/40" />
                 <div className="absolute inset-0 m-auto h-8 w-8 rounded-full border border-indigo-500/60 bg-indigo-500/20" />
-                {/* 十字准线 */}
-                <div className="absolute h-px w-full bg-indigo-500/20" />
-                <div className="absolute h-full w-px bg-indigo-500/20" />
                 {/* 动态热点 */}
                 <span className="absolute top-3 left-1/4 flex items-center gap-1 rounded border border-indigo-400/30 bg-[#1a1b35] px-1.5 py-0.5 font-mono text-[10px] text-indigo-200 shadow-md">
                   <span className="h-2 w-2 rounded-full bg-indigo-400" />
@@ -347,37 +343,39 @@ export default function LoginPage() {
                 </p>
               ) : null}
 
-              {/* CTA */}
-              <button
-                id="submit-btn"
-                type="submit"
-                disabled={busy}
-                className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#3525cd] py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-500/25 transition-all hover:bg-[#2f1eb8] active:scale-[0.99] disabled:opacity-70"
-              >
-                {busy ? (
-                  <>
-                    <span className="material-symbols-outlined animate-spin text-[18px]">
-                      progress_activity
-                    </span>
-                    <span>正在登录...</span>
-                  </>
-                ) : (
-                  <>
-                    <span>登录进入控制台</span>
-                    <span className="material-symbols-outlined text-[18px]">
-                      arrow_forward
-                    </span>
-                  </>
-                )}
-              </button>
+              {/* CTA（设计稿：py-3.5 + font-bold + hover 上浮；busy 态保留 disabled 视觉） */}
+              <div className="pt-2">
+                <button
+                  id="submit-btn"
+                  type="submit"
+                  disabled={busy}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#3525cd] px-4 py-3.5 text-sm font-bold tracking-wide text-white shadow-md transition-all hover:-translate-y-0.5 hover:bg-[#2b1ebb] disabled:opacity-70 disabled:hover:translate-y-0"
+                >
+                  {busy ? (
+                    <>
+                      <span className="material-symbols-outlined animate-spin text-[18px]">
+                        progress_activity
+                      </span>
+                      <span>正在登录...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>登录进入控制台</span>
+                      <span className="material-symbols-outlined text-[18px]">
+                        arrow_forward
+                      </span>
+                    </>
+                  )}
+                </button>
+              </div>
             </form>
           </div>
 
-          {/* 底部审计声明 */}
-          <div className="mt-8 flex items-center justify-between border-t border-slate-100 pt-4 text-[11px] text-slate-400">
-            <span className="flex items-center gap-1.5">
+          {/* 底部审计声明（设计稿：pt-8 mt-6、小屏竖排、图标 verified） */}
+          <div className="mt-6 flex flex-col items-center justify-between gap-2 border-t border-slate-100 pt-8 text-[11px] text-slate-400 sm:flex-row">
+            <span className="flex items-center gap-1">
               <span className="material-symbols-outlined text-[14px] text-emerald-500">
-                shield_person
+                verified
               </span>
               操作日志已被端到端安全审计
             </span>

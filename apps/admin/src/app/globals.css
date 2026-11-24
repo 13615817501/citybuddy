@@ -33,13 +33,6 @@
     radial-gradient(circle at 85% 85%, rgba(113, 42, 226, 0.06) 0%, transparent 40%),
     #faf8ff;
 }
-/* 深色品牌面板的网格纹（设计稿左侧面板，仍是网格不是径向光）。 */
-.dark-grid-pattern {
-  background-size: 24px 24px;
-  background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
-}
 
 /* logo 图标的渐变字（cyan-300 → indigo-300，与设计稿 bg-clip-text 同色）。
  * ⚠️ 必须连 -webkit-text-fill-color 一起钉死：只写 color: transparent 时，

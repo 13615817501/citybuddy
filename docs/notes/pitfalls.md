@@ -1985,3 +1985,27 @@ API 日志里只有广场页的请求（`GET /activities`），**没有** `GET /
 **如何修复**：把实现提交也 cherry-pick 过去，CI 转绿。
 **根本修法**：测试与实现是**一对**，进 main 必须同车；cherry-pick 后先
 `git diff <目标分支>...<源分支>` 确认没漏实现，再推。
+
+---
+
+### 2026-11-24 · 在跑着的 `next dev` 旁边跑 `next build` —— chunk 404、水合死掉、表单退回原生提交
+
+**现象**：b01 四条要填表的用例集体失败：点登录后**既没有错误提示也不跳转**，
+URL 变成 `http://localhost:3001/login?` —— 注意那个**裸问号**。
+aria 快照里表单完好、按钮不 busy、`role="alert"` 一个都没有；
+`pageerror` 也一条没有。看起来像「onSubmit 没写对」，但代码一行没动过提交逻辑。
+
+**原因**：`next build` 会**重写 `.next`**。跑着的 `next dev` 的服务端清单被生产构建
+覆盖后，页面 HTML 引用的还是旧 chunk hash → 浏览器加载 chunk **404**（console 里一排）→
+**React 根本没水合** → `onSubmit`（含 `preventDefault`）没挂上 →
+点击走**原生表单 GET 提交**；输入框没有 `name`，查询串是空的，于是只剩一个裸 `?`。
+
+**如何定位**：三条线索按顺序看 ——
+① 失败快照的 URL 有没有**裸 `?`**（有 = 原生提交 = 水合死了，不是业务逻辑问题）；
+② 抓 `console`：一排 chunk 404；
+③ `pageerror` 为空 —— **不是 JS 抛错，是脚本压根没加载**，这两者要分开。
+⚠️ 别先怀疑自己刚改的样式：本轮的视觉改动与提交链路毫无关系，是环境坏了。
+
+**如何修复**：杀掉 dev server、`rm -rf apps/admin/.next`、重启，再跑 e2e（14/14 转绿）。
+**根本修法**：`next build` 与 `next dev` **不要共用同一个 `.next`** ——
+要验生产构建就先停 dev，或换目录/端口；e2e 进行期间只做 `typecheck`，不做 `build`。
