@@ -63,6 +63,43 @@ test("账号不存在 → 与密码错误**同一句**提示（防枚举）", as
   });
 });
 
+/**
+ * 布局规范（`harness/conventions/b-end-layout.md` §2.2）的行为断言：
+ * 大屏一屏无滚动条；小屏允许唯一的全局滚动条且 CTA 始终可触达。
+ *
+ * ⚠️ 这两条是**规范**不是观感偏好 —— 曾经照设计稿把外层写成
+ * `h-screen overflow-hidden`，小屏下登录按钮被裁掉够不着。
+ */
+test("1080p 大屏一屏放下，不出滚动条", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto(ADMIN_URL + "/login");
+  await page.waitForTimeout(2000);
+
+  const m = await page.evaluate(() => ({
+    scrollHeight: document.documentElement.scrollHeight,
+    innerHeight: window.innerHeight,
+  }));
+  expect(m.scrollHeight).toBeLessThanOrEqual(m.innerHeight);
+});
+
+test("小屏（620px 高）自然滚动，滚到底登录按钮仍可触达", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 620 });
+  await page.goto(ADMIN_URL + "/login");
+  await page.waitForTimeout(2000);
+
+  const m = await page.evaluate(() => ({
+    scrollHeight: document.documentElement.scrollHeight,
+    innerHeight: window.innerHeight,
+  }));
+  // 内容比视口高 → 允许出现全局滚动条（防御性兜底）
+  expect(m.scrollHeight).toBeGreaterThan(m.innerHeight);
+
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect(
+    page.getByRole("button", { name: /登 录 进入控制台/ }),
+  ).toBeVisible();
+});
+
 test("登出后回登录页，再访问后台仍被拦", async ({ page }) => {
   await fillLogin(page, ADMIN_ACCOUNT, ADMIN_PASSWORD);
   await page.waitForURL(ADMIN_URL + "/", { timeout: 30_000 });

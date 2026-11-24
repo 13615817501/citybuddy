@@ -61,6 +61,19 @@ pnpm --filter @citybuddy/admin build
 pnpm --filter @citybuddy/admin typecheck
 ```
 
+## 布局与滚动规范（硬规则）
+
+见 [`harness/conventions/b-end-layout.md`](../../harness/conventions/b-end-layout.md)：
+
+- **控制台内页**：页面级自然滚动（body 唯一滚动条）；侧边栏 `fixed h-screen`；
+  顶栏 `sticky top-0 z-50`；主内容区**禁止**固定高度与 `overflow-y-auto`。
+- **登录页**：外层 `min-h-screen`（**严禁** `h-screen overflow-hidden` 死锁）；
+  1080p 一屏无滚动条；小屏自然撑开、允许唯一全局滚动条，登录按钮始终可触达。
+- **布局与滚动：规范 > 设计稿**；视觉样式（颜色/间距/字体）仍按设计稿 1:1。
+
+机械守卫：`scripts/check-b-end-layout.mjs`（已接入 `pnpm --filter @citybuddy/admin lint`，
+违规即红）+ e2e 行为断言（`b01` 一屏/小屏兜底、`b02` 页面级滚动与吸顶）。
+
 ## 约定
 
 1. **数据获取优先 Server Component**；只有交互叶子组件才加 `'use client'`。

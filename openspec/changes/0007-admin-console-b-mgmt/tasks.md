@@ -75,3 +75,10 @@
 - 归档前确认所有 task 已勾选，且 spec 增量已合入 `openspec/specs/b-end-admin-console/spec.md`
 - 把 change 目录整体移动到 `openspec/changes/archive/`，保留决策历史
 - 提交遵循 Conventional Commits，分支 `feat/0007-admin-console-b-mgmt` 与 change id 一一对应
+
+## 10. 布局规范落地（harness/conventions/b-end-layout.md）
+
+- [x] 10.1 新建 `harness/conventions/b-end-layout.md`（控制台页面级自然滚动 / 登录页 min-h-screen 防御式 / 规范 > 设计稿的优先级声明）
+- [x] 10.2 控制台重构：侧边栏 `fixed h-screen`、顶栏 `fixed`→**`sticky top-0 z-50`**、主区去掉 `pt-16` 占位改自然撑高；验证：e2e 断言滚动 600px 后顶栏 y=0、主内容区无嵌套滚动容器
+- [x] 10.3 登录页重构：`h-screen overflow-hidden` 回退为 **`min-h-screen`**（小屏不再裁掉登录按钮）；验证：e2e 断言 1080p 无滚动条、620px 高可滚且 CTA 可触达
+- [x] 10.4 机械守卫 `scripts/check-b-end-layout.mjs` 接入 `pnpm --filter @citybuddy/admin lint`；验证：自测三环（现状通过 → 注入违规报红 → 恢复通过）> ⚠️ 守卫第一版有两个自伤 bug，都被自测抓出：`\bh-screen\b` 误报 `min-h-screen`（连字符处断词）→ 改 lookbehind；注释里的字面量「严禁 h-screen」把自己判违规 → 扫描前剥注释

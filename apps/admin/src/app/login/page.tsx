@@ -49,8 +49,14 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="relative z-10 flex w-full min-h-screen flex-col overflow-hidden lg:flex-row">
-      {/* ============ 左侧：深色品牌面板（52%） ============ */}
+    /* ⚠️ **布局规范 `harness/conventions/b-end-layout.md` §2.2**：
+       外层 `min-h-screen`（严禁 h-screen + overflow-hidden 死锁高度）；
+       1080p 大屏靠内容本身 + 雷达区 clamp 高度一屏放下、不出滚动条；
+       小屏（<700px）自然撑开、允许唯一的全局滚动条，登录按钮始终可触达。 */
+    <main className="relative z-10 flex min-h-screen w-full flex-col lg:flex-row">
+      {/* ============ 左侧：深色品牌面板（52%） ============
+          overflow-hidden 只用于**裁装饰光斑**（绝对定位的背景元素），
+          不用于裁内容 —— 面板高度由内容自然撑开。 */}
       <div className="relative flex w-full flex-col justify-between overflow-hidden border-r border-indigo-500/20 bg-[#0b0f19] p-8 text-white select-none shadow-2xl lg:w-[52%] lg:p-14 xl:w-[52%]">
         {/* 背景：渐变 + 网格 + 光斑 */}
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -75,7 +81,9 @@ export default function LoginPage() {
               设计稿原文带 flex-wrap，窄视口下胶囊会掉到第二行。 */}
           <div className="flex items-center justify-between gap-4">
             <div className="flex min-w-0 items-center gap-3.5">
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-tr from-cyan-400 via-indigo-500 to-violet-500 p-0.5 shadow-lg shadow-indigo-500/40">
+              {/* ⚠️ `shrink-0` —— 窄容器里 flex 会把 w-11 压窄，正方形 tile 变竖椭圆
+                  （验收图里 logo 变形就是这个原因） */}
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-tr from-cyan-400 via-indigo-500 to-violet-500 p-0.5 shadow-lg shadow-indigo-500/40">
                 <div className="flex h-full w-full items-center justify-center rounded-[14px] bg-[#0d1224]">
                   {/* ⚠️ 渐变字用**专用类**而不是 bg-clip-text 工具类 ——
                       部分浏览器对字体连字字形裁剪失败时会退化成实心色，
@@ -90,11 +98,12 @@ export default function LoginPage() {
                   <span className="font-headline-sm text-2xl font-extrabold tracking-tight text-white">
                     CityBuddy
                   </span>
-                  <span className="rounded-full border border-indigo-400/30 bg-indigo-500/20 px-2.5 py-0.5 font-mono text-[11px] font-bold tracking-wide text-indigo-300 backdrop-blur-md">
+                  {/* ⚠️ 胶囊内容**不许换行堆叠**（验收图里「Admin / OS」挤成两行） */}
+                  <span className="shrink-0 rounded-full border border-indigo-400/30 bg-indigo-500/20 px-2.5 py-0.5 font-mono text-[11px] font-bold tracking-wide whitespace-nowrap text-indigo-300 backdrop-blur-md">
                     Admin OS
                   </span>
                 </div>
-                <p className="mt-0.5 font-mono text-[11px] tracking-wide text-indigo-200/70">
+                <p className="mt-0.5 truncate font-mono text-[11px] tracking-wide text-indigo-200/70">
                   AI-Native Urban Social Grid Engine
                 </p>
               </div>
@@ -150,7 +159,8 @@ export default function LoginPage() {
                 LIVE STREAMING
               </span>
             </div>
-            <div className="relative my-3 flex h-52 items-center justify-center overflow-hidden rounded-xl border border-indigo-500/20 bg-[#090d1a]/90">
+            {/* 高度随视口伸缩（一屏放下的弹性吸收点）：7rem–13rem 之间跟 18vh 走 */}
+            <div className="relative my-3 flex h-[clamp(7rem,18vh,13rem)] items-center justify-center overflow-hidden rounded-xl border border-indigo-500/20 bg-[#090d1a]/90">
               <div
                 className="absolute inset-0"
                 style={{
