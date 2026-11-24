@@ -71,11 +71,16 @@ export default function LoginPage() {
 
         {/* 顶部品牌行 */}
         <div className="relative z-10">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-3.5">
+          {/* ⚠️ **不换行** —— 状态胶囊必须与 logo 同一行、靠右（验收意见）。
+              设计稿原文带 flex-wrap，窄视口下胶囊会掉到第二行。 */}
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex min-w-0 items-center gap-3.5">
               <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-tr from-cyan-400 via-indigo-500 to-violet-500 p-0.5 shadow-lg shadow-indigo-500/40">
                 <div className="flex h-full w-full items-center justify-center rounded-[14px] bg-[#0d1224]">
-                  <span className="material-symbols-outlined bg-gradient-to-r from-cyan-300 to-indigo-300 bg-clip-text text-[24px] text-transparent">
+                  {/* ⚠️ 渐变字用**专用类**而不是 bg-clip-text 工具类 ——
+                      部分浏览器对字体连字字形裁剪失败时会退化成实心色，
+                      专用类把 -webkit-text-fill-color 一并钉死 */}
+                  <span className="material-symbols-outlined icon-gradient-text text-[24px]">
                     hub
                   </span>
                 </div>
@@ -94,7 +99,7 @@ export default function LoginPage() {
                 </p>
               </div>
             </div>
-            <div className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 font-mono text-xs text-white shadow-lg backdrop-blur-xl">
+            <div className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 font-mono text-xs text-white shadow-lg backdrop-blur-xl">
               <span className="relative flex h-2 w-2">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
                 <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400 shadow-sm shadow-emerald-400" />
@@ -274,7 +279,9 @@ export default function LoginPage() {
           </div>
           <div className="flex shrink-0 items-center gap-2 rounded-full border border-slate-200/70 bg-slate-50/80 px-2.5 py-1 shadow-sm whitespace-nowrap">
             <span className="inline-block h-2 w-2 shrink-0 animate-pulse rounded-full bg-emerald-500 shadow-sm shadow-emerald-400" />
-            <span className="flex items-center gap-1 font-mono text-[11px] font-medium whitespace-nowrap text-slate-600">
+            {/* ⚠️ 用**行内** span 而不是 flex —— flex 会把「· 2,680+ 局」拆成
+                多个匿名 item，窄面板下「局」字被挤到第二行 */}
+            <span className="font-mono text-[11px] font-medium whitespace-nowrap text-slate-600">
               今日同城组局活跃中 ·{" "}
               <span className="font-bold text-slate-800">2,680+</span> 局
             </span>

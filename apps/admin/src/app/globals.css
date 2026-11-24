@@ -23,6 +23,17 @@
   user-select: none;
 }
 
+/* logo 图标的渐变字（cyan-300 → indigo-300，与设计稿 bg-clip-text 同色）。
+ * ⚠️ 必须连 -webkit-text-fill-color 一起钉死：只写 color: transparent 时，
+ * 个别 Chromium 版本对字体连字字形的 background-clip 会失效，图标退化成实心色块。 */
+.icon-gradient-text {
+  background-image: linear-gradient(to right, #67e8f9, #a5b4fc);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+
 /* 设计稿隐藏了滚动条（::-webkit-scrollbar{display:none}），保持一致 */
 ::-webkit-scrollbar {
   display: none;
