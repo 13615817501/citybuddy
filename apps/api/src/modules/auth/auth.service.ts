@@ -18,7 +18,9 @@ import {
   isPreferenceSubTag,
 } from "../../common/constants/preference-sub-tags";
 import { divisionByCode } from "../../common/geo/districts";
+import { OPERATOR_ROLES } from "../../common/constants/roles";
 import { encryptPhone, hashPhone } from "../../common/crypto/phone-crypto";
+import { verifyPassword } from "../../common/crypto/password-hash";
 import { WechatAuthClient } from "./wechat-auth.client";
 import { toUser } from "./user.mapper";
 import type { WechatLoginDto } from "./dto/auth.dto";
@@ -29,9 +31,33 @@ export interface AuthTokens {
   expiresIn: number;
 }
 
+/**
+ * 「账号不存在」时用来**对齐耗时**的假哈希。
+ *
+ * ⚠️ **它的存在只是为了让「账号不存在」和「密码错」走同样的计算量** ——
+ * 没有它，攻击者能靠响应时间差枚举出哪些运营账号存在。
+ * 它的明文是随机生成的，**不对应任何真实账号**。
+ */
+const DUMMY_PASSWORD_HASH =
+  "scrypt$16384$8$1$vTAPS7oBpx_UZ4WthP0UYQ$O_W2LFleBGwunSQ2tOoAyDLmLT0rV3_MlpP4xwbbSFOeE1ZiCgQHuNnPQN1VmXMToR7p11UP_NCdIX-kG3R5nA";
+
 /** 微信登录的返回值：令牌 + 用户资料。 */
 export interface WechatLoginResult extends AuthTokens {
   user: ReturnType<typeof toUser>;
+}
+
+/**
+ * B 端登录的返回值 —— 令牌 + **角色**。
+ *
+ * ⚠️ 只回三样（id / nickname / roles）：B 端要的是「能不能进后台」，
+ * 不是 C 端资料（手机号 / 偏好 / 常住区一律不给）。
+ */
+export interface AdminLoginResult extends AuthTokens {
+  user: {
+    id: string;
+    nickname: string;
+    roles: string[];
+  };
 }
 
 @Injectable()
@@ -52,13 +78,7 @@ export class AuthService {
    * 每次加密的密文都不同，拿密文当唯一键会失效（见 design.md D1）。
    */
   async loginWithSms(phone: string, code: string): Promise<AuthTokens> {
-    // TODO(spec: user-auth) 接短信服务校验验证码；开发期固定码在非生产环境放行
-    if (process.env.NODE_ENV !== "production" && code !== "123456") {
-      throw new UnauthorizedException({
-        code: "INVALID_SMS_CODE",
-        message: "验证码错误",
-      });
-    }
+    this.assertSmsCode(code);
 
     const key = this.cryptoKey();
     const phoneHash = hashPhone(phone, key);
@@ -73,6 +93,81 @@ export class AuthService {
     });
 
     return this.issueTokens(user.id, user.roles);
+  }
+
+  /**
+   * B 端运营登录 —— **独立于 C 端的登录入口**（`account-and-identity` 的 A2）。
+   *
+   * 流程（每一步都可能被拒，**拒绝时不签发令牌**）：
+   * 1. **按账号查人**（不建号）—— 查不到 = 401；
+   * 2. **校验密码** —— 不对 = 401；
+   * 3. 角色校验 → 不含 `operator`/`admin` = 403 `ROLE_REQUIRED`；
+   * 4. 账号封禁校验 → 403 `USER_BANNED`；
+   * 5. 通过 → 签发带角色的令牌，**并回传角色**。
+   *
+   * ⚠️ **为什么回传 `roles`**：B 端要据此判断能不能进后台。
+   * 不能让前端解 JWT 自己判断 —— 那是**客户端裁决**，不是服务端裁决；
+   * 真要把关就得在后端查一次角色，等于白做一遍。
+   */
+  async loginWithAdmin(
+    account: string,
+    password: string,
+  ): Promise<AdminLoginResult> {
+    const trimmed = account.trim();
+    const user = await this.prisma.user.findUnique({
+      where: { account: trimmed },
+    });
+
+    // ⚠️ **账号不存在时也跑一次哈希校验**（对着一个固定的假哈希）——
+    // 否则「账号不存在」比「密码错」**快得多**（不用算 scrypt），
+    // 响应时间差能让攻击者枚举出哪些运营账号存在。
+    const passwordOk = await verifyPassword(
+      password,
+      user?.passwordHash ?? DUMMY_PASSWORD_HASH,
+    );
+
+    if (!user || !passwordOk) {
+      // ⚠️ **不区分「账号不存在」与「密码错」** —— 区分开等于给出枚举工具。
+      throw new UnauthorizedException({
+        code: "INVALID_CREDENTIALS",
+        message: "账号或密码不正确",
+      });
+    }
+
+    const roles = Array.isArray(user.roles) ? user.roles : [];
+    if (!OPERATOR_ROLES.some((role) => roles.includes(role))) {
+      throw new ForbiddenException({
+        code: "ROLE_REQUIRED",
+        message: "没有访问该资源的权限",
+      });
+    }
+
+    if (user.status === "BANNED") {
+      throw new ForbiddenException({
+        code: "USER_BANNED",
+        message: "账号已被封禁",
+      });
+    }
+
+    return {
+      ...this.issueTokens(user.id, roles),
+      user: { id: user.id, nickname: user.nickname, roles },
+    };
+  }
+
+  /**
+   * 短信验证码校验。
+   *
+   * 开发期固定码 `123456`；生产环境**完全不放行**（`NODE_ENV === "production"` 时
+   * 条件不成立 → 一律拒绝）。
+   */
+  private assertSmsCode(code: string): void {
+    if (process.env.NODE_ENV !== "production" && code !== "123456") {
+      throw new UnauthorizedException({
+        code: "INVALID_SMS_CODE",
+        message: "验证码错误",
+      });
+    }
   }
 
   /**

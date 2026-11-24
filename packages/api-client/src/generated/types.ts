@@ -210,6 +210,51 @@ export interface AdjustCreditScoreDto {
   expiresInDays?: number;
 }
 
+export interface AdminLoginDto {
+  /**
+   * 运营账号（email 形态）
+   */
+  account: string;
+  /**
+   * 登录密码
+   */
+  password: string;
+}
+
+export interface AdminLoginResponseDto {
+  /**
+   * 访问令牌（放在 Authorization 头里）
+   */
+  accessToken: string;
+  /**
+   * 刷新令牌
+   */
+  refreshToken: string;
+  /**
+   * 访问令牌有效期（秒）
+   */
+  expiresIn: number;
+  /**
+   * 账号信息
+   */
+  user: AdminUserDto;
+}
+
+export interface AdminUserDto {
+  /**
+   * 用户 id
+   */
+  id: string;
+  /**
+   * 昵称
+   */
+  nickname: string;
+  /**
+   * 角色列表 —— B 端据此判断是否具备运营角色
+   */
+  roles: ("member" | "host" | "operator" | "admin")[];
+}
+
 export interface AdministrativeDivisionDto {
   /**
    * 行政区划代码（GB/T 2260）

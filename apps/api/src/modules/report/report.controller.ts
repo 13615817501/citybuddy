@@ -9,6 +9,8 @@ import {
   CurrentUser,
   type AuthUser,
 } from "../../common/decorators/current-user.decorator";
+import { Roles } from "../../common/decorators/roles.decorator";
+import { MEMBER_ROLES } from "../../common/constants/roles";
 import { CreateReportDto } from "./dto/report.dto";
 import { ReportService } from "./report.service";
 
@@ -24,6 +26,7 @@ import { ReportService } from "./report.service";
  */
 @ApiTags("reports")
 @ApiBearerAuth()
+@Roles(...MEMBER_ROLES)
 @Controller("reports")
 export class ReportController {
   constructor(private readonly reportService: ReportService) {}

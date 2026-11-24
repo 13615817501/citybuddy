@@ -1,9 +1,127 @@
-import type { Config } from 'tailwindcss';
+import type { Config } from "tailwindcss";
 
+/**
+ * B 端设计 token —— 取自 `docs/design/screens/b-end/*.html` 内嵌的
+ * Tailwind 配置（设计稿真正渲染出来的那套值），与 C 端 `tokens.scss` 同源。
+ *
+ * ⚠️ **不要手改色值/字号** —— 改了就和设计稿漂移。设计稿更新时同步这里。
+ * ⚠️ `borderRadius` 覆盖了默认刻度（DEFAULT=1rem / lg=2rem / xl=3rem）——
+ * 这是设计稿的定义，`rounded-lg` 在 B 端就是 2rem，不是 Tailwind 默认的 0.5rem。
+ */
 export default {
-  content: ['./src/**/*.{ts,tsx}'],
+  content: ["./src/**/*.{ts,tsx}"],
+  darkMode: "class",
   theme: {
-    extend: {},
+    extend: {
+      colors: {
+        primary: "#3525cd",
+        "on-primary": "#ffffff",
+        "primary-container": "#4f46e5",
+        "on-primary-container": "#dad7ff",
+        "primary-fixed": "#e2dfff",
+        "primary-fixed-dim": "#c3c0ff",
+        "on-primary-fixed": "#0f0069",
+        "on-primary-fixed-variant": "#3323cc",
+        secondary: "#712ae2",
+        "on-secondary": "#ffffff",
+        "secondary-container": "#8a4cfc",
+        "on-secondary-container": "#fffbff",
+        "secondary-fixed": "#eaddff",
+        "secondary-fixed-dim": "#d2bbff",
+        "on-secondary-fixed": "#25005a",
+        "on-secondary-fixed-variant": "#5a00c6",
+        tertiary: "#005338",
+        "on-tertiary": "#ffffff",
+        "tertiary-container": "#006e4b",
+        "on-tertiary-container": "#67f4b7",
+        "tertiary-fixed": "#6ffbbe",
+        "tertiary-fixed-dim": "#4edea3",
+        "on-tertiary-fixed": "#002113",
+        "on-tertiary-fixed-variant": "#005236",
+        error: "#ba1a1a",
+        "on-error": "#ffffff",
+        "error-container": "#ffdad6",
+        "on-error-container": "#93000a",
+        background: "#faf8ff",
+        "on-background": "#131b2e",
+        surface: "#faf8ff",
+        "surface-dim": "#d2d9f4",
+        "surface-bright": "#faf8ff",
+        "surface-container-lowest": "#ffffff",
+        "surface-container-low": "#f2f3ff",
+        "surface-container": "#eaedff",
+        "surface-container-high": "#e2e7ff",
+        "surface-container-highest": "#dae2fd",
+        "surface-variant": "#dae2fd",
+        "on-surface": "#131b2e",
+        "on-surface-variant": "#464555",
+        "surface-tint": "#4d44e3",
+        "inverse-surface": "#283044",
+        "inverse-on-surface": "#eef0ff",
+        "inverse-primary": "#c3c0ff",
+        outline: "#777587",
+        "outline-variant": "#c7c4d8",
+      },
+      borderRadius: {
+        DEFAULT: "1rem",
+        lg: "2rem",
+        xl: "3rem",
+        full: "9999px",
+      },
+      spacing: {
+        "space-xs": "0.25rem",
+        "space-sm": "0.5rem",
+        "space-md": "0.75rem",
+        gutter: "0.75rem",
+        "space-lg": "1rem",
+        margin: "1rem",
+        "space-xl": "1.5rem",
+      },
+      fontFamily: {
+        "display-stat": ["Plus Jakarta Sans", "sans-serif"],
+        "headline-xl": ["Plus Jakarta Sans", "sans-serif"],
+        "headline-lg": ["Plus Jakarta Sans", "sans-serif"],
+        "headline-md": ["Plus Jakarta Sans", "sans-serif"],
+        "headline-sm": ["Plus Jakarta Sans", "sans-serif"],
+        "body-lg": ["Plus Jakarta Sans", "sans-serif"],
+        "body-md": ["Plus Jakarta Sans", "sans-serif"],
+        "body-sm": ["Plus Jakarta Sans", "sans-serif"],
+        "label-lg": ["Plus Jakarta Sans", "sans-serif"],
+        "label-md": ["Plus Jakarta Sans", "sans-serif"],
+        "label-sm": ["Plus Jakarta Sans", "sans-serif"],
+      },
+      fontSize: {
+        "headline-xl": [
+          "32px",
+          { lineHeight: "40px", letterSpacing: "-0.02em", fontWeight: "700" },
+        ],
+        "headline-lg": [
+          "24px",
+          { lineHeight: "32px", letterSpacing: "-0.015em", fontWeight: "700" },
+        ],
+        "headline-md": [
+          "20px",
+          { lineHeight: "28px", letterSpacing: "-0.01em", fontWeight: "600" },
+        ],
+        "headline-sm": [
+          "18px",
+          { lineHeight: "24px", letterSpacing: "-0.005em", fontWeight: "600" },
+        ],
+        "display-stat": [
+          "28px",
+          { lineHeight: "32px", letterSpacing: "-0.03em", fontWeight: "800" },
+        ],
+        "body-lg": ["16px", { lineHeight: "24px", fontWeight: "400" }],
+        "body-md": ["14px", { lineHeight: "20px", fontWeight: "400" }],
+        "body-sm": ["12px", { lineHeight: "16px", fontWeight: "400" }],
+        "label-lg": ["14px", { lineHeight: "20px", fontWeight: "600" }],
+        "label-md": ["12px", { lineHeight: "16px", fontWeight: "600" }],
+        "label-sm": [
+          "10px",
+          { lineHeight: "14px", letterSpacing: "0.02em", fontWeight: "600" },
+        ],
+      },
+    },
   },
   plugins: [],
 } satisfies Config;

@@ -6,22 +6,36 @@
 
 ## 索引
 
-> **当前模块**：无 —— `0008c-2-c-profile` 已 ✅ **实现、自测、归档（2026-11-23）**
-> （change 目录移到 `openspec/changes/archive/2026-11-23-0008c-2-c-profile/`，
-> 分支 `feat/0008c-2-c-profile` 待推送）。
-> **下一个模块**：`0007-admin-console`（B 端运营台）或 `0009a-delivery`（交付基建），取决于投递优先级。
+> **当前模块**：`0007-admin-console-b-mgmt`（B 端运营台）—— ✅ **已实现、已自测（2026-11-24）**，
+> 分支 `feat/0007-admin-console-b-mgmt`，**待 PR 合并后归档**（change 目录还在 `openspec/changes/`）。
+> **下一个模块**：`0007c-official-activity`（官方活动发布）或 `0009a-delivery`（交付基建）或 `0010a-ai-debug-console`。
 >
-> ✅ **`0008c-2` 交付了什么**：① **C 端个人中心页**（设计稿 C06：信用分 / 评价均分 / 成局次数 + 履约率 + 我的活动两栏 tab）；
-> ② **评价提交 UI**（C 端新增「待评价」入口 + 评价提交页，闭环 PRD §3 第 5 步）；
-> ③ **导出报名表**（后端生成 CSV，显式 SELECT 字段物理排除紧急联系人）；
-> ④ **成局次数 = `hostedCount`**（作为发起人且已结束的活动数，前端直接绑定）。
-> 验证：lint ✅ · typecheck ✅ · 单测 **615**（shared 65 / app 165 / api 450）· e2e **34+** · smoke ✅ · `validate --all --strict` **13/13**。
-> ⚠️ **本轮最关键的三个决策**（详见收尾交接单 §2）：**成局次数 = hostedCount**（不许前端用 attendedCount 映射）·
-> **待评价列表用 NOT EXISTS 在数据库层过滤**（不捞全量到内存）·
-> **导出 CSV 显式 SELECT 字段**（物理排除紧急联系人，安全红线）。
-> ⚠️ **导出报名表跨端适配**：H5 用 `window.location.href`，小程序用 `wx.downloadFile` + `wx.openDocument`。
-> ⚠️ **冒烟与 e2e 已造脏数据** —— 演示前清一次。
-> **下一步**：开 `0007-admin-console`（B 端运营台，3.5 人日）或 `0009a-delivery`（交付基建，2.0 人日）。
+> ✅ **`0007` 交付了什么**：① **B 端独立登录**（账号 + 密码按设计稿 B01；scrypt 哈希零新依赖；
+> **绝不建号**；「账号不存在」与「密码错」同码同时延防枚举；httpOnly cookie 会话 + middleware 守卫）；
+> ② **C 端 7 个控制器类级 `@Roles("member","host")`** —— 运营-only 账号调 C 端 403（A2 兑现），
+> 顺带修了 `RolesGuard` 不认 `@Public()` 的隐患；③ **敏感词库从死控件变活**（T2 兑现：库里启用词
+> 与代码保底词表合并匹配、停用立刻生效、读库失败降级只查静态表）；④ **看板五指标接真实数据**
+> （DAU 不含匿名、日界固定东八区、成功率/降级率口径确认不重复计数）；⑤ **五个管理页**按
+> B01/B02/B03/B05 设计稿还原（举报/敏感词两页套同一设计语言），不可逆操作一律二次确认；
+> ⑥ `GET /admin/users` 手机号改**掩码**、按手机号搜索改走 `phone_hash`（原 `contains` 密文永远搜不到）。
+> 演示登录：`haolin.lin@citybuddy.internal` / `CityBuddy#Enterprise`（seed，与 B01 设计稿一致）。
+> 验证：lint ✅ · typecheck ✅ · 单测 **765**（shared 72 / app 165 / api 528，
+> api 新增：密码哈希 7 / B 端鉴权 34 / 词库接库 15 / 看板口径 13 / 用户列表 8 / DTO 防漂移 +3）·
+> e2e **b01 5/5 + b02 5/5**（含敏感词 T2 闭环：新增词真的拦发局 422 → 停用立刻放行）·
+> `POST /auth/login/admin` 四路径 curl 实测 · admin `next build` 通过 · `validate --all --strict` **13/13**。
+> ⚠️ **设计稿画了但契约没有的数字一律不显示**（趋势图/环比/成局率/RRF 监控 —— 显示就是编数字）；
+> 登录页左侧品牌面板的静态营销文案按稿保留（用户已知情）。
+> ⚠️ **schema 迁移** `20261124003926_0007_admin_account_password`（users 加 `account`/`password_hash`）——
+> 换环境要 `pnpm db:deploy` + `pnpm db:seed`。
+> ⚠️ **e2e 脏数据又多两处**：b02 每轮建一个 `139*` 测试用户并封禁、下架一个 OPEN 活动、
+> 词库里留一个停用的「e2e违禁词」—— 演示前一并清。
+> ⚠️ Playwright webServer 新增第三个服务 **admin(3001)**；只跑 C 端用例可 `E2E_WITH_ADMIN=0` 跳过。
+> **下一步**：PR 合并 → `/opsx:archive 0007-admin-console-b-mgmt` → 决定下一个模块。
+
+> 🟢 **再上一个模块 `0008c-2-c-profile`** —— ✅ **已实现、已自测、已归档（2026-11-23）**，
+> 已随 PR #4 合入 main（含底栏「发起/我的」入口接线修复 + 4 处过时 e2e 断言修正）。
+> 交付：C 端个人中心页（C06）· 评价提交 UI · 导出报名表（CSV 显式 SELECT 物理排除紧急联系人）·
+> 成局次数 = `hostedCount`。关键决策与坑见归档件与 `2026-11-23-0008c-2-c-profile-收尾交接.md`。
 
 > 🟢 **再上一个模块 `0008c-1-c-create`** —— ✅ **已实现、已自测、已归档（2026-11-23）**
 > （change 目录移到 `openspec/changes/archive/2026-11-23-0008c-1-c-create/`，

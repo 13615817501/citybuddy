@@ -3,6 +3,8 @@ import { defineConfig, devices } from "@playwright/test";
 
 const BASE_URL = process.env.E2E_BASE_URL ?? "http://localhost:5173";
 const API_URL = process.env.E2E_API_URL ?? "http://localhost:3000/api/v1";
+/** B 端运营台（0007）—— 与 C 端 H5 分开端口 */
+const ADMIN_URL = process.env.E2E_ADMIN_URL ?? "http://localhost:3001";
 
 /**
  * 仓库根 —— `pnpm --filter` 必须在 workspace 根跑才找得到包。
@@ -30,6 +32,9 @@ const API_HEALTH_URL = `${new URL(API_URL).origin}/health`;
 const USE_LOCAL_SERVERS =
   BASE_URL === "http://localhost:5173" &&
   API_URL === "http://localhost:3000/api/v1";
+
+/** 本地跑时要不要连 B 端一起起（跑 C 端专属用例时可置 0 省启动时间）。 */
+const WITH_ADMIN = process.env.E2E_WITH_ADMIN !== "0";
 
 /**
  * ⚠️ **为什么必须有这一段**：CI 的 e2e job 只起了 postgres、装了 chromium，
@@ -88,6 +93,28 @@ const webServer = USE_LOCAL_SERVERS
         stdout: "pipe" as const,
         stderr: "pipe" as const,
       },
+      // B 端运营台（0007）—— `b0x-admin-*.spec.ts` 用绝对地址打它。
+      // ⚠️ `next dev` 按需编译，冷启动后**首次访问每个路由都要现编译**，
+      // timeout 给足；跑 C 端专属用例时可用 E2E_WITH_ADMIN=0 跳过。
+      ...(WITH_ADMIN
+        ? [
+            {
+              name: "admin",
+              command: "pnpm --filter @citybuddy/admin dev",
+              cwd: REPO_ROOT,
+              url: ADMIN_URL,
+              timeout: 300_000,
+              reuseExistingServer: !process.env.CI,
+              env: {
+                // 服务端取数走这个地址（Server Component / Server Action）
+                API_URL: API_URL,
+                NEXT_PUBLIC_API_URL: API_URL,
+              },
+              stdout: "pipe" as const,
+              stderr: "pipe" as const,
+            },
+          ]
+        : []),
     ]
   : undefined;
 

@@ -1,4 +1,12 @@
-import { Body, Controller, Get, Param, Post, Query } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from "@nestjs/common";
 import {
   ApiBearerAuth,
   ApiOkResponse,
@@ -110,9 +118,20 @@ export class AdminController {
   }
 
   @Post("sensitive-words")
-  @ApiOperation({ summary: "新增敏感词" })
+  @ApiOperation({ summary: "新增敏感词（已存在则重新启用）" })
   addSensitiveWord(@Body() body: { word: string; category: string }) {
     return this.adminService.addSensitiveWord(body.word, body.category);
+  }
+
+  @Patch("sensitive-words/:id")
+  @ApiOperation({
+    summary: "停用 / 启用敏感词（软禁用；停用后立刻不再触发拦截）",
+  })
+  setSensitiveWordEnabled(
+    @Param("id") id: string,
+    @Body() body: { enabled: boolean },
+  ) {
+    return this.adminService.setSensitiveWordEnabled(id, body.enabled);
   }
 
   @Get("ai-debug")

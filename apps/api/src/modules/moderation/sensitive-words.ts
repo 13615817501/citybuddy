@@ -22,6 +22,37 @@
 export type ModerationCategory =
   "porn" | "gamble" | "drug" | "traffic" | "other";
 
+/**
+ * 运营词库的分类取值（**小写**，与 `packages/shared` 契约一致）。
+ *
+ * ⚠️ **数据库枚举是大写**（`PORN` / `GAMBLE` / …）——
+ * 两套取值长得一样但大小写不同，转换走下面两个函数，**不要用 `as never` 糊过去**
+ * （那会把类型不兼容藏起来，直到运行时才炸）。
+ */
+export const SENSITIVE_WORD_CATEGORIES: readonly ModerationCategory[] = [
+  "porn",
+  "gamble",
+  "drug",
+  "traffic",
+  "other",
+];
+
+/** 库的枚举（大写）→ 规则层分类（小写）；不认识的值返回 `null`。 */
+export function fromDbCategory(value: string): ModerationCategory | null {
+  const lower = value.toLowerCase();
+  return SENSITIVE_WORD_CATEGORIES.includes(lower as ModerationCategory)
+    ? (lower as ModerationCategory)
+    : null;
+}
+
+/** 运营传入的分类（小写）→ 库的枚举（大写）；不认识的值返回 `null`。 */
+export function toDbCategory(value: string): string | null {
+  const lower = value.toLowerCase();
+  return SENSITIVE_WORD_CATEGORIES.includes(lower as ModerationCategory)
+    ? lower.toUpperCase()
+    : null;
+}
+
 /** 硬命中词：本身就违规，单独出现即拦。 */
 export const HARD_BLOCKED_WORDS: ReadonlyArray<{
   word: string;
@@ -151,12 +182,34 @@ function escapeRegExp(value: string): string {
 }
 
 /**
+ * 来自**运营维护的词库**的额外硬命中词。
+ *
+ * 与代码里的静态词表同形 —— 单独出现即拦。
+ */
+export interface ExtraBlockedWord {
+  word: string;
+  category: ModerationCategory;
+}
+
+/**
  * 规则层判定：这段文本有没有违规。
  *
  * 三档依次检查（硬命中 → 联系方式形态 → 引流组合），
  * 命中任何一档就返回结果。
+ *
+ * ⚠️ **`extraWords` 是运营配的词库**（来自 `sensitive_words` 表）：
+ * 它们按**硬命中**处理（单独出现即拦），不是「引流组合」——
+ * 运营是明确知道这个词违规才加进来的；组合规则是为「通用关键词 + 动作」
+ * 的语境设计的，套到具体词上反而会**漏检**。
+ *
+ * ⚠️ **静态词表不搬进表** —— 它是**保底**：AI 挂了也拦得住、
+ * 纯本地匹配没有超时。词库读不到时降级为「只查静态表」，
+ * 保底那层永远在（见 `moderation.service.ts`）。
  */
-export function matchSensitiveWords(text: string): RuleMatch {
+export function matchSensitiveWords(
+  text: string,
+  extraWords: readonly ExtraBlockedWord[] = [],
+): RuleMatch {
   if (!text) return { hits: [], categories: [] };
 
   const hits: string[] = [];
@@ -166,6 +219,11 @@ export function matchSensitiveWords(text: string): RuleMatch {
     if (!hits.includes(hit)) hits.push(hit);
     if (!categories.includes(category)) categories.push(category);
   };
+
+  // 0) 运营词库里的硬命中词（**先判** —— 运营配的词优先级最高）
+  for (const { word, category } of extraWords) {
+    if (word && text.includes(word)) add(word, category);
+  }
 
   // 1) 硬命中词
   for (const { word, category } of HARD_BLOCKED_WORDS) {

@@ -14,9 +14,12 @@ import {
   EnrollmentExportDto,
 } from "./dto/enrollment.dto";
 import { EnrollmentService } from "./enrollment.service";
+import { Roles } from "../../common/decorators/roles.decorator";
+import { MEMBER_ROLES } from "../../common/constants/roles";
 
 @ApiTags("enrollments")
 @ApiBearerAuth()
+@Roles(...MEMBER_ROLES)
 @Controller("enrollments")
 export class EnrollmentController {
   constructor(private readonly enrollmentService: EnrollmentService) {}

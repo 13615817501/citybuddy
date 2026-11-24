@@ -19,9 +19,12 @@ import {
   UpdatePreferencesDto,
 } from "./dto/user-profile.dto";
 import { UserService } from "./user.service";
+import { Roles } from "../../common/decorators/roles.decorator";
+import { MEMBER_ROLES } from "../../common/constants/roles";
 
 @ApiTags("users")
 @ApiBearerAuth()
+@Roles(...MEMBER_ROLES)
 @Controller("users")
 export class UserController {
   constructor(private readonly userService: UserService) {}

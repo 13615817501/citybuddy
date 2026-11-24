@@ -10,9 +10,12 @@ import type { AuthUser } from "../../common/decorators/current-user.decorator";
 import { DiscoverDto } from "./dto/discovery.dto";
 import { DiscoveryResultDto } from "./dto/discovery-result.dto";
 import { DiscoveryService } from "./discovery.service";
+import { Roles } from "../../common/decorators/roles.decorator";
+import { MEMBER_ROLES } from "../../common/constants/roles";
 
 @ApiTags("discovery")
 @ApiBearerAuth()
+@Roles(...MEMBER_ROLES)
 @Controller("discovery")
 export class DiscoveryController {
   constructor(private readonly discoveryService: DiscoveryService) {}

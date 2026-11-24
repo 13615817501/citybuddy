@@ -62,7 +62,7 @@
 
 **选择**：给 C 端控制器加类级 `@Roles("member", "host")`。`RolesGuard` 已全局注册，`getAllAndOverride` 会把类级元数据覆盖到方法级 —— 一行装饰器覆盖整个控制器。
 
-**要加的**（8 个）：`activity` · `activity-feedback` · `discovery` · `emergency-contact` · `enrollment` · `report` · `user`
+**要加的**（7 个）：`activity` · `activity-feedback` · `discovery` · `emergency-contact` · `enrollment` · `report` · `user`
 **不能加的**：
 
 - `auth` —— 登录端点是 `@Public()`，加了就没法登录
@@ -74,6 +74,8 @@
 **改法**：`RolesGuard` 里先读 `IS_PUBLIC_KEY`，公开路由直接放行。这样「类级 `@Roles` + 个别方法 `@Public()`」是安全的组合。
 
 **角色组合**：`roles` 是数组，`["member","operator"]` 的账号**两边都能用**；`["operator"]`（仅有运营角色）**只能进 B 端** —— 正是 A2 场景要的行为。seed 的演示运营账号给 `["member","operator"]`，让人能两边都演示。
+
+**⚠️ seed 的 upsert `update` 分支也要写 roles** —— 原来写 `update: {}`，改了角色对已建好的库**不生效**；而且原值只有 `["operator","admin"]`（**没有 `member`**）→ 加上 C 端的 `@Roles` 限定后，那个账号**连 C 端都登不进**。
 
 **备选方案**：
 
@@ -136,22 +138,28 @@
 - `admin.service.ts` 的 `addSensitiveWord` 已用 upsert 且 `update` 分支写 `enabled: true` → 重新新增即恢复启用，语义正好
 - 停用后**立刻**不再参与匹配（依赖 D6 的缓存失效）
 
-### D6: 词库读缓存用 **Redis**，运营改动时主动失效
+### D6: 词库读缓存用**进程内缓存**，运营改动时主动失效
 
-**选择**：发局路径每次都查 `sensitive_words` 表太浪费。启用中的词表缓存在 Redis，TTL 60 秒；运营新增 / 停用 / 恢复时**主动删掉缓存键**。
+**选择**：发局路径每次都查 `sensitive_words` 表太浪费。启用中的词表缓存在**进程内**，TTL 60 秒；运营新增 / 停用 / 恢复时**主动清缓存**。
 
-**为什么是 Redis 不是进程内 Map**：后端是多实例部署时，进程内缓存各算各的 —— 运营在 A 实例停用一个词，B 实例的缓存里还在。Redis 是共享的。
+> ⚠️ **本条在实现阶段改过一次**（原方案是 Redis）：
+> 原方案写「`ioredis` 已在 `apps/api/package.json`（限流服务在用），不引入新依赖」——
+> **这个事实是错的**：`ioredis` 虽在依赖里，但**整个后端从未接过 Redis**
+> （`discovery/rate-limit.service.ts` 的注释明说「`ioredis` 虽已在依赖里，但整个服务还没接过 Redis」，
+> 它为此选了内存计数）。CI 的 e2e job 也**只起 postgres，没起 redis 容器**。
+>
+> 改为进程内缓存，理由：
+>
+> 1. **与项目既有决定一致** —— 同一个项目、同类问题（跨请求的共享状态），
+>    限流服务已经选了内存并写明了理由与重估条件（「API 扩到多实例」）；
+> 2. **不越模块边界** —— 本轮是「B 端运营台」，不该顺手把 Redis 接进后端基础设施；
+> 3. **不动 CI 拓扑** —— 不给 e2e job 增加一个必须起、必须能连上的新容器。
+>
+> **代价**：多实例部署时各实例各算各的（运营在 A 实例停用一个词，B 实例最长 TTL 秒后才生效）。
+> 与限流服务同样的代价，同样可接受（当前是单实例部署）。
+> **重估条件**：API 扩到多实例，或词库要跨实例实时一致。
 
-**为什么不是每次都查库**：发局是高频写路径，多一次 DB 往返没有必要；60 秒 TTL 兜住「缓存失效通知丢了」的情况。
-
-**现成依赖**：`ioredis` 已在 `apps/api/package.json`（限流服务 `rate-limit.service.ts` 在用），**不引入新依赖**。
-
-**实现要点**：
-
-- 缓存键 `sensitive_words:enabled`，值是 `[{ word, category }]`
-- 读：先取 Redis，miss 则查库并回填
-- 写（新增 / 停用）：先改库，再删缓存键
-- Redis 不可用 → 直接查库（**降级但不阻断发局**）
+**为什么必须有「主动失效」**：规格要求「停用后 SHALL 不再触发拦截」—— 停用是**立刻**要生效的。所以写路径（新增 / 停用 / 恢复）**主动清缓存**，不等 TTL。TTL 只是「主动失效通知丢了」的兜底，**不是**生效延迟的上限。
 
 ### D7: 看板 DAU 口径修正，成功率口径**不动**
 
@@ -182,6 +190,8 @@
 **[Risk] 给 C 端控制器加 `@Roles` 可能挡住未登录就能用的接口** → 只给 8 个已登录态的 C 端控制器加；`auth` / `geo` / `health` 不加；同时修 `RolesGuard` 让它认 `@Public()`，避免以后有人踩坑。Mitigation：`auth.controller.ts` 的登录用例 + e2e 回归。
 
 **[Risk] 词库搬进 DB 后，若 DB 读失败就等于「运营配的词没生效」** → 读失败时**降级为只查静态表**（保底那层永远在），并记一条降级日志。Mitigation：静态词表不搬进表就是这个原因。
+
+**[Risk] 进程内缓存在多实例下会失效** → 运营在 A 实例停用一个词，B 实例最长 TTL 秒后才生效。Mitigation：与限流服务同一取舍（当前单实例）；写操作主动清缓存，单实例下**立刻生效**。
 
 **[Risk] 运营加错敏感词误伤正常发局** → 停用功能（D5）+ 分类字段 + 停用确认文案写明影响。Mitigation：停用是软禁用，可逆。
 

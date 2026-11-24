@@ -183,6 +183,22 @@ export function hashPhone(plain: string, masterKeyBase64: string): string {
 }
 
 /**
+ * 手机号掩码 —— `13800138000` → `138****8000`。
+ *
+ * ⚠️ **给运营看的形态** —— 够用来认人（前三位 + 后四位），
+ * 又不是完整号码。B 端的用户列表用这个，
+ * **不是**密文（运营看到乱码没有意义）也不是明文（不必给全）。
+ *
+ * ⚠️ 不是所有环境都要掩码：紧急联系人那条链路是**平台可见明文**
+ * （`GET /admin/users/:id/emergency-contact`），那是另一条线，不走这里。
+ */
+export function maskPhone(plain: string): string {
+  if (!plain) return "—";
+  if (plain.length < 7) return "****";
+  return `${plain.slice(0, 3)}****${plain.slice(-4)}`;
+}
+
+/**
  * 加密紧急联系人（姓名或电话）。
  *
  * **与手机号用不同的子密钥** —— 派生参数（salt + info）都不同。

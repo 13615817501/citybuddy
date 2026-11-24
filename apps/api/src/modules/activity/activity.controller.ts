@@ -20,9 +20,12 @@ import {
   CreateActivityDto,
   HostContactDto,
 } from "./dto/activity.dto";
+import { Roles } from "../../common/decorators/roles.decorator";
+import { MEMBER_ROLES } from "../../common/constants/roles";
 
 @ApiTags("activities")
 @ApiBearerAuth()
+@Roles(...MEMBER_ROLES)
 @Controller("activities")
 export class ActivityController {
   constructor(private readonly activityService: ActivityService) {}

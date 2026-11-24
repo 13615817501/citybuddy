@@ -5,6 +5,7 @@ import {
 } from "../src/modules/moderation/moderation.service";
 import { matchSensitiveWords } from "../src/modules/moderation/sensitive-words";
 import { StorageService } from "../src/modules/storage/storage.service";
+import { SensitiveWordLibraryService } from "../src/modules/moderation/sensitive-word-library.service";
 
 /**
  * 合规判定的单测。
@@ -106,13 +107,17 @@ describe("规则层：真实文件类型（magic bytes）", () => {
 describe("ModerationService", () => {
   const ai = { post: jest.fn() };
   const storage = { getObjectBytes: jest.fn() };
+  /** 词库读取（默认成功且为空） */
+  const wordLibrary = { getEnabledWords: jest.fn() };
   let service: ModerationService;
 
   beforeEach(() => {
     jest.resetAllMocks();
+    wordLibrary.getEnabledWords.mockResolvedValue([]);
     service = new ModerationService(
       ai as unknown as AiServiceClient,
       storage as unknown as StorageService,
+      wordLibrary as unknown as SensitiveWordLibraryService,
     );
   });
 
