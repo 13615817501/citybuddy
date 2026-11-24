@@ -2,8 +2,19 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Material Symbols 的渲染参数 —— 与设计稿 <head> 里的字体轴一致。 */
+/* Material Symbols 的渲染参数 —— 与设计稿 <head> 里的字体轴一致。
+ * ⚠️ font-family 指向**自托管的 variable 字体**（fontsource），不是 CDN 那份。 */
 .material-symbols-outlined {
+  font-family: 'Material Symbols Outlined Variable';
+  font-weight: normal;
+  font-style: normal;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-block;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
   font-variation-settings:
     'FILL' 0,
     'wght' 400,
