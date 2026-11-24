@@ -75,49 +75,51 @@
 
 ### C 端
 
-| 方法 | 路径                                       | 说明                                                                                             | 鉴权 |
-| ---- | ------------------------------------------ | ------------------------------------------------------------------------------------------------ | ---- |
-| GET  | `/health`                                  | 健康检查                                                                                         | 否   |
-| POST | `/api/v1/auth/login/sms`                   | 手机号验证码登录                                                                                 | 否   |
-| POST | `/api/v1/auth/login/wechat`                | 微信授权登录（首次授权自动建号；**本次提交的偏好与常住区域总是生效** —— 建号时写入、回访时更新） | 否   |
-| GET  | `/api/v1/geo/districts`                    | 可选的行政区划列表（选常住区用）—— **区划字典只有后端这一份**                                    | 否   |
-| GET  | `/api/v1/activities`                       | 活动广场列表（**C 端找局页的「转为筛选」也用它** —— 不调 AI 的条件筛选）                         | 是   |
-| GET  | `/api/v1/activities/{id}`                  | 活动详情（含团长的评价均分 / 条数与有效信用分）                                                  | 是   |
-| POST | `/api/v1/activities`                       | 发起活动（封面图传 `coverKey`，不传 `coverUrl`；团长联系方式选填）                               | 是   |
-| POST | `/api/v1/activities/copywriting`           | AI 帮写文案（失败时返回用户原本的输入）                                                          | 是   |
-| POST | `/api/v1/activities/cover-upload-url`      | 取封面图预签名上传地址（文件直传对象存储，不经后端）                                             | 是   |
-| GET  | `/api/v1/activities/{id}/host-contact`     | 该活动的团长联系方式（**仅该活动的未取消报名者可见**）                                           | 是   |
-| POST | `/api/v1/activities/{id}/cancel`           | 取消活动（仅发起人；活动开始后不可取消）                                                         | 是   |
-| POST | `/api/v1/discovery`                        | AI 找局（自然语言）                                                                              | 是   |
-| POST | `/api/v1/enrollments/activities/{id}`      | 报名                                                                                             | 是   |
-| GET  | `/api/v1/enrollments/activities/{id}`      | 按活动列报名人（**不含**紧急联系人）                                                             | 是   |
-| GET  | `/api/v1/enrollments/mine`                 | 我参与的活动                                                                                     | 是   |
-| PUT  | `/api/v1/activities/{id}/reviews/{userId}` | 团长评价参加者（重复提交以最新一次覆盖；活动结束后可用）                                         | 是   |
-| GET  | `/api/v1/activities/{id}/reviews`          | 我作为团长给出的评价（某个活动）                                                                 | 是   |
-| GET  | `/api/v1/users/me`                         | 个人中心：资料 + 有效信用分 + 评价与履约概况                                                     | 是   |
-| GET  | `/api/v1/users/me/ratings`                 | 我收到的评价（含短评）                                                                           | 是   |
-| GET  | `/api/v1/users/me/credit-records`          | 我的信用分变动历史（倒序）                                                                       | 是   |
-| PUT  | `/api/v1/users/me/preferences`             | 更新我的偏好标签与常住区域（仅本人；没提交的字段保持原值）                                       | 是   |
-| GET  | `/api/v1/users/{id}`                       | 他人档案（**只有公开字段**：昵称 / 头像 / 信用分 / 评价汇总）                                    | 是   |
-| GET  | `/api/v1/emergency-contacts/me`            | 我的紧急联系人（**仅本人可见**，返回明文）                                                       | 是   |
-| PUT  | `/api/v1/emergency-contacts/me`            | 设置 / 更新我的紧急联系人（加密存储，仅本人可写）                                                | 是   |
-| POST | `/api/v1/reports`                          | 提交举报（被举报对象可以是**活动**或**用户**；原因必填）                                         | 是   |
+| 方法 | 路径                                       | 说明                                                                                                                                                    | 鉴权 |
+| ---- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
+| GET  | `/health`                                  | 健康检查                                                                                                                                                | 否   |
+| POST | `/api/v1/auth/login/sms`                   | 手机号验证码登录（C 端；陌生手机号**自动建号**）                                                                                                        | 否   |
+| POST | `/api/v1/auth/login/wechat`                | 微信授权登录（首次授权自动建号；**本次提交的偏好与常住区域总是生效** —— 建号时写入、回访时更新）                                                        | 否   |
+| POST | `/api/v1/auth/login/admin`                 | **B 端运营登录**（账号 + 密码；账号须具备 `operator`/`admin` 角色，**绝不建号**；「账号不存在」与「密码错」回同一个 401 `INVALID_CREDENTIALS`，防枚举） | 否   |
+| GET  | `/api/v1/geo/districts`                    | 可选的行政区划列表（选常住区用）—— **区划字典只有后端这一份**                                                                                           | 否   |
+| GET  | `/api/v1/activities`                       | 活动广场列表（**C 端找局页的「转为筛选」也用它** —— 不调 AI 的条件筛选）                                                                                | 是   |
+| GET  | `/api/v1/activities/{id}`                  | 活动详情（含团长的评价均分 / 条数与有效信用分）                                                                                                         | 是   |
+| POST | `/api/v1/activities`                       | 发起活动（封面图传 `coverKey`，不传 `coverUrl`；团长联系方式选填）                                                                                      | 是   |
+| POST | `/api/v1/activities/copywriting`           | AI 帮写文案（失败时返回用户原本的输入）                                                                                                                 | 是   |
+| POST | `/api/v1/activities/cover-upload-url`      | 取封面图预签名上传地址（文件直传对象存储，不经后端）                                                                                                    | 是   |
+| GET  | `/api/v1/activities/{id}/host-contact`     | 该活动的团长联系方式（**仅该活动的未取消报名者可见**）                                                                                                  | 是   |
+| POST | `/api/v1/activities/{id}/cancel`           | 取消活动（仅发起人；活动开始后不可取消）                                                                                                                | 是   |
+| POST | `/api/v1/discovery`                        | AI 找局（自然语言）                                                                                                                                     | 是   |
+| POST | `/api/v1/enrollments/activities/{id}`      | 报名                                                                                                                                                    | 是   |
+| GET  | `/api/v1/enrollments/activities/{id}`      | 按活动列报名人（**不含**紧急联系人）                                                                                                                    | 是   |
+| GET  | `/api/v1/enrollments/mine`                 | 我参与的活动                                                                                                                                            | 是   |
+| PUT  | `/api/v1/activities/{id}/reviews/{userId}` | 团长评价参加者（重复提交以最新一次覆盖；活动结束后可用）                                                                                                | 是   |
+| GET  | `/api/v1/activities/{id}/reviews`          | 我作为团长给出的评价（某个活动）                                                                                                                        | 是   |
+| GET  | `/api/v1/users/me`                         | 个人中心：资料 + 有效信用分 + 评价与履约概况                                                                                                            | 是   |
+| GET  | `/api/v1/users/me/ratings`                 | 我收到的评价（含短评）                                                                                                                                  | 是   |
+| GET  | `/api/v1/users/me/credit-records`          | 我的信用分变动历史（倒序）                                                                                                                              | 是   |
+| PUT  | `/api/v1/users/me/preferences`             | 更新我的偏好标签与常住区域（仅本人；没提交的字段保持原值）                                                                                              | 是   |
+| GET  | `/api/v1/users/{id}`                       | 他人档案（**只有公开字段**：昵称 / 头像 / 信用分 / 评价汇总）                                                                                           | 是   |
+| GET  | `/api/v1/emergency-contacts/me`            | 我的紧急联系人（**仅本人可见**，返回明文）                                                                                                              | 是   |
+| PUT  | `/api/v1/emergency-contacts/me`            | 设置 / 更新我的紧急联系人（加密存储，仅本人可写）                                                                                                       | 是   |
+| POST | `/api/v1/reports`                          | 提交举报（被举报对象可以是**活动**或**用户**；原因必填）                                                                                                | 是   |
 
 ### B 端（operator / admin）
 
-| 方法     | 路径                                         | 说明                                                         |
-| -------- | -------------------------------------------- | ------------------------------------------------------------ |
-| GET      | `/api/v1/admin/dashboard`                    | 看板：日活、发布量、AI 成功率与降级率                        |
-| GET      | `/api/v1/admin/activities`                   | 活动审核列表                                                 |
-| POST     | `/api/v1/admin/activities/{id}/offline`      | 强制下架                                                     |
-| GET      | `/api/v1/admin/users`                        | 用户列表                                                     |
-| POST     | `/api/v1/admin/users/{id}/ban`               | 封禁用户                                                     |
-| POST     | `/api/v1/admin/users/{id}/credit-score`      | 调整信用分（**绝对值** + 原因 + 有效期；过期后回归自动算分） |
-| GET      | `/api/v1/admin/users/{id}/emergency-contact` | 按用户查询紧急联系人（平台可见）                             |
-| GET      | `/api/v1/admin/reports`                      | 举报列表                                                     |
-| POST     | `/api/v1/admin/reports/{id}/resolve`         | 处理举报                                                     |
-| GET/POST | `/api/v1/admin/sensitive-words`              | 敏感词库                                                     |
-| GET      | `/api/v1/admin/ai-debug`                     | AI 调试台：意图提取与三路召回打分                            |
+| 方法     | 路径                                         | 说明                                                                  |
+| -------- | -------------------------------------------- | --------------------------------------------------------------------- |
+| GET      | `/api/v1/admin/dashboard`                    | 看板：日活、发布量、AI 成功率与降级率                                 |
+| GET      | `/api/v1/admin/activities`                   | 活动审核列表                                                          |
+| POST     | `/api/v1/admin/activities/{id}/offline`      | 强制下架                                                              |
+| GET      | `/api/v1/admin/users`                        | 用户列表                                                              |
+| POST     | `/api/v1/admin/users/{id}/ban`               | 封禁用户                                                              |
+| POST     | `/api/v1/admin/users/{id}/credit-score`      | 调整信用分（**绝对值** + 原因 + 有效期；过期后回归自动算分）          |
+| GET      | `/api/v1/admin/users/{id}/emergency-contact` | 按用户查询紧急联系人（平台可见）                                      |
+| GET      | `/api/v1/admin/reports`                      | 举报列表                                                              |
+| POST     | `/api/v1/admin/reports/{id}/resolve`         | 处理举报                                                              |
+| GET/POST | `/api/v1/admin/sensitive-words`              | 敏感词库（新增 = upsert，**重复提交即恢复启用**）                     |
+| PATCH    | `/api/v1/admin/sensitive-words/{id}`         | 停用 / 启用敏感词（**软禁用** `{ enabled }`；停用后立刻不再触发拦截） |
+| GET      | `/api/v1/admin/ai-debug`                     | AI 调试台：意图提取与三路召回打分                                     |
 
 > ⚠️ **`POST /admin/users/{id}/credit-score` 的入参在 0006c 变过**（破坏性变更）：
 >
@@ -132,8 +134,21 @@
 > 现在人工调整落 `credit_adjustments`（带 `expiresAt`），有效信用分在读取时判定，
 > **过期不需要定时任务**。
 >
-> `apps/admin`（B 端）目前**没有调用这个接口**（页面归 `0007`），
-> 所以没有兼容期问题 —— 但实现 B 端页面前要按新语义做。
+> ✅ `0007` 起 B 端「用户管理与信用纠偏」页已按**新语义**接入（绝对值 + 原因 + 有效期）。
+
+> ⚠️ **0007 起的三处行为变化**：
+>
+> 1. **敏感词库真的生效了** —— `sensitive_words` 表里启用中的词会与代码内置的
+>    保底词表**合并**参与发局文案检测（单独出现即拦）。此前这张表是「死控件」：
+>    接口能写、规则层不读。词库读取失败时降级为只查静态保底词表，**不阻断发局**。
+> 2. **C 端接口限定 `member`/`host` 角色** —— 7 个 C 端控制器加了类级
+>    `@Roles("member","host")`，仅有 `operator` 角色的账号调 C 端接口会拿
+>    403 `ROLE_REQUIRED`（`account-and-identity` A2 的「运营账号不可用于 C 端」）。
+>    `auth` / `geo` / `health` 是 `@Public()`，不受影响；`RolesGuard` 现在也认
+>    `@Public()`（此前类级 `@Roles` 会误伤同控制器里的公开方法）。
+> 3. **`GET /admin/users` 的 `phone` 返回掩码**（`138****8000`）—— 此前返回的是
+>    密文（运营看到乱码）；`keyword` 是**完整手机号**时按 `phone_hash` 摘要精确
+>    匹配（密文随机 IV，`contains` 永远匹配不上），否则按昵称模糊搜。
 
 ### AI 微服务（apps/ai-service，服务间调用）
 

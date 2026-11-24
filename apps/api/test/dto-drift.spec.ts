@@ -12,6 +12,15 @@ import { toUser } from "../src/modules/auth/user.mapper";
 import { GeoController } from "../src/modules/geo/geo.controller";
 import { AdministrativeDivisionDto } from "../src/modules/geo/dto/geo.dto";
 import { PreferencesDto } from "../src/modules/user/dto/user-profile.dto";
+import {
+  AdminLoginRequestSchema,
+  AdminLoginResponseSchema,
+} from "@citybuddy/shared";
+import {
+  AdminLoginDto,
+  AdminLoginResponseDto,
+  AdminUserDto,
+} from "../src/modules/auth/dto/auth.dto";
 
 /**
  * 防漂移测试 —— **DTO 声明的字段集合必须等于实际返回对象的字段集合**。
@@ -192,5 +201,40 @@ describe("DTO 与实际返回值不漂移", () => {
     expect(Object.keys(preferences).sort()).toEqual(
       dtoProperties(PreferencesDto),
     );
+  });
+});
+
+/**
+ * B 端登录契约的**双写防漂移**。
+ *
+ * ⚠️ B 端登录的形状有**两份**：
+ * - 后端的 NestJS DTO（`AdminLoginDto` / `AdminLoginResponseDto`）→ OpenAPI → 生成的 api-client；
+ * - `packages/shared` 的 Zod schema（`apps/admin` 只依赖 shared，**不依赖 api-client**）。
+ *
+ * 两份都是手写的 → 会漂。这里断言**字段集合完全相同**，
+ * 谁改了另一个没跟上，测试当场报出来。
+ */
+describe("B 端登录契约 —— shared 与后端 DTO 不漂移", () => {
+  it("请求：AdminLoginRequestSchema 的字段与 AdminLoginDto 声明的一致", () => {
+    const schemaFields = Object.keys(AdminLoginRequestSchema.shape).sort();
+    const dtoFields = dtoProperties(AdminLoginDto).sort();
+
+    expect(schemaFields).toEqual(dtoFields);
+  });
+
+  it("响应：AdminLoginResponseSchema 的字段与 AdminLoginResponseDto 声明的一致", () => {
+    const schemaFields = Object.keys(AdminLoginResponseSchema.shape).sort();
+    const dtoFields = dtoProperties(AdminLoginResponseDto).sort();
+
+    expect(schemaFields).toEqual(dtoFields);
+  });
+
+  it("响应里的 user 子对象的字段也要一致", () => {
+    const schemaUserFields = Object.keys(
+      AdminLoginResponseSchema.shape.user.shape,
+    ).sort();
+    const dtoUserFields = dtoProperties(AdminUserDto).sort();
+
+    expect(schemaUserFields).toEqual(dtoUserFields);
   });
 });

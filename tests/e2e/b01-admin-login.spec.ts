@@ -1,0 +1,78 @@
+import { expect, test } from "@playwright/test";
+
+/**
+ * B01 运营台登录（0007）。
+ *
+ * 覆盖规格「B 端运营入口独立登录」与「B 端会话与访问控制」：
+ * 1. 未登录访问后台 → 重定向登录页；
+ * 2. 运营账号 + 正确密码 → 进入看板，侧边栏显示昵称；
+ * 3. 密码错 / 账号不存在 → **同一句**「账号或密码不正确」（防枚举）；
+ * 4. 登出后回登录页，再访问后台仍被拦。
+ *
+ * ⚠️ 演示凭证来自 seed（与 B 端设计稿 B01 一致）。
+ */
+
+const ADMIN_URL = process.env.E2E_ADMIN_URL ?? "http://localhost:3001";
+const ADMIN_ACCOUNT = "haolin.lin@citybuddy.internal";
+const ADMIN_PASSWORD = "CityBuddy#Enterprise";
+
+// next dev 按需编译，首次进每个路由都要现编译
+test.setTimeout(90_000);
+
+async function fillLogin(
+  page: import("@playwright/test").Page,
+  account: string,
+  password: string,
+) {
+  await page.goto(ADMIN_URL + "/login");
+  await page.fill("#account", account);
+  await page.fill("#password", password);
+  await page.click("#submit-btn");
+}
+
+test("未登录访问后台 → 重定向到登录页", async ({ page }) => {
+  await page.goto(ADMIN_URL + "/");
+  await page.waitForURL(/\/login/, { timeout: 30_000 });
+  await expect(page.getByText("CityBuddy 管理后台")).toBeVisible();
+});
+
+test("运营账号登录成功 → 进入看板，侧边栏显示昵称", async ({ page }) => {
+  await fillLogin(page, ADMIN_ACCOUNT, ADMIN_PASSWORD);
+
+  // 登录成功后 replace 到 /
+  await page.waitForURL(ADMIN_URL + "/", { timeout: 30_000 });
+  await expect(page.getByText("今日活跃用户")).toBeVisible({ timeout: 30_000 });
+  // 侧边栏用户卡显示 seed 运营账号的昵称
+  await expect(page.getByText("运营小助手")).toBeVisible();
+});
+
+test("密码错误 → 提示「账号或密码不正确」，停在登录页", async ({ page }) => {
+  await fillLogin(page, ADMIN_ACCOUNT, "wrong-password");
+
+  await expect(page.getByText("账号或密码不正确")).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page).toHaveURL(/\/login/);
+});
+
+test("账号不存在 → 与密码错误**同一句**提示（防枚举）", async ({ page }) => {
+  await fillLogin(page, "nobody@citybuddy.internal", ADMIN_PASSWORD);
+
+  await expect(page.getByText("账号或密码不正确")).toBeVisible({
+    timeout: 15_000,
+  });
+});
+
+test("登出后回登录页，再访问后台仍被拦", async ({ page }) => {
+  await fillLogin(page, ADMIN_ACCOUNT, ADMIN_PASSWORD);
+  await page.waitForURL(ADMIN_URL + "/", { timeout: 30_000 });
+  await expect(page.getByText("今日活跃用户")).toBeVisible({ timeout: 30_000 });
+
+  // 侧边栏底部的登出按钮
+  await page.click('button[title="退出登录"]');
+  await page.waitForURL(/\/login/, { timeout: 30_000 });
+
+  // 会话已清 —— 再进后台又被拦回登录页
+  await page.goto(ADMIN_URL + "/users");
+  await page.waitForURL(/\/login/, { timeout: 30_000 });
+});

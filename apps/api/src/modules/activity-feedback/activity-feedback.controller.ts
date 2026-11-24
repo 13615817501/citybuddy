@@ -11,6 +11,8 @@ import {
 } from "../../common/decorators/current-user.decorator";
 import { ActivityFeedbackService } from "./activity-feedback.service";
 import { ReviewDto, SubmitReviewDto } from "./dto/review.dto";
+import { Roles } from "../../common/decorators/roles.decorator";
+import { MEMBER_ROLES } from "../../common/constants/roles";
 
 /**
  * 评价接口。
@@ -21,6 +23,7 @@ import { ReviewDto, SubmitReviewDto } from "./dto/review.dto";
  */
 @ApiTags("reviews")
 @ApiBearerAuth()
+@Roles(...MEMBER_ROLES)
 @Controller("activities")
 export class ActivityFeedbackController {
   constructor(private readonly feedback: ActivityFeedbackService) {}

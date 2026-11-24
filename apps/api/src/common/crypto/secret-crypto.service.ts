@@ -7,8 +7,10 @@ import { ConfigService } from "@nestjs/config";
 import {
   decryptEmergencyContact,
   decryptHostContact,
+  decryptPhone,
   encryptEmergencyContact,
   encryptHostContact,
+  hashPhone,
 } from "./phone-crypto";
 
 /**
@@ -56,6 +58,26 @@ export class SecretCryptoService {
    */
   decryptHostContact(cipher: string): string {
     return decryptHostContact(cipher, this.key());
+  }
+
+  /**
+   * 解密**用户本人的手机号**（不是紧急联系人 —— 那是另一个数据域）。
+   *
+   * ⚠️ **调用方必须自己 catch** —— 密钥轮换后旧密文解不开。
+   */
+  decryptPhone(cipher: string): string {
+    return decryptPhone(cipher, this.key());
+  }
+
+  /**
+   * 手机号的确定性摘要 —— **按手机号精确查用户**靠它。
+   *
+   * ⚠️ 为什么查用户不能 `phone contains`：`users.phone` 存的是**密文**，
+   * 每次加密的密文都不同（随机 IV）→ `contains` 匹配不上任何明文。
+   * 唯一能对上的是**摘要**（同一个手机号 ⇒ 同一个摘要）。
+   */
+  hashPhone(plain: string): string {
+    return hashPhone(plain, this.key());
   }
 
   /**

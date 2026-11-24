@@ -1,35 +1,61 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  UnprocessableEntityException,
+} from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service";
 import { EmergencyContactService } from "../emergency-contact/emergency-contact.service";
 import { CreditService } from "../activity-feedback/credit.service";
+import { SensitiveWordLibraryService } from "../moderation/sensitive-word-library.service";
+import { toDbCategory } from "../moderation/sensitive-words";
+import { SecretCryptoService } from "../../common/crypto/secret-crypto.service";
+import { maskPhone } from "../../common/crypto/phone-crypto";
 
 @Injectable()
 export class AdminService {
+  private readonly logger = new Logger(AdminService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly emergencyContacts: EmergencyContactService,
     private readonly credit: CreditService,
+    private readonly wordLibrary: SensitiveWordLibraryService,
+    private readonly crypto: SecretCryptoService,
   ) {}
 
   // ---------------------------------------------------------- 看板
 
+  /**
+   * 运营看板 —— 当日的五个指标。
+   *
+   * ⚠️ **AI 成功率与降级率不重复计数**：`matchLog.engine` 只有 `AI` / `FALLBACK`
+   * 两个取值，而 `logMatch()` 里 `engine: degraded ? "FALLBACK" : "AI"` 与
+   * `degraded` **恒等** → `engine = "AI"` 的记录一定 `degraded = false`，
+   * `degraded = true` 的记录一定 `engine = "FALLBACK"`。
+   * 两组**不重叠**，`total = aiSuccess + aiDegraded` 是对的。**别动它。**
+   */
   async dashboard() {
+    const since = startOfToday();
     const [dau, publishedToday, aiSuccess, aiDegraded, pendingReports] =
       await Promise.all([
+        // ⚠️ **匿名匹配不算一个人** —— `groupBy(by: ["userId"])` 会把
+        // `userId = null`（未登录用户）算成**一个**人。
+        // 过滤掉 null 之后，groupBy 的行数就是「今日有匹配行为的**用户**数」。
         this.prisma.matchLog
           .groupBy({
             by: ["userId"],
-            where: { createdAt: { gte: startOfToday() } },
+            where: { userId: { not: null }, createdAt: { gte: since } },
           })
           .then((rows) => rows.length),
         this.prisma.activity.count({
-          where: { createdAt: { gte: startOfToday() } },
+          where: { createdAt: { gte: since } },
         }),
         this.prisma.matchLog.count({
-          where: { engine: "AI", createdAt: { gte: startOfToday() } },
+          where: { engine: "AI", createdAt: { gte: since } },
         }),
         this.prisma.matchLog.count({
-          where: { degraded: true, createdAt: { gte: startOfToday() } },
+          where: { degraded: true, createdAt: { gte: since } },
         }),
         this.prisma.report.count({ where: { status: "PENDING" } }),
       ]);
@@ -74,16 +100,16 @@ export class AdminService {
 
   // ---------------------------------------------------------- 用户管理
 
+  /**
+   * 用户列表 —— **手机号是掩码**（`138****8000`）。
+   *
+   * ⚠️ **不能返回密文**：运营看到的是一串 base64 乱码，认不出人。
+   * ⚠️ **也不返回明文**：掩码够用来认人（前三位 + 后四位），不必给全。
+   */
   async listUsers(keyword?: string) {
+    const trimmed = keyword?.trim();
     const users = await this.prisma.user.findMany({
-      where: keyword
-        ? {
-            OR: [
-              { nickname: { contains: keyword } },
-              { phone: { contains: keyword } },
-            ],
-          }
-        : {},
+      where: trimmed ? this.userSearchFilter(trimmed) : {},
       select: {
         id: true,
         nickname: true,
@@ -102,8 +128,42 @@ export class AdminService {
     );
     return users.map((user) => ({
       ...user,
+      // ⚠️ **掩码后返回** —— 别把密文透出去
+      phone: this.maskedPhone(user.phone),
       creditScore: credits.get(user.id) ?? user.creditScore,
     }));
+  }
+
+  /**
+   * 用户搜索条件。
+   *
+   * ⚠️ **手机号只能精确匹配，不能 `contains`** ——
+   * `users.phone` 存的是**密文**，每次加密的密文都不同（随机 IV），
+   * `contains` 永远匹配不上任何明文。能对上的是**摘要**。
+   *
+   * → 关键词是**完整手机号**时按摘要精确匹配；否则只搜昵称。
+   */
+  private userSearchFilter(keyword: string) {
+    const byNickname = { nickname: { contains: keyword } };
+    if (!/^1[3-9]\d{9}$/.test(keyword)) {
+      return { OR: [byNickname] };
+    }
+    return {
+      OR: [byNickname, { phoneHash: this.crypto.hashPhone(keyword) }],
+    };
+  }
+
+  /** 手机号掩码 —— 解不开时（密钥轮换）退化成 `****`，**不让整个列表挂掉**。 */
+  private maskedPhone(cipher: string | null): string {
+    if (!cipher) return "—";
+    try {
+      return maskPhone(this.crypto.decryptPhone(cipher));
+    } catch {
+      // 解不开是**运维事件**（要轮换密钥），不是用户事件 →
+      // 降级成掩码，不让接口 500
+      this.logger.warn("admin.phone-mask-failed");
+      return "****";
+    }
   }
 
   async banUser(id: string, until?: Date) {
@@ -186,12 +246,57 @@ export class AdminService {
     });
   }
 
+  /**
+   * 新增（或重新启用）敏感词。
+   *
+   * ⚠️ upsert 的 `update` 分支带 `enabled: true` —— **重新新增即恢复启用**，
+   * 语义正好（停用了的词再提交一次就回来）。
+   *
+   * ⚠️ **写完必须清缓存** —— 否则「停用立刻生效」的规格要等 TTL 才成立。
+   */
   async addSensitiveWord(word: string, category: string) {
-    return this.prisma.sensitiveWord.upsert({
+    // ⚠️ 运营传入的是**小写**分类（与 shared 契约一致），库里存**大写**枚举 ——
+    // 走 `toDbCategory` 显式转换，别用 `as never` 糊过去。
+    const dbCategory = toDbCategory(category);
+    if (!dbCategory) {
+      throw new UnprocessableEntityException({
+        code: "VALIDATION_ERROR",
+        message: `敏感词分类不合法：${category}`,
+      });
+    }
+    const result = await this.prisma.sensitiveWord.upsert({
       where: { word },
-      update: { category: category.toUpperCase() as never, enabled: true },
-      create: { word, category: category.toUpperCase() as never },
+      update: { category: dbCategory as never, enabled: true },
+      create: { word, category: dbCategory as never },
     });
+    this.wordLibrary.invalidate();
+    return result;
+  }
+
+  /**
+   * 停用 / 启用敏感词（**软禁用**）。
+   *
+   * ⚠️ **软禁用而不是物理删除** —— 运营手滑删错一个词就没了；
+   * 停用可逆（再提交一次「新增」就恢复）。
+   *
+   * ⚠️ `enabled` 字段**本来就在表里** —— 不需要迁移。
+   */
+  async setSensitiveWordEnabled(id: string, enabled: boolean) {
+    const existing = await this.prisma.sensitiveWord.findUnique({
+      where: { id },
+    });
+    if (!existing) {
+      throw new NotFoundException({
+        code: "SENSITIVE_WORD_NOT_FOUND",
+        message: "敏感词不存在",
+      });
+    }
+    const result = await this.prisma.sensitiveWord.update({
+      where: { id },
+      data: { enabled },
+    });
+    this.wordLibrary.invalidate();
+    return result;
   }
 
   // ---------------------------------------------------------- AI 调试台
@@ -205,7 +310,30 @@ export class AdminService {
   }
 }
 
-function startOfToday(): Date {
-  const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+/**
+ * 今日的起点（**东八区**日界）。
+ *
+ * ⚠️ **为什么不用服务器本地时区**：`new Date(y, m, d)` 取的是**服务器本地时区**的日界 ——
+ * CI（UTC）与本地（UTC+8）差 8 小时 → 同一个「今日」在两个环境里不是一个意思，
+ * 看板的数字会随部署环境漂。
+ *
+ * ⚠️ **为什么固定 +8**：中国不实行夏令时，Asia/Shanghai 全年都是 UTC+8 ——
+ * 不用引时区库，也不用担心历史规则。
+ *
+ * ⚠️ **`now` 可注入** —— 日界是「跨环境口径一致」的关键规则，
+ * 必须能对固定时刻断言（`admin-dashboard.spec.ts`）。
+ */
+export function startOfToday(now: Date = new Date()): Date {
+  const offsetMs = 8 * 60 * 60 * 1000;
+  // 先把当前时刻挪到东八区 —— 此时 `shifted` 的 **UTC 字段**就是东八区的年月日时分秒
+  const shifted = new Date(now.getTime() + offsetMs);
+  // 取东八区那天的「00:00」，再把偏移量减回去 —— 得到的才是**真实 UTC 时刻**
+  // （东八区 11-24 00:00 == UTC 11-23 16:00）
+  return new Date(
+    Date.UTC(
+      shifted.getUTCFullYear(),
+      shifted.getUTCMonth(),
+      shifted.getUTCDate(),
+    ) - offsetMs,
+  );
 }

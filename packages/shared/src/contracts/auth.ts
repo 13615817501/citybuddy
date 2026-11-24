@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { PhoneSchema } from "./common";
-import { PreferenceSubTagSchema, PreferenceTag, UserSchema } from "./user";
+import {
+  PreferenceSubTagSchema,
+  PreferenceTag,
+  UserRole,
+  UserSchema,
+} from "./user";
 
 /** 令牌对。 */
 export const AuthTokensSchema = z.object({
@@ -52,3 +57,35 @@ export const WechatLoginResponseSchema = z.object({
   user: UserSchema,
 });
 export type WechatLoginResponse = z.infer<typeof WechatLoginResponseSchema>;
+
+/**
+ * B 端运营登录请求 —— **账号 + 密码**。
+ *
+ * ⚠️ **与 C 端登录是两条独立的入口**：C 端 `login/sms` 对陌生手机号会
+ * **建号**，B 端**绝不建号** —— 否则任何账号 + 密码都能在 B 端建出一个候选账号。
+ */
+export const AdminLoginRequestSchema = z.object({
+  /** 运营账号（email 形态） */
+  account: z.string().min(1).max(120),
+  /** 登录密码 */
+  password: z.string().min(1).max(128),
+});
+export type AdminLoginRequest = z.infer<typeof AdminLoginRequestSchema>;
+
+/**
+ * B 端运营登录响应 —— 令牌 + **角色**。
+ *
+ * ⚠️ **只回三样**（id / nickname / roles），不回手机号、偏好、常住区 ——
+ * B 端登录成功后运营要的是「我能不能进后台」，不是 C 端资料。
+ * `roles` 必须回传：B 端要据此判断是不是运营角色，**不能**让前端解 JWT 自己判断
+ * （那不是服务端裁决）。
+ */
+export const AdminLoginResponseSchema = z.object({
+  ...AuthTokensSchema.shape,
+  user: z.object({
+    id: z.string().uuid(),
+    nickname: z.string().min(1).max(50),
+    roles: z.array(z.enum(UserRole)).default(["member"]),
+  }),
+});
+export type AdminLoginResponse = z.infer<typeof AdminLoginResponseSchema>;

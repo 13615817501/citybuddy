@@ -13,6 +13,7 @@ import {
 } from "class-validator";
 import { PREFERENCE_TAGS } from "../../../common/constants/preference-tags";
 import { PREFERENCE_SUB_TAGS } from "../../../common/constants/preference-sub-tags";
+import { USER_ROLES } from "../../../common/constants/roles";
 import { UserProfileDto } from "./user.dto";
 
 /** 手机号验证码登录请求。 */
@@ -126,4 +127,59 @@ export class AuthTokensDto {
 export class WechatLoginResponseDto extends AuthTokensDto {
   @ApiProperty({ description: "用户资料", type: UserProfileDto })
   user!: UserProfileDto;
+}
+
+/**
+ * B 端运营登录请求 —— **账号 + 密码**。
+ *
+ * ⚠️ **与 C 端登录是两条独立的入口**：
+ * - C 端 `LoginBySmsDto`（手机号 + 验证码）对陌生手机号**建号**；
+ * - B 端**绝不建号**（见 `AuthService.loginWithAdmin`）——
+ *   否则「知道一个账号 + 一个密码」就能在 B 端建出一个候选账号。
+ */
+export class AdminLoginDto {
+  @ApiProperty({
+    description: "运营账号（email 形态）",
+    maxLength: 120,
+    example: "haolin.lin@citybuddy.internal",
+  })
+  @IsString()
+  @Length(1, 120)
+  account!: string;
+
+  @ApiProperty({
+    description: "登录密码",
+    maxLength: 128,
+    example: "CityBuddy#Enterprise",
+  })
+  @IsString()
+  @Length(1, 128)
+  password!: string;
+}
+
+/** B 端运营登录返回的账号信息 —— 只三样，够判断「能不能进后台」。 */
+export class AdminUserDto {
+  @ApiProperty({ description: "用户 id", format: "uuid" })
+  id!: string;
+
+  @ApiProperty({ description: "昵称", example: "运营小助手" })
+  nickname!: string;
+
+  @ApiProperty({
+    description: "角色列表 —— B 端据此判断是否具备运营角色",
+    type: [String],
+    enum: [...USER_ROLES],
+    example: ["member", "operator"],
+  })
+  roles!: string[];
+}
+
+/**
+ * B 端运营登录响应 —— 令牌 + 角色。
+ *
+ * ⚠️ **不回手机号 / 偏好 / 常住区**：B 端登录成功后运营要的是角色，不是 C 端资料。
+ */
+export class AdminLoginResponseDto extends AuthTokensDto {
+  @ApiProperty({ description: "账号信息", type: AdminUserDto })
+  user!: AdminUserDto;
 }

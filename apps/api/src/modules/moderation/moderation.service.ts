@@ -4,8 +4,10 @@ import { claimedContentTypeOf } from "../../common/constants/cover-keys";
 import { StorageService } from "../storage/storage.service";
 import {
   matchSensitiveWords,
+  type ExtraBlockedWord,
   type ModerationCategory,
 } from "./sensitive-words";
+import { SensitiveWordLibraryService } from "./sensitive-word-library.service";
 
 /** 语义判定的超时（毫秒）。 */
 const TEXT_TIMEOUT_MS = 8000;
@@ -53,7 +55,39 @@ export class ModerationService {
   constructor(
     private readonly ai: AiServiceClient,
     private readonly storage: StorageService,
+    private readonly wordLibrary: SensitiveWordLibraryService,
   ) {}
+
+  /**
+   * 取运营维护的敏感词。
+   *
+   * **读失败不阻断发局** —— 降级为「只查静态表」。
+   *
+   * ⚠️ **为什么不抛**：词库是**增量**，静态表才是**保底**。
+   * 词库读不到 → 运营新配的词这一轮不生效，但**硬命中那层永远在**
+   * （AI 挂了也拦得住 —— 这正是这层存在的理由）。
+   * 反过来（读失败就放行一切）等于把保底也关掉了。
+   *
+   * ⚠️ **但要记降级** —— 「没查出来」不等于「查过了没问题」。
+   */
+  private async loadExtraWords(): Promise<{
+    words: ExtraBlockedWord[];
+    degraded: boolean;
+  }> {
+    try {
+      return {
+        words: await this.wordLibrary.getEnabledWords(),
+        degraded: false,
+      };
+    } catch (error: unknown) {
+      this.logger.warn(
+        `sensitive-word-library.unavailable error=${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      return { words: [], degraded: true };
+    }
+  }
 
   /**
    * 判定活动文案（标题 + 描述 + 标签）。
@@ -67,13 +101,17 @@ export class ModerationService {
     const text = [input.title, input.description ?? "", ...(input.tags ?? [])]
       .filter(Boolean)
       .join("\n");
-    const rules = matchSensitiveWords(text);
+
+    const { words: extraWords, degraded: libraryDegraded } =
+      await this.loadExtraWords();
+    const rules = matchSensitiveWords(text, extraWords);
     if (rules.hits.length > 0) {
       return {
         passed: false,
         hits: rules.hits,
         categories: rules.categories,
-        degraded: false,
+        // 词库读不到时**仍然标记降级** —— 静态表拦住了，但运营配的那部分没参与
+        degraded: libraryDegraded,
       };
     }
 
@@ -91,16 +129,26 @@ export class ModerationService {
       if (!verdict) {
         // 契约对不上 —— 当成「语义层缺席」，不猜
         this.logger.warn("moderation.text-contract-mismatch");
-        return { passed: true, hits: [], categories: [], degraded: true };
+        return {
+          passed: true,
+          hits: [],
+          categories: [],
+          degraded: true,
+        };
       }
       if (!verdict.available) {
-        return { passed: true, hits: [], categories: [], degraded: true };
+        return {
+          passed: true,
+          hits: [],
+          categories: [],
+          degraded: true,
+        };
       }
       return {
         passed: verdict.verdict === "pass",
         hits: verdict.reasons,
         categories: verdict.categories,
-        degraded: false,
+        degraded: libraryDegraded,
       };
     } catch (error: unknown) {
       this.logger.warn(
@@ -108,7 +156,12 @@ export class ModerationService {
           error instanceof Error ? error.message : String(error)
         }`,
       );
-      return { passed: true, hits: [], categories: [], degraded: true };
+      return {
+        passed: true,
+        hits: [],
+        categories: [],
+        degraded: true,
+      };
     }
   }
 

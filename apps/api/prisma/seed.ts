@@ -1,11 +1,24 @@
 import { PrismaClient } from "@prisma/client";
 import { SHANGHAI, districtCodeOf } from "../src/common/geo/districts";
 import { encryptPhone, hashPhone } from "../src/common/crypto/phone-crypto";
+import { hashPassword } from "../src/common/crypto/password-hash";
 import { loadRootEnv } from "../scripts/load-env";
 
 loadRootEnv();
 
 const prisma = new PrismaClient();
+
+/**
+ * 演示运营账号的登录凭证。
+ *
+ * ⚠️ **与 B 端设计稿（`docs/design/screens/b-end/01-admin-login.html`）里的示例一致** ——
+ * 演示时按稿子里的账号密码就能登进去，不用现查。
+ *
+ * ⚠️ **这是开发种子数据**，密码是公开的（设计稿里也写着）——
+ * 生产环境绝不能有这一行。
+ */
+const ADMIN_ACCOUNT = "haolin.lin@citybuddy.internal";
+const ADMIN_PASSWORD = "CityBuddy#Enterprise";
 
 /**
  * 种子用户的手机号 —— **存的是密文 + 摘要**，不是明文。
@@ -496,14 +509,25 @@ const ACTIVITIES: SeedActivity[] = [
 
 async function main(): Promise<void> {
   // ---- 用户
+  const operatorPasswordHash = await hashPassword(ADMIN_PASSWORD);
   const operator = await prisma.user.upsert({
     where: { openid: "seed_operator" },
-    update: {},
+    // ⚠️ **要更新 roles / account / passwordHash** ——
+    // 演示运营账号的这些是「配置」不是「用户资料」，改了就该立刻生效。
+    // C 端控制器现在限定 `member`/`host`，没有 `member` 的账号**连 C 端都登不进**
+    // （0007 的 D2）；B 端登录走 `account` + `password`（D1）。
+    update: {
+      roles: ["member", "operator"],
+      account: ADMIN_ACCOUNT,
+      passwordHash: operatorPasswordHash,
+    },
     create: {
       openid: "seed_operator",
       ...seededPhone("13000000000"),
       nickname: "运营小助手",
-      roles: ["operator", "admin"],
+      roles: ["member", "operator"],
+      account: ADMIN_ACCOUNT,
+      passwordHash: operatorPasswordHash,
       creditScore: 90,
       city: "上海",
     },
@@ -634,6 +658,10 @@ async function main(): Promise<void> {
   );
   console.log(
     `宿主：${host.nickname}    运营：${operator.nickname}    成员：${member.nickname}`,
+  );
+  console.log(
+    `B 端登录：${ADMIN_ACCOUNT} / ${ADMIN_PASSWORD}` +
+      `（开发演示凭证，与 B 端设计稿一致 —— 生产环境务必改掉）`,
   );
 }
 

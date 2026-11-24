@@ -106,6 +106,15 @@ model User {
   avatarUrl String?   @map("avatar_url") @db.VarChar(500)
   /// 信用分（展示用），0-100
   creditScore Int     @default(60) @map("credit_score")
+  /// B 端登录账号（email 形态）；C 端用户为空
+  ///
+  /// ⚠️ **只在 B 端用** —— C 端登录走微信授权 / 手机号验证码，
+  /// 跟账号密码无关。所以这两列对 C 端用户永远是 null。
+  account    String?   @unique @map("account") @db.VarChar(120)
+  /// B 端登录密码的哈希（scrypt）；C 端用户为空
+  ///
+  /// ⚠️ **绝不留明文** —— 存的是 `scrypt$N$r$p$salt$hash`。
+  passwordHash String? @map("password_hash") @db.VarChar(200)
   status   UserStatus @default(ACTIVE)
   /// 文本数组（PostgreSQL 支持 text[]；枚举数组不受支持）
   roles    String[]   @default(["member"])

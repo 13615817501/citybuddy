@@ -5,6 +5,7 @@ import { AdminService } from "../src/modules/admin/admin.service";
 import { EmergencyContactRepository } from "../src/modules/emergency-contact/emergency-contact.repository";
 import { EmergencyContactService } from "../src/modules/emergency-contact/emergency-contact.service";
 import { CreditService } from "../src/modules/activity-feedback/credit.service";
+import type { SensitiveWordLibraryService } from "../src/modules/moderation/sensitive-word-library.service";
 import { EnrollmentRepository } from "../src/modules/enrollment/enrollment.repository";
 import {
   EnrollmentService,
@@ -190,6 +191,8 @@ describe("AdminService —— 平台端点", () => {
       {} as unknown as PrismaService,
       { forPlatform } as unknown as EmergencyContactService,
       {} as unknown as CreditService,
+      {} as unknown as SensitiveWordLibraryService,
+      {} as unknown as SecretCryptoService,
     );
 
     const result = await admin.emergencyContact(USER_ID);

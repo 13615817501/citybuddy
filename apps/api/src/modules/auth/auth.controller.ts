@@ -9,10 +9,13 @@ import { Public } from "../../common/decorators/public.decorator";
 import { ErrorDto } from "../../common/dto/error.dto";
 import {
   AuthService,
+  type AdminLoginResult,
   type AuthTokens,
   type WechatLoginResult,
 } from "./auth.service";
 import {
+  AdminLoginDto,
+  AdminLoginResponseDto,
   AuthTokensDto,
   LoginBySmsDto,
   WechatLoginDto,
@@ -48,5 +51,29 @@ export class AuthController {
   })
   loginByWechat(@Body() dto: WechatLoginDto): Promise<WechatLoginResult> {
     return this.authService.loginWithWechat(dto);
+  }
+
+  /**
+   * B 端运营登录 —— **独立于 C 端的登录入口**（`account-and-identity` 的 A2）。
+   *
+   * ⚠️ **绝不建号**：C 端登录对陌生手机号会建号，B 端不会 ——
+   * 否则「知道一个账号 + 一个密码」就等于「能进后台」。
+   * ⚠️ **非运营角色在这里就被拒**（403），不是进了后台才报错。
+   */
+  @Public()
+  @Post("login/admin")
+  @ApiOperation({
+    summary: "B 端运营登录（账号 + 密码；账号须具备运营角色，且不自动建号）",
+  })
+  @ApiOkResponse({
+    description: "令牌对与账号角色",
+    type: AdminLoginResponseDto,
+  })
+  @ApiUnauthorizedResponse({
+    description: "账号或密码不正确",
+    type: ErrorDto,
+  })
+  loginByAdmin(@Body() dto: AdminLoginDto): Promise<AdminLoginResult> {
+    return this.authService.loginWithAdmin(dto.account, dto.password);
   }
 }

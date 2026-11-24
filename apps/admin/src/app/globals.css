@@ -2,15 +2,27 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --cb-bg: #fafafa;
-  --cb-panel: #ffffff;
-  --cb-border: #e5e7eb;
-  --cb-accent: #2f6fed;
+/* Material Symbols 的渲染参数 —— 与设计稿 <head> 里的字体轴一致。 */
+.material-symbols-outlined {
+  font-variation-settings:
+    'FILL' 0,
+    'wght' 400,
+    'GRAD' 0,
+    'opsz' 24;
+  user-select: none;
+}
+
+/* 设计稿隐藏了滚动条（::-webkit-scrollbar{display:none}），保持一致 */
+::-webkit-scrollbar {
+  display: none;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
 }
 
 body {
-  font-family:
-    -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
-    'Microsoft YaHei', sans-serif;
+  overscroll-behavior: none;
 }

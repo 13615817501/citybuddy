@@ -12,9 +12,12 @@ import {
   UpdateEmergencyContactDto,
 } from "./dto/emergency-contact.dto";
 import { EmergencyContactService } from "./emergency-contact.service";
+import { Roles } from "../../common/decorators/roles.decorator";
+import { MEMBER_ROLES } from "../../common/constants/roles";
 
 @ApiTags("emergency-contacts")
 @ApiBearerAuth()
+@Roles(...MEMBER_ROLES)
 @Controller("emergency-contacts")
 export class EmergencyContactController {
   constructor(
