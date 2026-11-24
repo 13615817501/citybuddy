@@ -284,12 +284,6 @@ export default function LoginPage() {
         {/* 表单主体 */}
         <div className="mx-auto my-auto w-full max-w-[420px] py-8">
           <div className="mb-8 space-y-2">
-            <div className="mb-1 inline-flex items-center gap-1.5 rounded-full border border-indigo-200/60 bg-indigo-50 px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-primary">
-              <span className="material-symbols-outlined text-[15px]">
-                admin_panel_settings
-              </span>
-              <span>CityBuddy Admin 治理中枢</span>
-            </div>
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">
               CityBuddy 管理后台
             </h1>
@@ -426,12 +420,13 @@ export default function LoginPage() {
           </form>
         </div>
 
-        {/* 底部合规声明 */}
-        <div className="border-t border-slate-200/70 pt-6 text-center text-xs text-slate-500 sm:flex sm:items-center sm:justify-between">
-          <p className="text-slate-400">
+        {/* 底部合规声明 —— **上下两行**（设计稿是左右两栏，窄屏下版权行被挤成四行；
+            按验收意见改为垂直堆叠，行距固定 8px） */}
+        <div className="flex flex-col items-center gap-2 border-t border-slate-200/70 pt-6 text-center text-xs text-slate-500">
+          <p className="leading-5 whitespace-nowrap text-slate-400">
             Copyright © 2024 CityBuddy Inc. All Rights Reserved.
           </p>
-          <div className="mt-2 flex items-center justify-center gap-2 whitespace-nowrap text-[11px] font-medium text-slate-500 sm:mt-0">
+          <div className="flex items-center justify-center gap-2 whitespace-nowrap text-[11px] font-medium text-slate-500">
             <span className="material-symbols-outlined text-[15px] text-indigo-600">
               verified_user
             </span>
