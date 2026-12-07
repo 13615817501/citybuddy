@@ -584,12 +584,12 @@ export function OfficialActivityForm({
             无法发布官方局。
           </p>
         ) : (
-          <div className="grid grid-cols-1 gap-space-sm sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 items-stretch gap-space-sm sm:grid-cols-2 lg:grid-cols-3">
             {officialHosts.map((host, index) => (
               <label
                 key={host.id}
                 title={`${host.nickname} · 信用分 ${host.creditScore} · 已发 ${host.publishedOfficialCount} 局官方局`}
-                className="relative flex cursor-pointer flex-col rounded-DEFAULT bg-surface-container p-space-sm transition-all duration-200 hover:bg-surface-container-high has-[:checked]:bg-primary-container has-[:checked]:text-on-primary-container"
+                className="group relative flex h-full cursor-pointer flex-col justify-between gap-space-xs rounded-DEFAULT bg-surface-container p-space-sm transition-all duration-200 hover:bg-surface-container-high has-[:checked]:bg-primary-container has-[:checked]:text-on-primary-container"
               >
                 <input
                   type="radio"
@@ -599,38 +599,39 @@ export function OfficialActivityForm({
                   onChange={() => setHostId(host.id)}
                   className="sr-only"
                 />
-                <div className="flex items-start justify-between gap-space-xs">
-                  <div className="flex min-w-0 items-start gap-space-xs">
-                    <HostMark
-                      host={host}
-                      icon={HOST_ICONS[index] ?? "verified"}
-                    />
-                    {/* 主标题**允许换行**（验收：截断成「官方搭子…」会让运营选错身份） */}
-                    <span className="min-w-0 whitespace-normal break-words font-label-md text-label-md font-bold">
-                      {host.nickname}
+                {/* 标题区彻底干净：不放角标；最多两行、行高收紧（验收第四轮 #2 #3） */}
+                <div className="flex items-start gap-space-xs">
+                  <HostMark
+                    host={host}
+                    icon={HOST_ICONS[index] ?? "verified"}
+                  />
+                  <span className="line-clamp-2 min-w-0 break-words font-label-md text-label-md font-bold leading-snug">
+                    {host.nickname}
+                  </span>
+                </div>
+                {/* 底部状态行贴底（卡片 h-full + justify-between，三卡底边对齐）：
+                    左 = 真实活跃度，右 = 信用分 ⭐（从右上角挪进来，不再与标题打架）。
+                    选中态（深紫底）用白/70 保对比度（验收第四轮 #1 #4） */}
+                <div className="flex items-center justify-between gap-space-xs">
+                  <span className="flex min-w-0 items-center gap-1 font-body-sm text-body-sm text-on-surface-variant group-has-[:checked]:text-white/70">
+                    <span className="material-symbols-outlined shrink-0 text-[14px]">
+                      {host.publishedOfficialCount > 0
+                        ? "event_available"
+                        : "event_busy"}
                     </span>
-                  </div>
-                  {/* 信用分退成右上角小角标（验收方案 B）—— 三个身份同分时
-                      它不该占副标题位；区分度交给下面的活跃度 */}
-                  <span className="flex shrink-0 items-center gap-0.5 rounded-full bg-surface-container-lowest/80 px-1.5 py-0.5 font-label-sm text-[10px] text-on-surface-variant">
-                    <span className="material-symbols-outlined text-[11px] text-secondary">
+                    <span className="truncate">
+                      {host.publishedOfficialCount > 0
+                        ? `已发 ${host.publishedOfficialCount} 局官方局`
+                        : "尚未发过官方局"}
+                    </span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-0.5 font-label-sm text-label-sm text-on-surface-variant group-has-[:checked]:text-white/80">
+                    <span className="material-symbols-outlined text-[12px] text-secondary group-has-[:checked]:text-white/80">
                       star
                     </span>
                     {host.creditScore}
                   </span>
                 </div>
-                {/* 副标题 = 该身份**曾上线**的官方局数（契约 `publishedOfficialCount`，
-                    草稿不计）—— 库里数得出来的活跃度，比三人同分的信用分有区分度 */}
-                <span className="mt-1 flex items-center gap-1 font-body-sm text-body-sm opacity-80">
-                  <span className="material-symbols-outlined text-[14px]">
-                    {host.publishedOfficialCount > 0
-                      ? "event_available"
-                      : "event_busy"}
-                  </span>
-                  {host.publishedOfficialCount > 0
-                    ? `已发 ${host.publishedOfficialCount} 局官方局`
-                    : "尚未发过官方局"}
-                </span>
               </label>
             ))}
           </div>
