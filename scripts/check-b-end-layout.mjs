@@ -10,8 +10,8 @@
  *       顶栏必须 `sticky top-0`；侧边栏必须 `fixed` + `h-screen`；
  *  §2.2 登录页：必须 `min-h-screen`，禁止 `h-screen` 与 `<main>` 上的 `overflow-hidden`；
  *       一个文档只允许一个 `<main>`（嵌套会让下面的检查只验到外层）；
- *  §2.3 登录页营销区：必须带高度降级变体 `[@media(min-height:…px)]:`
- *       （雷达卡 / 底部数据卡在矮视口要让位给业务表单）。
+ *  §2.2 登录页营销区：矮视口走**紧凑模式**（`[@media(max-height:…px)]:` 微缩），
+ *       且营销区（雷达卡 / 底部数据卡）**严禁 hidden**。
  *
  * 用法：`node scripts/check-b-end-layout.mjs`（已接入 `pnpm --filter @citybuddy/admin lint`）
  */
@@ -108,13 +108,18 @@ for (const tag of mainTags) {
   }
 }
 
-// ---------- §2.3 营销区高度降级 ----------
-// ⚠️ 校验「存在高度媒体降级变体」而不是校验 850 这个具体数字 ——
-// 规范里 850 是阈值示例，真正要守住的是「矮视口下营销区给业务表单让位」这个行为。
-// 换稿/重写时最容易丢的就是这几段条件渲染，一丢页面在笔记本高度（约 800px）就出滚动条。
-if (!/\[@media\(min-height:\d+px\)\]:/.test(login)) {
+// ---------- §2.3 营销区紧凑模式 ----------
+// ① 矮视口必须有紧凑变体（压 padding / 字号 / 容器高度，不是藏元素）；
+// ② **营销区严禁 hidden** —— 历史上用 `hidden` 做「降级」，左半屏剩一块空深色板，
+//    用户判「和设计稿没对齐」。两个营销块都以 `relative z-10` 开头，据此定位。
+if (!/\[@media\(max-height:\d+px\)\]:/.test(login)) {
   violations.push(
-    "app/login/page.tsx: 营销区（雷达卡 / 底部数据卡）必须带高度降级变体 [@media(min-height:…px)]:（规范 §2.3 业务优先）",
+    "app/login/page.tsx: 矮视口必须走紧凑模式变体 [@media(max-height:…px)]:（规范 §2.2 Compact Mode）",
+  );
+}
+if (/relative z-10[^>]*\bhidden\b/.test(login)) {
+  violations.push(
+    "app/login/page.tsx: 营销区（雷达卡 / 底部数据卡）严禁 hidden —— 矮视口只能微缩、不能藏（规范 §2.2）",
   );
 }
 

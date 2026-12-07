@@ -60,9 +60,9 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="bg-login-radial flex min-h-screen flex-col items-center justify-between p-4 text-slate-800 antialiased lg:p-8">
+    <main className="bg-login-radial flex min-h-screen flex-col items-center justify-between p-4 text-slate-800 antialiased lg:p-8 lg:[@media(max-height:900px)]:p-4">
       {/* ============ 顶部品牌栏 ============ */}
-      <div className="flex w-full max-w-5xl items-center justify-between px-1 py-2">
+      <div className="flex w-full max-w-5xl items-center justify-between px-1 py-2 [@media(max-height:900px)]:py-1">
         <div className="flex items-center gap-2">
           <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-tr from-[#3525cd] to-[#6366f1] text-sm font-black text-white shadow-md shadow-indigo-500/20">
             CB
@@ -94,20 +94,20 @@ export default function LoginPage() {
           卡片上的 overflow-hidden 是**必要的**：裁掉左侧深色面板的圆角外溢。 */}
       <div className="my-auto flex w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl shadow-slate-200 md:flex-row">
         {/* ---------- 左侧：深色品牌面板 ---------- */}
-        <div className="relative flex flex-col justify-between overflow-hidden bg-[#0c0d1e] p-8 text-white md:w-1/2 lg:p-10 [@media(min-height:850px)]:min-h-[480px]">
+        <div className="relative flex min-h-[480px] flex-col justify-between overflow-hidden bg-[#0c0d1e] p-8 text-white [@media(max-height:900px)]:p-5 md:w-1/2 lg:p-10 lg:[@media(max-height:900px)]:p-6">
           {/* 装饰性渐变底纹环 */}
           <div className="pointer-events-none absolute -top-20 -left-20 h-72 w-72 rounded-full bg-[#3525cd]/25" />
           <div className="pointer-events-none absolute -right-20 -bottom-20 h-72 w-72 rounded-full bg-[#712ae2]/20" />
 
           {/* 顶部：品牌与标题 */}
           <div className="relative z-10">
-            <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs text-indigo-200">
+            <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs text-indigo-200 [@media(max-height:900px)]:mb-3">
               <span className="material-symbols-outlined text-xs text-indigo-400">
                 auto_awesome
               </span>
               <span>AI 原生同城搭子时空匹配系统</span>
             </div>
-            <h1 className="mb-2 text-2xl leading-tight font-extrabold tracking-tight text-white lg:text-3xl">
+            <h1 className="mb-2 text-2xl leading-tight font-extrabold tracking-tight text-white [@media(max-height:900px)]:mb-1 lg:text-3xl lg:[@media(max-height:900px)]:text-2xl">
               全城搭子神经中枢
               <br />
               <span className="bg-gradient-to-r from-indigo-300 via-purple-300 to-indigo-100 bg-clip-text text-transparent">
@@ -120,9 +120,11 @@ export default function LoginPage() {
             </p>
           </div>
 
-          {/* 中部：雷达卡片 —— **营销区，视口 <850px 高时降级隐藏**（规范 §2.3：
-              业务优先，装饰内容先让出垂直空间） */}
-          <div className="relative z-10 my-6 hidden [@media(min-height:850px)]:block">
+          {/* 中部：雷达卡片 —— **营销区，任何高度都不许隐藏**（规范 §2.2 紧凑模式）。
+              矮视口只缩**外层** padding 与统一 gap（my-6→my-3）；雷达容器自身比例
+              不动（h-28 + min-h 钉死，见下）。⚠️ 两次历史教训：用 `hidden` 降级 →
+              左半屏剩空深色板；无底线压内部元素 → 雷达失真、间距贴死。都别再犯。 */}
+          <div className="relative z-10 my-6 [@media(max-height:900px)]:my-3">
             <div className="rounded-2xl border border-white/10 bg-[#16172e] p-5 shadow-inner">
               <div className="mb-4 flex items-center justify-between">
                 <div className="flex items-center gap-2">
@@ -140,7 +142,9 @@ export default function LoginPage() {
               </div>
               {/* 雷达态势简图：三环 + 三个热点（设计稿原样，**无十字准线** ——
                   第三版稿把准线删了，别加回来）。 */}
-              <div className="relative flex h-28 w-full items-center justify-center rounded-xl border border-indigo-500/20 bg-[#0d0e1c]/60">
+              {/* ⚠️ 雷达容器**不参与高度压缩**：h-28 是设计稿原比例，min-h 钉死它
+                  不被父容器压成一条线（规范 §2.2：比例不失真）。 */}
+              <div className="relative flex h-28 min-h-[112px] w-full items-center justify-center rounded-xl border border-indigo-500/20 bg-[#0d0e1c]/60">
                 {/* 极坐标网格圈 */}
                 <div className="absolute inset-0 m-auto h-24 w-24 rounded-full border border-indigo-500/30" />
                 <div className="absolute inset-0 m-auto h-16 w-16 rounded-full border border-indigo-500/40" />
@@ -163,8 +167,9 @@ export default function LoginPage() {
           </div>
 
           {/* 底部：三个指标贴（**设计稿静态品牌内容**，非运营数据）——
-              同属营销区，视口 <850px 高时降级隐藏（规范 §2.3） */}
-          <div className="relative z-10 hidden grid-cols-3 gap-3 border-t border-white/10 pt-3 [@media(min-height:850px)]:grid">
+              同属营销区：不隐藏，内部 padding/字号也不压缩（保持比例），
+              只跟随外层 padding 与统一 gap 的收缩。 */}
+          <div className="relative z-10 grid grid-cols-3 gap-3 border-t border-white/10 pt-3">
             <div className="flex flex-col rounded-xl border border-white/5 bg-[#16172e]/60 p-2">
               <span className="text-[11px] font-medium text-slate-400">
                 今日活跃搭子
@@ -210,10 +215,12 @@ export default function LoginPage() {
           </div>
         </div>
 
-        {/* ---------- 右侧：登录表单 ---------- */}
-        <div className="flex flex-col justify-between bg-white p-8 md:w-1/2 lg:p-12">
+        {/* ---------- 右侧：登录表单 ----------
+            ⚠️ 撑高整卡的是**这一列**（实测比左面板还高）—— 紧凑模式必须两边一起压，
+            只压左栏在矮视口下一像素都省不出来。 */}
+        <div className="flex flex-col justify-between bg-white p-8 [@media(max-height:900px)]:p-6 md:w-1/2 lg:p-12 lg:[@media(max-height:900px)]:p-8">
           <div>
-            <div className="mb-8 flex items-center justify-between">
+            <div className="mb-8 flex items-center justify-between [@media(max-height:900px)]:mb-6">
               <div className="flex items-center gap-2">
                 <span className="h-2 w-2 rounded-full bg-[#3525cd]" />
                 <span className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
@@ -228,7 +235,7 @@ export default function LoginPage() {
               </span>
             </div>
 
-            <div className="mb-8">
+            <div className="mb-8 [@media(max-height:900px)]:mb-6">
               <h2 className="text-2xl font-bold tracking-tight text-slate-900">
                 管理员登录
               </h2>
@@ -372,7 +379,7 @@ export default function LoginPage() {
           </div>
 
           {/* 底部审计声明（设计稿：pt-8 mt-6、小屏竖排、图标 verified） */}
-          <div className="mt-6 flex flex-col items-center justify-between gap-2 border-t border-slate-100 pt-8 text-[11px] text-slate-400 sm:flex-row">
+          <div className="mt-6 flex flex-col items-center justify-between gap-2 border-t border-slate-100 pt-8 text-[11px] text-slate-400 sm:flex-row [@media(max-height:900px)]:mt-4 [@media(max-height:900px)]:pt-6">
             <span className="flex items-center gap-1">
               <span className="material-symbols-outlined text-[14px] text-emerald-500">
                 verified

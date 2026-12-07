@@ -92,17 +92,38 @@ test("1080p 大屏一屏放下，不出滚动条", async ({ page }) => {
 });
 
 /**
- * 规范 §2.3（业务优先、营销区降级）：视口高度不足时雷达卡与底部数据卡让位，
- * 业务表单保住一屏。800px 高是普通笔记本的常见值 —— 降级缺失时这里会出
- * 滚动条，设计稿的「一屏沉浸感」直接没了。
+ * 规范 §2.2 Compact Mode：800px 高时营销区**完整展示**（严禁 hidden）且一屏无滚动条
+ * （紧凑态整卡实测约 645px 高，800px 放得下）。
+ * ⚠️ 回归保险：曾用 `hidden` 做「降级」→ 800px 高时左半屏剩空深色板；
+ * 后来无底线压内部元素 → 雷达失真、间距贴死。两次都被用户判「和设计稿没对齐」。
  */
-test("800px 高的笔记本视口：营销区降级后仍一屏无滚动条", async ({ page }) => {
+test("800px 高的笔记本视口：营销区照常展示且一屏无滚动条", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(ADMIN_URL + "/login");
   await page.waitForTimeout(2000);
 
-  // 营销区让位（display:none，不是渲染了再藏文字）
-  await expect(page.getByText("实时意图召回雷达")).toBeHidden();
+  await expect(page.getByText("实时意图召回雷达")).toBeVisible();
+  await expect(page.getByText("今日活跃搭子")).toBeVisible();
+
+  const m = await page.evaluate(() => ({
+    scrollHeight: document.documentElement.scrollHeight,
+    innerHeight: window.innerHeight,
+  }));
+  expect(m.scrollHeight).toBeLessThanOrEqual(m.innerHeight);
+});
+
+/**
+ * 规范 §2.2 紧凑模式：700px 高时营销区**仍然完整展示**（严禁 hidden），
+ * 靠外层 padding 与统一 gap 的微缩把整卡压进一屏，CTA 可触达。
+ */
+test("700px 高：紧凑模式下营销区完整展示且一屏可触达", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 700 });
+  await page.goto(ADMIN_URL + "/login");
+  await page.waitForTimeout(2000);
+
+  // 营销区一个都不许藏
+  await expect(page.getByText("实时意图召回雷达")).toBeVisible();
+  await expect(page.getByText("今日活跃搭子")).toBeVisible();
   // 业务区必须仍在且可触达
   await expect(page.getByLabel("管理员账号")).toBeVisible();
   await expect(
@@ -120,6 +141,9 @@ test("小屏（620px 高）自然滚动，滚到底登录按钮仍可触达", as
   await page.setViewportSize({ width: 1280, height: 620 });
   await page.goto(ADMIN_URL + "/login");
   await page.waitForTimeout(2000);
+
+  // 就算要滚，营销区也**不藏**（§2.2：严禁 hidden，兜底滚动 ≠ 隐藏）
+  await expect(page.getByText("实时意图召回雷达")).toBeVisible();
 
   const m = await page.evaluate(() => ({
     scrollHeight: document.documentElement.scrollHeight,
