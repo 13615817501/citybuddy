@@ -85,6 +85,7 @@
   > ⚠️ 不显示「GPT-4o + CityBuddy Tone」标签（项目不是 GPT-4o）
   > ⚠️ 生成中要 disable 按钮 + spinner，避免连点重复调用
   > ✅ 两条都落实：`degraded || engine === "fallback"` 一律不回填、出 warn 提示；按钮在请求中 disable 且图标转 `progress_activity`。停 AI 服务的真链路验证放在 6.3
+  > ⚠️ 稿上底行那两句（「已自动追加《免责声明…》」「重新生成风格变体」）**不照抄**：service 不追加声明、接口没有 variant 参数，照抄就是假话。2026-12-07 用户拍板维持现状、不引入范围蔓延 —— 已记入技术债台账 **⑳**（`docs/plan/roadmap.md`「技术债台账」），触发条件与另开 change 的解法都写在那条里
 - [x] 5.6 底部两个动作：**「暂存为草稿」**（`status: "draft"`，**不加确认弹窗** —— 可逆、不影响他人）/ **「立即发布上线」**（**走 `confirm-dialog.tsx`**，`z-[60]` ≥ `z-50` ✓，确认文案写明「发布后立即对 C 端用户可见」）；**验证方式**：草稿点击直接生效并给轻量反馈；发布必须先确认，取消则不发请求
   > 依据 `harness/conventions/frontend-ui-conventions.md`：**只有不可逆或影响他人的操作才配确认弹窗**，普通提示用无遮罩自动消失的轻量 Toast
   > ✅ 成功/失败反馈是页内 `role=status`/`role=alert` 的横幅条（无遮罩、不引新依赖）；草稿走同一提交函数但 `status:"draft"` 分支不弹确认
