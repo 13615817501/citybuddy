@@ -34,9 +34,8 @@ import { RefreshButton } from "./refresh-button";
  * （撞 PRD 合规红线，平台没有「群」的概念）、「置顶权重」「管理搭子」「归档」「批量管理」、
  * CSV 批量导入卡片。
  *
- * ⚠️ 顶部横幅右侧胶囊的两段文案照稿（两句都核实过是真的：微信类目见 PRD §4.2、
- * 与 B03 横幅同口径；禁词拦截器自 0007 T2 起对发局实时生效），
- * 敏感词库**真实启用词数**放在 `title` 里悬停可核对。
+ * ⚠️ 顶部横幅右侧那段「合规校验 / 禁词拦截器」胶囊在验收第七轮被**整段删除**
+ * （深色底上对比度低、属开发视角信息）；随之 `/admin/sensitive-words` 这一路取数也去掉。
  *
  * ⚠️ 布局遵循 `harness/conventions/b-end-layout.md`：页面级自然滚动（body 唯一滚动条），
  * 不写 `h-screen`、不写嵌套 `overflow-y-auto`；浮层（确认弹窗）z-[60] ≥ z-50。
@@ -66,12 +65,6 @@ interface Stats {
   draftOfficial: number;
   /** 进行中里已满员的（环形图的分子） */
   fullOfficial: number;
-}
-
-interface SensitiveWordRow {
-  id: string;
-  word: string;
-  enabled: boolean;
 }
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -213,7 +206,7 @@ async function safe<T>(
 }
 
 export default async function OfficialActivitiesPage() {
-  const [hosts, rows, stats, divisions, words] = await Promise.all([
+  const [hosts, rows, stats, divisions] = await Promise.all([
     safe(() => apiFetch<OfficialHost[]>(adminPaths.officialHosts), []),
     safe(
       () =>
@@ -229,16 +222,9 @@ export default async function OfficialActivitiesPage() {
       fullOfficial: 0,
     }),
     safe(() => apiFetch<AdministrativeDivision[]>(adminPaths.geoDistricts), []),
-    safe(
-      () => apiFetch<SensitiveWordRow[]>(adminPaths.sensitiveWords),
-      [] as SensitiveWordRow[],
-    ),
   ]);
 
   const listFailed = rows.failed || hosts.failed;
-  const enabledWords = words.failed
-    ? null
-    : words.value.filter((w) => w.enabled).length;
   /** 环形图的数 —— 真实满员率：进行中里已满员的比例（契约两个字段都算得出来） */
   const fillRate =
     stats.value.ongoingOfficial > 0
@@ -252,53 +238,31 @@ export default async function OfficialActivitiesPage() {
 
   return (
     <>
-      {/* 顶部横幅（稿 04 Top Operational Banner） */}
-      <div className="relative overflow-hidden rounded-lg bg-gradient-to-r from-primary-container via-primary to-secondary p-space-lg text-on-primary shadow-xl">
-        <div className="relative z-10 flex flex-col items-start justify-between gap-space-md md:flex-row md:items-center">
-          <div className="flex items-center gap-space-md">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-DEFAULT bg-surface-container-lowest/15 text-on-primary backdrop-blur-md">
-              <span
-                className="material-symbols-outlined text-[28px]"
-                style={{ fontVariationSettings: "'FILL' 1" }}
-              >
-                local_fire_department
-              </span>
-            </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-space-xs">
-                <span className="font-headline-lg text-headline-lg tracking-tight">
-                  官方冷启动种子局工作台
-                </span>
-                <span className="rounded-full bg-tertiary-fixed px-space-xs py-0.5 font-label-sm text-label-sm text-on-tertiary-fixed">
-                  PRD §4.2 运营中枢
-                </span>
-              </div>
-              <p className="mt-0.5 font-body-sm text-body-sm text-on-primary-container opacity-90">
-                以官方高信誉身份发包官方局，带动真实用户破冰组队，提升冷启动期首页成局率与广场稠密度。
-              </p>
-            </div>
-          </div>
-          {/* 稿上这个胶囊的两段文案照抄（两句都核实过是真的：类目见 PRD §4.2 与
-              B03 横幅同口径；禁词拦截器自 0007 T2 起对发局实时生效）。
-              真实启用词数放在 title 里，悬停可核对，不占版面 */}
-          <div
-            className="flex shrink-0 flex-wrap items-center gap-space-sm rounded-full bg-surface-container-lowest/10 px-space-md py-space-xs backdrop-blur-md"
-            title={
-              enabledWords === null
-                ? "敏感词库读取失败"
-                : `敏感词库当前启用 ${enabledWords} 个词`
-            }
-          >
-            <div className="flex items-center gap-1.5">
-              <span className="h-2 w-2 animate-ping rounded-full bg-tertiary-fixed" />
-              <span className="font-label-sm text-label-sm text-tertiary-fixed">
-                合规校验: 严格遵循微信小程序【预约/报名】类目
-              </span>
-            </div>
-            <div className="h-3 w-px bg-white/20" />
-            <span className="font-label-sm text-label-sm text-on-primary-container">
-              禁词拦截器: Active
+      {/* 顶部横幅（稿 04 Top Operational Banner）—— 验收第七轮：右侧那段
+          「合规校验 / 禁词拦截器」胶囊整段删除（深色底上对比度低、开发视角废话）；
+          左右内边距 px-8 对称、上下 py-6 */}
+      <div className="relative overflow-hidden rounded-lg bg-gradient-to-r from-primary-container via-primary to-secondary px-8 py-6 text-on-primary shadow-xl">
+        <div className="relative z-10 flex items-center gap-4">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-DEFAULT bg-surface-container-lowest/15 text-on-primary backdrop-blur-md">
+            <span
+              className="material-symbols-outlined text-[28px]"
+              style={{ fontVariationSettings: "'FILL' 1" }}
+            >
+              local_fire_department
             </span>
+          </div>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-space-xs">
+              <span className="font-headline-lg text-headline-lg tracking-tight">
+                官方冷启动种子局工作台
+              </span>
+              <span className="rounded-full bg-tertiary-fixed px-space-xs py-0.5 font-label-sm text-label-sm text-on-tertiary-fixed">
+                PRD §4.2 运营中枢
+              </span>
+            </div>
+            <p className="mt-1 text-[11px] leading-relaxed text-on-primary-container opacity-90">
+              以官方高信誉身份发包官方局，带动真实用户破冰组队，提升冷启动期首页成局率与广场稠密度。
+            </p>
           </div>
         </div>
       </div>
@@ -331,7 +295,8 @@ export default async function OfficialActivitiesPage() {
                   官方种子池运行大盘
                 </h3>
               </div>
-              <span className="font-label-sm text-label-sm text-on-surface-variant">
+              <span className="flex items-center gap-1 rounded-full bg-tertiary-fixed px-2 py-0.5 font-label-sm text-label-sm text-on-tertiary-fixed">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-tertiary" />
                 实时计算中
               </span>
             </div>
@@ -344,51 +309,51 @@ export default async function OfficialActivitiesPage() {
                 <span className="font-body-sm text-body-sm text-on-surface-variant">
                   进行中官方局
                 </span>
-                <span className="mt-1 font-display-stat text-display-stat text-primary">
+                <span className="mt-1 font-display-stat text-display-stat text-slate-900">
                   {stats.value.ongoingOfficial}
                   <span className="ml-0.5 text-body-sm font-normal text-on-surface-variant">
                     场
                   </span>
                 </span>
-                <span className="mt-1 flex items-center gap-0.5 font-label-sm text-label-sm text-tertiary">
-                  <span className="material-symbols-outlined text-[12px]">
-                    trending_up
-                  </span>
-                  +{stats.value.todayNewOfficial} 今日新增
-                </span>
+                {/* 验收第七轮：原「+N 今日新增」与中间卡片信息重合，删掉；
+                    留一个等高空行保住三格数字的基线对齐 */}
+                <span
+                  className="mt-1 font-label-sm text-label-sm"
+                  aria-hidden="true"
+                />
               </div>
               <div className="flex h-full flex-col justify-between rounded-DEFAULT bg-surface-container-low p-space-sm">
                 <span className="font-body-sm text-body-sm text-on-surface-variant">
                   今日新增官方局
                 </span>
-                <span className="mt-1 font-display-stat text-display-stat text-secondary">
+                <span className="mt-1 font-display-stat text-display-stat text-slate-900">
                   {stats.value.todayNewOfficial}
                   <span className="ml-0.5 text-body-sm font-normal text-on-surface-variant">
                     场
                   </span>
                 </span>
-                <span className="mt-1 flex items-center gap-0.5 font-label-sm text-label-sm text-tertiary">
-                  <span className="material-symbols-outlined text-[12px]">
+                <span className="mt-1 flex items-center gap-0.5 whitespace-nowrap font-label-sm text-label-sm text-tertiary">
+                  <span className="material-symbols-outlined shrink-0 text-[12px]">
                     schedule
                   </span>
-                  东八区 00:00 起算
+                  每日 00:00 刷新
                 </span>
               </div>
               <div className="flex h-full flex-col justify-between rounded-DEFAULT bg-surface-container-low p-space-sm">
                 <span className="font-body-sm text-body-sm text-on-surface-variant">
                   草稿待上线
                 </span>
-                <span className="mt-1 font-display-stat text-display-stat text-on-surface">
+                <span className="mt-1 font-display-stat text-display-stat text-slate-900">
                   {stats.value.draftOfficial}
                   <span className="ml-0.5 text-body-sm font-normal text-on-surface-variant">
                     场
                   </span>
                 </span>
-                <span className="mt-1 flex items-center gap-0.5 font-label-sm text-label-sm text-primary">
-                  <span className="material-symbols-outlined text-[12px]">
+                <span className="mt-1 flex items-center gap-0.5 whitespace-nowrap font-label-sm text-label-sm text-on-surface-variant">
+                  <span className="material-symbols-outlined shrink-0 text-[12px]">
                     edit_note
                   </span>
-                  上线后 C 端可见
+                  上线后用户端可见
                 </span>
               </div>
             </div>
