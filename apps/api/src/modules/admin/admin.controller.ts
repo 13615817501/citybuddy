@@ -6,6 +6,7 @@ import {
   Patch,
   Post,
   Query,
+  UnprocessableEntityException,
 } from "@nestjs/common";
 import {
   ApiBearerAuth,
@@ -19,8 +20,39 @@ import {
   type AuthUser,
 } from "../../common/decorators/current-user.decorator";
 import { EmergencyContactDto } from "../emergency-contact/dto/emergency-contact.dto";
+import {
+  ActivityDto,
+  CopywritingRequestDto,
+  CopywritingResponseDto,
+  CoverUploadUrlRequestDto,
+  CoverUploadUrlResponseDto,
+} from "../activity/dto/activity.dto";
 import { AdjustCreditScoreDto } from "./dto/credit-adjustment.dto";
+import {
+  AdminCreateActivityDto,
+  OfficialActivityStatsDto,
+  OfficialHostDto,
+} from "./dto/official-activity.dto";
 import { AdminService } from "./admin.service";
+
+/**
+ * 查询串里的布尔值 —— 只认 `true` / `false`，其余一律 422。
+ *
+ * ⚠️ **不静默当成 false**：`?isOfficial=1` 被当成「只看非官方局」的话，
+ * 运营看到的是「明明有官方局却一条都没有」—— 这种错最难查。
+ */
+function parseBooleanQuery(
+  value: string | undefined,
+  field: string,
+): boolean | undefined {
+  if (value === undefined || value === "") return undefined;
+  if (value === "true") return true;
+  if (value === "false") return false;
+  throw new UnprocessableEntityException({
+    code: "VALIDATION_ERROR",
+    message: `${field} 只接受 true 或 false`,
+  });
+}
 
 @ApiTags("admin")
 @ApiBearerAuth()
@@ -36,9 +68,105 @@ export class AdminController {
   }
 
   @Get("activities")
-  @ApiOperation({ summary: "活动审核列表" })
-  listActivities(@Query("status") status?: string) {
-    return this.adminService.listActivities(status);
+  @ApiOperation({ summary: "活动审核列表（可按状态与「是否官方局」筛选）" })
+  listActivities(
+    @Query("status") status?: string,
+    @Query("isOfficial") isOfficial?: string,
+  ) {
+    return this.adminService.listActivities(
+      status,
+      parseBooleanQuery(isOfficial, "isOfficial"),
+    );
+  }
+
+  /**
+   * 官方发布身份列表 —— B 端发布页那个身份选择器的数据源（0007c）。
+   *
+   * ⚠️ **可能返回空数组**：那是「没有可用官方身份」的真实状态，不是错误。
+   * 前端据此进入空态并禁用发布，而不是补几张假身份卡凑数。
+   */
+  @Get("official-hosts")
+  @ApiOperation({ summary: "官方发布身份列表（已封禁的不返回）" })
+  @ApiOkResponse({
+    description: "官方发布身份",
+    type: OfficialHostDto,
+    isArray: true,
+  })
+  listOfficialHosts() {
+    return this.adminService.listOfficialHosts();
+  }
+
+  /**
+   * 官方种子池统计（0007c）。
+   *
+   * ⚠️ **只有两项** —— 设计稿右栏另外三项（平均满员耗时 / 带动真实新用户 /
+   * 成局转化健康度）库里算不出来，不返回也不显示。不编数字是硬规矩。
+   */
+  @Get("official-activities/stats")
+  @ApiOperation({
+    summary: "官方种子池统计：进行中官方局数 + 今日新增官方局数",
+  })
+  @ApiOkResponse({
+    description: "官方种子池统计",
+    type: OfficialActivityStatsDto,
+  })
+  officialActivityStats() {
+    return this.adminService.officialActivityStats();
+  }
+
+  /**
+   * 发布官方活动（0007c）。
+   *
+   * ⚠️ **声明在 `activities/:id/*` 之前** —— NestJS 按声明顺序匹配路由，
+   * 字面量段要先于参数段，否则 `cover-upload-url` 会被当成 `:id` 吃掉。
+   */
+  @Post("activities/cover-upload-url")
+  @ApiOperation({
+    summary: "官方活动封面图直传地址（归属登记到当前运营账号）",
+  })
+  @ApiOkResponse({
+    description: "封面图上传地址",
+    type: CoverUploadUrlResponseDto,
+  })
+  officialCoverUploadUrl(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: CoverUploadUrlRequestDto,
+  ) {
+    return this.adminService.officialCoverUploadUrl(user.id, dto);
+  }
+
+  /**
+   * 官方活动的 AI 帮写 —— 转调 C 端同一个 service。
+   *
+   * ⚠️ **返回形状原样透传**（含 `engine` 与 `degraded`）：帮写失败时返回的是
+   * 运营自己填的内容，前端据 `degraded` 提示「生成失败」，
+   * 而不是把回显当成生成结果。
+   */
+  @Post("activities/copywriting")
+  @ApiOperation({ summary: "官方活动 AI 帮写（失败时回显运营已填内容）" })
+  @ApiOkResponse({ description: "帮写结果", type: CopywritingResponseDto })
+  officialCopywriting(@Body() dto: CopywritingRequestDto) {
+    return this.adminService.officialCopywriting(dto);
+  }
+
+  @Post("activities")
+  @ApiOperation({
+    summary: "发布官方活动（isOfficial 由服务端强制；可存草稿或直接上线）",
+  })
+  @ApiOkResponse({ description: "发布成功的活动", type: ActivityDto })
+  createOfficialActivity(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: AdminCreateActivityDto,
+  ) {
+    return this.adminService.createOfficialActivity(user.id, dto);
+  }
+
+  @Post("activities/:id/publish")
+  @ApiOperation({
+    summary: "把草稿发布上线（非草稿 422；开始时间已过 422）",
+  })
+  publishOfficialActivity(@Param("id") id: string) {
+    return this.adminService.publishOfficialActivity(id);
   }
 
   @Post("activities/:id/offline")

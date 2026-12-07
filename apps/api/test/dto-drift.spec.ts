@@ -15,12 +15,22 @@ import { PreferencesDto } from "../src/modules/user/dto/user-profile.dto";
 import {
   AdminLoginRequestSchema,
   AdminLoginResponseSchema,
+  AdminCreateActivitySchema,
+  CreateActivitySchema,
+  OfficialActivityStatsSchema,
+  OfficialHostSchema,
 } from "@citybuddy/shared";
 import {
   AdminLoginDto,
   AdminLoginResponseDto,
   AdminUserDto,
 } from "../src/modules/auth/dto/auth.dto";
+import { CreateActivityDto } from "../src/modules/activity/dto/activity.dto";
+import {
+  AdminCreateActivityDto,
+  OfficialActivityStatsDto,
+  OfficialHostDto,
+} from "../src/modules/admin/dto/official-activity.dto";
 
 /**
  * 防漂移测试 —— **DTO 声明的字段集合必须等于实际返回对象的字段集合**。
@@ -236,5 +246,65 @@ describe("B 端登录契约 —— shared 与后端 DTO 不漂移", () => {
     const dtoUserFields = dtoProperties(AdminUserDto).sort();
 
     expect(schemaUserFields).toEqual(dtoUserFields);
+  });
+});
+
+/**
+ * 官方活动发布契约的**双写防漂移**（0007c）。
+ *
+ * 与 B 端登录同理：`apps/admin` 只依赖 `packages/shared`，**不依赖 api-client**，
+ * 所以这几个形状有手写两份 → 会漂。
+ *
+ * ⚠️ `AdminCreateActivityDto` 是 `extends CreateActivityDto`，
+ * `AdminCreateActivitySchema` 是 `CreateActivitySchema.extend({...})` ——
+ * 两边都是继承，`dtoProperties()` 沿原型链取、Zod 的 `.shape` 也含继承字段，
+ * 所以这条断言同时证明了「**继承没有漏字段**」。
+ */
+describe("官方活动发布契约 —— shared 与后端 DTO 不漂移", () => {
+  it("发布请求：AdminCreateActivitySchema 的字段与 AdminCreateActivityDto 声明的一致", () => {
+    const schemaFields = Object.keys(AdminCreateActivitySchema.shape).sort();
+    const dtoFields = dtoProperties(AdminCreateActivityDto).sort();
+
+    expect(schemaFields).toEqual(dtoFields);
+  });
+
+  it("发布请求确实比 C 端发局多且只多 hostId / status 两项", () => {
+    const c端 = Object.keys(CreateActivitySchema.shape);
+    const b端 = Object.keys(AdminCreateActivitySchema.shape);
+
+    expect(b端.filter((k) => !c端.includes(k)).sort()).toEqual([
+      "hostId",
+      "status",
+    ]);
+  });
+
+  /**
+   * ⚠️ 这条断言的是 **DTO 侧的继承没有漏字段** ——
+   * `AdminCreateActivityDto extends CreateActivityDto`，Swagger 沿原型链取元数据，
+   * 万一哪天有人把继承改成手抄一份字段，C 端发局加字段时 B 端会**静默少一个**，
+   * 而且没有任何别的检查会发现。
+   */
+  it("发布请求 DTO 继承了 C 端发局 DTO 的全部字段", () => {
+    const inherited = dtoProperties(CreateActivityDto);
+    const extended = dtoProperties(AdminCreateActivityDto);
+
+    for (const key of inherited) {
+      expect(extended).toContain(key);
+    }
+    expect(extended.length).toBe(inherited.length + 2);
+  });
+
+  it("官方身份：OfficialHostSchema 的字段与 OfficialHostDto 声明的一致", () => {
+    const schemaFields = Object.keys(OfficialHostSchema.shape).sort();
+    const dtoFields = dtoProperties(OfficialHostDto).sort();
+
+    expect(schemaFields).toEqual(dtoFields);
+  });
+
+  it("种子池统计：OfficialActivityStatsSchema 的字段与 OfficialActivityStatsDto 一致", () => {
+    const schemaFields = Object.keys(OfficialActivityStatsSchema.shape).sort();
+    const dtoFields = dtoProperties(OfficialActivityStatsDto).sort();
+
+    expect(schemaFields).toEqual(dtoFields);
   });
 });

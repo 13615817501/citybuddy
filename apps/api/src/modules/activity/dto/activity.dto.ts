@@ -104,7 +104,11 @@ export class ActivityQueryDto {
 
 /** 发局请求。 */
 export class CreateActivityDto {
-  @ApiProperty({ maxLength: 60 })
+  @ApiProperty({
+    description: "活动主题（1–60 字）；只含空白字符视为未填",
+    maxLength: 60,
+    example: "周六滨江羽毛球新手局",
+  })
   @IsString()
   @MinLength(1)
   @MaxLength(60)
@@ -119,35 +123,54 @@ export class CreateActivityDto {
   @MaxLength(300)
   coverKey?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({
+    description: "活动描述（最长 2000 字）—— 会参与发布前的文本合规检测",
+  })
   @IsOptional()
   @IsString()
   @MaxLength(2000)
   description?: string;
 
-  @ApiProperty({ enum: ActivityCategoryDto })
+  @ApiProperty({
+    description: "活动分类",
+    enum: ActivityCategoryDto,
+  })
   @IsEnum(ActivityCategoryDto)
   category!: ActivityCategoryDto;
 
-  @ApiPropertyOptional({ type: [String] })
+  @ApiPropertyOptional({
+    description:
+      "活动标签（最多 10 个，每个最长 20 字）—— 也是初始检索词的来源",
+    type: [String],
+  })
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
   tags?: string[];
 
-  @ApiProperty()
+  @ApiProperty({
+    description: "城市名（中文）—— 行政区划编码由后端在 Repository 边界补齐",
+    example: "上海",
+  })
   @IsString()
   @MinLength(1)
   @MaxLength(50)
   city!: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({
+    description:
+      "区/县名（中文，可省略）—— 会归一成字典里的短名（「浦东新区」→「浦东」）再落库",
+    example: "浦东",
+  })
   @IsOptional()
   @IsString()
   @MaxLength(50)
   district?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({
+    description: "详细地址（可省略，最长 200 字）",
+    example: "滨江大道 100 号 3 号场",
+  })
   @IsOptional()
   @IsString()
   @MaxLength(200)
@@ -205,23 +228,32 @@ export class CreateActivityDto {
    * ⚠️ 本期地理粒度只到行政区划（PRD §4.1），C 端发局页只收「选区 + 详细地址」；
    * 且当前**没有任何查询读这两列** → 强制必填等于逼前端编数据。
    */
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({
+    description:
+      "纬度（可省略）—— 本期地理粒度只到行政区划，且当前没有查询读它，所以不强制",
+  })
   @IsOptional()
   @Type(() => Number)
   @IsLatitude()
   latitude?: number;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({
+    description: "经度（可省略）—— 同 `latitude`，不强制、不参与检索",
+  })
   @IsOptional()
   @Type(() => Number)
   @IsLongitude()
   longitude?: number;
 
-  @ApiProperty({ description: "ISO8601 时间" })
+  @ApiProperty({ description: "活动开始时间（ISO8601）；必须晚于当前时间" })
   @IsISO8601()
   scheduledAt!: string;
 
-  @ApiPropertyOptional({ default: 120 })
+  @ApiPropertyOptional({
+    description:
+      "活动时长（分钟，15–1440）；结束时刻由后端按「开始时间 + 时长」算出并落库",
+    default: 120,
+  })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
@@ -229,14 +261,24 @@ export class CreateActivityDto {
   @Max(1440)
   durationMinutes?: number;
 
-  @ApiProperty({ minimum: 2, maximum: 500 })
+  @ApiProperty({
+    description: "招募人数上限（2–500）",
+    minimum: 2,
+    maximum: 500,
+    example: 8,
+  })
   @Type(() => Number)
   @IsInt()
   @Min(2)
   @Max(500)
   capacity!: number;
 
-  @ApiPropertyOptional({ enum: FeeModeDto, default: FeeModeDto.FREE })
+  @ApiPropertyOptional({
+    description:
+      "费用模式：免费 / AA 均摊 / 固定费用。⚠️ 仅作展示与分摊参考，MVP 不做在线支付",
+    enum: FeeModeDto,
+    default: FeeModeDto.FREE,
+  })
   @IsOptional()
   @IsEnum(FeeModeDto)
   feeMode?: FeeModeDto;

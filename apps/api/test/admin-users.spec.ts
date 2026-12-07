@@ -4,6 +4,7 @@ import type { EmergencyContactService } from "../src/modules/emergency-contact/e
 import type { CreditService } from "../src/modules/activity-feedback/credit.service";
 import type { SensitiveWordLibraryService } from "../src/modules/moderation/sensitive-word-library.service";
 import type { SecretCryptoService } from "../src/common/crypto/secret-crypto.service";
+import type { ActivityService } from "../src/modules/activity/activity.service";
 
 /**
  * 用户列表（0007 的 D2 配套）。
@@ -52,6 +53,8 @@ function makeService(
     credit,
     {} as unknown as SensitiveWordLibraryService,
     { decryptPhone, hashPhone } as unknown as SecretCryptoService,
+    // 官方活动发布复用的发布链路（0007c）—— 用户管理用例不碰它
+    {} as unknown as ActivityService,
   );
 
   return { service, findMany, effectiveScores, decryptPhone, hashPhone };

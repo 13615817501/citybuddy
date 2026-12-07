@@ -9,6 +9,7 @@ import type { EmergencyContactService } from "../src/modules/emergency-contact/e
 import type { CreditService } from "../src/modules/activity-feedback/credit.service";
 import type { SensitiveWordLibraryService } from "../src/modules/moderation/sensitive-word-library.service";
 import type { SecretCryptoService } from "../src/common/crypto/secret-crypto.service";
+import type { ActivityService } from "../src/modules/activity/activity.service";
 
 /**
  * 运营看板的聚合口径（0007 · `trust-safety` 的 T6）。
@@ -69,6 +70,8 @@ function makeService(mocks: Partial<Mocks> = {}) {
     {} as unknown as CreditService,
     {} as unknown as SensitiveWordLibraryService,
     {} as unknown as SecretCryptoService,
+    // 官方活动发布复用的发布链路（0007c）—— 看板用例不碰它
+    {} as unknown as ActivityService,
   );
 
   return {

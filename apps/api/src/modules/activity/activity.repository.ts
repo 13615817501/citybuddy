@@ -1,5 +1,10 @@
 import { Injectable } from "@nestjs/common";
-import { Prisma, type ActivityCategory, type FeeMode } from "@prisma/client";
+import {
+  Prisma,
+  type ActivityCategory,
+  type ActivityStatus,
+  type FeeMode,
+} from "@prisma/client";
 import {
   cityCodeOf,
   districtCodeOf,
@@ -213,6 +218,17 @@ export class ActivityRepository {
      * 加密在 service 里做，仓库不碰明文、也不持有密钥。
      */
     encryptedHostContactPhone: string | null = null,
+    /**
+     * 官方标记与初始状态（0007c）—— **只有 B 端发布官方活动时会传**。
+     *
+     * 默认值就是 C 端发局的现有行为（非官方、直接 OPEN），
+     * 所以 `ActivityService.create()` 的 C 端调用点一行都不用改。
+     *
+     * ⚠️ **草稿也是完整活动行**：`enrolledCount` 走 schema 默认 0、`endsAt` 照样
+     * 按 `scheduledAt + durationMinutes` 算。不留 null —— 否则「草稿上线」时
+     * 要补一堆字段，漏一个就是线上事故。
+     */
+    flags: { isOfficial?: boolean; status?: ActivityStatus } = {},
   ): Promise<ActivityRow> {
     // 行政区划编码在这里补（Repository 边界）——
     // 名字到编码的转换只在这里发生，各端不必各自实现一套。
@@ -254,6 +270,9 @@ export class ActivityRepository {
         capacity: dto.capacity,
         feeMode: (dto.feeMode?.toUpperCase() ?? "FREE") as FeeMode,
         feeCents: dto.feeCents ?? null,
+        // 官方标记与初始状态（0007c）—— 默认值就是 C 端发局的现有行为
+        isOfficial: flags.isOfficial ?? false,
+        status: flags.status ?? "OPEN",
       },
       include: {
         host: {

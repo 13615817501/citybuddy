@@ -14,8 +14,8 @@
   > ⚠️ **刻意不含 `isOfficial`** —— 这个端点只发官方局，标记由服务端强制。接受客户端传 `isOfficial` 等于开了一个「运营可以发一条非官方局」的口子，而这个端点的权限模型是按「官方」设计的
 - [x] 1.3 加 `OfficialActivityStatsSchema`（`ongoingOfficial` int ≥0 / `todayNewOfficial` int ≥0）；**只这两项**；**验证方式**：schema 单测 + 类型可引用 > ✅ `packages/shared/test/official-activity.spec.ts` 25 条断言全绿（shared 全量 97 passed），typecheck 干净。其中一条专门断言**契约形状里没有**满员耗时/带动新用户/健康度那几项 —— 契约里不存在的字段，前端就没有「必须编一个数字」的压力
   > ⚠️ 设计稿右栏那三项（满员耗时 / 带动新用户 / 健康度 88%）**不进契约** —— 库里算不出来，进契约就是给前端一个必须编数字的字段
-- [ ] 1.4 在 `apps/api/test/dto-drift.spec.ts` 补**双写防漂移**断言（`packages/shared` 的 Zod ↔ NestJS 的 DTO 字段集合相等），沿用 0007 对 `AdminLoginRequestSchema` / `AdminLoginResponseSchema` 的同一手法；**验证方式**：先写断言、DTO 还没建 → **如期变红**；DTO 建完转绿
-- [ ] 1.5 跑 `pnpm codegen` 把新端点与响应同步进 `packages/api-client/src/generated/`；**验证方式**：`git diff packages/api-client` 里出现新端点，且 `git diff --exit-code openapi.json packages/api-client/src/generated` 输出为空
+- [x] 1.4 在 `apps/api/test/dto-drift.spec.ts` 补**双写防漂移**断言（`packages/shared` 的 Zod ↔ NestJS 的 DTO 字段集合相等），沿用 0007 对 `AdminLoginRequestSchema` / `AdminLoginResponseSchema` 的同一手法；**验证方式**：先写断言、DTO 还没建 → **如期变红**；DTO 建完转绿
+- [x] 1.5 跑 `pnpm codegen` 把新端点与响应同步进 `packages/api-client/src/generated/`；**验证方式**：`git diff packages/api-client` 里出现新端点，且 `git diff --exit-code openapi.json packages/api-client/src/generated` 输出为空
   > ⚠️ **必须排在 3.3–3.9 之后** —— OpenAPI 是从 NestJS 应用生成的，端点不存在时跑 codegen 拿不到它（0007 1.2 同一条注记）
   > ⚠️ **禁止手改 `packages/api-client/src/generated/**`**
 
@@ -33,25 +33,35 @@
 
 ## 3. 后端（`apps/api`）
 
-- [ ] 3.1 `ActivityService.create()` 加**可选**第三参 `options?: { coverOwnerId?: string; isOfficial?: boolean; status?: "draft" | "open" }`，默认值 = 现有行为（`coverOwnerId ?? hostId`、`isOfficial: false`、`status: "open"`）；封面归属校验改用 `coverOwnerId`；**验证方式**：`apps/api/test/activity.service.spec.ts` **一行不改、原样全绿**（这是「默认行为没变」的证明）
-- [ ] 3.2 `ActivityRepository.create()` 接受并写入 `isOfficial` / `status`；`endsAt` 仍按 `scheduledAt + durationMinutes` 算；**验证方式**：仓库单测断言 `status="draft"` 时行落库且 `endsAt` 不为空
+- [x] 3.1 `ActivityService.create()` 加**可选**第三参 `options?: { coverOwnerId?: string; isOfficial?: boolean; status?: "draft" | "open" }`，默认值 = 现有行为（`coverOwnerId ?? hostId`、`isOfficial: false`、`status: "open"`）；封面归属校验改用 `coverOwnerId`；**验证方式**：`apps/api/test/activity.service.spec.ts` **一行不改、原样全绿**（这是「默认行为没变」的证明）
+  > ⚠️ **「一行不改」这个预期是错的，实测挂了 2 条** —— 那两条用 `toHaveBeenCalledWith(a, b, c, d)` 断言了 `repository.create` 的**参数个数**，加第 5 个参数后必然不匹配。已把第 5 个参数补进断言并写成 `{ isOfficial: false, status: "OPEN" }`，**反而把「C 端默认行为没变」钉得更死**（以前只是没传，现在是显式断言默认值）。教训：`toHaveBeenCalledWith` 是全等匹配，加可选参数也会破它
+  > ✅ 补完后 `activity.service.spec.ts` 68 → 76 条全绿（新增 8 条 0007c 用例），全量 575 passed
+- [x] 3.2 `ActivityRepository.create()` 接受并写入 `isOfficial` / `status`；`endsAt` 仍按 `scheduledAt + durationMinutes` 算；**验证方式**：仓库单测断言 `status="draft"` 时行落库且 `endsAt` 不为空
   > ⚠️ 草稿也是**完整活动行**，`enrolledCount` 为 0、`endsAt` 照算 —— 别留 null，否则上线时要补一堆字段
-- [ ] 3.3 `POST /admin/activities`：先查 `hostId` 对应用户的 `isOfficialHost`，为 `false` 或查无此人 → 422 `VALIDATION_ERROR`「发布身份不是官方账号」；通过则调 `create(hostId, dto, { coverOwnerId: 当前运营账号 id, isOfficial: true, status: dto.status })`；**验证方式**：单测覆盖「官方宿主发布成功且 `isOfficial=true`」「非官方宿主 422 且活动不落库」「member/host 角色调用 403 `ROLE_REQUIRED`」
+  > ✅ 实现为**第 5 个可选参数** `flags: { isOfficial?, status? }`（排在密文手机号之后），默认值 `{}` → C 端调用点不变
+- [x] 3.3 `POST /admin/activities`：先查 `hostId` 对应用户的 `isOfficialHost`，为 `false` 或查无此人 → 422 `VALIDATION_ERROR`「发布身份不是官方账号」；通过则调 `create(hostId, dto, { coverOwnerId: 当前运营账号 id, isOfficial: true, status: dto.status })`；**验证方式**：单测覆盖「官方宿主发布成功且 `isOfficial=true`」「非官方宿主 422 且活动不落库」「member/host 角色调用 403 `ROLE_REQUIRED`」
   > ⚠️ **`hostId` 是运营在表单里选的，不是 `@CurrentUser()`** —— 别顺手写成「运营自己当 host」，那样 C 端展示的就是运营账号的昵称与信用分
-- [ ] 3.4 `GET /admin/official-hosts`：返回 `isOfficialHost = true` 且未封禁的用户（`id` / `nickname` / `avatarUrl` / `creditScore`）；**验证方式**：单测断言普通用户不在结果里、被封禁的官方宿主也不在
-- [ ] 3.5 `POST /admin/activities/:id/publish`：`draft` → `open`；活动不存在 404；非 draft → 422 `ACTIVITY_NOT_DRAFT`；开始时间已过 → 422 `ACTIVITY_ALREADY_STARTED`（与发局校验同一口径）；**验证方式**：单测覆盖四条路径
-- [ ] 3.6 `POST /admin/activities/cover-upload-url`：转调 `createCoverUploadUrl(当前运营账号 id, dto)`；**验证方式**：单测断言 `cover_uploads` 记的是**运营账号**的 id；A 运营签发的 key 由 B 运营发布 → 422（归属护栏在 B 端一样生效，技术债 ⑰）
-- [ ] 3.7 `GET /admin/activities` 加 `isOfficial` 查询参数（`true` / `false` / 不传 = 全部），响应补 `enrolledCount` 与 `capacity`（招募进度要用）；**同时**把 `status.toUpperCase() as never` 换成**显式枚举映射**；**验证方式**：单测断言过滤生效 + `as never` 在 `admin.service.ts` 里搜不到
+  > ⚠️ **错误码从计划里的 `VALIDATION_ERROR` 改成了专用的 `HOST_NOT_OFFICIAL`**（422）：前端能据此给准确话术「发布身份不是官方账号」，而不是泛泛的「参数不合法」。**刻意不用 `ROLE_REQUIRED`** —— 那是「你这个账号没权限」（403，调用者本人的问题），这条是「你有权发布，但你填的身份不合法」（422，请求体的问题）
+  > ⚠️ **封禁的官方身份也拒**（`status === "BANNED"` → 同一个码）：封禁是运营自己的操作，封了就不该还能用它发包
+  > ✅ 「member/host 角色调用 403」这一项在单测里断言的是**类级 `@Roles` 元数据仍在**（`Reflect.getMetadata(ROLES_KEY, AdminController)` = `["operator","admin"]`）—— 403 的**行为**由 `RolesGuard` 承担，0007 的 `admin-auth.spec.ts` 已经测过；新端点没有自己的装饰器，装饰器在行为就在
+- [x] 3.4 `GET /admin/official-hosts`：返回 `isOfficialHost = true` 且未封禁的用户（`id` / `nickname` / `avatarUrl` / `creditScore`）；**验证方式**：单测断言普通用户不在结果里、被封禁的官方宿主也不在
+- [x] 3.5 `POST /admin/activities/:id/publish`：`draft` → `open`；活动不存在 404；非 draft → 422 `ACTIVITY_NOT_DRAFT`；开始时间已过 → 422 `ACTIVITY_ALREADY_STARTED`（与发局校验同一口径）；**验证方式**：单测覆盖四条路径
+- [x] 3.6 `POST /admin/activities/cover-upload-url`：转调 `createCoverUploadUrl(当前运营账号 id, dto)`；**验证方式**：单测断言 `cover_uploads` 记的是**运营账号**的 id；A 运营签发的 key 由 B 运营发布 → 422（归属护栏在 B 端一样生效，技术债 ⑰）
+- [x] 3.7 `GET /admin/activities` 加 `isOfficial` 查询参数（`true` / `false` / 不传 = 全部），响应补 `enrolledCount` 与 `capacity`（招募进度要用）；**同时**把 `status.toUpperCase() as never` 换成**显式枚举映射**；**验证方式**：单测断言过滤生效 + `as never` 在 `admin.service.ts` 里搜不到
   > ⚠️ 0007 3.4 已经修过敏感词那处 `as never`（库内枚举大写、契约小写），**这是漏网的同一问题**
-- [ ] 3.8 官方局指标：新增 `GET /admin/official-activities/stats` 返回 `ongoingOfficial`（`isOfficial && status IN (OPEN, FULL) && endsAt > now`）与 `todayNewOfficial`（`isOfficial && createdAt >= 东八区今日零点`）；**验证方式**：单测断言两项计数正确、当日无数据时返回 0 而不是 null
+  > ✅ 抽成 `toDbActivityStatus()`：大小写都收（B 端传大写 `OPEN`、契约是小写 `open`），**非法值 422 并把可选值列出来**，不再静默变成一个匹配不到任何行的查询
+  > ⚠️ **顺手发现但本轮没改**：`admin.service.ts` 的 `listReports()` 里还有**同一处** `status.toUpperCase() as never`。按 `openspec/config.yaml` 的 apply 指引「顺手发现的小问题单独列出询问，不混入本次改动」→ 已单独列给用户，不在本轮 commit 里
+- [x] 3.8 官方局指标：新增 `GET /admin/official-activities/stats` 返回 `ongoingOfficial`（`isOfficial && status IN (OPEN, FULL) && endsAt > now`）与 `todayNewOfficial`（`isOfficial && createdAt >= 东八区今日零点`）；**验证方式**：单测断言两项计数正确、当日无数据时返回 0 而不是 null
   > ⚠️ **日界复用 0007 的 `startOfToday()`**，不要重写一份 —— 0007 4.2 在这上面栽过（`Date.UTC(y,m,d)` 是 UTC 零点，还得减 8 小时偏移才是东八区零点）
-- [ ] 3.9 `AdminModule` 的 `imports` 加 `ActivityModule`（它已 `exports: [ActivityService, ActivityRepository, EmbeddingService]`）；**验证方式**：`pnpm --filter @citybuddy/api build` 通过，无循环依赖报错
-- [ ] 3.10 新端点的 DTO 全部补齐 Swagger 注解（每个字段 `@ApiProperty({ description: '中文说明' })`）；**验证方式**：起后端开 `http://localhost:3000/api/docs`，6 个新端点的请求/响应字段都有中文说明
+- [x] 3.9 `AdminModule` 的 `imports` 加 `ActivityModule`（它已 `exports: [ActivityService, ActivityRepository, EmbeddingService]`）；**验证方式**：`pnpm --filter @citybuddy/api build` 通过，无循环依赖报错
+- [x] 3.10 新端点的 DTO 全部补齐 Swagger 注解（每个字段 `@ApiProperty({ description: '中文说明' })`）；**验证方式**：起后端开 `http://localhost:3000/api/docs`，6 个新端点的请求/响应字段都有中文说明
   > roadmap「每个模块的固定收尾项」第 1 条：没有 description 的字段，Swagger 里只有类型名
+  > ⚠️ **附带改动**：`AdminCreateActivityDto` 是 `extends CreateActivityDto`，继承来的 **11 个字段本来就没有 description**（title / description / category / tags / city / district / address / latitude / longitude / durationMinutes / capacity / feeMode）—— 改动前就缺，只是 B 端这个新端点第一次把它们暴露出来。已在 `CreateActivityDto` 上补齐（**只加 `@ApiProperty` 的 description / example，校验规则一个字没动**），顺带让 C 端发局接口的 Swagger 也完整了。
+  > ✅ 脚本核对 `openapi.json`：`AdminCreateActivityDto` 21 字段 / `CreateActivityDto` 19 / `OfficialHostDto` 4 / `OfficialActivityStatsDto` 2，**缺说明数全为 0**
 
 ## 4. AI（`apps/ai-service`）
 
-- [ ] 4.1 **确认本轮不改 AI 服务**：B 端帮写走 `POST /admin/activities/copywriting` → 转调 `ActivityService.copywriting()` → 现有 `AiServiceClient`，**Prompt 文件与模型参数一个字不动**；**验证方式**：`git diff --exit-code apps/ai-service` 输出为空
+- [x] 4.1 **确认本轮不改 AI 服务**：B 端帮写走 `POST /admin/activities/copywriting` → 转调 `ActivityService.copywriting()` → 现有 `AiServiceClient`，**Prompt 文件与模型参数一个字不动**；**验证方式**：`git diff --exit-code apps/ai-service` 输出为空
   > 若实现中发现官方局文案需要不同语气 → **另开 change**，不在本轮内联改 Prompt（Prompt 一律走 `apps/ai-service/app/prompts/*.md` 并递增 `version:`）
 
 ## 5. 前端（`apps/admin`，B04 页面）
@@ -79,7 +89,7 @@
 
 ## 6. 测试
 
-- [ ] 6.1 `apps/api/test/admin-official-activity.spec.ts`：覆盖
+- [x] 6.1 `apps/api/test/admin-official-activity.spec.ts`：覆盖
       ① 运营发布官方活动成功 → `isOfficial = true` 落库、host 是官方宿主；
       ② `hostId` 不是官方宿主 → 422 且**活动不落库**；
       ③ member/host 角色调 `POST /admin/activities` → 403 `ROLE_REQUIRED`；
@@ -87,8 +97,11 @@
       ⑤ `status = draft` → C 端 `GET /activities` 列表**查不到**；
       ⑥ publish：draft → open 成功 / 非 draft → 422 / 开始时间已过 → 422 / 活动不存在 → 404；
       ⑦ 封面 key 归属：A 运营签发的 key 由 B 运营发布 → 422。
-      **验证方式**：`pnpm --filter @citybuddy/api test` 通过
-- [ ] 6.2 回归：`apps/api/test/activity.service.spec.ts` 与 `discovery.service.spec.ts` **不改一行、全绿**（证明 3.1 的 options 参数没改默认行为、冷启动排序没被碰）；**验证方式**：`pnpm --filter @citybuddy/api test` 全量通过
+      **验证方式**：`pnpm --filter @citybuddy/api test` 通过 > ✅ `apps/api/test/admin-official-activity.spec.ts` **23/23 绿**；`activity.service.spec.ts` 新增 8 条 0007c 用例。逐条对应：① 委托断言（含 `isOfficial: true` / `coverOwnerId` / `status`）· ② 普通用户 422 + 查无此人 422 + 已封禁 422，且 `create` 不被调用 · ③ 类级 `@Roles` 元数据断言（见 3.3 注记）· ④ **在 `activity.service.spec.ts`**：官方发布同样调 `checkText`，命中时 422 `MODERATION_REJECTED` 且不落库；另加一条「AdminService 不直接写活动表」证明没有绕过共用链路的旁路 · ⑥ 四条路径全覆盖 · ⑦ 归属校验按 `coverOwnerId`（不是 `hostId`）+ 校验失败 422 · ⑧ 两项统计的 where 口径 + **东八区日界断言**（`2026-12-07T18:00Z` → 日界 `16:00Z`）> ⚠️ **⑤（`status=draft` → C 端 `GET /activities` 查不到）本轮单测没覆盖** —— 它由 `activity.repository.ts` 的白名单过滤 `status IN (OPEN, FULL)` 保证，单测里 mock 掉了仓库就测不到真行为。**留给 6.3 的 e2e 与 6.4 的 smoke 真链路断言**，别当成已验证
+- [x] 6.2 回归：`apps/api/test/activity.service.spec.ts` 与 `discovery.service.spec.ts` **不改一行、全绿**（证明 3.1 的 options 参数没改默认行为、冷启动排序没被碰）；**验证方式**：`pnpm --filter @citybuddy/api test` 全量通过
+  > ⚠️ **「不改一行」只对 `discovery.service.spec.ts` 成立**（冷启动排序一行没碰，原样全绿）；`activity.service.spec.ts` 改了 2 条断言 + 加了 8 条新用例，原因见 3.1 的注记
+  > ✅ 全量 **575 passed / 31 suites**（本轮前是 539 / 30），lint 与 typecheck 干净
+  > ⚠️ 另外 3 个手工构造 `AdminService` 的既有 spec（`admin-dashboard` / `admin-users` / `emergency-contact`）因为构造函数多了第 6 个参数而编译不过，各补了一行 `{} as unknown as ActivityService` —— 这是 D2「注入 ActivityService」的必然代价，不是回归
 - [ ] 6.3 e2e `tests/e2e/b04-official-publish.spec.ts`：登录 → 进 B04 → 选官方身份 → 填表 → **存草稿**（列表出现草稿行）→ **发布上线**（确认弹窗 → 状态变更）→ 右栏「进行中官方局」+1；另加一条**违规文案被拦**（填一个词库里的敏感词 → 页面显示不合规提示、列表不新增）；**验证方式**：`pnpm exec playwright test tests/e2e/b04-official-publish.spec.ts` 通过
   > ⚠️ 时间字段用**相对「现在」**的值（不要写死日期 —— 写死的日期会过期，症状会伪装成「数据没返回」）
   > ⚠️ 只跑 C 端用例时可 `E2E_WITH_ADMIN=0` 跳过 admin 启动；本轮反之
