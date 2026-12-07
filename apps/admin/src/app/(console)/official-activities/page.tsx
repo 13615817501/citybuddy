@@ -321,9 +321,9 @@ export default async function OfficialActivitiesPage() {
                 <span className="font-body-sm text-body-sm text-on-surface-variant">
                   进行中官方局
                 </span>
-                <span className="mt-1 flex items-baseline text-3xl font-extrabold text-indigo-600">
+                <span className="mt-1 flex items-baseline text-3xl font-extrabold text-indigo-800">
                   {stats.value.ongoingOfficial}
-                  <span className="ml-1 text-sm font-medium text-slate-400">
+                  <span className="ml-1 text-base font-medium text-slate-600">
                     场
                   </span>
                 </span>
@@ -338,13 +338,13 @@ export default async function OfficialActivitiesPage() {
                 <span className="font-body-sm text-body-sm text-on-surface-variant">
                   今日新增官方局
                 </span>
-                <span className="mt-1 flex items-baseline text-3xl font-extrabold text-indigo-600">
+                <span className="mt-1 flex items-baseline text-3xl font-extrabold text-indigo-800">
                   {stats.value.todayNewOfficial}
-                  <span className="ml-1 text-sm font-medium text-slate-400">
+                  <span className="ml-1 text-base font-medium text-slate-600">
                     场
                   </span>
                 </span>
-                <span className="mt-1 flex items-center gap-0.5 whitespace-nowrap font-label-sm text-label-sm text-emerald-600">
+                <span className="mt-1 flex items-center gap-0.5 whitespace-nowrap font-label-sm text-label-sm text-slate-500">
                   <span className="material-symbols-outlined shrink-0 text-[12px]">
                     schedule
                   </span>
@@ -355,9 +355,9 @@ export default async function OfficialActivitiesPage() {
                 <span className="font-body-sm text-body-sm text-on-surface-variant">
                   草稿待上线
                 </span>
-                <span className="mt-1 flex items-baseline text-3xl font-extrabold text-indigo-600">
+                <span className="mt-1 flex items-baseline text-3xl font-extrabold text-indigo-800">
                   {stats.value.draftOfficial}
-                  <span className="ml-1 text-sm font-medium text-slate-400">
+                  <span className="ml-1 text-base font-medium text-slate-600">
                     场
                   </span>
                 </span>
