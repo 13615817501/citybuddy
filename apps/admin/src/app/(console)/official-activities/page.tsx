@@ -242,27 +242,39 @@ export default async function OfficialActivitiesPage() {
           「合规校验 / 禁词拦截器」胶囊整段删除（深色底上对比度低、开发视角废话）；
           左右内边距 px-8 对称、上下 py-6 */}
       <div className="relative overflow-hidden rounded-lg bg-gradient-to-r from-primary-container via-primary to-secondary px-8 py-6 text-on-primary shadow-xl">
-        <div className="relative z-10 flex items-center gap-4">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-DEFAULT bg-surface-container-lowest/15 text-on-primary backdrop-blur-md">
-            <span
-              className="material-symbols-outlined text-[28px]"
-              style={{ fontVariationSettings: "'FILL' 1" }}
-            >
-              local_fire_department
-            </span>
-          </div>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-space-xs">
-              <span className="font-headline-lg text-headline-lg tracking-tight">
-                官方冷启动种子局工作台
-              </span>
-              <span className="rounded-full bg-tertiary-fixed px-space-xs py-0.5 font-label-sm text-label-sm text-on-tertiary-fixed">
-                PRD §4.2 运营中枢
+        <div className="relative z-10 flex flex-col items-start justify-between gap-space-md md:flex-row md:items-center">
+          <div className="flex min-w-0 items-center gap-4">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-DEFAULT bg-surface-container-lowest/15 text-on-primary backdrop-blur-md">
+              <span
+                className="material-symbols-outlined text-[28px]"
+                style={{ fontVariationSettings: "'FILL' 1" }}
+              >
+                local_fire_department
               </span>
             </div>
-            <p className="mt-1 text-[11px] leading-relaxed text-on-primary-container opacity-90">
-              以官方高信誉身份发包官方局，带动真实用户破冰组队，提升冷启动期首页成局率与广场稠密度。
-            </p>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-space-xs">
+                <span className="font-headline-lg text-headline-lg tracking-tight">
+                  官方冷启动种子局工作台
+                </span>
+                <span className="rounded-full bg-tertiary-fixed px-space-xs py-0.5 font-label-sm text-label-sm text-on-tertiary-fixed">
+                  PRD §4.2 运营中枢
+                </span>
+              </div>
+              <p className="mt-1 text-[11px] leading-relaxed text-on-primary-container opacity-90">
+                以官方高信誉身份发包官方局，带动真实用户破冰组队，提升冷启动期首页成局率与广场稠密度。
+              </p>
+            </div>
+          </div>
+          {/* 验收第九轮：右侧补一条**真实业务提示**填平衡留白 —— 两句都是真的
+              （发布即对 C 端全站可见；冷启动期检索优先官方局，见 discovery.service
+              的 applyColdStartOrder）。纯静态 div：无下划线、无 hover、非 button/a，
+              不会被误认成控件 */}
+          <div className="flex shrink-0 items-center gap-1.5 rounded-full bg-white/15 px-4 py-1.5 text-xs text-white">
+            <span className="material-symbols-outlined shrink-0 text-[14px]">
+              info
+            </span>
+            <span>官方局发布后全站生效，请仔细核对信息</span>
           </div>
         </div>
       </div>
