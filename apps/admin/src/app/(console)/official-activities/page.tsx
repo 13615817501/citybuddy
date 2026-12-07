@@ -321,9 +321,12 @@ export default async function OfficialActivitiesPage() {
                 <span className="font-body-sm text-body-sm text-on-surface-variant">
                   进行中官方局
                 </span>
-                <span className="mt-1 flex items-baseline text-3xl font-extrabold text-indigo-800">
+                {/* 颜色/字体照设计稿对应位置：第 1 格数字 primary、第 2 格 secondary、
+                    第 3 格 on-surface；字号用稿的 display-stat（28px/800），
+                    单位小字浅灰 —— 文案仍是我们的真话（验收第十三轮） */}
+                <span className="mt-1 font-display-stat text-display-stat text-primary">
                   {stats.value.ongoingOfficial}
-                  <span className="ml-1 text-base font-medium text-slate-600">
+                  <span className="ml-0.5 text-body-sm font-normal text-on-surface-variant">
                     场
                   </span>
                 </span>
@@ -338,13 +341,13 @@ export default async function OfficialActivitiesPage() {
                 <span className="font-body-sm text-body-sm text-on-surface-variant">
                   今日新增官方局
                 </span>
-                <span className="mt-1 flex items-baseline text-3xl font-extrabold text-indigo-800">
+                <span className="mt-1 font-display-stat text-display-stat text-secondary">
                   {stats.value.todayNewOfficial}
-                  <span className="ml-1 text-base font-medium text-slate-600">
+                  <span className="ml-0.5 text-body-sm font-normal text-on-surface-variant">
                     场
                   </span>
                 </span>
-                <span className="mt-1 flex items-center gap-0.5 whitespace-nowrap font-label-sm text-label-sm text-slate-500">
+                <span className="mt-1 flex items-center gap-0.5 whitespace-nowrap font-label-sm text-label-sm text-tertiary">
                   <span className="material-symbols-outlined shrink-0 text-[12px]">
                     schedule
                   </span>
@@ -355,13 +358,13 @@ export default async function OfficialActivitiesPage() {
                 <span className="font-body-sm text-body-sm text-on-surface-variant">
                   草稿待上线
                 </span>
-                <span className="mt-1 flex items-baseline text-3xl font-extrabold text-indigo-800">
+                <span className="mt-1 font-display-stat text-display-stat text-on-surface">
                   {stats.value.draftOfficial}
-                  <span className="ml-1 text-base font-medium text-slate-600">
+                  <span className="ml-0.5 text-body-sm font-normal text-on-surface-variant">
                     场
                   </span>
                 </span>
-                <span className="mt-1 flex items-center gap-0.5 whitespace-nowrap font-label-sm text-label-sm text-slate-500">
+                <span className="mt-1 flex items-center gap-0.5 whitespace-nowrap font-label-sm text-label-sm text-primary">
                   <span className="material-symbols-outlined shrink-0 text-[12px]">
                     edit_note
                   </span>
