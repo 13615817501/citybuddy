@@ -10,6 +10,7 @@ import type {
 } from "@citybuddy/shared";
 import { CoverUploadMaxBytes, CoverContentType } from "@citybuddy/shared";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import {
   generateOfficialCopy,
   requestCoverUploadUrl,
@@ -662,17 +663,12 @@ export function OfficialActivityForm({
         </div>
         <div className="flex min-w-0 flex-col gap-space-xs">
           <FieldLabel label="活动分类 (Category)" />
-          <select
-            className={inputClass}
+          <CustomSelect
+            ariaLabel="活动分类"
             value={category}
-            onChange={(e) => setCategory(e.target.value as ActivityCategory)}
-          >
-            {CATEGORIES.map((c) => (
-              <option key={c.value} value={c.value}>
-                {c.label}
-              </option>
-            ))}
-          </select>
+            onChange={(v) => setCategory(v as ActivityCategory)}
+            options={CATEGORIES}
+          />
         </div>
       </div>
 
@@ -735,34 +731,24 @@ export function OfficialActivityForm({
           />
         </div>
         <div className="grid min-w-0 grid-cols-2 gap-space-xs">
-          <select
-            className={`${inputClass} min-w-0`}
+          <CustomSelect
+            ariaLabel="城市"
             value={city}
-            aria-label="城市"
-            onChange={(e) => {
-              setCity(e.target.value);
+            onChange={(v) => {
+              setCity(v);
               setDistrict("");
             }}
-          >
-            {cities.map((c) => (
-              <option key={c.code} value={c.name}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-          <select
-            className={`${inputClass} min-w-0`}
+            options={cities.map((c) => ({ value: c.name, label: c.name }))}
+          />
+          <CustomSelect
+            ariaLabel="区 / 县"
             value={district}
-            aria-label="区 / 县"
-            onChange={(e) => setDistrict(e.target.value)}
-          >
-            <option value="">不限区域</option>
-            {districts.map((d) => (
-              <option key={d.code} value={d.name}>
-                {d.name}
-              </option>
-            ))}
-          </select>
+            onChange={setDistrict}
+            options={[
+              { value: "", label: "不限区域" },
+              ...districts.map((d) => ({ value: d.name, label: d.name })),
+            ]}
+          />
         </div>
       </div>
 
