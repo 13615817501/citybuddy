@@ -79,6 +79,16 @@ export class OfficialHostDto {
     example: 96,
   })
   creditScore!: number;
+
+  @ApiProperty({
+    description:
+      "该身份**曾上线**的官方局数量（草稿不计）—— B04 身份卡副标题用它区分各个身份；0 表示还没发过",
+    minimum: 0,
+    example: 12,
+  })
+  @IsInt()
+  @Min(0)
+  publishedOfficialCount!: number;
 }
 
 /**

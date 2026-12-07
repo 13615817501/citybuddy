@@ -213,6 +213,15 @@ export class AdminService {
         nickname: true,
         avatarUrl: true,
         creditScore: true,
+        // 「已发 N 局」—— 该身份**曾上线**的官方局计数（草稿不算发过）。
+        // B04 身份卡的副标题用它在身份之间做区分；信用分退到角标。
+        _count: {
+          select: {
+            hostedActivities: {
+              where: { isOfficial: true, status: { not: "DRAFT" } },
+            },
+          },
+        },
       },
       orderBy: { createdAt: "asc" },
     });
@@ -221,6 +230,7 @@ export class AdminService {
       nickname: row.nickname,
       avatarUrl: row.avatarUrl ?? null,
       creditScore: row.creditScore,
+      publishedOfficialCount: row._count.hostedActivities,
     }));
   }
 

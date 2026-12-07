@@ -1052,6 +1052,10 @@ export interface OfficialHostDto {
    * 信用分（0–100）—— 冷启动排序里「官方优先」之后按它降序，所以官方身份之间的分值差异会影响排序
    */
   creditScore: number;
+  /**
+   * 该身份**曾上线**的官方局数量（草稿不计）—— B04 身份卡副标题用它区分各个身份；0 表示还没发过
+   */
+  publishedOfficialCount: number;
 }
 
 export interface PendingReviewActivityDto {

@@ -288,6 +288,12 @@ export const OfficialHostSchema = z.object({
   avatarUrl: z.string().url().nullable().default(null),
   /** 信用分（展示用）—— 冷启动排序里官方身份之间的次序由它决定 */
   creditScore: z.number().int().min(0).max(100),
+  /**
+   * 该身份**曾上线**的官方局数量（草稿不计，0007c 验收补）。
+   * B04 身份卡的副标题用它做区分 —— 契约里本来没有任何描述性字段
+   * （设计稿那句「综合类 / 破冰组队」不造假），活跃度是库里数得出来的真话。
+   */
+  publishedOfficialCount: z.number().int().min(0),
 });
 export type OfficialHost = z.infer<typeof OfficialHostSchema>;
 

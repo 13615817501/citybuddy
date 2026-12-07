@@ -20,15 +20,17 @@ const baseCreate = {
 };
 
 describe("OfficialHostSchema", () => {
-  it("接受官方身份的四项展示字段", () => {
+  it("接受官方身份的五项展示字段", () => {
     const parsed = OfficialHostSchema.parse({
       id: OFFICIAL_HOST_ID,
       nickname: "CityBuddy 官方搭子俱乐部",
       avatarUrl: null,
       creditScore: 95,
+      publishedOfficialCount: 12,
     });
     expect(parsed.nickname).toBe("CityBuddy 官方搭子俱乐部");
     expect(parsed.creditScore).toBe(95);
+    expect(parsed.publishedOfficialCount).toBe(12);
   });
 
   it("avatarUrl 缺省时回落成 null（前端退回首字徽章）", () => {
@@ -36,6 +38,7 @@ describe("OfficialHostSchema", () => {
       id: OFFICIAL_HOST_ID,
       nickname: "官方周末运动分会",
       creditScore: 95,
+      publishedOfficialCount: 0,
     });
     expect(parsed.avatarUrl).toBeNull();
   });
@@ -46,6 +49,7 @@ describe("OfficialHostSchema", () => {
         id: OFFICIAL_HOST_ID,
         nickname: "官方探店体验社",
         creditScore: 200,
+        publishedOfficialCount: 0,
       }),
     ).toThrow();
   });
@@ -56,6 +60,18 @@ describe("OfficialHostSchema", () => {
         id: "not-a-uuid",
         nickname: "官方探店体验社",
         creditScore: 95,
+        publishedOfficialCount: 0,
+      }),
+    ).toThrow();
+  });
+
+  it("拒绝负的已发布局数（计数不可能是负数）", () => {
+    expect(() =>
+      OfficialHostSchema.parse({
+        id: OFFICIAL_HOST_ID,
+        nickname: "官方探店体验社",
+        creditScore: 95,
+        publishedOfficialCount: -1,
       }),
     ).toThrow();
   });

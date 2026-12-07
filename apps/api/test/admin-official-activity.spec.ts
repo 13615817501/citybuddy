@@ -250,6 +250,7 @@ describe("AdminService —— 官方活动发布（0007c）", () => {
             nickname: "官方周末运动分会",
             avatarUrl: null,
             creditScore: 96,
+            _count: { hostedActivities: 4 },
           },
         ],
       });
@@ -259,6 +260,16 @@ describe("AdminService —— 官方活动发布（0007c）", () => {
       expect(ctx.userFindMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { isOfficialHost: true, status: { not: "BANNED" } },
+          // 副标题的「已发 N 局」是一条带过滤的 _count，不是一次额外查询
+          select: expect.objectContaining({
+            _count: expect.objectContaining({
+              select: {
+                hostedActivities: {
+                  where: { isOfficial: true, status: { not: "DRAFT" } },
+                },
+              },
+            }),
+          }),
         }),
       );
       expect(result).toEqual([
@@ -267,6 +278,7 @@ describe("AdminService —— 官方活动发布（0007c）", () => {
           nickname: "官方周末运动分会",
           avatarUrl: null,
           creditScore: 96,
+          publishedOfficialCount: 4,
         },
       ]);
     });
