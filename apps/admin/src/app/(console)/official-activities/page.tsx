@@ -376,31 +376,37 @@ export default async function OfficialActivitiesPage() {
                 右侧也不写「目标 80%」，写真实的分子分母。
                 口径说明收进问号 tooltip，不铺在页面上（验收第五轮） */}
             <div className="flex items-center gap-6 rounded-DEFAULT bg-surface-container p-space-sm">
-              {/* 真环形图（Donut）：浅灰轨道 + 按真实百分比着色的前景弧。
-                  ⚠️ 前景弧**只在 fillRate > 0 时渲染** —— `strokeLinecap="round"`
-                  在 dash 为 0 时仍会画出一个孤立圆点（验收第八轮框出的「紫点」就是这个） */}
+              {/* 真环形图（Donut，验收第十轮改用 <circle> 重写）：
+                  轨道 text-indigo-100（极浅主题色）、前景弧 text-indigo-500 按真实百分比。
+                  r=15.9155 让周长恰为 100，dasharray 的数值即百分比；
+                  viewBox 40 留出 stroke-width 6 的边距不被裁切。
+                  ⚠️ 前景弧只在 fillRate > 0 时渲染 —— round 线帽在 dash 为 0 时会画孤立圆点 */}
               <div className="relative h-16 w-16 shrink-0">
-                <svg className="h-full w-full -rotate-90" viewBox="0 0 36 36">
-                  <path
-                    className="text-slate-200"
-                    d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
+                <svg className="h-full w-full -rotate-90" viewBox="0 0 40 40">
+                  <circle
+                    className="text-indigo-100"
+                    cx="20"
+                    cy="20"
+                    r="15.9155"
                     fill="none"
                     stroke="currentColor"
-                    strokeWidth="3.5"
+                    strokeWidth="6"
                   />
                   {fillRate > 0 ? (
-                    <path
+                    <circle
                       className="text-indigo-500"
-                      d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
+                      cx="20"
+                      cy="20"
+                      r="15.9155"
                       fill="none"
                       stroke="currentColor"
-                      strokeDasharray={`${fillRate}, 100`}
+                      strokeWidth="6"
                       strokeLinecap="round"
-                      strokeWidth="3.5"
+                      strokeDasharray={`${fillRate}, 100`}
                     />
                   ) : null}
                 </svg>
-                <span className="absolute inset-0 flex items-center justify-center text-2xl font-extrabold tracking-tight text-slate-900">
+                <span className="absolute inset-0 flex items-center justify-center text-xl font-bold tracking-wide text-slate-900">
                   {fillRate}%
                 </span>
               </div>
