@@ -363,45 +363,50 @@ export default async function OfficialActivitiesPage() {
                 （fullOfficial ÷ ongoingOfficial，契约里两个都算得出来），
                 右侧也不写「目标 80%」，写真实的分子分母。
                 口径说明收进问号 tooltip，不铺在页面上（验收第五轮） */}
-            <div className="flex items-center gap-space-md rounded-DEFAULT bg-surface-container p-space-sm">
-              <div className="relative flex h-16 w-16 shrink-0 items-center justify-center">
+            <div className="flex items-center gap-6 rounded-DEFAULT bg-surface-container p-space-sm">
+              {/* 真环形图（Donut）：浅灰轨道 + 按真实百分比着色的前景弧。
+                  ⚠️ 前景弧**只在 fillRate > 0 时渲染** —— `strokeLinecap="round"`
+                  在 dash 为 0 时仍会画出一个孤立圆点（验收第八轮框出的「紫点」就是这个） */}
+              <div className="relative h-16 w-16 shrink-0">
                 <svg className="h-full w-full -rotate-90" viewBox="0 0 36 36">
                   <path
-                    className="text-surface-container-high"
+                    className="text-slate-200"
                     d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
                     fill="none"
                     stroke="currentColor"
                     strokeWidth="3.5"
                   />
-                  <path
-                    className="text-primary"
-                    d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeDasharray={`${fillRate}, 100`}
-                    strokeLinecap="round"
-                    strokeWidth="3.5"
-                  />
+                  {fillRate > 0 ? (
+                    <path
+                      className="text-indigo-500"
+                      d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeDasharray={`${fillRate}, 100`}
+                      strokeLinecap="round"
+                      strokeWidth="3.5"
+                    />
+                  ) : null}
                 </svg>
-                <span className="absolute text-2xl font-extrabold tracking-tight text-primary">
+                <span className="absolute inset-0 flex items-center justify-center text-2xl font-extrabold tracking-tight text-slate-900">
                   {fillRate}%
                 </span>
               </div>
-              <div className="flex min-w-0 flex-1 items-center justify-between gap-space-sm">
-                <span className="truncate font-label-md text-label-md font-semibold text-on-surface">
-                  官方局满员率
+              {/* 验收第八轮：不再用 justify-between 硬撑 —— 环、标题、分子分母
+                  紧凑聚在左侧（gap-6），右半边留干净空白 */}
+              <span className="shrink-0 font-label-md text-label-md font-semibold text-on-surface">
+                官方局满员率
+              </span>
+              <span className="flex shrink-0 items-center gap-1 font-label-sm text-label-sm text-on-surface-variant">
+                {stats.value.fullOfficial} / {stats.value.ongoingOfficial}{" "}
+                场已满员
+                <span
+                  className="material-symbols-outlined cursor-help text-[14px]"
+                  title="进行中 = 报名中或已满员、且尚未到结束时间；日界东八区。无目标值，不做「健康度」评级。"
+                >
+                  help
                 </span>
-                <span className="flex shrink-0 items-center gap-1 font-label-sm text-label-sm text-tertiary">
-                  {stats.value.fullOfficial} / {stats.value.ongoingOfficial}{" "}
-                  场已满员
-                  <span
-                    className="material-symbols-outlined cursor-help text-[14px] text-on-surface-variant"
-                    title="进行中 = 报名中或已满员、且尚未到结束时间；日界东八区。无目标值，不做「健康度」评级。"
-                  >
-                    help
-                  </span>
-                </span>
-              </div>
+              </span>
             </div>
           </div>
 
