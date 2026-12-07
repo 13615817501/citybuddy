@@ -148,8 +148,7 @@ function todayInputValue(): string {
 const inputClass =
   "h-11 w-full rounded-DEFAULT bg-surface-container-low font-body-md text-body-md text-on-surface outline-none focus:bg-surface-container-lowest transition-colors placeholder:text-on-surface-variant/60";
 
-/** 带前置图标的输入框外壳。 */
-const iconWrapClass = "relative flex-1 min-w-0";
+/** 带前置图标的输入框外壳 —— 图标绝对定位，输入框留出左内边距。 */
 const iconClass =
   "material-symbols-outlined pointer-events-none absolute left-3 top-2.5 text-on-surface-variant text-[18px]";
 
@@ -643,9 +642,9 @@ export function OfficialActivityForm({
         ) : null}
       </div>
 
-      {/* 2. Basic Info（稿 04） */}
+      {/* 2. Basic Info（稿 04）—— 主题独享一整行，长标题不再和分类抢宽度 */}
       <div className="grid grid-cols-1 gap-space-md md:grid-cols-3">
-        <div className="flex flex-col gap-space-xs md:col-span-2">
+        <div className="flex min-w-0 flex-col gap-space-xs md:col-span-full">
           <FieldLabel label="活动主题名称" error={errors.title} />
           <input
             className={inputClass}
@@ -655,7 +654,7 @@ export function OfficialActivityForm({
             onChange={(e) => setTitle(e.target.value)}
           />
         </div>
-        <div className="flex flex-col gap-space-xs">
+        <div className="flex min-w-0 flex-col gap-space-xs">
           <FieldLabel label="活动分类 (Category)" />
           <select
             className={inputClass}
@@ -671,137 +670,141 @@ export function OfficialActivityForm({
         </div>
       </div>
 
-      {/* 3. Time & Location（稿 04 —— 高德选点不画，换成真话的地点三件套） */}
+      {/* 3. Time（稿 04）—— 日期与时段各占一列，原生日历控件与区间文本都不被截断 */}
       <div className="grid grid-cols-1 gap-space-md md:grid-cols-2">
-        <div className="flex flex-col gap-space-xs">
-          <FieldLabel
-            label="活动日期与时段"
-            hint={humanSchedule(date, range) ?? undefined}
-            hintClass="text-primary"
-            error={errors.scheduledAt}
-          />
-          <div className="flex items-center gap-space-xs">
-            <div className={iconWrapClass}>
-              <span className={iconClass}>calendar_today</span>
-              <input
-                type="date"
-                className={`${inputClass} pl-9 pr-space-sm`}
-                value={date}
-                min={todayInputValue()}
-                onChange={(e) => setDate(e.target.value)}
-              />
-            </div>
-            {/* 稿上这一格是「16:30 - 18:30」一个区间文本框 —— 照稿还原，
-                时长由区间算出（契约要 `durationMinutes`），不另加稿上没有的下拉 */}
-            <div className={iconWrapClass}>
-              <span className={iconClass}>schedule</span>
-              <input
-                className={`${inputClass} pl-9 pr-space-sm`}
-                value={timeRange}
-                placeholder="16:30 - 18:30"
-                onChange={(e) => setTimeRange(e.target.value)}
-              />
-            </div>
-          </div>
-        </div>
-        <div className="flex flex-col gap-space-xs">
-          <FieldLabel label="活动地点 (Venue)" />
-          <div className="relative">
-            <span className={iconClass}>location_on</span>
+        <div className="flex min-w-0 flex-col gap-space-xs">
+          <FieldLabel label="活动日期" error={errors.scheduledAt} />
+          <div className="relative min-w-0">
+            <span className={iconClass}>calendar_today</span>
             <input
-              className={`${inputClass} pl-9 pr-space-md`}
-              value={address}
-              maxLength={200}
-              placeholder="详细地址，例如：滨江体育公园羽毛球馆 3 号场地"
-              onChange={(e) => setAddress(e.target.value)}
+              type="date"
+              className={`${inputClass} w-full pl-9 pr-space-sm`}
+              value={date}
+              min={todayInputValue()}
+              onChange={(e) => setDate(e.target.value)}
             />
           </div>
-          <div className="flex items-center gap-space-xs">
-            <select
-              className={`${inputClass} flex-1`}
-              value={city}
-              aria-label="城市"
-              onChange={(e) => {
-                setCity(e.target.value);
-                setDistrict("");
-              }}
-            >
-              {cities.map((c) => (
-                <option key={c.code} value={c.name}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-            <select
-              className={`${inputClass} flex-1`}
-              value={district}
-              aria-label="区 / 县"
-              onChange={(e) => setDistrict(e.target.value)}
-            >
-              <option value="">不限区域</option>
-              {districts.map((d) => (
-                <option key={d.code} value={d.name}>
-                  {d.name}
-                </option>
-              ))}
-            </select>
+        </div>
+        {/* 稿上这一格是「16:30 - 18:30」一个区间文本框 —— 照稿还原，
+            时长由区间算出（契约要 `durationMinutes`），不另加稿上没有的下拉 */}
+        <div className="flex min-w-0 flex-col gap-space-xs">
+          <FieldLabel
+            label="活动时段"
+            hint={humanSchedule(date, range) ?? undefined}
+            hintClass="text-primary"
+          />
+          <div className="relative min-w-0">
+            <span className={iconClass}>schedule</span>
+            <input
+              className={`${inputClass} w-full pl-9 pr-space-sm`}
+              value={timeRange}
+              placeholder="16:30 - 18:30"
+              onChange={(e) => setTimeRange(e.target.value)}
+            />
           </div>
         </div>
       </div>
 
-      {/* 4. Quota & Cost（稿 04 —— 「成局最低门槛」不画，契约没有这个字段） */}
+      {/* 地点（稿 04 的 Venue 格，高德选点不画）—— 独占一行，地址与区划都不挤 */}
+      <div className="flex min-w-0 flex-col gap-space-xs">
+        <FieldLabel label="活动地点 (Venue)" />
+        <div className="relative min-w-0">
+          <span className={iconClass}>location_on</span>
+          <input
+            className={`${inputClass} w-full pl-9 pr-space-md`}
+            value={address}
+            maxLength={200}
+            placeholder="详细地址，例如：滨江体育公园羽毛球馆 3 号场地"
+            onChange={(e) => setAddress(e.target.value)}
+          />
+        </div>
+        <div className="flex min-w-0 items-center gap-space-xs">
+          <select
+            className={`${inputClass} min-w-0 flex-1`}
+            value={city}
+            aria-label="城市"
+            onChange={(e) => {
+              setCity(e.target.value);
+              setDistrict("");
+            }}
+          >
+            {cities.map((c) => (
+              <option key={c.code} value={c.name}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          <select
+            className={`${inputClass} min-w-0 flex-1`}
+            value={district}
+            aria-label="区 / 县"
+            onChange={(e) => setDistrict(e.target.value)}
+          >
+            <option value="">不限区域</option>
+            {districts.map((d) => (
+              <option key={d.code} value={d.name}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {/* 4. Quota & Cost（稿 04）—— 人数与门槛各占一列（数字与文字都不挤）；
+          费用独占一整行（col-span-2），composite 盒里的下拉与金额才放得开 */}
       <div className="grid grid-cols-1 gap-space-md md:grid-cols-2">
-        <div className="flex flex-col gap-space-xs">
+        <div className="flex min-w-0 flex-col gap-space-xs">
           <FieldLabel
             label="招募规模上限"
             hint="推荐 4~8 人更易成局"
             error={errors.capacity}
           />
-          <div className="flex items-center gap-space-sm">
-            <div className="flex h-11 min-w-0 flex-1 items-center justify-between rounded-DEFAULT bg-surface-container-low px-space-md">
-              <span className="shrink-0 font-body-md text-body-md text-on-surface">
-                招募总人数
+          <div className="flex h-11 min-w-0 items-center justify-between rounded-DEFAULT bg-surface-container-low px-space-md">
+            <span className="shrink-0 font-body-md text-body-md text-on-surface">
+              招募总人数
+            </span>
+            <div className="flex shrink-0 items-center gap-space-xs">
+              <button
+                type="button"
+                aria-label="减少一人"
+                onClick={() => setCapacity((c) => Math.max(2, c - 1))}
+                className="flex h-6 w-6 items-center justify-center rounded-full bg-surface-container text-on-surface hover:bg-surface-container-high"
+              >
+                -
+              </button>
+              <span className="px-2 font-headline-sm text-headline-sm text-primary">
+                {capacity}
               </span>
-              <div className="flex shrink-0 items-center gap-space-xs">
-                <button
-                  type="button"
-                  aria-label="减少一人"
-                  onClick={() => setCapacity((c) => Math.max(2, c - 1))}
-                  className="flex h-6 w-6 items-center justify-center rounded-full bg-surface-container text-on-surface hover:bg-surface-container-high"
-                >
-                  -
-                </button>
-                <span className="px-2 font-headline-sm text-headline-sm text-primary">
-                  {capacity}
-                </span>
-                <button
-                  type="button"
-                  aria-label="增加一人"
-                  onClick={() => setCapacity((c) => Math.min(500, c + 1))}
-                  className="flex h-6 w-6 items-center justify-center rounded-full bg-surface-container text-on-surface hover:bg-surface-container-high"
-                >
-                  +
-                </button>
-              </div>
-            </div>
-            {/* 稿上第二格「成局最低门槛 4 人」—— 逐活动的门槛契约里没有，
-                但**平台口径**有一条真的：看板「成局率 (≥3人)」用的就是
-                `enrolledCount >= 3`（admin.service.ts）。所以这格画成**只读展示盒**
-                （不是控件，没有 onClick），数字是平台口径不是拍脑袋。 */}
-            <div
-              className="flex h-11 min-w-0 flex-1 items-center justify-between rounded-DEFAULT bg-surface-container-low px-space-md"
-              title="平台口径：报名满 3 人记为成局，与看板「成局率 (≥3人)」同口径"
-            >
-              <span className="shrink-0 font-body-md text-body-md text-on-surface">
-                成局最低门槛
-              </span>
-              <span className="shrink-0 font-label-lg text-label-lg text-on-surface">
-                3 人
-              </span>
+              <button
+                type="button"
+                aria-label="增加一人"
+                onClick={() => setCapacity((c) => Math.min(500, c + 1))}
+                className="flex h-6 w-6 items-center justify-center rounded-full bg-surface-container text-on-surface hover:bg-surface-container-high"
+              >
+                +
+              </button>
             </div>
           </div>
         </div>
-        <div className="flex flex-col gap-space-xs">
+        {/* 稿上第二格「成局最低门槛 4 人」—— 逐活动的门槛契约里没有，
+            但**平台口径**有一条真的：看板「成局率 (≥3人)」用的就是
+            `enrolledCount >= 3`（admin.service.ts）。所以这格画成**只读展示盒**
+            （不是控件，没有 onClick），数字是平台口径不是拍脑袋。 */}
+        <div className="flex min-w-0 flex-col gap-space-xs">
+          <FieldLabel label="成局最低门槛" hint="平台口径，不可改" />
+          <div
+            className="flex h-11 min-w-0 items-center justify-between rounded-DEFAULT bg-surface-container-low px-space-md"
+            title="平台口径：报名满 3 人记为成局，与看板「成局率 (≥3人)」同口径"
+          >
+            <span className="truncate font-body-md text-body-md text-on-surface">
+              报名满 3 人记为成局
+            </span>
+            <span className="shrink-0 font-label-lg text-label-lg text-on-surface">
+              3 人
+            </span>
+          </div>
+        </div>
+        <div className="flex min-w-0 flex-col gap-space-xs md:col-span-2">
           <FieldLabel
             label="费用分摊形式 (合规AA制)"
             hint="MVP 不做在线支付，线下自行结算"
@@ -811,10 +814,10 @@ export function OfficialActivityForm({
           {/* 稿上是**一个**带 payments 图标的浅色输入框；契约要 feeMode + feeCents
               两个字段，所以把模式下拉嵌进同一个盒子（左段 + 竖分隔线 + 金额），
               视觉上仍是稿上那一格 */}
-          <div className="relative flex h-11 items-center rounded-DEFAULT bg-surface-container-low pl-9 pr-space-xs transition-colors focus-within:bg-surface-container-lowest">
+          <div className="relative flex h-11 min-w-0 items-center rounded-DEFAULT bg-surface-container-low pl-9 pr-space-xs transition-colors focus-within:bg-surface-container-lowest">
             <span className={iconClass}>payments</span>
             <select
-              className="h-full w-28 shrink-0 bg-transparent font-body-md text-body-md text-on-surface outline-none"
+              className="h-full w-32 shrink-0 bg-transparent font-body-md text-body-md text-on-surface outline-none"
               value={feeMode}
               aria-label="费用模式"
               onChange={(e) => setFeeMode(e.target.value as FeeMode)}
@@ -957,7 +960,7 @@ export function OfficialActivityForm({
           </button>
         </div>
 
-        <div className="flex flex-col gap-space-sm">
+        <div className="flex min-w-0 flex-col gap-space-sm">
           <textarea
             className="w-full resize-none rounded-DEFAULT bg-surface-container-lowest p-space-sm font-body-sm text-body-sm leading-relaxed text-on-surface outline-none"
             rows={5}
@@ -988,9 +991,10 @@ export function OfficialActivityForm({
         </div>
       </div>
 
-      {/* 标签 / 联系方式 / 场地与装备 / 集合特征 */}
+      {/* 标签 / 联系方式（短，两列）；场地 / 装备 / 集合特征（长，独占整行，
+          placeholder 不允许被截断） */}
       <div className="grid grid-cols-1 gap-space-md md:grid-cols-2">
-        <div className="flex flex-col gap-space-xs">
+        <div className="flex min-w-0 flex-col gap-space-xs">
           <FieldLabel label="活动标签" hint="逗号分隔，最多 10 个" />
           <input
             className={inputClass}
@@ -999,7 +1003,7 @@ export function OfficialActivityForm({
             onChange={(e) => setTagsInput(e.target.value)}
           />
         </div>
-        <div className="flex flex-col gap-space-xs">
+        <div className="flex min-w-0 flex-col gap-space-xs">
           <FieldLabel
             label="团长联系方式"
             hint="选填 · 仅该活动的报名者可见"
@@ -1014,7 +1018,7 @@ export function OfficialActivityForm({
             onChange={(e) => setHostContactPhone(e.target.value)}
           />
         </div>
-        <div className="flex flex-col gap-space-xs">
+        <div className="flex min-w-0 flex-col gap-space-xs md:col-span-full">
           <FieldLabel label="场地设施说明" hint="可省略" />
           <input
             className={inputClass}
@@ -1024,7 +1028,7 @@ export function OfficialActivityForm({
             onChange={(e) => setVenueNotes(e.target.value)}
           />
         </div>
-        <div className="flex flex-col gap-space-xs">
+        <div className="flex min-w-0 flex-col gap-space-xs md:col-span-full">
           <FieldLabel label="装备清单" hint="可省略" />
           <input
             className={inputClass}
@@ -1034,18 +1038,17 @@ export function OfficialActivityForm({
             onChange={(e) => setEquipmentNotes(e.target.value)}
           />
         </div>
-      </div>
-
-      {/* ⚠️ 稿上叫「暗号集合」—— 暗号机制已在 0006b 整套删除，这里叫「集合特征」 */}
-      <div className="flex flex-col gap-space-xs">
-        <FieldLabel label="集合特征" hint="可省略 · 线下相认的依据" />
-        <input
-          className={inputClass}
-          value={meetingFeature}
-          maxLength={200}
-          placeholder="例如：穿蓝色冲锋衣，在 3 号场门口等"
-          onChange={(e) => setMeetingFeature(e.target.value)}
-        />
+        {/* ⚠️ 稿上叫「暗号集合」—— 暗号机制已在 0006b 整套删除，这里叫「集合特征」 */}
+        <div className="flex min-w-0 flex-col gap-space-xs md:col-span-full">
+          <FieldLabel label="集合特征" hint="可省略 · 线下相认的依据" />
+          <input
+            className={inputClass}
+            value={meetingFeature}
+            maxLength={200}
+            placeholder="例如：穿蓝色冲锋衣，在 3 号场门口等"
+            onChange={(e) => setMeetingFeature(e.target.value)}
+          />
+        </div>
       </div>
 
       {/* 8. Action Footer（稿 04 —— 「预览小程序端卡片」不画） */}

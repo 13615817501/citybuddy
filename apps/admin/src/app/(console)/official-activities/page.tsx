@@ -175,6 +175,16 @@ function skinOf(row: OfficialActivityRow): CardSkin {
   };
 }
 
+/** 监控卡右上角的时间 —— 精确到**分**就够（到秒只占空间还像日志）。 */
+function formatMinute(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  const p = (n: number) => `${n}`.padStart(2, "0");
+  return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(
+    d.getHours(),
+  )}:${p(d.getMinutes())}`;
+}
+
 /** 封面图 —— 加载失败落到图标，不留破图（与 `activities/cover-thumb.tsx` 同一条规矩）。 */
 function MonitorCover({ url, alt }: { url: string | null; alt: string }) {
   if (!url) {
@@ -329,8 +339,8 @@ export default async function OfficialActivitiesPage() {
             {/* 稿上是 3 格：第 2、3 格原文是「平均满员耗时」「带动真实新用户」——
                 库里算不出来，不编；格子保留，换成两个**算得出来**的量
                 （今日新增 / 草稿待上线），契约里对应 todayNewOfficial / draftOfficial */}
-            <div className="grid grid-cols-3 gap-space-xs">
-              <div className="flex flex-col rounded-DEFAULT bg-surface-container-low p-space-sm">
+            <div className="grid grid-cols-3 items-stretch gap-space-xs">
+              <div className="flex h-full flex-col justify-between rounded-DEFAULT bg-surface-container-low p-space-sm">
                 <span className="font-body-sm text-body-sm text-on-surface-variant">
                   进行中官方局
                 </span>
@@ -347,7 +357,7 @@ export default async function OfficialActivitiesPage() {
                   +{stats.value.todayNewOfficial} 今日新增
                 </span>
               </div>
-              <div className="flex flex-col rounded-DEFAULT bg-surface-container-low p-space-sm">
+              <div className="flex h-full flex-col justify-between rounded-DEFAULT bg-surface-container-low p-space-sm">
                 <span className="font-body-sm text-body-sm text-on-surface-variant">
                   今日新增官方局
                 </span>
@@ -364,7 +374,7 @@ export default async function OfficialActivitiesPage() {
                   东八区 00:00 起算
                 </span>
               </div>
-              <div className="flex flex-col rounded-DEFAULT bg-surface-container-low p-space-sm">
+              <div className="flex h-full flex-col justify-between rounded-DEFAULT bg-surface-container-low p-space-sm">
                 <span className="font-body-sm text-body-sm text-on-surface-variant">
                   草稿待上线
                 </span>
@@ -378,7 +388,7 @@ export default async function OfficialActivitiesPage() {
                   <span className="material-symbols-outlined text-[12px]">
                     edit_note
                   </span>
-                  上线后才对 C 端可见
+                  上线后 C 端可见
                 </span>
               </div>
             </div>
@@ -386,9 +396,10 @@ export default async function OfficialActivitiesPage() {
             {/* 稿上这一格是「成局转化健康度 88% / 目标 80%」—— 没有健康度定义也没有
                 目标值，不编；环形状照稿画，但环里的数是**真实满员率**
                 （fullOfficial ÷ ongoingOfficial，契约里两个都算得出来），
-                右侧也不写「目标 80%」，写真实的分子分母 */}
+                右侧也不写「目标 80%」，写真实的分子分母。
+                口径说明收进问号 tooltip，不铺在页面上（验收第五轮） */}
             <div className="flex items-center gap-space-md rounded-DEFAULT bg-surface-container p-space-sm">
-              <div className="relative flex h-12 w-12 shrink-0 items-center justify-center">
+              <div className="relative flex h-16 w-16 shrink-0 items-center justify-center">
                 <svg className="h-full w-full -rotate-90" viewBox="0 0 36 36">
                   <path
                     className="text-surface-container-high"
@@ -407,24 +418,24 @@ export default async function OfficialActivitiesPage() {
                     strokeWidth="3.5"
                   />
                 </svg>
-                <span className="absolute font-label-md text-label-md font-bold text-primary">
+                <span className="absolute text-2xl font-extrabold tracking-tight text-primary">
                   {fillRate}%
                 </span>
               </div>
-              <div className="flex min-w-0 flex-col">
-                <div className="flex items-center justify-between gap-space-sm">
-                  <span className="truncate font-label-md text-label-md font-semibold text-on-surface">
-                    官方局满员率
+              <div className="flex min-w-0 flex-1 items-center justify-between gap-space-sm">
+                <span className="truncate font-label-md text-label-md font-semibold text-on-surface">
+                  官方局满员率
+                </span>
+                <span className="flex shrink-0 items-center gap-1 font-label-sm text-label-sm text-tertiary">
+                  {stats.value.fullOfficial} / {stats.value.ongoingOfficial}{" "}
+                  场已满员
+                  <span
+                    className="material-symbols-outlined cursor-help text-[14px] text-on-surface-variant"
+                    title="进行中 = 报名中或已满员、且尚未到结束时间；日界东八区。无目标值，不做「健康度」评级。"
+                  >
+                    help
                   </span>
-                  <span className="shrink-0 font-label-sm text-label-sm text-tertiary">
-                    {stats.value.fullOfficial} / {stats.value.ongoingOfficial}{" "}
-                    场已满员
-                  </span>
-                </div>
-                <p className="font-body-sm text-body-sm text-on-surface-variant">
-                  进行中 =
-                  报名中或已满员、且尚未到结束时间；日界东八区。无目标值，不做「健康度」评级。
-                </p>
+                </span>
               </div>
             </div>
           </div>
@@ -485,9 +496,7 @@ export default async function OfficialActivitiesPage() {
                                 官方认证
                               </span>
                               <span className="truncate font-body-sm text-body-sm text-on-surface-variant">
-                                {new Date(row.scheduledAt).toLocaleString(
-                                  "zh-CN",
-                                )}
+                                {formatMinute(row.scheduledAt)}
                               </span>
                             </div>
                             <h4 className="mt-1 truncate font-label-lg text-label-lg text-on-surface">
