@@ -92,10 +92,10 @@ test("1080p 大屏一屏放下，不出滚动条", async ({ page }) => {
 });
 
 /**
- * 规范 §2.2 Compact Mode：800px 高时营销区**完整展示**（严禁 hidden）且一屏无滚动条
- * （紧凑态整卡实测约 645px 高，800px 放得下）。
- * ⚠️ 回归保险：曾用 `hidden` 做「降级」→ 800px 高时左半屏剩空深色板；
- * 后来无底线压内部元素 → 雷达失真、间距贴死。两次都被用户判「和设计稿没对齐」。
+ * 规范 §2.2 流式高度锁：800px 高时卡片取 80vh=640px（落在 min/max 之间），
+ * 营销区完整展示、整页一屏无滚动条（640 + chrome ≈ 788 ≤ 800）。
+ * ⚠️ 回归保险：曾用 `hidden` 做「降级」→ 左半屏剩空深色板；曾用媒体查询压内部 →
+ * 压扁失真。两次都被用户判「和设计稿没对齐」。
  */
 test("800px 高的笔记本视口：营销区照常展示且一屏无滚动条", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -113,11 +113,12 @@ test("800px 高的笔记本视口：营销区照常展示且一屏无滚动条",
 });
 
 /**
- * 规范 §2.2 紧凑模式·深层档：625px 高（1366×768 笔记本 100% 缩放的真实内高）
- * 营销区**仍然完整展示**（严禁 hidden），靠深层档的外层 padding / 统一 gap
- * 微缩把整卡（实测 593px）压进一屏，CTA 可触达。
+ * 规范 §2.2 终极兜底：625px 高（1366×768 笔记本 100% 缩放的真实内高）放不下一张
+ * **不压缩**的卡（左面板自然高约 601 + 最简 chrome 约 88）→ 允许全局滚动，
+ * 但绝不裁剪、绝不压缩：营销区完整展示，底部数据卡必须完整落在卡片盒子里
+ * （高度锁的 min-h 底线守着这件事）。
  */
-test("625px 高：深层紧凑档下营销区完整展示且一屏可触达", async ({ page }) => {
+test("625px 高：不裁剪不压缩，兜底滚动且 CTA 可触达", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 625 });
   await page.goto(ADMIN_URL + "/login");
   await page.waitForTimeout(2000);
@@ -125,17 +126,24 @@ test("625px 高：深层紧凑档下营销区完整展示且一屏可触达", as
   // 营销区一个都不许藏
   await expect(page.getByText("实时意图召回雷达")).toBeVisible();
   await expect(page.getByText("今日活跃搭子")).toBeVisible();
-  // 业务区必须仍在且可触达
-  await expect(page.getByLabel("管理员账号")).toBeVisible();
+
+  // **不裁剪**：底部数据卡完整落在主卡片盒子里
+  const clip = await page.evaluate(() => {
+    const card = document.querySelector("main > div:nth-child(2)")!;
+    const label = [...card.querySelectorAll("span")].find((s) =>
+      s.textContent?.includes("今日活跃搭子"),
+    )!;
+    const cb = card.getBoundingClientRect();
+    const sb = label.closest("div")!.getBoundingClientRect();
+    return { cardBottom: cb.bottom, statsBottom: sb.bottom };
+  });
+  expect(clip.statsBottom).toBeLessThanOrEqual(clip.cardBottom + 1);
+
+  // 兜底滚动：滚到底 CTA 可触达
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   await expect(
     page.getByRole("button", { name: "登录进入控制台" }),
   ).toBeVisible();
-
-  const m = await page.evaluate(() => ({
-    scrollHeight: document.documentElement.scrollHeight,
-    innerHeight: window.innerHeight,
-  }));
-  expect(m.scrollHeight).toBeLessThanOrEqual(m.innerHeight);
 });
 
 test("极矮视口（560px 高）自然滚动，滚到底登录按钮仍可触达", async ({

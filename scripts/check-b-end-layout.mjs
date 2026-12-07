@@ -10,8 +10,8 @@
  *       顶栏必须 `sticky top-0`；侧边栏必须 `fixed` + `h-screen`；
  *  §2.2 登录页：必须 `min-h-screen`，禁止 `h-screen` 与 `<main>` 上的 `overflow-hidden`；
  *       一个文档只允许一个 `<main>`（嵌套会让下面的检查只验到外层）；
- *  §2.2 登录页营销区：矮视口走**紧凑模式**（`[@media(max-height:…px)]:` 微缩），
- *       且营销区（雷达卡 / 底部数据卡）**严禁 hidden**。
+ *       主卡片必须带流式高度锁 `h-[80vh] min-h-[…] max-h-[850px]`；
+ *       禁止高度媒体查询缩字号/缩核心元素；营销区严禁 `hidden`。
  *
  * 用法：`node scripts/check-b-end-layout.mjs`（已接入 `pnpm --filter @citybuddy/admin lint`）
  */
@@ -57,6 +57,9 @@ for (const file of walk(consoleDir)) {
   }
   if (/h-\[calc\(100vh/.test(src)) {
     violations.push(`${rel}: 主内容区禁止固定高度 h-[calc(100vh…)]（规范 §2.1）`);
+  }
+  if (/h-\[80vh\]/.test(src)) {
+    violations.push(`${rel}: 控制台内页禁止固定高度 h-[80vh]（规范 §2.1 自然流）`);
   }
 }
 
@@ -108,18 +111,28 @@ for (const tag of mainTags) {
   }
 }
 
-// ---------- §2.3 营销区紧凑模式 ----------
-// ① 矮视口必须有紧凑变体（压 padding / 字号 / 容器高度，不是藏元素）；
-// ② **营销区严禁 hidden** —— 历史上用 `hidden` 做「降级」，左半屏剩一块空深色板，
-//    用户判「和设计稿没对齐」。两个营销块都以 `relative z-10` 开头，据此定位。
-if (!/\[@media\(max-height:\d+px\)/.test(login)) {
+// ---------- §2.2 流式高度锁 + 防挤压 ----------
+// ① 全屏独立页**禁止**用高度媒体查询缩字号 / 缩核心元素 —— Compact Mode 已废弃，
+//    三轮返工的结论是「只靠高度锁 + Flex 分配」，媒体查询压出来就是压扁失真；
+// ② 主卡片必须带流式高度锁三件套 `h-[80vh]` + `min-h-[…]` + `max-h-[850px]`；
+// ③ 营销区严禁 hidden（历史教训：左半屏剩一块空深色板）。
+if (/\[@media\(max-height:/.test(login)) {
   violations.push(
-    "app/login/page.tsx: 矮视口必须走紧凑模式变体 [@media(max-height:…px)]:（规范 §2.2 Compact Mode）",
+    "app/login/page.tsx: 全屏独立页禁止用高度媒体查询缩字号/缩核心元素 —— 矮视口靠高度锁 + Flex 分配（规范 §2.2 防挤压）",
+  );
+}
+if (
+  !/h-\[80vh\]/.test(login) ||
+  !/min-h-\[\d+px\]/.test(login) ||
+  !/max-h-\[850px\]/.test(login)
+) {
+  violations.push(
+    "app/login/page.tsx: 主卡片必须带流式高度锁 h-[80vh] + min-h-[…] + max-h-[850px]（规范 §2.2）",
   );
 }
 if (/relative z-10[^>]*\bhidden\b/.test(login)) {
   violations.push(
-    "app/login/page.tsx: 营销区（雷达卡 / 底部数据卡）严禁 hidden —— 矮视口只能微缩、不能藏（规范 §2.2）",
+    "app/login/page.tsx: 营销区（雷达卡 / 底部数据卡）严禁 hidden（规范 §2.2）",
   );
 }
 
