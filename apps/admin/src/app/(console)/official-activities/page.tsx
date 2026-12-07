@@ -321,9 +321,9 @@ export default async function OfficialActivitiesPage() {
                 <span className="font-body-sm text-body-sm text-on-surface-variant">
                   进行中官方局
                 </span>
-                <span className="mt-1 font-display-stat text-display-stat text-slate-900">
+                <span className="mt-1 flex items-baseline text-3xl font-extrabold text-indigo-600">
                   {stats.value.ongoingOfficial}
-                  <span className="ml-0.5 text-body-sm font-normal text-on-surface-variant">
+                  <span className="ml-1 text-sm font-medium text-slate-400">
                     场
                   </span>
                 </span>
@@ -338,13 +338,13 @@ export default async function OfficialActivitiesPage() {
                 <span className="font-body-sm text-body-sm text-on-surface-variant">
                   今日新增官方局
                 </span>
-                <span className="mt-1 font-display-stat text-display-stat text-slate-900">
+                <span className="mt-1 flex items-baseline text-3xl font-extrabold text-indigo-600">
                   {stats.value.todayNewOfficial}
-                  <span className="ml-0.5 text-body-sm font-normal text-on-surface-variant">
+                  <span className="ml-1 text-sm font-medium text-slate-400">
                     场
                   </span>
                 </span>
-                <span className="mt-1 flex items-center gap-0.5 whitespace-nowrap font-label-sm text-label-sm text-tertiary">
+                <span className="mt-1 flex items-center gap-0.5 whitespace-nowrap font-label-sm text-label-sm text-emerald-600">
                   <span className="material-symbols-outlined shrink-0 text-[12px]">
                     schedule
                   </span>
@@ -355,13 +355,13 @@ export default async function OfficialActivitiesPage() {
                 <span className="font-body-sm text-body-sm text-on-surface-variant">
                   草稿待上线
                 </span>
-                <span className="mt-1 font-display-stat text-display-stat text-slate-900">
+                <span className="mt-1 flex items-baseline text-3xl font-extrabold text-indigo-600">
                   {stats.value.draftOfficial}
-                  <span className="ml-0.5 text-body-sm font-normal text-on-surface-variant">
+                  <span className="ml-1 text-sm font-medium text-slate-400">
                     场
                   </span>
                 </span>
-                <span className="mt-1 flex items-center gap-0.5 whitespace-nowrap font-label-sm text-label-sm text-on-surface-variant">
+                <span className="mt-1 flex items-center gap-0.5 whitespace-nowrap font-label-sm text-label-sm text-slate-500">
                   <span className="material-symbols-outlined shrink-0 text-[12px]">
                     edit_note
                   </span>
@@ -384,12 +384,11 @@ export default async function OfficialActivitiesPage() {
               <div className="relative h-16 w-16 shrink-0">
                 <svg className="h-full w-full -rotate-90" viewBox="0 0 40 40">
                   <circle
-                    className="text-indigo-100"
                     cx="20"
                     cy="20"
                     r="15.9155"
                     fill="none"
-                    stroke="currentColor"
+                    stroke="#e0e7ff"
                     strokeWidth="6"
                   />
                   {fillRate > 0 ? (
@@ -406,7 +405,7 @@ export default async function OfficialActivitiesPage() {
                     />
                   ) : null}
                 </svg>
-                <span className="absolute inset-0 flex items-center justify-center text-xl font-bold tracking-wide text-slate-900">
+                <span className="absolute inset-0 flex items-center justify-center text-2xl font-bold tracking-wide text-indigo-950">
                   {fillRate}%
                 </span>
               </div>
