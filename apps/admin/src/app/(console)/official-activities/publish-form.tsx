@@ -657,7 +657,7 @@ export function OfficialActivityForm({
             className={inputClass}
             value={title}
             maxLength={60}
-            placeholder="例如：【官方种子局】周六滨江日落羽毛球·初中级包场畅打"
+            placeholder="例如：【官方种子局】周六滨江羽毛球..."
             onChange={(e) => setTitle(e.target.value)}
           />
         </div>
