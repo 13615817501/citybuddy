@@ -13,6 +13,7 @@
 - [x] 1.2 加 `AdminCreateActivitySchema` = `CreateActivitySchema` 的全部字段 **+ `hostId`（uuid，必填）+ `status`（`z.enum(["draft","open"])`，默认 `"open"`）**；**验证方式**：单测断言 `.extend()` 后原字段的校验规则一条没丢（尤其 `hostContactPhone` 仍可空、`title` 仍 1–60）
   > ⚠️ **刻意不含 `isOfficial`** —— 这个端点只发官方局，标记由服务端强制。接受客户端传 `isOfficial` 等于开了一个「运营可以发一条非官方局」的口子，而这个端点的权限模型是按「官方」设计的
 - [x] 1.3 加 `OfficialActivityStatsSchema`（`ongoingOfficial` int ≥0 / `todayNewOfficial` int ≥0）；**只这两项**；**验证方式**：schema 单测 + 类型可引用 > ✅ `packages/shared/test/official-activity.spec.ts` 25 条断言全绿（shared 全量 97 passed），typecheck 干净。其中一条专门断言**契约形状里没有**满员耗时/带动新用户/健康度那几项 —— 契约里不存在的字段，前端就没有「必须编一个数字」的压力
+  > ⚠️ **同日验收返工（2026-12-07 晚）**：B04 验收把右栏三格与环形图框出来要求对齐稿的版式。折中方案 = **版式照稿、数字换真的**：契约加 `draftOfficial`（草稿计数）与 `fullOfficial`（进行中里已满员的计数）两项**算得出来**的量，白名单断言同步改成四项；稿上那三个算不出来的字段名（满员耗时/带动新用户/健康度）**仍然不在契约里**，红线没松
   > ⚠️ 设计稿右栏那三项（满员耗时 / 带动新用户 / 健康度 88%）**不进契约** —— 库里算不出来，进契约就是给前端一个必须编数字的字段
 - [x] 1.4 在 `apps/api/test/dto-drift.spec.ts` 补**双写防漂移**断言（`packages/shared` 的 Zod ↔ NestJS 的 DTO 字段集合相等），沿用 0007 对 `AdminLoginRequestSchema` / `AdminLoginResponseSchema` 的同一手法；**验证方式**：先写断言、DTO 还没建 → **如期变红**；DTO 建完转绿
 - [x] 1.5 跑 `pnpm codegen` 把新端点与响应同步进 `packages/api-client/src/generated/`；**验证方式**：`git diff packages/api-client` 里出现新端点，且 `git diff --exit-code openapi.json packages/api-client/src/generated` 输出为空
@@ -52,6 +53,7 @@
   > ✅ 抽成 `toDbActivityStatus()`：大小写都收（B 端传大写 `OPEN`、契约是小写 `open`），**非法值 422 并把可选值列出来**，不再静默变成一个匹配不到任何行的查询
   > ⚠️ **顺手发现但本轮没改**：`admin.service.ts` 的 `listReports()` 里还有**同一处** `status.toUpperCase() as never`。按 `openspec/config.yaml` 的 apply 指引「顺手发现的小问题单独列出询问，不混入本次改动」→ 已单独列给用户，不在本轮 commit 里
 - [x] 3.8 官方局指标：新增 `GET /admin/official-activities/stats` 返回 `ongoingOfficial`（`isOfficial && status IN (OPEN, FULL) && endsAt > now`）与 `todayNewOfficial`（`isOfficial && createdAt >= 东八区今日零点`）；**验证方式**：单测断言两项计数正确、当日无数据时返回 0 而不是 null
+  > ⚠️ 同日验收返工：同端点补返回 `draftOfficial`（`isOfficial && status = DRAFT`）与 `fullOfficial`（进行中的口径再叠 `status = FULL`）；「进行中」的 where 抽成 `ongoingWhere` 复用，第 4 个计数与第 1 个**同一口径**不会漂。单测补第 3、4 次 `count` 调用的 where 断言
   > ⚠️ **日界复用 0007 的 `startOfToday()`**，不要重写一份 —— 0007 4.2 在这上面栽过（`Date.UTC(y,m,d)` 是 UTC 零点，还得减 8 小时偏移才是东八区零点）
 - [x] 3.9 `AdminModule` 的 `imports` 加 `ActivityModule`（它已 `exports: [ActivityService, ActivityRepository, EmbeddingService]`）；**验证方式**：`pnpm --filter @citybuddy/api build` 通过，无循环依赖报错
 - [x] 3.10 新端点的 DTO 全部补齐 Swagger 注解（每个字段 `@ApiProperty({ description: '中文说明' })`）；**验证方式**：起后端开 `http://localhost:3000/api/docs`，6 个新端点的请求/响应字段都有中文说明
@@ -89,12 +91,14 @@
 - [x] 5.7 右侧「官方种子池」区块：顶部**两张**指标卡（进行中官方局 / 今日新增官方局，数据来自 `GET /admin/official-activities/stats`）+ 官方局招募列表（标题 / 状态标签 / `enrolledCount ÷ capacity` 进度条与百分比 / 创建时间）；**验证方式**：接口失败时显示占位（0）+ 错误提示条，**不白屏不 throw**；列表为空显示「暂无官方局」占位文案
   > ⚠️ 不画：满员耗时 / 带动新用户 / 健康度环图 / 履约报到率 / 头像墙 / 「导出群名单」/「置顶权重」/「批量管理」按钮
   > ✅ 监控卡按稿 1:1：封面图（`w-24 h-24` + 左上角标）、官方认证徽章、渐变进度条；角标与皮肤**全由真实字段推导**（草稿 / 满员 / ≥60% 即将成局 / 报名中 / 已结束类）；稿上「高热度」那种算不出来的标签换成真实开始时间；横幅右侧状态灯换成真探测：敏感词库**启用条数**
+  > ⚠️ 同日验收返工：大盘从两格改回稿上的 `grid-cols-3`（第三格 = `draftOfficial` 草稿待上线），环形图槽位画**真实满员率**环（`fullOfficial ÷ ongoingOfficial`，稿上的 SVG 环原样搬），右侧不写「目标 80%」写「N / M 场已满员」；仍不写「健康度/极佳」这类没有定义的评级，也不画履约报到率
 - [x] 5.8 草稿的上线入口：列表里 `status = draft` 的行显示**「发布上线」**按钮（走确认弹窗 → `POST /admin/activities/:id/publish` → `revalidatePath`）；**验证方式**：存草稿 → 列表出现草稿行 → 点发布上线 → 状态变「进行中/报名中」，C 端广场能查到
   > ⚠️ 没有这个入口，草稿就是**死数据**（存进去再也上不了线）
   > ✅ `publish-draft-button.tsx`（确认弹窗 + 就地显示 `ACTIVITY_NOT_DRAFT` / `ACTIVITY_ALREADY_STARTED`）；按钮样式对齐稿上的微型按钮；真链路断言放 6.3
 - [x] 5.9 反馈与错误码：沿用 `ActionResult` + `ErrorBanner`；错误码翻中文（`MODERATION_REJECTED` → 「内容包含不合规信息」并带上命中的类别 / `VALIDATION_ERROR` → 指明哪一项 / `ACTIVITY_ALREADY_STARTED` → 「开始时间必须晚于当前时间」/ `ACTIVITY_NOT_DRAFT` → 「该活动不是草稿」）；成功提示若需 Toast，补一个**最小的无遮罩自动消失**组件，**不新引依赖**；**验证方式**：逐个错误码在页面上触发一次，看到的是中文话术而不是裸码
   > ✅ `action-result.ts` 补了 `ACTIVITY_NOT_DRAFT` / `HOST_NOT_OFFICIAL` / `MODERATION_REJECTED` 三条中文话术；字段级错误（表单先拦一轮）就地红字指明哪一项；不新引依赖、不新增 Toast 组件（页内横幅条已够用，多一个组件反而是第二个事实源）
   > ⚠️ 「逐个错误码在页面上触发一次」的真链路核对放在 6.3 / 6.5 做 —— 本轮只保证话术表齐全、页面有就地显示位
+  > ⚠️ 同日验收返工（用户红线框出的五处视觉差）：① 横幅火焰要**实心** —— 根因是 layout 引的 fontsource 默认包只有 wght 轴，改引 `full.css`（全轴）后 `FILL 1` 才生效；② 横幅胶囊文案照稿（「合规校验: …【预约/报名】类目」/「禁词拦截器: Active」，两句都核实为真），真实启用词数改放 `title` 悬停可核；③ 时段改成稿上的**一个区间文本框**（`16:30 - 18:30` 解析出 `scheduledAt` + `durationMinutes`），删掉稿上没有的时长下拉；④ 稿上「成局最低门槛 4 人」那格画成**只读展示盒**，数字用平台真口径「3 人」（看板「成局率 (≥3人)」同一条定义，`admin.service.ts`），不是控件所以不存在死控件；⑤ 费用改成稿上的**单个浅色盒**（payments 图标 + 模式下拉 + 竖分隔线 + 金额输入嵌在同一盒里）
 - [x] 5.10 `src/lib/labels.ts` 复用已有的 `DRAFT: "草稿"`，确认 `OPEN` / `FULL` / `ONGOING` 等标签齐全；**验证方式**：列表里每种状态都有中文标签，没有裸枚举值漏出
   > ✅ 没动 labels.ts —— 它本来就七种状态齐全；`/activities` 页加了「草稿」Tab，官方草稿在审核页也能筛出来
 

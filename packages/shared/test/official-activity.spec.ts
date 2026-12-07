@@ -66,19 +66,25 @@ describe("OfficialHostSchema", () => {
 });
 
 describe("OfficialActivityStatsSchema", () => {
-  it("接受两项统计", () => {
+  it("接受四项统计", () => {
     const parsed = OfficialActivityStatsSchema.parse({
       ongoingOfficial: 12,
       todayNewOfficial: 3,
+      draftOfficial: 2,
+      fullOfficial: 4,
     });
     expect(parsed.ongoingOfficial).toBe(12);
     expect(parsed.todayNewOfficial).toBe(3);
+    expect(parsed.draftOfficial).toBe(2);
+    expect(parsed.fullOfficial).toBe(4);
   });
 
   it("当日无数据时是 0，不是 null", () => {
     const parsed = OfficialActivityStatsSchema.parse({
       ongoingOfficial: 0,
       todayNewOfficial: 0,
+      draftOfficial: 0,
+      fullOfficial: 0,
     });
     expect(parsed.todayNewOfficial).toBe(0);
   });
@@ -88,6 +94,8 @@ describe("OfficialActivityStatsSchema", () => {
       OfficialActivityStatsSchema.parse({
         ongoingOfficial: -1,
         todayNewOfficial: 0,
+        draftOfficial: 0,
+        fullOfficial: 0,
       }),
     ).toThrow();
   });
@@ -97,20 +105,28 @@ describe("OfficialActivityStatsSchema", () => {
       OfficialActivityStatsSchema.parse({
         ongoingOfficial: 4.2,
         todayNewOfficial: 0,
+        draftOfficial: 0,
+        fullOfficial: 0,
       }),
     ).toThrow();
   });
 
   /**
-   * ⚠️ 这条断言的是「**契约里没有**设计稿画的那几项」。
+   * ⚠️ 这条断言的是「**契约里没有**设计稿画的那几项算不出来的数」。
    *
    * 满员耗时 / 带动新用户 / 健康度 88% 库里都算不出来（没有满员时刻、
    * 没有归因链路、没有目标值）。契约里不存在这些字段，前端就没有
    * 「必须编一个数字填上去」的压力 —— 这是红线的正向用法。
+   *
+   * 0007c 验收追加的 `draftOfficial` / `fullOfficial` **是算得出来的**
+   * （草稿计数 / 进行中里已满员的计数），B04 用它俩把稿上的第三格与
+   * 环形图换成真数字，所以它们进契约、进这条白名单。
    */
-  it("契约里不存在算不出来的统计项", () => {
+  it("契约里只存在算得出来的统计项", () => {
     const shape = OfficialActivityStatsSchema.shape;
     expect(Object.keys(shape).sort()).toEqual([
+      "draftOfficial",
+      "fullOfficial",
       "ongoingOfficial",
       "todayNewOfficial",
     ]);

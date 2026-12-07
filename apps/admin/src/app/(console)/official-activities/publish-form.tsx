@@ -62,15 +62,45 @@ const FEE_MODES: { value: FeeMode; label: string }[] = [
   { value: "fixed", label: "固定费用" },
 ];
 
-/** 时长档位（分钟）—— 契约允许 15–1440，给常用档比让运营手打友好。 */
-const DURATIONS = [60, 90, 120, 150, 180, 240] as const;
-
 /**
  * 官方身份的图标 —— 设计稿给三个身份各配了一个图标（verified / fitness_center /
  * restaurant）。图标是**装饰**不是数据，按列表顺序取（seed 的登记顺序就是
  * 俱乐部 / 运动分会 / 探店体验社），多出来的身份回落 verified。
  */
 const HOST_ICONS = ["verified", "fitness_center", "restaurant"] as const;
+
+/**
+ * 时段那一格在稿上是**一个**文本框装起止（「16:30 - 18:30」），
+ * 契约要的是 `scheduledAt` + `durationMinutes` —— 所以把区间解析成这两个字段，
+ * 界面上不额外加稿上没有的「时长」下拉。
+ */
+const TIME_RANGE_PATTERN = /^(\d{1,2}):(\d{2})\s*[-–—~至]\s*(\d{1,2}):(\d{2})$/;
+
+interface TimeRange {
+  start: string;
+  end: string;
+  durationMinutes: number;
+}
+
+function parseTimeRange(raw: string): TimeRange | null {
+  const m = TIME_RANGE_PATTERN.exec(raw.trim());
+  if (!m) return null;
+  const startH = Number(m[1]);
+  const startM = Number(m[2]);
+  const endH = Number(m[3]);
+  const endM = Number(m[4]);
+  if (startH > 23 || endH > 23 || startM > 59 || endM > 59) return null;
+  const startMin = startH * 60 + startM;
+  const endMin = endH * 60 + endM;
+  // 不支持跨天：契约的时长上限是 1440 分钟，跨天区间也装不下
+  if (endMin <= startMin) return null;
+  const pad = (n: number) => `${n}`.padStart(2, "0");
+  return {
+    start: `${pad(startH)}:${pad(startM)}`,
+    end: `${pad(endH)}:${pad(endM)}`,
+    durationMinutes: endMin - startMin,
+  };
+}
 
 interface FormErrors {
   hostId?: string;
@@ -81,20 +111,20 @@ interface FormErrors {
   hostContactPhone?: string;
 }
 
-/** 把 `date` + `time` 两个输入拼成 ISO8601（按浏览器本地时区解释）。 */
+/** 把 `date` + `HH:MM` 拼成 ISO8601（按浏览器本地时区解释）。 */
 function toIso(date: string, time: string): string | null {
   if (!date || !time) return null;
   const parsed = new Date(`${date}T${time}:00`);
   return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
 }
 
-/** 「本周六 16:30」式的回显 —— 取的是运营自己选的日期，不是编的。 */
-function humanSchedule(date: string, time: string): string | null {
-  if (!date || !time) return null;
+/** 「本周六 16:30 - 18:30」式的回显（稿上标签右侧那行主色小字）—— 取的是运营自己填的值。 */
+function humanSchedule(date: string, range: TimeRange | null): string | null {
+  if (!date || !range) return null;
   const parsed = new Date(`${date}T00:00:00`);
   if (Number.isNaN(parsed.getTime())) return null;
   const weekdays = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
-  return `${weekdays[parsed.getDay()]} ${time}`;
+  return `${weekdays[parsed.getDay()]} ${range.start} - ${range.end}`;
 }
 
 /** 元 → 分（四舍五入到整数分）。 */
@@ -207,8 +237,8 @@ export function OfficialActivityForm({
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<ActivityCategory>("sports");
   const [date, setDate] = useState("");
-  const [time, setTime] = useState("");
-  const [durationMinutes, setDurationMinutes] = useState(120);
+  /** 稿上那一格是起止区间文本（「16:30 - 18:30」）—— 时长由区间算出，不另设下拉 */
+  const [timeRange, setTimeRange] = useState("");
   const [district, setDistrict] = useState("");
   const [address, setAddress] = useState("");
   const [capacity, setCapacity] = useState(6);
@@ -243,6 +273,10 @@ export function OfficialActivityForm({
 
   const noOfficialHost = officialHosts.length === 0;
 
+  /** 时段区间的解析结果 —— 非法就是 null，由 validate 给出指明字段的错误 */
+  const range = parseTimeRange(timeRange);
+  const scheduledIso = range ? toIso(date, range.start) : null;
+
   /** 封面图那行副文案 —— 上传前是格式限制，上传后是真实尺寸与体积。 */
   const coverMetaText = coverKey
     ? `${coverDims ?? "尺寸读取中"} · ${coverSizeKb ?? "—"} KB · 已直传对象存储，发布时做内容检测`
@@ -265,10 +299,13 @@ export function OfficialActivityForm({
     if (!title.trim()) next.title = "请填写活动主题";
     else if (title.trim().length > 60) next.title = "活动主题不能超过 60 字";
 
-    const iso = toIso(date, time);
-    if (!iso) next.scheduledAt = "请填写活动日期与时段";
-    else if (new Date(iso).getTime() <= Date.now())
+    if (!date || !range)
+      next.scheduledAt = "请填写活动日期与时段（时段格式如 16:30 - 18:30）";
+    else if (!scheduledIso) next.scheduledAt = "活动日期不合法";
+    else if (new Date(scheduledIso).getTime() <= Date.now())
       next.scheduledAt = "开始时间必须晚于当前时间";
+    else if (range.durationMinutes < 15 || range.durationMinutes > 1440)
+      next.scheduledAt = "时长需在 15 分钟到 24 小时之间";
 
     if (!Number.isInteger(capacity) || capacity < 2 || capacity > 500)
       next.capacity = "招募人数上限需在 2–500 之间";
@@ -288,7 +325,6 @@ export function OfficialActivityForm({
 
   /** 组装提交体 —— 字段与 `AdminCreateActivitySchema` 一一对应。 */
   function buildPayload(status: "draft" | "open") {
-    const iso = toIso(date, time);
     const cents = yuanToCents(feeYuan);
     return {
       hostId,
@@ -310,8 +346,9 @@ export function OfficialActivityForm({
       meetingFeature: meetingFeature.trim() || null,
       hostContactPhone: hostContactPhone.trim() || null,
       coverKey,
-      scheduledAt: iso ?? new Date().toISOString(),
-      durationMinutes,
+      scheduledAt: scheduledIso ?? new Date().toISOString(),
+      // 时长由时段区间算出（稿上没有独立的时长控件）
+      durationMinutes: range?.durationMinutes ?? 120,
       capacity,
       feeMode,
       feeCents: feeMode === "free" ? null : cents,
@@ -464,7 +501,7 @@ export function OfficialActivityForm({
       description,
       category,
       city,
-      scheduledAt: toIso(date, time) ?? "",
+      scheduledAt: scheduledIso ?? "",
       capacity,
       feeMode,
       feeCents: feeMode === "free" ? null : yuanToCents(feeYuan),
@@ -620,7 +657,7 @@ export function OfficialActivityForm({
         <div className="flex flex-col gap-space-xs">
           <FieldLabel
             label="活动日期与时段"
-            hint={humanSchedule(date, time) ?? undefined}
+            hint={humanSchedule(date, range) ?? undefined}
             hintClass="text-primary"
             error={errors.scheduledAt}
           />
@@ -635,27 +672,17 @@ export function OfficialActivityForm({
                 onChange={(e) => setDate(e.target.value)}
               />
             </div>
+            {/* 稿上这一格是「16:30 - 18:30」一个区间文本框 —— 照稿还原，
+                时长由区间算出（契约要 `durationMinutes`），不另加稿上没有的下拉 */}
             <div className={iconWrapClass}>
               <span className={iconClass}>schedule</span>
               <input
-                type="time"
                 className={`${inputClass} pl-9 pr-space-sm`}
-                value={time}
-                onChange={(e) => setTime(e.target.value)}
+                value={timeRange}
+                placeholder="16:30 - 18:30"
+                onChange={(e) => setTimeRange(e.target.value)}
               />
             </div>
-            <select
-              className={`${inputClass} w-28 shrink-0`}
-              value={durationMinutes}
-              onChange={(e) => setDurationMinutes(Number(e.target.value))}
-              aria-label="活动时长"
-            >
-              {DURATIONS.map((d) => (
-                <option key={d} value={d}>
-                  {d} 分钟
-                </option>
-              ))}
-            </select>
           </div>
         </div>
         <div className="flex flex-col gap-space-xs">
@@ -738,6 +765,21 @@ export function OfficialActivityForm({
                 </button>
               </div>
             </div>
+            {/* 稿上第二格「成局最低门槛 4 人」—— 逐活动的门槛契约里没有，
+                但**平台口径**有一条真的：看板「成局率 (≥3人)」用的就是
+                `enrolledCount >= 3`（admin.service.ts）。所以这格画成**只读展示盒**
+                （不是控件，没有 onClick），数字是平台口径不是拍脑袋。 */}
+            <div
+              className="flex h-11 min-w-0 flex-1 items-center justify-between rounded-DEFAULT bg-surface-container-low px-space-md"
+              title="平台口径：报名满 3 人记为成局，与看板「成局率 (≥3人)」同口径"
+            >
+              <span className="shrink-0 font-body-md text-body-md text-on-surface">
+                成局最低门槛
+              </span>
+              <span className="shrink-0 font-label-lg text-label-lg text-on-surface">
+                3 人
+              </span>
+            </div>
           </div>
         </div>
         <div className="flex flex-col gap-space-xs">
@@ -747,9 +789,13 @@ export function OfficialActivityForm({
             hintClass="text-tertiary"
             error={errors.feeCents}
           />
-          <div className="flex items-center gap-space-xs">
+          {/* 稿上是**一个**带 payments 图标的浅色输入框；契约要 feeMode + feeCents
+              两个字段，所以把模式下拉嵌进同一个盒子（左段 + 竖分隔线 + 金额），
+              视觉上仍是稿上那一格 */}
+          <div className="relative flex h-11 items-center rounded-DEFAULT bg-surface-container-low pl-9 pr-space-xs transition-colors focus-within:bg-surface-container-lowest">
+            <span className={iconClass}>payments</span>
             <select
-              className={`${inputClass} w-32 shrink-0`}
+              className="h-full w-28 shrink-0 bg-transparent font-body-md text-body-md text-on-surface outline-none"
               value={feeMode}
               aria-label="费用模式"
               onChange={(e) => setFeeMode(e.target.value as FeeMode)}
@@ -760,17 +806,17 @@ export function OfficialActivityForm({
                 </option>
               ))}
             </select>
-            <div className="relative min-w-0 flex-1">
-              <span className={iconClass}>payments</span>
-              <input
-                className={`${inputClass} pl-9 pr-space-md`}
-                value={feeYuan}
-                inputMode="decimal"
-                disabled={feeMode === "free"}
-                placeholder={feeMode === "free" ? "免费局不用填" : "金额（元）"}
-                onChange={(e) => setFeeYuan(e.target.value)}
-              />
-            </div>
+            <span className="h-5 w-px shrink-0 bg-outline-variant" />
+            <input
+              className="h-full min-w-0 flex-1 bg-transparent px-space-xs font-body-md text-body-md text-on-surface outline-none placeholder:text-on-surface-variant/60 disabled:opacity-60"
+              value={feeYuan}
+              inputMode="decimal"
+              disabled={feeMode === "free"}
+              placeholder={
+                feeMode === "free" ? "免费局不用填" : "人均金额（元）"
+              }
+              onChange={(e) => setFeeYuan(e.target.value)}
+            />
           </div>
         </div>
       </div>

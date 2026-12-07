@@ -1025,6 +1025,14 @@ export interface OfficialActivityStatsDto {
    * 今日新增官方局（日界固定东八区，与运营看板同一口径）
    */
   todayNewOfficial: number;
+  /**
+   * 草稿态官方局：存了还没上线（B04 大盘第三格；稿上那格是算不出来的「带动新用户」，不画）
+   */
+  draftOfficial: number;
+  /**
+   * 已满员且仍在进行中的官方局（B04 环形图用它除以 ongoingOfficial 画真实满员率）
+   */
+  fullOfficial: number;
 }
 
 export interface OfficialHostDto {

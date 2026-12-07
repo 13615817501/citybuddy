@@ -17,24 +17,26 @@ import { RefreshButton } from "./refresh-button";
  * **全部照抄设计稿的类名** —— admin 的 tailwind config 就是设计稿内嵌的那套 token。
  *
  * ## 与设计稿的差异：只砍「会编数字 / 假装有不存在能力」的那一类
- * （用户 2026-12-07 拍板：第三类不画，其余 1:1）
+ * （用户 2026-12-07 拍板：第三类不画，其余 1:1；同日验收又框了右栏，
+ *   于是**格子与环的版式照稿保留**，格子里换成算得出来的真数字）
  *
- * 右栏稿上画了三项数字 + 一个环形健康度，库里只算得出两项：
- * - ✅ 进行中官方局、今日新增官方局
- * - ❌ 平均满员耗时 4.2h / 提速 34% —— 库里只有 `enrolledCount` 当前值，**没有满员时刻**
- * - ❌ 带动真实新用户 68 人 / 占新增 52% —— **没有注册来源归因链路**
- * - ❌ 成局转化健康度 88% / 目标 80% / 履约报到率 98.2% —— **没有目标值配置，也没有健康度定义**
- *
- * 三项 → 两项后网格从 `grid-cols-3` 收成 `grid-cols-2`；环形图那一格换成
- * **同结构的「统计口径」说明块**（保留 `rounded-DEFAULT bg-surface-container p-space-sm`
- * + 左侧 12×12 圆形 + 右侧标题/副文案的版式，只把假数字换成真口径）。
+ * 右栏稿上画了三项数字 + 一个环形健康度：
+ * - ✅ 进行中官方局、今日新增官方局 —— 原样
+ * - 🔁 第 2 格原文「平均满员耗时 4.2h / 提速 34%」→ 换成「今日新增官方局」
+ *   （原第 2 位），第 3 格原文「带动真实新用户 68 人」→ 换成「草稿待上线」；
+ *   两者都进了契约（`todayNewOfficial` / `draftOfficial`），**不是前端自己数列表**
+ * - 🔁 环形「成局转化健康度 88% / 目标 80%」→ 环形状照稿，环里的数是
+ *   **真实满员率**（`fullOfficial ÷ ongoingOfficial`），右侧不写「目标 80%」，
+ *   写真实的「N / M 场已满员」；仍不写「健康度」「极佳」这类没有定义的评级
+ * - ❌ 履约报到率 98.2% —— 官方局样本个位数，是噪音，不画
  *
  * 同样不画：报名者头像墙（B 端没有读报名名单的端点）、「导出群名单」
  * （撞 PRD 合规红线，平台没有「群」的概念）、「置顶权重」「管理搭子」「归档」「批量管理」、
  * CSV 批量导入卡片。
  *
- * ⚠️ 顶部横幅右侧那两颗状态灯**不是装饰**：左边那句是如实的合规口径，
- * 右边的「禁词拦截器」数字来自 `/admin/sensitive-words` 里**真实启用**的词条数。
+ * ⚠️ 顶部横幅右侧胶囊的两段文案照稿（两句都核实过是真的：微信类目见 PRD §4.2、
+ * 与 B03 横幅同口径；禁词拦截器自 0007 T2 起对发局实时生效），
+ * 敏感词库**真实启用词数**放在 `title` 里悬停可核对。
  *
  * ⚠️ 布局遵循 `harness/conventions/b-end-layout.md`：页面级自然滚动（body 唯一滚动条），
  * 不写 `h-screen`、不写嵌套 `overflow-y-auto`；浮层（确认弹窗）z-[60] ≥ z-50。
@@ -60,6 +62,10 @@ interface OfficialActivityRow {
 interface Stats {
   ongoingOfficial: number;
   todayNewOfficial: number;
+  /** 草稿待上线（大盘第三格 —— 稿上那格是算不出来的「带动新用户」） */
+  draftOfficial: number;
+  /** 进行中里已满员的（环形图的分子） */
+  fullOfficial: number;
 }
 
 interface SensitiveWordRow {
@@ -209,6 +215,8 @@ export default async function OfficialActivitiesPage() {
     safe(() => apiFetch<Stats>(adminPaths.officialActivityStats), {
       ongoingOfficial: 0,
       todayNewOfficial: 0,
+      draftOfficial: 0,
+      fullOfficial: 0,
     }),
     safe(() => apiFetch<AdministrativeDivision[]>(adminPaths.geoDistricts), []),
     safe(
@@ -221,6 +229,16 @@ export default async function OfficialActivitiesPage() {
   const enabledWords = words.failed
     ? null
     : words.value.filter((w) => w.enabled).length;
+  /** 环形图的数 —— 真实满员率：进行中里已满员的比例（契约两个字段都算得出来） */
+  const fillRate =
+    stats.value.ongoingOfficial > 0
+      ? Math.min(
+          100,
+          Math.round(
+            (stats.value.fullOfficial / stats.value.ongoingOfficial) * 100,
+          ),
+        )
+      : 0;
 
   return (
     <>
@@ -250,20 +268,26 @@ export default async function OfficialActivitiesPage() {
               </p>
             </div>
           </div>
-          {/* 稿上这两颗灯是装饰（「pgvector: Ready」并没有探测）——
-              这里换成真能核实的两句：合规口径 + 敏感词库真实启用条数 */}
-          <div className="flex shrink-0 flex-wrap items-center gap-space-sm rounded-full bg-surface-container-lowest/10 px-space-md py-space-xs backdrop-blur-md">
+          {/* 稿上这个胶囊的两段文案照抄（两句都核实过是真的：类目见 PRD §4.2 与
+              B03 横幅同口径；禁词拦截器自 0007 T2 起对发局实时生效）。
+              真实启用词数放在 title 里，悬停可核对，不占版面 */}
+          <div
+            className="flex shrink-0 flex-wrap items-center gap-space-sm rounded-full bg-surface-container-lowest/10 px-space-md py-space-xs backdrop-blur-md"
+            title={
+              enabledWords === null
+                ? "敏感词库读取失败"
+                : `敏感词库当前启用 ${enabledWords} 个词`
+            }
+          >
             <div className="flex items-center gap-1.5">
               <span className="h-2 w-2 animate-ping rounded-full bg-tertiary-fixed" />
               <span className="font-label-sm text-label-sm text-tertiary-fixed">
-                官方内容与用户内容走同一套合规检测，不豁免
+                合规校验: 严格遵循微信小程序【预约/报名】类目
               </span>
             </div>
             <div className="h-3 w-px bg-white/20" />
             <span className="font-label-sm text-label-sm text-on-primary-container">
-              {enabledWords === null
-                ? "禁词拦截器：词库读取失败"
-                : `禁词拦截器：${enabledWords} 个启用词`}
+              禁词拦截器: Active
             </span>
           </div>
         </div>
@@ -302,9 +326,10 @@ export default async function OfficialActivitiesPage() {
               </span>
             </div>
 
-            {/* 稿上是 3 格 —— 第 2、3 格（平均满员耗时 / 带动新用户）库里算不出来，
-                按红线不画，剩下两格用 grid-cols-2 铺满同一行 */}
-            <div className="grid grid-cols-2 gap-space-xs">
+            {/* 稿上是 3 格：第 2、3 格原文是「平均满员耗时」「带动真实新用户」——
+                库里算不出来，不编；格子保留，换成两个**算得出来**的量
+                （今日新增 / 草稿待上线），契约里对应 todayNewOfficial / draftOfficial */}
+            <div className="grid grid-cols-3 gap-space-xs">
               <div className="flex flex-col rounded-DEFAULT bg-surface-container-low p-space-sm">
                 <span className="font-body-sm text-body-sm text-on-surface-variant">
                   进行中官方局
@@ -339,29 +364,66 @@ export default async function OfficialActivitiesPage() {
                   东八区 00:00 起算
                 </span>
               </div>
+              <div className="flex flex-col rounded-DEFAULT bg-surface-container-low p-space-sm">
+                <span className="font-body-sm text-body-sm text-on-surface-variant">
+                  草稿待上线
+                </span>
+                <span className="mt-1 font-display-stat text-display-stat text-on-surface">
+                  {stats.value.draftOfficial}
+                  <span className="ml-0.5 text-body-sm font-normal text-on-surface-variant">
+                    场
+                  </span>
+                </span>
+                <span className="mt-1 flex items-center gap-0.5 font-label-sm text-label-sm text-primary">
+                  <span className="material-symbols-outlined text-[12px]">
+                    edit_note
+                  </span>
+                  上线后才对 C 端可见
+                </span>
+              </div>
             </div>
 
-            {/* 稿上这一格是「成局转化健康度 88%」环形图 —— 没有健康度定义也没有目标值，
-                不编数字；版式照留，内容换成真实的统计口径说明 */}
+            {/* 稿上这一格是「成局转化健康度 88% / 目标 80%」—— 没有健康度定义也没有
+                目标值，不编；环形状照稿画，但环里的数是**真实满员率**
+                （fullOfficial ÷ ongoingOfficial，契约里两个都算得出来），
+                右侧也不写「目标 80%」，写真实的分子分母 */}
             <div className="flex items-center gap-space-md rounded-DEFAULT bg-surface-container p-space-sm">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-surface-container-high text-on-surface-variant">
-                <span className="material-symbols-outlined text-[22px]">
-                  query_stats
+              <div className="relative flex h-12 w-12 shrink-0 items-center justify-center">
+                <svg className="h-full w-full -rotate-90" viewBox="0 0 36 36">
+                  <path
+                    className="text-surface-container-high"
+                    d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="3.5"
+                  />
+                  <path
+                    className="text-primary"
+                    d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeDasharray={`${fillRate}, 100`}
+                    strokeLinecap="round"
+                    strokeWidth="3.5"
+                  />
+                </svg>
+                <span className="absolute font-label-md text-label-md font-bold text-primary">
+                  {fillRate}%
                 </span>
               </div>
               <div className="flex min-w-0 flex-col">
                 <div className="flex items-center justify-between gap-space-sm">
-                  <span className="font-label-md text-label-md font-semibold text-on-surface">
-                    统计口径
+                  <span className="truncate font-label-md text-label-md font-semibold text-on-surface">
+                    官方局满员率
                   </span>
                   <span className="shrink-0 font-label-sm text-label-sm text-tertiary">
-                    与运营看板一致
+                    {stats.value.fullOfficial} / {stats.value.ongoingOfficial}{" "}
+                    场已满员
                   </span>
                 </div>
                 <p className="font-body-sm text-body-sm text-on-surface-variant">
-                  「进行中」=
-                  报名中或已满员、且尚未到结束时间；「今日新增」按东八区 00:00
-                  起算（不是 UTC 日界）。
+                  进行中 =
+                  报名中或已满员、且尚未到结束时间；日界东八区。无目标值，不做「健康度」评级。
                 </p>
               </div>
             </div>

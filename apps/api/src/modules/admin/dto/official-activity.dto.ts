@@ -107,4 +107,24 @@ export class OfficialActivityStatsDto {
   @IsInt()
   @Min(0)
   todayNewOfficial!: number;
+
+  @ApiProperty({
+    description:
+      "草稿态官方局：存了还没上线（B04 大盘第三格；稿上那格是算不出来的「带动新用户」，不画）",
+    minimum: 0,
+    example: 2,
+  })
+  @IsInt()
+  @Min(0)
+  draftOfficial!: number;
+
+  @ApiProperty({
+    description:
+      "已满员且仍在进行中的官方局（B04 环形图用它除以 ongoingOfficial 画真实满员率）",
+    minimum: 0,
+    example: 4,
+  })
+  @IsInt()
+  @Min(0)
+  fullOfficial!: number;
 }

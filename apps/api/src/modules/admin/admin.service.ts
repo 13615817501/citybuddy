@@ -344,21 +344,28 @@ export class AdminService {
   async officialActivityStats(): Promise<OfficialActivityStatsDto> {
     const now = new Date();
     const since = startOfToday(now);
-    const [ongoingOfficial, todayNewOfficial] = await Promise.all([
-      // 「进行中」= 可报名且尚未结束 —— 与 C 端广场列表同一口径
-      // （`activity.repository.ts` 的 `status IN (OPEN, FULL) AND ends_at > now`）
-      this.prisma.activity.count({
-        where: {
-          isOfficial: true,
-          status: { in: ["OPEN", "FULL"] },
-          endsAt: { gt: now },
-        },
-      }),
-      this.prisma.activity.count({
-        where: { isOfficial: true, createdAt: { gte: since } },
-      }),
-    ]);
-    return { ongoingOfficial, todayNewOfficial };
+    // 「进行中」的统一 where —— 四个数里有两个要复用它（ongoing / full）
+    const ongoingWhere = {
+      isOfficial: true,
+      status: { in: ["OPEN", "FULL"] as ActivityStatus[] },
+      endsAt: { gt: now },
+    };
+    const [ongoingOfficial, todayNewOfficial, draftOfficial, fullOfficial] =
+      await Promise.all([
+        // 「进行中」= 可报名且尚未结束 —— 与 C 端广场列表同一口径
+        // （`activity.repository.ts` 的 `status IN (OPEN, FULL) AND ends_at > now`）
+        this.prisma.activity.count({ where: ongoingWhere }),
+        this.prisma.activity.count({
+          where: { isOfficial: true, createdAt: { gte: since } },
+        }),
+        this.prisma.activity.count({
+          where: { isOfficial: true, status: "DRAFT" },
+        }),
+        this.prisma.activity.count({
+          where: { ...ongoingWhere, status: "FULL" as ActivityStatus },
+        }),
+      ]);
+    return { ongoingOfficial, todayNewOfficial, draftOfficial, fullOfficial };
   }
 
   // ---------------------------------------------------------- 用户管理

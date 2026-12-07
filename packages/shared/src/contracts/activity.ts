@@ -343,5 +343,17 @@ export const OfficialActivityStatsSchema = z.object({
   ongoingOfficial: z.number().int().min(0),
   /** 今日新增官方局（日界固定东八区，与 B 端看板同一口径） */
   todayNewOfficial: z.number().int().min(0),
+  /**
+   * 草稿态官方局（0007c 补）—— B04 大盘第三格。
+   * 稿上这一格是「带动真实新用户」（没有归因链路，不画），
+   * 换成这个**库里数得出来**的量：存了还没上线的官方局。
+   */
+  draftOfficial: z.number().int().min(0),
+  /**
+   * 已满员且仍在进行中的官方局（0007c 补）—— B04 环形图用
+   * `fullOfficial ÷ ongoingOfficial` 画**真实满员率**，
+   * 替代稿上那个没有定义的「成局转化健康度 88%」。
+   */
+  fullOfficial: z.number().int().min(0),
 });
 export type OfficialActivityStats = z.infer<typeof OfficialActivityStatsSchema>;

@@ -70,7 +70,7 @@ function makeContext(
     .mockResolvedValue(options.activityRow ?? null);
   const activityUpdate = jest.fn();
   const activityFindMany = jest.fn().mockResolvedValue([]);
-  const counts = options.counts ?? [0, 0];
+  const counts = options.counts ?? [0, 0, 0, 0];
   let countCall = 0;
   const activityCount = jest
     .fn()
@@ -357,13 +357,20 @@ describe("AdminService —— 官方活动发布（0007c）", () => {
   });
 
   describe("官方种子池统计", () => {
-    it("只返回两项，且各自的口径正确", async () => {
-      const ctx = makeContext({ counts: [12, 3] });
+    it("只返回算得出来的四项，且各自的口径正确", async () => {
+      const ctx = makeContext({ counts: [12, 3, 2, 4] });
 
       const stats = await ctx.service.officialActivityStats();
 
-      expect(stats).toEqual({ ongoingOfficial: 12, todayNewOfficial: 3 });
+      expect(stats).toEqual({
+        ongoingOfficial: 12,
+        todayNewOfficial: 3,
+        draftOfficial: 2,
+        fullOfficial: 4,
+      });
       expect(Object.keys(stats).sort()).toEqual([
+        "draftOfficial",
+        "fullOfficial",
         "ongoingOfficial",
         "todayNewOfficial",
       ]);
@@ -387,6 +394,24 @@ describe("AdminService —— 官方活动发布（0007c）", () => {
             isOfficial: true,
             createdAt: { gte: expect.any(Date) },
           },
+        }),
+      );
+      // 「草稿待上线」= 官方 + DRAFT（B04 大盘第三格）
+      expect(ctx.activityCount).toHaveBeenNthCalledWith(
+        3,
+        expect.objectContaining({
+          where: { isOfficial: true, status: "DRAFT" },
+        }),
+      );
+      // 「已满员且仍在进行中」= 进行中的口径再叠 status=FULL（B04 环形图的分子）
+      expect(ctx.activityCount).toHaveBeenNthCalledWith(
+        4,
+        expect.objectContaining({
+          where: expect.objectContaining({
+            isOfficial: true,
+            status: "FULL",
+            endsAt: expect.anything(),
+          }),
         }),
       );
     });
@@ -425,10 +450,12 @@ describe("AdminService —— 官方活动发布（0007c）", () => {
     });
 
     it("当日无数据时是 0，不是 null", async () => {
-      const ctx = makeContext({ counts: [0, 0] });
+      const ctx = makeContext({ counts: [0, 0, 0, 0] });
       await expect(ctx.service.officialActivityStats()).resolves.toEqual({
         ongoingOfficial: 0,
         todayNewOfficial: 0,
+        draftOfficial: 0,
+        fullOfficial: 0,
       });
     });
   });
