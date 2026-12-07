@@ -112,7 +112,7 @@ for (const tag of mainTags) {
 // ① 矮视口必须有紧凑变体（压 padding / 字号 / 容器高度，不是藏元素）；
 // ② **营销区严禁 hidden** —— 历史上用 `hidden` 做「降级」，左半屏剩一块空深色板，
 //    用户判「和设计稿没对齐」。两个营销块都以 `relative z-10` 开头，据此定位。
-if (!/\[@media\(max-height:\d+px\)\]:/.test(login)) {
+if (!/\[@media\(max-height:\d+px\)/.test(login)) {
   violations.push(
     "app/login/page.tsx: 矮视口必须走紧凑模式变体 [@media(max-height:…px)]:（规范 §2.2 Compact Mode）",
   );

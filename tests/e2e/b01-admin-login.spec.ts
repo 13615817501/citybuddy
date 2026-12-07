@@ -113,11 +113,12 @@ test("800px 高的笔记本视口：营销区照常展示且一屏无滚动条",
 });
 
 /**
- * 规范 §2.2 紧凑模式：700px 高时营销区**仍然完整展示**（严禁 hidden），
- * 靠外层 padding 与统一 gap 的微缩把整卡压进一屏，CTA 可触达。
+ * 规范 §2.2 紧凑模式·深层档：625px 高（1366×768 笔记本 100% 缩放的真实内高）
+ * 营销区**仍然完整展示**（严禁 hidden），靠深层档的外层 padding / 统一 gap
+ * 微缩把整卡（实测 593px）压进一屏，CTA 可触达。
  */
-test("700px 高：紧凑模式下营销区完整展示且一屏可触达", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 700 });
+test("625px 高：深层紧凑档下营销区完整展示且一屏可触达", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 625 });
   await page.goto(ADMIN_URL + "/login");
   await page.waitForTimeout(2000);
 
@@ -137,8 +138,10 @@ test("700px 高：紧凑模式下营销区完整展示且一屏可触达", async
   expect(m.scrollHeight).toBeLessThanOrEqual(m.innerHeight);
 });
 
-test("小屏（620px 高）自然滚动，滚到底登录按钮仍可触达", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 620 });
+test("极矮视口（560px 高）自然滚动，滚到底登录按钮仍可触达", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 560 });
   await page.goto(ADMIN_URL + "/login");
   await page.waitForTimeout(2000);
 
