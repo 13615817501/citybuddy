@@ -41,6 +41,8 @@ interface ActivityRow {
 /** 状态 Tab（值与后端 `ActivityStatus` 枚举一致）。 */
 const FILTERS = [
   { value: "", label: "全部活动" },
+  // 草稿（0007c）：官方局可以先存草稿再上线，运营在审核页也要能筛出来
+  { value: "DRAFT", label: "草稿" },
   { value: "OPEN", label: "报名中" },
   { value: "FULL", label: "已满员" },
   { value: "ONGOING", label: "进行中" },

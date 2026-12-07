@@ -11,10 +11,9 @@ import type { AdminProfile } from "@/lib/session";
  * ⚠️ **Client Component 只为拿 `usePathname` 做选中态** ——
  * 数据（badge 数、运营资料）全部由服务端 layout 传入。
  *
- * ⚠️ **导航里没有「官方种子活动发布」与「AI 意图检索调试台」** ——
- * 设计稿画了，但它们分别归 `0007c` 与 `0010a`；
- * 现在放进来就是**死导航项**（看起来能点、点了没页面）。
- * 等对应 change 落地时再加。
+ * ⚠️ **导航里没有「AI 意图检索调试台」** —— 设计稿画了，但它归 `0010a`；
+ * 现在放进来就是**死导航项**（看起来能点、点了没页面）。等那个 change 落地时再加。
+ * （「官方种子活动发布」原本也在这份名单里，`0007c` 已落地，导航项已补上。）
  */
 
 interface NavItem {
@@ -28,6 +27,11 @@ interface NavItem {
 const NAV: NavItem[] = [
   { href: "/", label: "运营与数据看板", icon: "dashboard" },
   { href: "/activities", label: "活动审核与风控", icon: "verified_user" },
+  {
+    href: "/official-activities",
+    label: "官方种子活动发布",
+    icon: "add_circle",
+  },
   { href: "/users", label: "用户管理与信用纠偏", icon: "group" },
   { href: "/reports", label: "举报处理", icon: "flag", badge: "reports" },
   { href: "/sensitive-words", label: "敏感词库", icon: "spellcheck" },

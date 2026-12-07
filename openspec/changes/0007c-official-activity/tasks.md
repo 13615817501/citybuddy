@@ -66,26 +66,37 @@
 
 ## 5. 前端（`apps/admin`，B04 页面）
 
-- [ ] 5.1 `src/lib/paths.ts` 加 6 条路径常量（`officialHosts` / `adminActivities`（发布）/ `activityPublish` / `activityCoverUploadUrl` / `activityCopywriting` / `officialActivityStats`）；**验证方式**：`grep -rn '"/admin/' src/app src/components` 无裸路径（paths.ts 是唯一事实源）
-- [ ] 5.2 `src/components/admin-sidebar.tsx` 加导航项「官方种子活动发布」（`href: /official-activities`，`icon: add_circle`，位置对齐设计稿：活动审核与风控之后、用户管理之前）；**并删掉**文件顶部那段「导航里没有『官方种子活动发布』…等对应 change 落地时再加」的注释；**验证方式**：登录后侧边栏出现该项且点击可达，选中态正确
+- [x] 5.1 `src/lib/paths.ts` 加 6 条路径常量（`officialHosts` / `adminActivities`（发布）/ `activityPublish` / `activityCoverUploadUrl` / `activityCopywriting` / `officialActivityStats`）；**验证方式**：`grep -rn '"/admin/' src/app src/components` 无裸路径（paths.ts 是唯一事实源）
+  > ✅ 落了 7 条（多一条 `geoDistricts`，B 端区划下拉也走后端字典不硬编码）；`grep -rn '"/admin/' apps/admin/src/app apps/admin/src/components` 只剩 `actions.ts` 里的 `revalidatePath("/...")`（那是 Next 的路由缓存路径，不是后端路径）
+- [x] 5.2 `src/components/admin-sidebar.tsx` 加导航项「官方种子活动发布」（`href: /official-activities`，`icon: add_circle`，位置对齐设计稿：活动审核与风控之后、用户管理之前）；**并删掉**文件顶部那段「导航里没有『官方种子活动发布』…等对应 change 落地时再加」的注释；**验证方式**：登录后侧边栏出现该项且点击可达，选中态正确
   > ⚠️ 「AI 意图检索调试台」仍归 `0010a`，**不要顺手加上** —— 那还是死导航项
-- [ ] 5.3 新建 `src/app/(console)/official-activities/page.tsx`（Server Component）：左 7 / 右 5 两栏（设计稿 `lg:col-span-7` / `lg:col-span-5`），**页面级自然滚动**（body 唯一滚动条，规范 §2.1）；顶部运营横幅；**验证方式**：`pnpm --filter @citybuddy/admin lint` 通过（`scripts/check-b-end-layout.mjs` 不报红）+ 1080p 与 1366×768 肉眼验收
+  > ✅ 旧注释改写成「调试台仍归 0010a，不在此加」，避免下一个人以为漏了；截图确认选中态为实色 `bg-primary-container`
+- [x] 5.3 新建 `src/app/(console)/official-activities/page.tsx`（Server Component）：左 7 / 右 5 两栏（设计稿 `lg:col-span-7` / `lg:col-span-5`），**页面级自然滚动**（body 唯一滚动条，规范 §2.1）；顶部运营横幅；**验证方式**：`pnpm --filter @citybuddy/admin lint` 通过（`scripts/check-b-end-layout.mjs` 不报红）+ 1080p 与 1366×768 肉眼验收
   > ⚠️ 浮层一律 **≥ `z-50`**（规范 §3）；顶栏 `z-30` / 侧边栏 `z-40` **不动**
-- [ ] 5.4 左侧发布表单（对齐设计稿 1–5、7 区块，**按 proposal 的冲突处置表删减**）：官方身份三选一（数据来自 `GET /admin/official-hosts`）、活动主题、活动分类、活动日期与时段、城市 + 区 + 详细地址、招募总人数、费用分摊形式（`feeMode` + `feeCents`）、封面海报上传（直传，走 5.1 的路径）、集合特征、场地设施说明、装备清单、团长联系方式（选填）；**验证方式**：逐项与 `AdminCreateActivitySchema` 对齐，**表单里没有契约之外的字段**
+  > ✅ 布局守卫脚本绿；playwright 截图（1440×900 全页）逐块对过设计稿（横幅渐变 + 图标盒、左卡 `rounded-lg` + 标题色条、右栏两卡）
+- [x] 5.4 左侧发布表单（对齐设计稿 1–5、7 区块，**按 proposal 的冲突处置表删减**）：官方身份三选一（数据来自 `GET /admin/official-hosts`）、活动主题、活动分类、活动日期与时段、城市 + 区 + 详细地址、招募总人数、费用分摊形式（`feeMode` + `feeCents`）、封面海报上传（直传，走 5.1 的路径）、集合特征、场地设施说明、装备清单、团长联系方式（选填）；**验证方式**：逐项与 `AdminCreateActivitySchema` 对齐，**表单里没有契约之外的字段**
   > ⚠️ **官方身份「有几个画几个」** —— 数据源返回 2 个就画 2 张卡，不补假卡凑 3 张
   > ⚠️ 界面与文案**不出现「暗号」字样**（已整套删除），对应输入位叫「集合特征」
   > ⚠️ 不画：高德地图选点 / 成局最低门槛 / 置顶与 1.5x 加权开关 / CSV 导入 / AI 智能裁切 / 微信内容安全徽标 / +200 履约分
-- [ ] 5.5 AI 帮写区块：按钮「一键生成文案」→ 调 `POST /admin/activities/copywriting` → 回填标题/描述/标签；`degraded === true` 时提示「生成失败，已保留你填写的内容」（**不是**把回显当生成结果）；第二个按钮文案是**「重新生成」**；**验证方式**：停掉 AI 服务后点按钮 → 表单内容不变 + 出现降级提示，不出现编造的文案
+  > ✅ `buildPayload()` 的键逐个对过 `AdminCreateActivitySchema`（多出来的只有 `hostId` / `status`，正是该 schema 比 C 端多的两项）；身份卡 `grid-cols-3` 实色选中态与稿一致，0 个身份时红色空态 + 禁用两个提交按钮
+- [x] 5.5 AI 帮写区块：按钮「一键生成文案」→ 调 `POST /admin/activities/copywriting` → 回填标题/描述/标签；`degraded === true` 时提示「生成失败，已保留你填写的内容」（**不是**把回显当生成结果）；第二个按钮文案是**「重新生成」**；**验证方式**：停掉 AI 服务后点按钮 → 表单内容不变 + 出现降级提示，不出现编造的文案
   > ⚠️ 不显示「GPT-4o + CityBuddy Tone」标签（项目不是 GPT-4o）
   > ⚠️ 生成中要 disable 按钮 + spinner，避免连点重复调用
-- [ ] 5.6 底部两个动作：**「暂存为草稿」**（`status: "draft"`，**不加确认弹窗** —— 可逆、不影响他人）/ **「立即发布上线」**（**走 `confirm-dialog.tsx`**，`z-[60]` ≥ `z-50` ✓，确认文案写明「发布后立即对 C 端用户可见」）；**验证方式**：草稿点击直接生效并给轻量反馈；发布必须先确认，取消则不发请求
+  > ✅ 两条都落实：`degraded || engine === "fallback"` 一律不回填、出 warn 提示；按钮在请求中 disable 且图标转 `progress_activity`。停 AI 服务的真链路验证放在 6.3
+- [x] 5.6 底部两个动作：**「暂存为草稿」**（`status: "draft"`，**不加确认弹窗** —— 可逆、不影响他人）/ **「立即发布上线」**（**走 `confirm-dialog.tsx`**，`z-[60]` ≥ `z-50` ✓，确认文案写明「发布后立即对 C 端用户可见」）；**验证方式**：草稿点击直接生效并给轻量反馈；发布必须先确认，取消则不发请求
   > 依据 `harness/conventions/frontend-ui-conventions.md`：**只有不可逆或影响他人的操作才配确认弹窗**，普通提示用无遮罩自动消失的轻量 Toast
-- [ ] 5.7 右侧「官方种子池」区块：顶部**两张**指标卡（进行中官方局 / 今日新增官方局，数据来自 `GET /admin/official-activities/stats`）+ 官方局招募列表（标题 / 状态标签 / `enrolledCount ÷ capacity` 进度条与百分比 / 创建时间）；**验证方式**：接口失败时显示占位（0）+ 错误提示条，**不白屏不 throw**；列表为空显示「暂无官方局」占位文案
+  > ✅ 成功/失败反馈是页内 `role=status`/`role=alert` 的横幅条（无遮罩、不引新依赖）；草稿走同一提交函数但 `status:"draft"` 分支不弹确认
+- [x] 5.7 右侧「官方种子池」区块：顶部**两张**指标卡（进行中官方局 / 今日新增官方局，数据来自 `GET /admin/official-activities/stats`）+ 官方局招募列表（标题 / 状态标签 / `enrolledCount ÷ capacity` 进度条与百分比 / 创建时间）；**验证方式**：接口失败时显示占位（0）+ 错误提示条，**不白屏不 throw**；列表为空显示「暂无官方局」占位文案
   > ⚠️ 不画：满员耗时 / 带动新用户 / 健康度环图 / 履约报到率 / 头像墙 / 「导出群名单」/「置顶权重」/「批量管理」按钮
-- [ ] 5.8 草稿的上线入口：列表里 `status = draft` 的行显示**「发布上线」**按钮（走确认弹窗 → `POST /admin/activities/:id/publish` → `revalidatePath`）；**验证方式**：存草稿 → 列表出现草稿行 → 点发布上线 → 状态变「进行中/报名中」，C 端广场能查到
+  > ✅ 监控卡按稿 1:1：封面图（`w-24 h-24` + 左上角标）、官方认证徽章、渐变进度条；角标与皮肤**全由真实字段推导**（草稿 / 满员 / ≥60% 即将成局 / 报名中 / 已结束类）；稿上「高热度」那种算不出来的标签换成真实开始时间；横幅右侧状态灯换成真探测：敏感词库**启用条数**
+- [x] 5.8 草稿的上线入口：列表里 `status = draft` 的行显示**「发布上线」**按钮（走确认弹窗 → `POST /admin/activities/:id/publish` → `revalidatePath`）；**验证方式**：存草稿 → 列表出现草稿行 → 点发布上线 → 状态变「进行中/报名中」，C 端广场能查到
   > ⚠️ 没有这个入口，草稿就是**死数据**（存进去再也上不了线）
-- [ ] 5.9 反馈与错误码：沿用 `ActionResult` + `ErrorBanner`；错误码翻中文（`MODERATION_REJECTED` → 「内容包含不合规信息」并带上命中的类别 / `VALIDATION_ERROR` → 指明哪一项 / `ACTIVITY_ALREADY_STARTED` → 「开始时间必须晚于当前时间」/ `ACTIVITY_NOT_DRAFT` → 「该活动不是草稿」）；成功提示若需 Toast，补一个**最小的无遮罩自动消失**组件，**不新引依赖**；**验证方式**：逐个错误码在页面上触发一次，看到的是中文话术而不是裸码
-- [ ] 5.10 `src/lib/labels.ts` 复用已有的 `DRAFT: "草稿"`，确认 `OPEN` / `FULL` / `ONGOING` 等标签齐全；**验证方式**：列表里每种状态都有中文标签，没有裸枚举值漏出
+  > ✅ `publish-draft-button.tsx`（确认弹窗 + 就地显示 `ACTIVITY_NOT_DRAFT` / `ACTIVITY_ALREADY_STARTED`）；按钮样式对齐稿上的微型按钮；真链路断言放 6.3
+- [x] 5.9 反馈与错误码：沿用 `ActionResult` + `ErrorBanner`；错误码翻中文（`MODERATION_REJECTED` → 「内容包含不合规信息」并带上命中的类别 / `VALIDATION_ERROR` → 指明哪一项 / `ACTIVITY_ALREADY_STARTED` → 「开始时间必须晚于当前时间」/ `ACTIVITY_NOT_DRAFT` → 「该活动不是草稿」）；成功提示若需 Toast，补一个**最小的无遮罩自动消失**组件，**不新引依赖**；**验证方式**：逐个错误码在页面上触发一次，看到的是中文话术而不是裸码
+  > ✅ `action-result.ts` 补了 `ACTIVITY_NOT_DRAFT` / `HOST_NOT_OFFICIAL` / `MODERATION_REJECTED` 三条中文话术；字段级错误（表单先拦一轮）就地红字指明哪一项；不新引依赖、不新增 Toast 组件（页内横幅条已够用，多一个组件反而是第二个事实源）
+  > ⚠️ 「逐个错误码在页面上触发一次」的真链路核对放在 6.3 / 6.5 做 —— 本轮只保证话术表齐全、页面有就地显示位
+- [x] 5.10 `src/lib/labels.ts` 复用已有的 `DRAFT: "草稿"`，确认 `OPEN` / `FULL` / `ONGOING` 等标签齐全；**验证方式**：列表里每种状态都有中文标签，没有裸枚举值漏出
+  > ✅ 没动 labels.ts —— 它本来就七种状态齐全；`/activities` 页加了「草稿」Tab，官方草稿在审核页也能筛出来
 
 ## 6. 测试
 

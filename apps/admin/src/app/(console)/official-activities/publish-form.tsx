@@ -1,0 +1,1027 @@
+"use client";
+
+import { useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import type {
+  ActivityCategory,
+  AdministrativeDivision,
+  FeeMode,
+  OfficialHost,
+} from "@citybuddy/shared";
+import { CoverUploadMaxBytes, CoverContentType } from "@citybuddy/shared";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import {
+  generateOfficialCopy,
+  requestCoverUploadUrl,
+  submitOfficialActivity,
+} from "./actions";
+
+/**
+ * 官方种子活动发布表单（设计稿 B04 左栏）。
+ *
+ * ## 视觉对齐口径
+ *
+ * 卡片圆角、分栏比例、身份卡的实色选中态、输入框的无边框浅色风格、AI 区块的渐变卡、
+ * 动作区的按钮形状 —— **全部照抄设计稿的类名**（admin 的 tailwind config 就是
+ * 设计稿内嵌的那套 token，`rounded-lg` 在 B 端 = 2rem，与设计稿一致）。
+ *
+ * ## 与设计稿的差异 —— 只砍「会编数字 / 假装有不存在能力」的那一类
+ * （用户 2026-12-07 拍板：第三类不画，其余 1:1）
+ *
+ * 不画：高德地图选点与标注按钮、「成局最低门槛」、「置顶 / 1.5x 加权」两个开关、
+ * 「批量导入 CSV」、「AI 智能裁切微调」、「预览小程序端卡片」、
+ * 「微信内容安全 API msgSecCheck 2.0」徽标、「GPT-4o + CityBuddy Tone」标签、
+ * 「官方认证信用标签已预载 (+200履约分)」、身份卡副文案、AI 文案里的【暗号集合】。
+ *
+ * 画了但**文字换成真话**（视觉槽位保留，内容不作假）：
+ * - 标题右侧的胶囊 → 「官方内容同样过合规检测，不豁免」
+ * - 封面图右上角的 「16:9 HD」 → 真实像素尺寸
+ * - 封面图标题右侧的绿盾行 → 「发布前过封面图内容检测（规则层 + 视觉模型）」
+ * - AI 区块底部那行 → 「发布前会过文本合规检测（规则层 + 语义层）」
+ * - 「重新生成风格变体」 → 「重新生成」（接口没有 variant 参数，不放假能力）
+ * - 高德 POI 那一格 → 「活动地点」：城市 + 区两个下拉 + 详细地址输入（同一个视觉槽位）
+ *
+ * ⚠️ 官方身份「有几个画几个」—— 数据源返回 2 个就画 2 张卡，不补假卡凑 3 张；
+ * 返回 0 个时进入空态并禁用提交。
+ */
+
+/** 活动分类 —— 值与 `packages/shared` 的 `ActivityCategory` 一致；emoji 纯装饰。 */
+const CATEGORIES: { value: ActivityCategory; label: string }[] = [
+  { value: "sports", label: "🏸 运动活力 (Sports)" },
+  { value: "food", label: "☕ 美食探店 (Food)" },
+  { value: "outdoor", label: "🥾 户外徒步 (Outdoor)" },
+  { value: "culture", label: "🎨 展演手作 (Culture)" },
+  { value: "boardgame", label: "🎲 桌游剧本 (Boardgame)" },
+  { value: "study", label: "📚 学习自习 (Study)" },
+  { value: "other", label: "✨ 其他 (Other)" },
+];
+
+const FEE_MODES: { value: FeeMode; label: string }[] = [
+  { value: "free", label: "免费" },
+  { value: "aa", label: "AA 制均摊" },
+  { value: "fixed", label: "固定费用" },
+];
+
+/** 时长档位（分钟）—— 契约允许 15–1440，给常用档比让运营手打友好。 */
+const DURATIONS = [60, 90, 120, 150, 180, 240] as const;
+
+/**
+ * 官方身份的图标 —— 设计稿给三个身份各配了一个图标（verified / fitness_center /
+ * restaurant）。图标是**装饰**不是数据，按列表顺序取（seed 的登记顺序就是
+ * 俱乐部 / 运动分会 / 探店体验社），多出来的身份回落 verified。
+ */
+const HOST_ICONS = ["verified", "fitness_center", "restaurant"] as const;
+
+interface FormErrors {
+  hostId?: string;
+  title?: string;
+  scheduledAt?: string;
+  capacity?: string;
+  feeCents?: string;
+  hostContactPhone?: string;
+}
+
+/** 把 `date` + `time` 两个输入拼成 ISO8601（按浏览器本地时区解释）。 */
+function toIso(date: string, time: string): string | null {
+  if (!date || !time) return null;
+  const parsed = new Date(`${date}T${time}:00`);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+}
+
+/** 「本周六 16:30」式的回显 —— 取的是运营自己选的日期，不是编的。 */
+function humanSchedule(date: string, time: string): string | null {
+  if (!date || !time) return null;
+  const parsed = new Date(`${date}T00:00:00`);
+  if (Number.isNaN(parsed.getTime())) return null;
+  const weekdays = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+  return `${weekdays[parsed.getDay()]} ${time}`;
+}
+
+/** 元 → 分（四舍五入到整数分）。 */
+function yuanToCents(yuan: string): number | null {
+  const trimmed = yuan.trim();
+  if (!trimmed) return null;
+  const value = Number(trimmed);
+  if (!Number.isFinite(value) || value < 0) return null;
+  return Math.round(value * 100);
+}
+
+/** 今天的 `YYYY-MM-DD`（日期输入的 min，避免一上来就填出过期时间）。 */
+function todayInputValue(): string {
+  const now = new Date();
+  const month = `${now.getMonth() + 1}`.padStart(2, "0");
+  const day = `${now.getDate()}`.padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
+/** 设计稿的输入框样式 —— 无边框浅色底，聚焦时提亮。 */
+const inputClass =
+  "h-11 w-full rounded-DEFAULT bg-surface-container-low font-body-md text-body-md text-on-surface outline-none focus:bg-surface-container-lowest transition-colors placeholder:text-on-surface-variant/60";
+
+/** 带前置图标的输入框外壳。 */
+const iconWrapClass = "relative flex-1 min-w-0";
+const iconClass =
+  "material-symbols-outlined pointer-events-none absolute left-3 top-2.5 text-on-surface-variant text-[18px]";
+
+function FieldLabel({
+  label,
+  hint,
+  hintClass = "text-on-surface-variant",
+  error,
+}: {
+  label: string;
+  hint?: string;
+  hintClass?: string;
+  error?: string;
+}) {
+  return (
+    <>
+      <label className="flex items-center justify-between gap-space-sm font-label-md text-label-md text-on-surface">
+        <span className="truncate">{label}</span>
+        {hint ? (
+          <span className={`shrink-0 font-label-sm text-label-sm ${hintClass}`}>
+            {hint}
+          </span>
+        ) : null}
+      </label>
+      {error ? (
+        <span className="-mt-space-xs font-body-sm text-body-sm text-error">
+          {error}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * 官方身份的头像 —— **加载失败落到图标**，不留破图
+ * （与 `activities/cover-thumb.tsx` 同一条规矩）。
+ */
+function HostMark({ host, icon }: { host: OfficialHost; icon: string }) {
+  const [broken, setBroken] = useState(false);
+  if (host.avatarUrl && !broken) {
+    return (
+      <img
+        src={host.avatarUrl}
+        alt=""
+        className="h-[18px] w-[18px] shrink-0 rounded-full object-cover"
+        onError={() => setBroken(true)}
+      />
+    );
+  }
+  return (
+    <span className="material-symbols-outlined shrink-0 text-[18px]">
+      {icon}
+    </span>
+  );
+}
+
+export function OfficialActivityForm({
+  officialHosts,
+  divisions,
+}: {
+  officialHosts: OfficialHost[];
+  /** 扁平的行政区划列表（城市项的 `cityCode` 为 null） */
+  divisions: AdministrativeDivision[];
+}) {
+  const router = useRouter();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const cities = useMemo(
+    () => divisions.filter((d) => d.cityCode === null),
+    [divisions],
+  );
+  const [city, setCity] = useState(cities[0]?.name ?? "");
+  const districts = useMemo(
+    () =>
+      divisions.filter(
+        (d) =>
+          d.cityCode !== null &&
+          d.cityCode === cities.find((c) => c.name === city)?.code,
+      ),
+    [divisions, cities, city],
+  );
+
+  // ---- 表单状态
+  const [hostId, setHostId] = useState(officialHosts[0]?.id ?? "");
+  const [title, setTitle] = useState("");
+  const [category, setCategory] = useState<ActivityCategory>("sports");
+  const [date, setDate] = useState("");
+  const [time, setTime] = useState("");
+  const [durationMinutes, setDurationMinutes] = useState(120);
+  const [district, setDistrict] = useState("");
+  const [address, setAddress] = useState("");
+  const [capacity, setCapacity] = useState(6);
+  const [feeMode, setFeeMode] = useState<FeeMode>("aa");
+  const [feeYuan, setFeeYuan] = useState("");
+  const [description, setDescription] = useState("");
+  const [tagsInput, setTagsInput] = useState("");
+  const [venueNotes, setVenueNotes] = useState("");
+  const [equipmentNotes, setEquipmentNotes] = useState("");
+  const [meetingFeature, setMeetingFeature] = useState("");
+  const [hostContactPhone, setHostContactPhone] = useState("");
+
+  // ---- 封面图
+  const [coverKey, setCoverKey] = useState<string | null>(null);
+  const [coverPreview, setCoverPreview] = useState<string | null>(null);
+  const [coverFileName, setCoverFileName] = useState<string | null>(null);
+  /** 真实像素尺寸（`WxH`）—— 设计稿角标那个位置放的是真话，不是写死的 「16:9 HD」 */
+  const [coverDims, setCoverDims] = useState<string | null>(null);
+  const [coverSizeKb, setCoverSizeKb] = useState<number | null>(null);
+  const [coverBusy, setCoverBusy] = useState(false);
+
+  // ---- 交互状态
+  const [errors, setErrors] = useState<FormErrors>({});
+  const [notice, setNotice] = useState<{
+    kind: "ok" | "warn" | "error";
+    text: string;
+  } | null>(null);
+  const [copyBusy, setCopyBusy] = useState(false);
+  const [submitting, setSubmitting] = useState<"draft" | "open" | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+
+  const noOfficialHost = officialHosts.length === 0;
+
+  /** 封面图那行副文案 —— 上传前是格式限制，上传后是真实尺寸与体积。 */
+  const coverMetaText = coverKey
+    ? `${coverDims ?? "尺寸读取中"} · ${coverSizeKb ?? "—"} KB · 已直传对象存储，发布时做内容检测`
+    : coverBusy
+      ? [
+          coverDims,
+          coverSizeKb !== null ? `${coverSizeKb} KB` : null,
+          "上传中…",
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : `JPG / PNG / WebP · 不超过 ${Math.floor(
+          CoverUploadMaxBytes / 1024 / 1024,
+        )} MB · 文件直传对象存储`;
+
+  /** 前端先拦一道 —— 后端仍是最终裁决（规格要求「指明是哪一项」）。 */
+  function validate(): FormErrors {
+    const next: FormErrors = {};
+    if (!hostId) next.hostId = "请选择官方发布身份";
+    if (!title.trim()) next.title = "请填写活动主题";
+    else if (title.trim().length > 60) next.title = "活动主题不能超过 60 字";
+
+    const iso = toIso(date, time);
+    if (!iso) next.scheduledAt = "请填写活动日期与时段";
+    else if (new Date(iso).getTime() <= Date.now())
+      next.scheduledAt = "开始时间必须晚于当前时间";
+
+    if (!Number.isInteger(capacity) || capacity < 2 || capacity > 500)
+      next.capacity = "招募人数上限需在 2–500 之间";
+
+    if (feeMode === "fixed") {
+      const cents = yuanToCents(feeYuan);
+      if (cents === null || cents <= 0)
+        next.feeCents = "固定费用模式必须填写大于 0 的金额";
+    }
+
+    const phone = hostContactPhone.trim();
+    if (phone && !/^1[3-9]\d{9}$/.test(phone))
+      next.hostContactPhone = "请填写合法的手机号，或留空";
+
+    return next;
+  }
+
+  /** 组装提交体 —— 字段与 `AdminCreateActivitySchema` 一一对应。 */
+  function buildPayload(status: "draft" | "open") {
+    const iso = toIso(date, time);
+    const cents = yuanToCents(feeYuan);
+    return {
+      hostId,
+      status,
+      title: title.trim(),
+      description: description.trim(),
+      category,
+      // 标签：中英文逗号与空格都当分隔符；空项过滤，最多 10 个（契约上限）
+      tags: tagsInput
+        .split(/[,，、\s]+/)
+        .map((t) => t.trim())
+        .filter(Boolean)
+        .slice(0, 10),
+      city,
+      district: district || null,
+      address: address.trim() || null,
+      venueNotes: venueNotes.trim() || null,
+      equipmentNotes: equipmentNotes.trim() || null,
+      meetingFeature: meetingFeature.trim() || null,
+      hostContactPhone: hostContactPhone.trim() || null,
+      coverKey,
+      scheduledAt: iso ?? new Date().toISOString(),
+      durationMinutes,
+      capacity,
+      feeMode,
+      feeCents: feeMode === "free" ? null : cents,
+    };
+  }
+
+  async function submit(status: "draft" | "open") {
+    const found = validate();
+    setErrors(found);
+    if (Object.keys(found).length > 0) {
+      setNotice({ kind: "error", text: "表单还有未填好或填错的项，见红字。" });
+      return;
+    }
+
+    // 「立即发布上线」会马上对 C 端可见 → 必须先确认
+    // （前端约定：只有不可逆或影响他人的操作才配确认弹窗）
+    if (status === "open" && !confirmOpen) {
+      setSubmitError("");
+      setConfirmOpen(true);
+      return;
+    }
+
+    setSubmitting(status);
+    setSubmitError("");
+    const result = await submitOfficialActivity(buildPayload(status));
+    setSubmitting(null);
+
+    if (!result.ok) {
+      const message = result.message ?? "发布失败";
+      if (status === "open") setSubmitError(message);
+      else setNotice({ kind: "error", text: message });
+      return;
+    }
+
+    setConfirmOpen(false);
+    setNotice({
+      kind: "ok",
+      text:
+        status === "draft"
+          ? "已存为草稿 —— C 端看不到它，可在右侧列表随时发布上线。"
+          : "已发布上线 —— C 端广场与检索现在能看到这条官方局了。",
+    });
+    resetForm();
+    router.refresh();
+  }
+
+  function resetForm() {
+    setTitle("");
+    setDescription("");
+    setTagsInput("");
+    setAddress("");
+    setVenueNotes("");
+    setEquipmentNotes("");
+    setMeetingFeature("");
+    setHostContactPhone("");
+    setFeeYuan("");
+    setCoverKey(null);
+    setCoverPreview(null);
+    setCoverFileName(null);
+    setCoverDims(null);
+    setCoverSizeKb(null);
+    setErrors({});
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }
+
+  /**
+   * 选封面图 → 取直传地址 → **浏览器直接 PUT 到对象存储**。
+   *
+   * ⚠️ 文件不经过 Next.js 服务端（规格：封面图直传，不经业务后端中转）。
+   * ⚠️ PUT 的 `Content-Type` 必须与申请地址时上报的一致 —— 它被签进了签名里。
+   */
+  async function onPickCover(file: File) {
+    setNotice(null);
+    const contentType = file.type;
+    if (!(CoverContentType as readonly string[]).includes(contentType)) {
+      setNotice({
+        kind: "error",
+        text: `封面图仅支持 ${CoverContentType.join(" / ")}`,
+      });
+      return;
+    }
+    if (file.size > CoverUploadMaxBytes) {
+      setNotice({
+        kind: "error",
+        text: `封面图不能超过 ${Math.floor(CoverUploadMaxBytes / 1024 / 1024)} MB`,
+      });
+      return;
+    }
+
+    setCoverBusy(true);
+    try {
+      const ticket = await requestCoverUploadUrl({
+        fileName: file.name,
+        contentType: contentType as (typeof CoverContentType)[number],
+        size: file.size,
+      });
+      if (!ticket.ok) {
+        setNotice({ kind: "error", text: ticket.message });
+        return;
+      }
+      const res = await fetch(ticket.data.uploadUrl, {
+        method: "PUT",
+        headers: { "Content-Type": contentType },
+        body: file,
+      });
+      if (!res.ok) {
+        setNotice({
+          kind: "error",
+          text: `封面图上传失败（对象存储返回 ${res.status}）`,
+        });
+        return;
+      }
+      setCoverKey(ticket.data.coverKey);
+      setCoverPreview(ticket.data.coverUrl);
+      setCoverFileName(file.name);
+      setNotice({ kind: "ok", text: "封面图已上传。" });
+    } catch {
+      setNotice({ kind: "error", text: "封面图上传失败，请重试" });
+    } finally {
+      setCoverBusy(false);
+    }
+  }
+
+  /** 读真实像素尺寸与体积 —— 设计稿那个 「16:9 HD」 角标位置放真话。 */
+  function readImageMeta(file: File) {
+    setCoverSizeKb(Math.max(1, Math.round(file.size / 1024)));
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      setCoverDims(`${img.naturalWidth}x${img.naturalHeight}`);
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = () => URL.revokeObjectURL(url);
+    img.src = url;
+  }
+
+  /**
+   * AI 帮写。
+   *
+   * ⚠️ **`degraded` 为真时不回填** —— 那时后端返回的是**运营自己填的内容**，
+   * 把它当生成结果填回去等于骗运营说「这是 AI 写的」。
+   * ⚠️ 请求中 disable 按钮，避免连点重复调用。
+   */
+  async function onGenerateCopy() {
+    if (copyBusy) return;
+    setCopyBusy(true);
+    setNotice(null);
+    const result = await generateOfficialCopy({
+      title: title.trim() || "官方种子活动",
+      description,
+      category,
+      city,
+      scheduledAt: toIso(date, time) ?? "",
+      capacity,
+      feeMode,
+      feeCents: feeMode === "free" ? null : yuanToCents(feeYuan),
+    });
+    setCopyBusy(false);
+
+    if (!result.ok) {
+      setNotice({ kind: "error", text: result.message });
+      return;
+    }
+    if (result.data.degraded || result.data.engine === "fallback") {
+      setNotice({
+        kind: "warn",
+        text: "AI 帮写失败，已保留你填写的内容（没有用编造的文案覆盖）。",
+      });
+      return;
+    }
+    setTitle(result.data.title);
+    setDescription(result.data.description);
+    if (result.data.tags.length > 0) setTagsInput(result.data.tags.join("、"));
+    setNotice({ kind: "ok", text: "文案已生成，可以在提交前继续修改。" });
+  }
+
+  return (
+    <div className="flex flex-col gap-space-lg rounded-lg bg-surface-container-lowest p-space-xl shadow-sm">
+      {/* Header Info（稿 04） */}
+      <div className="flex flex-wrap items-center justify-between gap-space-sm">
+        <div className="flex items-center gap-space-xs">
+          <div className="h-6 w-2.5 rounded-full bg-primary" />
+          <h2 className="font-headline-md text-headline-md text-on-surface">
+            创建/发布官方种子局
+          </h2>
+        </div>
+        <div className="flex items-center gap-space-xs rounded-full bg-surface-container-low px-space-sm py-1 font-label-sm text-label-sm text-on-surface-variant">
+          <span className="material-symbols-outlined text-[15px] text-tertiary">
+            check_circle
+          </span>
+          <span>官方内容同样过合规检测，不豁免</span>
+        </div>
+      </div>
+
+      {/* 全局提示 —— 就地显示，不弹窗（这些都不是不可逆操作） */}
+      {notice ? (
+        <p
+          role={notice.kind === "error" ? "alert" : "status"}
+          className={
+            notice.kind === "error"
+              ? "flex items-start gap-space-xs rounded-DEFAULT bg-error-container px-space-md py-space-sm font-body-sm text-body-sm text-on-error-container"
+              : notice.kind === "warn"
+                ? "flex items-start gap-space-xs rounded-DEFAULT bg-secondary-fixed px-space-md py-space-sm font-body-sm text-body-sm text-on-secondary-fixed"
+                : "flex items-start gap-space-xs rounded-DEFAULT bg-tertiary-fixed px-space-md py-space-sm font-body-sm text-body-sm text-on-tertiary-fixed"
+          }
+        >
+          <span className="material-symbols-outlined text-[16px]">
+            {notice.kind === "error"
+              ? "error"
+              : notice.kind === "warn"
+                ? "warning"
+                : "check_circle"}
+          </span>
+          <span>{notice.text}</span>
+        </p>
+      ) : null}
+
+      {/* 1. Identity Selector（稿 04） */}
+      <div className="flex flex-col gap-space-xs">
+        <label className="flex items-center justify-between font-label-md text-label-md text-on-surface">
+          <span>官方发布身份 (Host Identity)</span>
+          <span className="font-body-sm text-body-sm text-on-surface-variant">
+            在小程序前端显示带有【官方认证】徽标
+          </span>
+        </label>
+
+        {noOfficialHost ? (
+          <p
+            role="alert"
+            className="rounded-DEFAULT bg-error-container px-space-md py-space-sm font-body-sm text-body-sm text-on-error-container"
+          >
+            当前没有可用的官方发布身份（未登记，或已全部被封禁）——
+            无法发布官方局。
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 gap-space-sm sm:grid-cols-2 lg:grid-cols-3">
+            {officialHosts.map((host, index) => (
+              <label
+                key={host.id}
+                className="relative flex cursor-pointer flex-col rounded-DEFAULT bg-surface-container p-space-sm transition-all duration-200 hover:bg-surface-container-high has-[:checked]:bg-primary-container has-[:checked]:text-on-primary-container"
+              >
+                <input
+                  type="radio"
+                  name="official-host"
+                  value={host.id}
+                  checked={hostId === host.id}
+                  onChange={() => setHostId(host.id)}
+                  className="sr-only"
+                />
+                <div className="flex items-center gap-space-xs">
+                  <HostMark
+                    host={host}
+                    icon={HOST_ICONS[index] ?? "verified"}
+                  />
+                  <span className="truncate font-label-md text-label-md font-bold">
+                    {host.nickname}
+                  </span>
+                </div>
+                <span className="mt-1 flex items-center gap-1 font-body-sm text-body-sm opacity-80">
+                  <span className="material-symbols-outlined text-[14px]">
+                    workspace_premium
+                  </span>
+                  信用分 {host.creditScore}
+                </span>
+              </label>
+            ))}
+          </div>
+        )}
+        {errors.hostId ? (
+          <span className="font-body-sm text-body-sm text-error">
+            {errors.hostId}
+          </span>
+        ) : null}
+      </div>
+
+      {/* 2. Basic Info（稿 04） */}
+      <div className="grid grid-cols-1 gap-space-md md:grid-cols-3">
+        <div className="flex flex-col gap-space-xs md:col-span-2">
+          <FieldLabel label="活动主题名称" error={errors.title} />
+          <input
+            className={inputClass}
+            value={title}
+            maxLength={60}
+            placeholder="例如：【官方种子局】周六滨江日落羽毛球·初中级包场畅打"
+            onChange={(e) => setTitle(e.target.value)}
+          />
+        </div>
+        <div className="flex flex-col gap-space-xs">
+          <FieldLabel label="活动分类 (Category)" />
+          <select
+            className={inputClass}
+            value={category}
+            onChange={(e) => setCategory(e.target.value as ActivityCategory)}
+          >
+            {CATEGORIES.map((c) => (
+              <option key={c.value} value={c.value}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {/* 3. Time & Location（稿 04 —— 高德选点不画，换成真话的地点三件套） */}
+      <div className="grid grid-cols-1 gap-space-md md:grid-cols-2">
+        <div className="flex flex-col gap-space-xs">
+          <FieldLabel
+            label="活动日期与时段"
+            hint={humanSchedule(date, time) ?? undefined}
+            hintClass="text-primary"
+            error={errors.scheduledAt}
+          />
+          <div className="flex items-center gap-space-xs">
+            <div className={iconWrapClass}>
+              <span className={iconClass}>calendar_today</span>
+              <input
+                type="date"
+                className={`${inputClass} pl-9 pr-space-sm`}
+                value={date}
+                min={todayInputValue()}
+                onChange={(e) => setDate(e.target.value)}
+              />
+            </div>
+            <div className={iconWrapClass}>
+              <span className={iconClass}>schedule</span>
+              <input
+                type="time"
+                className={`${inputClass} pl-9 pr-space-sm`}
+                value={time}
+                onChange={(e) => setTime(e.target.value)}
+              />
+            </div>
+            <select
+              className={`${inputClass} w-28 shrink-0`}
+              value={durationMinutes}
+              onChange={(e) => setDurationMinutes(Number(e.target.value))}
+              aria-label="活动时长"
+            >
+              {DURATIONS.map((d) => (
+                <option key={d} value={d}>
+                  {d} 分钟
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+        <div className="flex flex-col gap-space-xs">
+          <FieldLabel label="活动地点 (Venue)" />
+          <div className="relative">
+            <span className={iconClass}>location_on</span>
+            <input
+              className={`${inputClass} pl-9 pr-space-md`}
+              value={address}
+              maxLength={200}
+              placeholder="详细地址，例如：滨江体育公园羽毛球馆 3 号场地"
+              onChange={(e) => setAddress(e.target.value)}
+            />
+          </div>
+          <div className="flex items-center gap-space-xs">
+            <select
+              className={`${inputClass} flex-1`}
+              value={city}
+              aria-label="城市"
+              onChange={(e) => {
+                setCity(e.target.value);
+                setDistrict("");
+              }}
+            >
+              {cities.map((c) => (
+                <option key={c.code} value={c.name}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+            <select
+              className={`${inputClass} flex-1`}
+              value={district}
+              aria-label="区 / 县"
+              onChange={(e) => setDistrict(e.target.value)}
+            >
+              <option value="">不限区域</option>
+              {districts.map((d) => (
+                <option key={d.code} value={d.name}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </div>
+
+      {/* 4. Quota & Cost（稿 04 —— 「成局最低门槛」不画，契约没有这个字段） */}
+      <div className="grid grid-cols-1 gap-space-md md:grid-cols-2">
+        <div className="flex flex-col gap-space-xs">
+          <FieldLabel
+            label="招募规模上限"
+            hint="推荐 4~8 人更易成局"
+            error={errors.capacity}
+          />
+          <div className="flex items-center gap-space-sm">
+            <div className="flex h-11 min-w-0 flex-1 items-center justify-between rounded-DEFAULT bg-surface-container-low px-space-md">
+              <span className="shrink-0 font-body-md text-body-md text-on-surface">
+                招募总人数
+              </span>
+              <div className="flex shrink-0 items-center gap-space-xs">
+                <button
+                  type="button"
+                  aria-label="减少一人"
+                  onClick={() => setCapacity((c) => Math.max(2, c - 1))}
+                  className="flex h-6 w-6 items-center justify-center rounded-full bg-surface-container text-on-surface hover:bg-surface-container-high"
+                >
+                  -
+                </button>
+                <span className="px-2 font-headline-sm text-headline-sm text-primary">
+                  {capacity}
+                </span>
+                <button
+                  type="button"
+                  aria-label="增加一人"
+                  onClick={() => setCapacity((c) => Math.min(500, c + 1))}
+                  className="flex h-6 w-6 items-center justify-center rounded-full bg-surface-container text-on-surface hover:bg-surface-container-high"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div className="flex flex-col gap-space-xs">
+          <FieldLabel
+            label="费用分摊形式 (合规AA制)"
+            hint="MVP 不做在线支付，线下自行结算"
+            hintClass="text-tertiary"
+            error={errors.feeCents}
+          />
+          <div className="flex items-center gap-space-xs">
+            <select
+              className={`${inputClass} w-32 shrink-0`}
+              value={feeMode}
+              aria-label="费用模式"
+              onChange={(e) => setFeeMode(e.target.value as FeeMode)}
+            >
+              {FEE_MODES.map((m) => (
+                <option key={m.value} value={m.value}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
+            <div className="relative min-w-0 flex-1">
+              <span className={iconClass}>payments</span>
+              <input
+                className={`${inputClass} pl-9 pr-space-md`}
+                value={feeYuan}
+                inputMode="decimal"
+                disabled={feeMode === "free"}
+                placeholder={feeMode === "free" ? "免费局不用填" : "金额（元）"}
+                onChange={(e) => setFeeYuan(e.target.value)}
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 5. Cover Poster（稿 04） */}
+      <div className="flex flex-col gap-space-xs">
+        <label className="flex items-center justify-between gap-space-sm font-label-md text-label-md text-on-surface">
+          <span className="truncate">官方品质封面海报 (Cover Visual)</span>
+          <span className="flex shrink-0 items-center gap-1 font-label-sm text-label-sm text-tertiary">
+            <span className="material-symbols-outlined text-[14px]">
+              shield
+            </span>
+            发布前过封面图内容检测（规则层 + 视觉模型）
+          </span>
+        </label>
+        <div className="flex items-center gap-space-md rounded-DEFAULT bg-surface-container-low p-space-sm">
+          <div className="relative h-20 w-28 shrink-0 overflow-hidden rounded-DEFAULT bg-surface-container-high">
+            {coverPreview ? (
+              <img
+                src={coverPreview}
+                alt="封面图预览"
+                className="h-full w-full object-cover"
+                onError={() => setCoverPreview(null)}
+              />
+            ) : (
+              <span className="flex h-full w-full items-center justify-center text-on-surface-variant">
+                <span className="material-symbols-outlined text-[24px]">
+                  image
+                </span>
+              </span>
+            )}
+            {coverKey ? (
+              <span className="absolute bottom-1 right-1 rounded-full bg-inverse-surface/80 px-1.5 py-0.5 font-label-sm text-[10px] text-inverse-on-surface">
+                {coverDims ?? "已上传"}
+              </span>
+            ) : null}
+          </div>
+          <div className="flex min-w-0 flex-1 flex-col justify-center">
+            <span className="truncate font-label-md text-label-md text-on-surface">
+              {coverFileName ?? "尚未选择封面图（可省略）"}
+            </span>
+            <span className="font-body-sm text-body-sm text-on-surface-variant">
+              {coverMetaText}
+            </span>
+            <div className="mt-1 flex items-center gap-space-sm">
+              <button
+                type="button"
+                disabled={coverBusy}
+                onClick={() => fileInputRef.current?.click()}
+                className="font-label-sm text-label-sm text-primary hover:underline disabled:opacity-60"
+              >
+                {coverBusy ? "上传中…" : coverKey ? "重新上传" : "选择图片"}
+              </button>
+              {coverKey ? (
+                <>
+                  <span className="text-outline-variant">·</span>
+                  <button
+                    type="button"
+                    className="font-label-sm text-label-sm text-secondary hover:underline"
+                    onClick={() => {
+                      setCoverKey(null);
+                      setCoverPreview(null);
+                      setCoverFileName(null);
+                      setCoverDims(null);
+                      setCoverSizeKb(null);
+                      if (fileInputRef.current) fileInputRef.current.value = "";
+                    }}
+                  >
+                    移除
+                  </button>
+                </>
+              ) : null}
+            </div>
+          </div>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept={CoverContentType.join(",")}
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+              readImageMeta(file);
+              void onPickCover(file);
+            }}
+          />
+        </div>
+      </div>
+
+      {/* 6. AI Copywriter（稿 04 —— GPT-4o 标签不画，项目不是 GPT-4o） */}
+      <div className="relative overflow-hidden rounded-DEFAULT bg-gradient-to-br from-surface-container-high via-surface-container-low to-surface-container-highest p-space-md">
+        <div className="mb-space-sm flex flex-wrap items-center justify-between gap-space-sm">
+          <div className="flex min-w-0 items-center gap-space-xs">
+            <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-secondary-container text-on-secondary-container shadow-sm">
+              <span className="material-symbols-outlined text-[16px]">
+                neurology
+              </span>
+            </div>
+            <span className="truncate font-headline-sm text-headline-sm text-on-surface">
+              ✨ AI 智能文案与行程安排
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onGenerateCopy}
+            disabled={copyBusy}
+            className="flex shrink-0 items-center gap-space-xs rounded-full bg-primary px-space-sm py-1.5 font-label-md text-label-md text-on-primary shadow-sm transition-all hover:bg-primary-container active:scale-95 disabled:opacity-60"
+          >
+            <span
+              className={
+                copyBusy
+                  ? "material-symbols-outlined animate-spin text-[16px]"
+                  : "material-symbols-outlined text-[16px]"
+              }
+            >
+              {copyBusy ? "progress_activity" : "magic_button"}
+            </span>
+            {copyBusy ? "生成中…" : "一键生成年轻化破冰文案"}
+          </button>
+        </div>
+
+        <div className="flex flex-col gap-space-sm">
+          <textarea
+            className="w-full resize-none rounded-DEFAULT bg-surface-container-lowest p-space-sm font-body-sm text-body-sm leading-relaxed text-on-surface outline-none"
+            rows={5}
+            maxLength={2000}
+            value={description}
+            placeholder="活动介绍、行程安排、注意事项……（最长 2000 字，会参与发布前的合规检测）"
+            onChange={(e) => setDescription(e.target.value)}
+          />
+          <div className="flex flex-wrap items-center justify-between gap-space-xs pt-1">
+            <div className="flex items-center gap-space-xs font-body-sm text-body-sm text-on-surface-variant">
+              <span className="material-symbols-outlined text-[15px] text-tertiary">
+                check
+              </span>
+              <span>
+                发布前会过文本合规检测（规则层 + 语义层）· {description.length}
+                /2000
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={onGenerateCopy}
+              disabled={copyBusy}
+              className="font-label-sm text-label-sm text-secondary hover:underline disabled:opacity-60"
+            >
+              重新生成
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* 标签 / 联系方式 / 场地与装备 / 集合特征 */}
+      <div className="grid grid-cols-1 gap-space-md md:grid-cols-2">
+        <div className="flex flex-col gap-space-xs">
+          <FieldLabel label="活动标签" hint="逗号分隔，最多 10 个" />
+          <input
+            className={inputClass}
+            value={tagsInput}
+            placeholder="例如：羽毛球、新手、周末"
+            onChange={(e) => setTagsInput(e.target.value)}
+          />
+        </div>
+        <div className="flex flex-col gap-space-xs">
+          <FieldLabel
+            label="团长联系方式"
+            hint="选填 · 仅该活动的报名者可见"
+            error={errors.hostContactPhone}
+          />
+          <input
+            className={inputClass}
+            value={hostContactPhone}
+            inputMode="numeric"
+            maxLength={11}
+            placeholder="领队的手机号"
+            onChange={(e) => setHostContactPhone(e.target.value)}
+          />
+        </div>
+        <div className="flex flex-col gap-space-xs">
+          <FieldLabel label="场地设施说明" hint="可省略" />
+          <input
+            className={inputClass}
+            value={venueNotes}
+            maxLength={200}
+            placeholder="例如：配备中央空调、淋浴更衣室及地下停车场"
+            onChange={(e) => setVenueNotes(e.target.value)}
+          />
+        </div>
+        <div className="flex flex-col gap-space-xs">
+          <FieldLabel label="装备清单" hint="可省略" />
+          <input
+            className={inputClass}
+            value={equipmentNotes}
+            maxLength={200}
+            placeholder="例如：需自备球拍；官方提供羽毛球与创口贴"
+            onChange={(e) => setEquipmentNotes(e.target.value)}
+          />
+        </div>
+      </div>
+
+      {/* ⚠️ 稿上叫「暗号集合」—— 暗号机制已在 0006b 整套删除，这里叫「集合特征」 */}
+      <div className="flex flex-col gap-space-xs">
+        <FieldLabel label="集合特征" hint="可省略 · 线下相认的依据" />
+        <input
+          className={inputClass}
+          value={meetingFeature}
+          maxLength={200}
+          placeholder="例如：穿蓝色冲锋衣，在 3 号场门口等"
+          onChange={(e) => setMeetingFeature(e.target.value)}
+        />
+      </div>
+
+      {/* 8. Action Footer（稿 04 —— 「预览小程序端卡片」不画） */}
+      <div className="flex flex-wrap items-center justify-between gap-space-sm border-t border-surface-container-low pt-space-md">
+        <div className="flex items-center gap-space-xs">
+          <button
+            type="button"
+            disabled={submitting !== null || noOfficialHost}
+            onClick={() => void submit("draft")}
+            className="rounded-DEFAULT bg-surface-container-high px-space-md py-2.5 font-label-md text-label-md text-on-surface transition-colors hover:bg-surface-container-highest disabled:opacity-60"
+          >
+            {submitting === "draft" ? "保存中…" : "暂存为草稿模板"}
+          </button>
+        </div>
+        <button
+          type="button"
+          disabled={submitting !== null || noOfficialHost}
+          onClick={() => void submit("open")}
+          className="flex items-center gap-space-xs rounded-DEFAULT bg-gradient-to-r from-primary to-secondary px-space-xl py-2.5 font-label-lg text-label-lg text-on-primary transition-all hover:shadow-lg hover:brightness-105 active:scale-95 disabled:opacity-60"
+        >
+          <span className="material-symbols-outlined text-[20px]">
+            rocket_launch
+          </span>
+          {submitting === "open" ? "发布中…" : "立即发布上线官方局"}
+        </button>
+      </div>
+
+      {/* 发布确认 —— 浮层 z-[60]，符合布局规范 §3（浮层 ≥ z-50） */}
+      <ConfirmDialog
+        open={confirmOpen}
+        title="确认发布这条官方局？"
+        description="发布后它会立刻出现在 C 端广场与检索结果里，并带官方认证标记。如需撤回，可以到「活动审核与风控」页强制下架。"
+        confirmLabel="确认发布"
+        busy={submitting === "open"}
+        error={submitError}
+        onConfirm={() => void submit("open")}
+        onCancel={() => {
+          setConfirmOpen(false);
+          setSubmitError("");
+        }}
+      />
+    </div>
+  );
+}
