@@ -83,6 +83,7 @@
   > ✅ `buildPayload()` 的键逐个对过 `AdminCreateActivitySchema`（多出来的只有 `hostId` / `status`，正是该 schema 比 C 端多的两项）；身份卡 `grid-cols-3` 实色选中态与稿一致，0 个身份时红色空态 + 禁用两个提交按钮
   > ⚠️ 验收第三轮（2026-12-07 晚）返工身份卡两处：① 主标题去掉 `truncate` 改 `whitespace-normal break-words` 允许换行 —— 截断成「官方搭子…」会让运营选错身份；② 副行三人同显「信用分 96」没有区分度 → 契约补 `publishedOfficialCount`（该身份**曾上线**的官方局数，草稿不计；service 用一条带过滤的 `_count` 带出，不额外查询），副行画「已发 N 局官方局 / 尚未发过官方局」，信用分退成右上角 ⭐ 小角标，整卡再加 `title` tooltip（昵称 + 信用分 + 已发局数）= 用户给的方案 A+B+C 轻量组合。proposal 冲突处置表对应行同步改写
   > ⚠️ 验收第四轮（同日，纯样式）：① 父 Grid 加 `items-stretch`、卡片 `h-full flex flex-col justify-between` → 三卡底边绝对对齐、状态行贴底；② ⭐ 信用分从右上角挪进底部状态行右侧（标题区彻底干净，换行不再撞角标）；③ 主标题 `line-clamp-2 leading-snug` 防溢出；④ 选中态（深紫底）的状态行与信用分改 `group-has-[:checked]:text-white/70|80`，对比度不再发糊
+  > ⚠️ 验收第五、六轮（同日，纯样式，只跑 lint + typecheck）：五轮 = 主题独享一行→又按六轮改回与分类同行 2/3+1/3、长文本三字段 `col-span-full`、大盘三格底边平齐、满员率环放大 + 口径长段落收进 `help` 图标 tooltip、监控卡时间格式化到分；六轮 = 输入框统一白底 + `border-slate-200` + 聚焦 indigo 环（运营反馈浅紫底像禁用态）、水平内边距 `px-3` / 带图标 `pl-10`、Label 行 `px-1` 与输入框边缘对齐、时段改**两个原生 time 控件**（结束早于开始 → 字段级错误）、城市/区 `grid-cols-2` 各 50%、「暂存为草稿」浅色按钮加 `border-slate-300` 白底
 - [x] 5.5 AI 帮写区块：按钮「一键生成文案」→ 调 `POST /admin/activities/copywriting` → 回填标题/描述/标签；`degraded === true` 时提示「生成失败，已保留你填写的内容」（**不是**把回显当生成结果）；第二个按钮文案是**「重新生成」**；**验证方式**：停掉 AI 服务后点按钮 → 表单内容不变 + 出现降级提示，不出现编造的文案
   > ⚠️ 不显示「GPT-4o + CityBuddy Tone」标签（项目不是 GPT-4o）
   > ⚠️ 生成中要 disable 按钮 + spinner，避免连点重复调用

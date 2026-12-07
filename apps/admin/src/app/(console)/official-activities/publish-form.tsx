@@ -70,36 +70,24 @@ const FEE_MODES: { value: FeeMode; label: string }[] = [
 const HOST_ICONS = ["verified", "fitness_center", "restaurant"] as const;
 
 /**
- * 时段那一格在稿上是**一个**文本框装起止（「16:30 - 18:30」），
- * 契约要的是 `scheduledAt` + `durationMinutes` —— 所以把区间解析成这两个字段，
+ * 时段用**两个原生 time 控件**（开始 / 结束，验收第六轮），
+ * 契约要的是 `scheduledAt` + `durationMinutes` —— 由起止算出，
  * 界面上不额外加稿上没有的「时长」下拉。
  */
-const TIME_RANGE_PATTERN = /^(\d{1,2}):(\d{2})\s*[-–—~至]\s*(\d{1,2}):(\d{2})$/;
-
 interface TimeRange {
   start: string;
   end: string;
   durationMinutes: number;
 }
 
-function parseTimeRange(raw: string): TimeRange | null {
-  const m = TIME_RANGE_PATTERN.exec(raw.trim());
+/** 「HH:MM」→ 当日分钟数；格式不合法返回 null（native time 控件基本不会给非法值）。 */
+function minutesOf(hhmm: string): number | null {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim());
   if (!m) return null;
-  const startH = Number(m[1]);
-  const startM = Number(m[2]);
-  const endH = Number(m[3]);
-  const endM = Number(m[4]);
-  if (startH > 23 || endH > 23 || startM > 59 || endM > 59) return null;
-  const startMin = startH * 60 + startM;
-  const endMin = endH * 60 + endM;
-  // 不支持跨天：契约的时长上限是 1440 分钟，跨天区间也装不下
-  if (endMin <= startMin) return null;
-  const pad = (n: number) => `${n}`.padStart(2, "0");
-  return {
-    start: `${pad(startH)}:${pad(startM)}`,
-    end: `${pad(endH)}:${pad(endM)}`,
-    durationMinutes: endMin - startMin,
-  };
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  if (h > 23 || min > 59) return null;
+  return h * 60 + min;
 }
 
 interface FormErrors {
@@ -144,9 +132,13 @@ function todayInputValue(): string {
   return `${now.getFullYear()}-${month}-${day}`;
 }
 
-/** 设计稿的输入框样式 —— 无边框浅色底，聚焦时提亮。 */
+/**
+ * 输入框样式（验收第六轮）—— 白底 + 浅灰边 + 聚焦 indigo 环，
+ * 水平内边距 `px-3` 保证文字不贴边；带图标的格子另行加 `pl-10`。
+ * （早先照设计稿用的是无边框浅紫底，运营反馈「像禁用态」，本轮按验收改白底描边。）
+ */
 const inputClass =
-  "h-11 w-full rounded-DEFAULT bg-surface-container-low font-body-md text-body-md text-on-surface outline-none focus:bg-surface-container-lowest transition-colors placeholder:text-on-surface-variant/60";
+  "h-11 w-full rounded-DEFAULT border border-slate-200 bg-white px-3 font-body-md text-body-md text-on-surface outline-none transition-colors placeholder:text-on-surface-variant/60 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500";
 
 /** 带前置图标的输入框外壳 —— 图标绝对定位，输入框留出左内边距。 */
 const iconClass =
@@ -165,7 +157,7 @@ function FieldLabel({
 }) {
   return (
     <>
-      <label className="flex items-center justify-between gap-space-sm font-label-md text-label-md text-on-surface">
+      <label className="flex items-center justify-between gap-space-sm px-1 font-label-md text-label-md text-on-surface">
         <span className="truncate">{label}</span>
         {hint ? (
           <span className={`shrink-0 font-label-sm text-label-sm ${hintClass}`}>
@@ -236,8 +228,9 @@ export function OfficialActivityForm({
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<ActivityCategory>("sports");
   const [date, setDate] = useState("");
-  /** 稿上那一格是起止区间文本（「16:30 - 18:30」）—— 时长由区间算出，不另设下拉 */
-  const [timeRange, setTimeRange] = useState("");
+  /** 起止两个原生 time 控件（验收第六轮）—— 时长由两者算出，不另设下拉 */
+  const [startTime, setStartTime] = useState("");
+  const [endTime, setEndTime] = useState("");
   const [district, setDistrict] = useState("");
   const [address, setAddress] = useState("");
   const [capacity, setCapacity] = useState(6);
@@ -272,8 +265,17 @@ export function OfficialActivityForm({
 
   const noOfficialHost = officialHosts.length === 0;
 
-  /** 时段区间的解析结果 —— 非法就是 null，由 validate 给出指明字段的错误 */
-  const range = parseTimeRange(timeRange);
+  /** 起止 → 区间；结束不早于开始才算合法，否则 null 交给 validate 指明字段 */
+  const startMinutes = minutesOf(startTime);
+  const endMinutes = minutesOf(endTime);
+  const range: TimeRange | null =
+    startMinutes !== null && endMinutes !== null && endMinutes > startMinutes
+      ? {
+          start: startTime,
+          end: endTime,
+          durationMinutes: endMinutes - startMinutes,
+        }
+      : null;
   const scheduledIso = range ? toIso(date, range.start) : null;
 
   /** 封面图那行副文案 —— 上传前是格式限制，上传后是真实尺寸与体积。 */
@@ -298,12 +300,16 @@ export function OfficialActivityForm({
     if (!title.trim()) next.title = "请填写活动主题";
     else if (title.trim().length > 60) next.title = "活动主题不能超过 60 字";
 
-    if (!date || !range)
-      next.scheduledAt = "请填写活动日期与时段（时段格式如 16:30 - 18:30）";
+    if (!date || !startTime || !endTime)
+      next.scheduledAt = "请填写活动日期与起止时段";
+    else if (startMinutes === null || endMinutes === null)
+      next.scheduledAt = "起止时段格式不完整";
+    else if (endMinutes <= startMinutes)
+      next.scheduledAt = "结束时间必须晚于开始时间";
     else if (!scheduledIso) next.scheduledAt = "活动日期不合法";
     else if (new Date(scheduledIso).getTime() <= Date.now())
       next.scheduledAt = "开始时间必须晚于当前时间";
-    else if (range.durationMinutes < 15 || range.durationMinutes > 1440)
+    else if (endMinutes - startMinutes < 15 || endMinutes - startMinutes > 1440)
       next.scheduledAt = "时长需在 15 分钟到 24 小时之间";
 
     if (!Number.isInteger(capacity) || capacity < 2 || capacity > 500)
@@ -567,7 +573,7 @@ export function OfficialActivityForm({
 
       {/* 1. Identity Selector（稿 04） */}
       <div className="flex flex-col gap-space-xs">
-        <label className="flex items-center justify-between font-label-md text-label-md text-on-surface">
+        <label className="flex items-center justify-between gap-space-sm px-1 font-label-md text-label-md text-on-surface">
           <span>官方发布身份 (Host Identity)</span>
           <span className="font-body-sm text-body-sm text-on-surface-variant">
             在小程序前端显示带有【官方认证】徽标
@@ -644,7 +650,7 @@ export function OfficialActivityForm({
 
       {/* 2. Basic Info（稿 04）—— 主题独享一整行，长标题不再和分类抢宽度 */}
       <div className="grid grid-cols-1 gap-space-md md:grid-cols-3">
-        <div className="flex min-w-0 flex-col gap-space-xs md:col-span-full">
+        <div className="flex min-w-0 flex-col gap-space-xs md:col-span-2">
           <FieldLabel label="活动主题名称" error={errors.title} />
           <input
             className={inputClass}
@@ -678,7 +684,7 @@ export function OfficialActivityForm({
             <span className={iconClass}>calendar_today</span>
             <input
               type="date"
-              className={`${inputClass} w-full pl-9 pr-space-sm`}
+              className={`${inputClass} w-full pl-10 pr-3`}
               value={date}
               min={todayInputValue()}
               onChange={(e) => setDate(e.target.value)}
@@ -693,13 +699,23 @@ export function OfficialActivityForm({
             hint={humanSchedule(date, range) ?? undefined}
             hintClass="text-primary"
           />
-          <div className="relative min-w-0">
-            <span className={iconClass}>schedule</span>
+          <div className="flex min-w-0 items-center gap-space-xs">
             <input
-              className={`${inputClass} w-full pl-9 pr-space-sm`}
-              value={timeRange}
-              placeholder="16:30 - 18:30"
-              onChange={(e) => setTimeRange(e.target.value)}
+              type="time"
+              aria-label="开始时间"
+              className={`${inputClass} min-w-0 flex-1`}
+              value={startTime}
+              onChange={(e) => setStartTime(e.target.value)}
+            />
+            <span className="shrink-0 font-body-md text-body-md text-on-surface-variant">
+              -
+            </span>
+            <input
+              type="time"
+              aria-label="结束时间"
+              className={`${inputClass} min-w-0 flex-1`}
+              value={endTime}
+              onChange={(e) => setEndTime(e.target.value)}
             />
           </div>
         </div>
@@ -711,16 +727,16 @@ export function OfficialActivityForm({
         <div className="relative min-w-0">
           <span className={iconClass}>location_on</span>
           <input
-            className={`${inputClass} w-full pl-9 pr-space-md`}
+            className={`${inputClass} w-full pl-10 pr-3`}
             value={address}
             maxLength={200}
             placeholder="详细地址，例如：滨江体育公园羽毛球馆 3 号场地"
             onChange={(e) => setAddress(e.target.value)}
           />
         </div>
-        <div className="flex min-w-0 items-center gap-space-xs">
+        <div className="grid min-w-0 grid-cols-2 gap-space-xs">
           <select
-            className={`${inputClass} min-w-0 flex-1`}
+            className={`${inputClass} min-w-0`}
             value={city}
             aria-label="城市"
             onChange={(e) => {
@@ -735,7 +751,7 @@ export function OfficialActivityForm({
             ))}
           </select>
           <select
-            className={`${inputClass} min-w-0 flex-1`}
+            className={`${inputClass} min-w-0`}
             value={district}
             aria-label="区 / 县"
             onChange={(e) => setDistrict(e.target.value)}
@@ -814,7 +830,7 @@ export function OfficialActivityForm({
           {/* 稿上是**一个**带 payments 图标的浅色输入框；契约要 feeMode + feeCents
               两个字段，所以把模式下拉嵌进同一个盒子（左段 + 竖分隔线 + 金额），
               视觉上仍是稿上那一格 */}
-          <div className="relative flex h-11 min-w-0 items-center rounded-DEFAULT bg-surface-container-low pl-9 pr-space-xs transition-colors focus-within:bg-surface-container-lowest">
+          <div className="relative flex h-11 min-w-0 items-center rounded-DEFAULT border border-slate-200 bg-white pl-10 pr-space-xs transition-colors focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500">
             <span className={iconClass}>payments</span>
             <select
               className="h-full w-32 shrink-0 bg-transparent font-body-md text-body-md text-on-surface outline-none"
@@ -845,7 +861,7 @@ export function OfficialActivityForm({
 
       {/* 5. Cover Poster（稿 04） */}
       <div className="flex flex-col gap-space-xs">
-        <label className="flex items-center justify-between gap-space-sm font-label-md text-label-md text-on-surface">
+        <label className="flex items-center justify-between gap-space-sm px-1 font-label-md text-label-md text-on-surface">
           <span className="truncate">官方品质封面海报 (Cover Visual)</span>
           <span className="flex shrink-0 items-center gap-1 font-label-sm text-label-sm text-tertiary">
             <span className="material-symbols-outlined text-[14px]">
@@ -962,7 +978,7 @@ export function OfficialActivityForm({
 
         <div className="flex min-w-0 flex-col gap-space-sm">
           <textarea
-            className="w-full resize-none rounded-DEFAULT bg-surface-container-lowest p-space-sm font-body-sm text-body-sm leading-relaxed text-on-surface outline-none"
+            className="w-full resize-none rounded-DEFAULT border border-slate-200 bg-white px-3 py-2 font-body-sm text-body-sm leading-relaxed text-on-surface outline-none transition-colors placeholder:text-on-surface-variant/60 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500"
             rows={5}
             maxLength={2000}
             value={description}
@@ -1058,7 +1074,7 @@ export function OfficialActivityForm({
             type="button"
             disabled={submitting !== null || noOfficialHost}
             onClick={() => void submit("draft")}
-            className="rounded-DEFAULT bg-surface-container-high px-space-md py-2.5 font-label-md text-label-md text-on-surface transition-colors hover:bg-surface-container-highest disabled:opacity-60"
+            className="rounded-DEFAULT border border-slate-300 bg-white px-space-md py-2.5 font-label-md text-label-md text-on-surface transition-colors hover:bg-surface-container-low disabled:opacity-60"
           >
             {submitting === "draft" ? "保存中…" : "暂存为草稿模板"}
           </button>
