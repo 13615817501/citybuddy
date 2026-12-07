@@ -8,11 +8,11 @@
 
 ## 1. 契约（`packages/shared`）
 
-- [ ] 1.1 在 `packages/shared/src/contracts/activity.ts` 加 `OfficialHostSchema`（`id` uuid / `nickname` / `avatarUrl` nullable / `creditScore` 0–100）+ `OfficialHostListSchema`；**验证方式**：`pnpm --filter @citybuddy/shared test` 通过，`z.infer` 类型可被引用
+- [x] 1.1 在 `packages/shared/src/contracts/activity.ts` 加 `OfficialHostSchema`（`id` uuid / `nickname` / `avatarUrl` nullable / `creditScore` 0–100）+ `OfficialHostListSchema`；**验证方式**：`pnpm --filter @citybuddy/shared test` 通过，`z.infer` 类型可被引用
   > ⚠️ **不放设计稿身份卡的那句副文案**（「综合类 / 破冰组队」等）—— 契约里没有它，加了就是为一个装饰性字段开一个新事实源。见 proposal「设计稿 B04 的冲突处置」
-- [ ] 1.2 加 `AdminCreateActivitySchema` = `CreateActivitySchema` 的全部字段 **+ `hostId`（uuid，必填）+ `status`（`z.enum(["draft","open"])`，默认 `"open"`）**；**验证方式**：单测断言 `.extend()` 后原字段的校验规则一条没丢（尤其 `hostContactPhone` 仍可空、`title` 仍 1–60）
+- [x] 1.2 加 `AdminCreateActivitySchema` = `CreateActivitySchema` 的全部字段 **+ `hostId`（uuid，必填）+ `status`（`z.enum(["draft","open"])`，默认 `"open"`）**；**验证方式**：单测断言 `.extend()` 后原字段的校验规则一条没丢（尤其 `hostContactPhone` 仍可空、`title` 仍 1–60）
   > ⚠️ **刻意不含 `isOfficial`** —— 这个端点只发官方局，标记由服务端强制。接受客户端传 `isOfficial` 等于开了一个「运营可以发一条非官方局」的口子，而这个端点的权限模型是按「官方」设计的
-- [ ] 1.3 加 `OfficialActivityStatsSchema`（`ongoingOfficial` int ≥0 / `todayNewOfficial` int ≥0）；**只这两项**；**验证方式**：schema 单测 + 类型可引用
+- [x] 1.3 加 `OfficialActivityStatsSchema`（`ongoingOfficial` int ≥0 / `todayNewOfficial` int ≥0）；**只这两项**；**验证方式**：schema 单测 + 类型可引用 > ✅ `packages/shared/test/official-activity.spec.ts` 25 条断言全绿（shared 全量 97 passed），typecheck 干净。其中一条专门断言**契约形状里没有**满员耗时/带动新用户/健康度那几项 —— 契约里不存在的字段，前端就没有「必须编一个数字」的压力
   > ⚠️ 设计稿右栏那三项（满员耗时 / 带动新用户 / 健康度 88%）**不进契约** —— 库里算不出来，进契约就是给前端一个必须编数字的字段
 - [ ] 1.4 在 `apps/api/test/dto-drift.spec.ts` 补**双写防漂移**断言（`packages/shared` 的 Zod ↔ NestJS 的 DTO 字段集合相等），沿用 0007 对 `AdminLoginRequestSchema` / `AdminLoginResponseSchema` 的同一手法；**验证方式**：先写断言、DTO 还没建 → **如期变红**；DTO 建完转绿
 - [ ] 1.5 跑 `pnpm codegen` 把新端点与响应同步进 `packages/api-client/src/generated/`；**验证方式**：`git diff packages/api-client` 里出现新端点，且 `git diff --exit-code openapi.json packages/api-client/src/generated` 输出为空

@@ -269,3 +269,79 @@ export const CreateActivitySchema = z.object({
   feeCents: z.number().int().min(0).nullable().default(null),
 });
 export type CreateActivity = z.infer<typeof CreateActivitySchema>;
+
+/**
+ * 官方发布身份（0007c）。
+ *
+ * 「官方身份」**必须是一个真实账号** —— 活动的 `hostId` 是指向用户的外键，
+ * 而 `ActivitySchema` 要回传 `hostNickname` / `hostAvatarUrl` / `hostCreditScore` /
+ * `hostRatingAverage` / `hostRatingCount`，这些全部从那一行读出来。
+ * 所以「官方」不能是配置里的一个字符串，只能是库里被登记过的账号。
+ *
+ * ⚠️ **刻意不放设计稿身份卡上那句副文案**（「综合类 / 破冰组队」「羽球/飞盘/滨江跑」）——
+ * 契约里没有它。为一个装饰性字段开第二个事实源不值得，界面只显示这里有的四项。
+ */
+export const OfficialHostSchema = z.object({
+  id: z.string().uuid(),
+  nickname: z.string().min(1).max(50),
+  /** 官方身份的头像 —— 没上传过就是 null（前端退回首字徽章） */
+  avatarUrl: z.string().url().nullable().default(null),
+  /** 信用分（展示用）—— 冷启动排序里官方身份之间的次序由它决定 */
+  creditScore: z.number().int().min(0).max(100),
+});
+export type OfficialHost = z.infer<typeof OfficialHostSchema>;
+
+export const OfficialHostListSchema = z.object({
+  items: z.array(OfficialHostSchema),
+});
+export type OfficialHostList = z.infer<typeof OfficialHostListSchema>;
+
+/**
+ * 官方发布时可选的活动状态 —— 只有「草稿」与「直接上线」两种。
+ *
+ * ⚠️ 不是 `ActivityStatus` 的子集复用，而是**单独钉死这两个值**：
+ * 运营不该能把活动直接发成 `cancelled` / `offline` / `completed`。
+ */
+export const OfficialPublishStatus = ["draft", "open"] as const;
+export type OfficialPublishStatus = (typeof OfficialPublishStatus)[number];
+
+/**
+ * B 端发布官方活动的请求。
+ *
+ * = C 端发局的全部字段 **+ `hostId` + `status`**。
+ *
+ * ⚠️ **刻意不含 `isOfficial`** —— 这个端点只发官方局，标记由服务端强制写入。
+ * 接受调用方传 `isOfficial` 等于开一个「运营可以发一条非官方局」的口子，
+ * 而这个端点的权限模型（`@Roles("operator","admin")`）是按「官方」设计的。
+ *
+ * ⚠️ **`hostId` 是运营在表单里选的官方身份，不是调用者本人** ——
+ * 写成「运营自己当 host」的话，C 端展示的就是运营账号的昵称与信用分。
+ */
+export const AdminCreateActivitySchema = CreateActivitySchema.extend({
+  /** 发布身份 —— 必须是平台登记的官方身份（否则 422 `HOST_NOT_OFFICIAL`） */
+  hostId: z.string().uuid(),
+  /** 存草稿还是直接上线；默认直接上线 */
+  status: z.enum(OfficialPublishStatus).default("open"),
+});
+export type AdminCreateActivity = z.infer<typeof AdminCreateActivitySchema>;
+
+/**
+ * 官方种子池的统计 —— **只有这两项**。
+ *
+ * ⚠️ 设计稿 B04 右栏还画了「平均满员耗时 4.2h / 提速 34%」「带动真实新用户 68 人 /
+ * 占新增 52%」「成局转化健康度 88% / 履约报到率 98.2%」，**一个都不进契约**：
+ * - 满员耗时 → 库里只有 `enrolledCount` 的当前值，**没有满员时刻**（无变更历史）
+ * - 带动新用户 → **没有注册来源归因链路**
+ * - 健康度 / 目标值 → **没有目标值配置，也没有健康度定义**
+ * - 履约报到率 → 技术上能从 `ATTENDED` 算，但只限官方局样本时分母是个位数，是噪音
+ *
+ * 契约里不存在的字段，前端就没有「必须编一个数字填上去」的压力。
+ * 这是既有红线的正向用法：**设计稿与契约冲突 → 不显示、不编数字**。
+ */
+export const OfficialActivityStatsSchema = z.object({
+  /** 进行中的官方局：`isOfficial` 且可报名、且尚未结束 */
+  ongoingOfficial: z.number().int().min(0),
+  /** 今日新增官方局（日界固定东八区，与 B 端看板同一口径） */
+  todayNewOfficial: z.number().int().min(0),
+});
+export type OfficialActivityStats = z.infer<typeof OfficialActivityStatsSchema>;
