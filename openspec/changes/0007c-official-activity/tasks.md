@@ -21,14 +21,14 @@
 
 ## 2. 数据库（Prisma 迁移 + seed）
 
-- [ ] 2.1 `apps/api/prisma/schema.prisma` 的 `model User` 加 `isOfficialHost Boolean @default(false) @map("is_official_host")`，**带注释**写清「谁是官方发布身份 —— B 端发官方局时只能选这批账号；C 端用户恒为 false」；**验证方式**：`pnpm --filter @citybuddy/api prisma:generate` 通过
-- [ ] 2.2 **生成 Prisma 迁移**：`pnpm --filter @citybuddy/api prisma:migrate`，迁移名含 `0007c_official_host_flag`；**验证方式**：`apps/api/prisma/migrations/` 下新增目录，SQL 是 `ALTER TABLE "users" ADD COLUMN "is_official_host" BOOLEAN NOT NULL DEFAULT false`，**没有手写 SQL、没有改任何已合并的迁移文件**
+- [x] 2.1 `apps/api/prisma/schema.prisma` 的 `model User` 加 `isOfficialHost Boolean @default(false) @map("is_official_host")`，**带注释**写清「谁是官方发布身份 —— B 端发官方局时只能选这批账号；C 端用户恒为 false」；**验证方式**：`pnpm --filter @citybuddy/api prisma:generate` 通过
+- [x] 2.2 **生成 Prisma 迁移**：`pnpm --filter @citybuddy/api prisma:migrate`，迁移名含 `0007c_official_host_flag`；**验证方式**：`apps/api/prisma/migrations/` 下新增目录，SQL 是 `ALTER TABLE "users" ADD COLUMN "is_official_host" BOOLEAN NOT NULL DEFAULT false`，**没有手写 SQL、没有改任何已合并的迁移文件** > ✅ 迁移 `20261207103713_0007c_official_host_flag`，SQL 与预期逐字一致 > ⚠️ **命令写错了**：`pnpm --filter @citybuddy/api prisma:migrate` **不存在**（apps/api 的 package.json 里没有这个 script），真实命令是根目录的 `pnpm db:migrate --name <名字>`。`CLAUDE.md` 与 `AGENTS.md` 都写着前者 → 归 7.6 一起修 > ⚠️ **Windows 坑**：`migrate dev` 末尾的 `prisma generate` 报 `EPERM: ... rename query_engine-windows.dll.node` —— 3000/3001 两个 dev server 正占着那个 DLL。但**类型已经生成成功**（`.prisma/client/index.d.ts` 里 `isOfficialHost` 出现 78 处），失败的只是「用同一版本的引擎覆盖自己」，不影响使用。归 7.4 记 pitfalls
   > ⚠️ 新列带默认值 → **非破坏性**，存量行全 `false`，无回填脚本
-- [ ] 2.3 seed 建 3 个官方宿主（`openid: seed_official_club / seed_official_sports / seed_official_tasting`，昵称对齐设计稿：「CityBuddy 官方搭子俱乐部」「官方周末运动分会」「官方探店体验社」，`roles: ["member","host"]`，`isOfficialHost: true`，`creditScore` 高于普通 seed 用户，`city: 上海`）；**验证方式**：`pnpm db:seed` 后查库三行都在且 `is_official_host = true`
+- [x] 2.3 seed 建 3 个官方宿主（`openid: seed_official_club / seed_official_sports / seed_official_tasting`，昵称对齐设计稿：「CityBuddy 官方搭子俱乐部」「官方周末运动分会」「官方探店体验社」，`roles: ["member","host"]`，`isOfficialHost: true`，`creditScore` 高于普通 seed 用户，`city: 上海`）；**验证方式**：`pnpm db:seed` 后查库三行都在且 `is_official_host = true`
   > ⚠️ **upsert 的 `update` 分支也要写 `isOfficialHost` / `roles`** —— 0007 2.6 在这上面栽过：`update: {}` 对已经建好的库完全不生效
-- [ ] 2.4 把 seed 里那条官方种子局（`00000000-0000-4000-8000-000000000001`）的 `hostId` 从「羽毛球搭子阿强」改挂到**官方搭子俱乐部**；**验证方式**：seed 后查库该活动 host 的 `is_official_host = true`；C 端广场横幅仍指向它（e2e `c03-plaza-detail` 走 mock，不受影响）
+- [x] 2.4 把 seed 里那条官方种子局（`00000000-0000-4000-8000-000000000001`）的 `hostId` 从「羽毛球搭子阿强」改挂到**官方周末运动分会**；**验证方式**：seed 后查库该活动 host 的 `is_official_host = true`；C 端广场横幅仍指向它（e2e `c03-plaza-detail` 走 mock，不受影响） > ✅ 查库确认：`周六滨江羽毛球新手局 → host 官方周末运动分会` > ⚠️ **原计划写「改挂俱乐部」，实际挂了运动分会** —— 这条活动是羽毛球局，运动分会的定位就是「羽球/飞盘/滨江跑」，语义对得上；设计稿 B04 的示例局同样是羽毛球。做法是给 `SeedActivity` 加 `officialIdentity?: "club" \| "sports" \| "tasting"`（省略时默认 club），在循环里 `a.isOfficial ? officialHostIdOf(a) : host.id`，**没有在循环外硬改一条**
   > ⚠️ seed 里活动是**统一挂 `host.id`** 的（`hostId: host.id` 写在循环里）→ 需要让 `ACTIVITIES` 条目支持指定宿主，别在循环外硬改一条
-- [ ] 2.5 加一条 **seed 守卫**（真的会抛，不是注释）：库里每条 `isOfficial = true` 的活动，其 host 的 `isOfficialHost` 必须为 `true`，否则打印违规活动 id 并抛错；**验证方式**：自测三环 —— 现状通过 → 手动把某条官方局的 host 改成阿强 → 守卫报红 → 改回通过
+- [x] 2.5 加一条 **seed 守卫**（真的会抛，不是注释）：库里每条 `isOfficial = true` 的活动，其 host 的 `isOfficialHost` 必须为 `true`，否则打印违规活动 id 并抛错；**验证方式**：自测三环 —— 现状通过 → 手动把某条官方局的 host 改成阿强 → 守卫报红 → 改回通过 > ✅ **三环实测过**：① 现状 `pnpm db:seed` 通过（库里唯一的官方局 host = 官方周末运动分会）；② 用 SQL 插一条 host 挂阿强的假官方局 → seed 抛错，消息精确到活动名 + 宿主昵称 + 活动 id；③ 删掉该行 → 恢复通过 > ⚠️ **注入方式要注意**：不能直接改 seed 管理的那条活动的 host —— seed 的 upsert 会先把它改回官方身份，守卫就永远看不到坏状态。要插一条 **seed 不管的**（随机 id）官方活动才测得到。这也说明守卫真正防的是「以后有人绕过 seed 写入官方局」，不是防 seed 自己 > ✅ 查库确认：3 个官方身份 `is_official_host=t`、`credit_score=96`、`roles={member,host}`、**无手机号、无 account**（短信登录撞不到、B 端也登不进）
   > 与 seed 现有的「已结束守卫」（`daysFromSaturday: 0` 那批当天过期）同一手法。**规则要落成机械守卫，不只写进文档**
 
 ## 3. 后端（`apps/api`）

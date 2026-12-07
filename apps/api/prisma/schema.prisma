@@ -118,6 +118,20 @@ model User {
   status   UserStatus @default(ACTIVE)
   /// 文本数组（PostgreSQL 支持 text[]；枚举数组不受支持）
   roles    String[]   @default(["member"])
+  /// 是否被登记为**官方发布身份**（0007c）—— B 端发官方局时只能选这批账号。
+  ///
+  /// 为什么官方身份必须是 `users` 里的真实一行，而不是配置里的一个字符串：
+  /// `activities.host_id` 是指向本表的外键，而 C 端要展示宿主的
+  /// 昵称 / 头像 / 信用分 / 评价均分与条数 —— 全部从这一行读出来。
+  ///
+  /// ⚠️ **它是「谁是官方」的唯一事实源**：发布官方活动时校验 `hostId` 的这一列为真，
+  /// 否则 422 `HOST_NOT_OFFICIAL`。C 端用户恒为 `false`。
+  ///
+  /// ⚠️ 刻意**不用** `roles` 数组承载它：`roles` 是无约束的 `text[]`
+  /// （技术债 ⑭：mapper 用 `as` 断言，库里出现非法值不报错直接透传给前端），
+  /// 再塞一个值会让它更糟，而且会搅乱 `RolesGuard` 的语义
+  /// （C 端控制器 `@Roles("member","host")` 要不要放行 `official_host`？）。
+  isOfficialHost Boolean @default(false) @map("is_official_host")
   /// 偏好标签，用于生成 AI 初始画像
   preferenceTags String[] @default([]) @map("preference_tags")
   /// 偏好**细分标签**（用户真正勾的那几个，C01 的 13 个里的若干个）—— 回显用。
