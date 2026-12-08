@@ -15,6 +15,8 @@ import {
 } from "@citybuddy/shared";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { CustomSelect } from "@/components/ui/CustomSelect";
+import { CustomDatePicker } from "@/components/ui/CustomDatePicker";
+import { CustomTimePicker } from "@/components/ui/CustomTimePicker";
 import {
   controlFocus,
   controlFocusWithin,
@@ -835,20 +837,19 @@ export function OfficialActivityForm({
         </div>
       </div>
 
-      {/* 3. Time（稿 04）—— 日期与时段各占一列，原生日历控件与区间文本都不被截断 */}
+      {/* 3. Time（稿 04）—— 日期与时段各占一列。
+          ⚠️ 验收第十七轮：原生 date/time 的面板是 Windows 系统渲染（深蓝高亮 + 黑边，
+          CSS 定制不到），换成自封装的 CustomDatePicker / CustomTimePicker；
+          触发器外壳与普通输入框同款，传值契约不变（`YYYY-MM-DD` / `HH:mm`） */}
       <div className="grid grid-cols-1 gap-space-md md:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-space-xs">
           <FieldLabel label="活动日期" error={errors.scheduledAt} />
-          <div className="relative min-w-0">
-            <span className={iconClass}>calendar_today</span>
-            <input
-              type="date"
-              className={`${inputClass} w-full pl-10 pr-3`}
-              value={date}
-              min={todayInputValue()}
-              onChange={(e) => setDate(e.target.value)}
-            />
-          </div>
+          <CustomDatePicker
+            ariaLabel="活动日期"
+            value={date}
+            min={todayInputValue()}
+            onChange={setDate}
+          />
         </div>
         {/* 稿上这一格是「16:30 - 18:30」一个区间文本框 —— 照稿还原，
             时长由区间算出（契约要 `durationMinutes`），不另加稿上没有的下拉 */}
@@ -859,22 +860,20 @@ export function OfficialActivityForm({
             hintClass="text-primary"
           />
           <div className="flex min-w-0 items-center gap-space-xs">
-            <input
-              type="time"
-              aria-label="开始时间"
-              className={`${inputClass} min-w-0 flex-1`}
+            <CustomTimePicker
+              ariaLabel="开始时间"
+              placeholder="HH:mm"
               value={startTime}
-              onChange={(e) => setStartTime(e.target.value)}
+              onChange={setStartTime}
             />
             <span className="shrink-0 font-body-md text-body-md text-on-surface-variant">
               -
             </span>
-            <input
-              type="time"
-              aria-label="结束时间"
-              className={`${inputClass} min-w-0 flex-1`}
+            <CustomTimePicker
+              ariaLabel="结束时间"
+              placeholder="HH:mm"
               value={endTime}
-              onChange={(e) => setEndTime(e.target.value)}
+              onChange={setEndTime}
             />
           </div>
         </div>

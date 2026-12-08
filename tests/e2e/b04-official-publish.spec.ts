@@ -134,7 +134,7 @@ test("存草稿 → C 端不可见 → 发布上线 → C 端可见且进行中 
   await page
     .getByPlaceholder("【官方种子局】周六滨江日落羽毛球·初中级包场畅打")
     .fill(title);
-  await page.locator('input[type="date"]').fill(tomorrow());
+  await page.getByLabel("活动日期").fill(tomorrow());
   await page.getByLabel("开始时间").fill("16:30");
   await page.getByLabel("结束时间").fill("18:30");
 
@@ -226,7 +226,7 @@ test("标题含敏感词 → 发布被拒且列表不新增", async ({ page, con
   await page
     .getByPlaceholder("【官方种子局】周六滨江日落羽毛球·初中级包场畅打")
     .fill(title);
-  await page.locator('input[type="date"]').fill(tomorrow());
+  await page.getByLabel("活动日期").fill(tomorrow());
   await page.getByLabel("开始时间").fill("16:30");
   await page.getByLabel("结束时间").fill("18:30");
 
