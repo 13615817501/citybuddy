@@ -94,6 +94,8 @@ export function CustomSelect({
   placeholder = "请选择",
   ariaLabel,
   disabled = false,
+  embedded = false,
+  className = "",
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -101,6 +103,13 @@ export function CustomSelect({
   placeholder?: string;
   ariaLabel: string;
   disabled?: boolean;
+  /**
+   * 嵌入复合控件（如「费用模式 | 金额」盒）时用：外壳已经提供了白底/描边/聚焦光环，
+   * 触发器就不再画自己的边框与阴影，高度撑满外壳（`h-full`），避免框里套框。
+   */
+  embedded?: boolean;
+  /** 根节点附加类（嵌入复合控件时传 `h-full` 让触发器与外壳同高）。 */
+  className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -130,7 +139,7 @@ export function CustomSelect({
   const selected = options.find((o) => o.value === value);
 
   return (
-    <div ref={rootRef} className="relative min-w-0">
+    <div ref={rootRef} className={`relative min-w-0 ${className}`}>
       <button
         type="button"
         aria-label={ariaLabel}
@@ -138,10 +147,15 @@ export function CustomSelect({
         aria-expanded={open}
         disabled={disabled}
         onClick={() => setOpen((o) => !o)}
-        className={`${controlSurface} ${controlHeight} flex w-full items-center justify-between gap-2 px-3 py-2 text-left ${controlText} disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none ${
-          // 展开 = 聚焦：边框与光环必须和原生输入框聚焦时逐字一致
-          open ? controlActive : `${controlHover} ${controlFocus}`
-        }`}
+        className={
+          embedded
+            ? // 嵌在复合外壳里：边框/阴影/光环都由外壳给，这里只留排版与高度撑满
+              `flex h-full w-full items-center justify-between gap-2 px-3 py-2 text-left outline-none ${controlText} disabled:cursor-not-allowed disabled:opacity-60`
+            : `${controlSurface} ${controlHeight} flex w-full items-center justify-between gap-2 px-3 py-2 text-left ${controlText} disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none ${
+                // 展开 = 聚焦：边框与光环必须和原生输入框聚焦时逐字一致
+                open ? controlActive : `${controlHover} ${controlFocus}`
+              }`
+        }
       >
         <span
           className={`truncate ${selected ? "text-on-surface" : "text-slate-400"}`}
@@ -155,7 +169,7 @@ export function CustomSelect({
         <ul
           role="listbox"
           aria-label={ariaLabel}
-          className="animate-select-in absolute z-50 mt-1.5 max-h-60 w-full overflow-y-auto overscroll-contain rounded-DEFAULT border border-slate-100 bg-white p-1 shadow-lg shadow-slate-200/50"
+          className="animate-select-in absolute z-50 mt-1.5 max-h-60 w-full min-w-[7rem] overflow-y-auto overscroll-contain rounded-DEFAULT border border-slate-100 bg-white p-1 shadow-lg shadow-slate-200/50"
         >
           {options.map((option) => {
             const active = option.value === value;
@@ -175,7 +189,9 @@ export function CustomSelect({
                       : "text-slate-700"
                   }`}
                 >
-                  <span className="truncate pr-6">{option.label}</span>
+                  {/* 不截断（验收第十九轮：窄触发器下「0…」太丑）—— 面板有 min-w，
+                      标签再长也只是把面板撑宽，不会出省略号 */}
+                  <span className="whitespace-nowrap pr-6">{option.label}</span>
                   {active ? <CheckIcon /> : null}
                 </button>
               </li>

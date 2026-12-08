@@ -47,7 +47,7 @@ export function CustomTimePicker({
   value,
   onChange,
   ariaLabel,
-  placeholder = "HH:mm",
+  placeholder = "请选择",
   minuteStep = 5,
 }: {
   /** `HH:mm`；空串 = 未填 */
@@ -130,27 +130,34 @@ export function CustomTimePicker({
       </div>
 
       {open ? (
-        <div className="animate-select-in absolute left-0 top-full z-50 mt-1.5 w-44 rounded-lg border border-slate-100 bg-white p-space-sm shadow-lg shadow-slate-200/50">
-          <div className="grid grid-cols-2 gap-2">
-            <div className="flex min-w-0 flex-col gap-1">
+        <div className="animate-select-in absolute left-0 top-full z-50 mt-1.5 w-56 rounded-lg border border-slate-100 bg-white p-space-sm shadow-xl shadow-slate-200/50">
+          {/* 时 : 分 排成一个整体（验收第十九轮），中间灰冒号对齐触发器中线 */}
+          <div className="flex items-end gap-2">
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
               <span className="px-1 font-label-sm text-label-sm text-on-surface-variant">
                 小时
               </span>
               <CustomSelect
                 ariaLabel={`${ariaLabel}小时`}
-                placeholder="00"
+                placeholder="请选择"
                 value={hour}
                 onChange={(h) => onChange(`${h}:${minute || "00"}`)}
                 options={HOURS}
               />
             </div>
-            <div className="flex min-w-0 flex-col gap-1">
+            <span
+              aria-hidden="true"
+              className="pb-3 font-body-md text-body-md text-slate-400"
+            >
+              :
+            </span>
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
               <span className="px-1 font-label-sm text-label-sm text-on-surface-variant">
                 分钟
               </span>
               <CustomSelect
                 ariaLabel={`${ariaLabel}分钟`}
-                placeholder="00"
+                placeholder="请选择"
                 value={minute}
                 onChange={(m) => onChange(`${hour || "00"}:${m}`)}
                 options={minuteOptions(minute, minuteStep)}

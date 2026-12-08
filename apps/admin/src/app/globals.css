@@ -60,12 +60,8 @@ body {
   overscroll-behavior: none;
 }
 
-/* 表单里仅剩「费用模式」一处原生 <select>（嵌在 composite 盒里，宽度极窄不值得
-   再包一个自定义组件）—— Windows 系统默认把 option 渲染成深蓝底白字，
-   这里强制覆盖成白底深灰字（验收第十一轮任务三）。
-   其余下拉已换成 components/ui/CustomSelect.tsx，不受系统样式影响。 */
-select,
-select option {
-  background-color: white;
-  color: #1e293b;
-}
+/* 2026-12-08：这里原先有一段强制覆盖原生 <select> 选项配色的 CSS
+   （验收第十一轮，当时表单里还剩「费用模式」一处原生下拉）。
+   第十九轮把最后两处原生 select（费用模式、敏感词分类）也换成了
+   components/ui/CustomSelect.tsx —— 全站已无原生下拉，覆盖规则随之删除。
+   以后若有人再引原生 select，请直接用 CustomSelect，别复活这段 CSS。 */

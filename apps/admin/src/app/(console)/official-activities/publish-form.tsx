@@ -862,7 +862,6 @@ export function OfficialActivityForm({
           <div className="flex min-w-0 items-center gap-space-xs">
             <CustomTimePicker
               ariaLabel="开始时间"
-              placeholder="HH:mm"
               value={startTime}
               onChange={setStartTime}
             />
@@ -871,7 +870,6 @@ export function OfficialActivityForm({
             </span>
             <CustomTimePicker
               ariaLabel="结束时间"
-              placeholder="HH:mm"
               value={endTime}
               onChange={setEndTime}
             />
@@ -934,19 +932,29 @@ export function OfficialActivityForm({
             className={`${controlSurface} ${controlHover} ${controlFocusWithin} ${controlHeight} relative flex min-w-0 items-center pl-10 pr-space-xs`}
           >
             <span className={iconClass}>payments</span>
-            <select
-              className="h-full w-32 shrink-0 bg-transparent font-body-md text-body-md text-on-surface outline-none"
-              value={feeMode}
-              aria-label="费用模式"
-              onChange={(e) => setFeeMode(e.target.value as FeeMode)}
-            >
-              {FEE_MODES.map((m) => (
-                <option key={m.value} value={m.value}>
-                  {m.label}
-                </option>
-              ))}
-            </select>
-            <span className="h-5 w-px shrink-0 bg-outline-variant" />
+            {/* 原生 select 退役（验收第十九轮）：Windows 系统深蓝高亮与整页两套语言，
+                下拉列表还会把下方表单遮出一块系统样式。改嵌 CustomSelect 的
+                **embedded** 变体 —— 描边与聚焦光环由外壳给，不框里套框 */}
+            <div className="h-full w-36 shrink-0">
+              <CustomSelect
+                embedded
+                className="h-full"
+                ariaLabel="费用模式"
+                value={feeMode}
+                onChange={(v) => {
+                  const next = v as FeeMode;
+                  setFeeMode(next);
+                  // 切到免费：金额框除了禁用还要**清空** —— 留着一个旧数字
+                  // 会让人以为它还会生效（提交体里 free 恒传 null）
+                  if (next === "free") setFeeYuan("");
+                }}
+                options={FEE_MODES}
+              />
+            </div>
+            <span
+              aria-hidden="true"
+              className="h-5 shrink-0 border-l border-slate-300"
+            />
             <input
               className="h-full min-w-0 flex-1 bg-transparent px-space-xs font-body-md text-body-md text-on-surface outline-none placeholder:text-on-surface-variant/60 disabled:opacity-60"
               value={feeYuan}
