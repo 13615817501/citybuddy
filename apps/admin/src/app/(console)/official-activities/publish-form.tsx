@@ -203,7 +203,12 @@ function FieldLabel({
           ) : null}
         </span>
         {hint ? (
-          <span className={`shrink-0 font-label-sm text-label-sm ${hintClass}`}>
+          /* 窄到放不下时省略号截断 + 悬停看全文（title）—— 以前是 shrink-0，
+             放不下会直接溢出到卡片边缘外被裁掉（费用格那句在 750px 卡宽下实测裁字） */
+          <span
+            title={hint}
+            className={`min-w-0 truncate font-label-sm text-label-sm ${hintClass}`}
+          >
             {hint}
           </span>
         ) : null}
@@ -904,7 +909,7 @@ export function OfficialActivityForm({
         <div className="flex min-w-0 flex-col gap-space-xs md:col-span-2">
           <FieldLabel
             label="费用分摊形式 (合规AA制)"
-            hint="MVP 不做在线支付，线下自行结算"
+            hint="线下自行结算"
             hintClass="text-tertiary"
             error={errors.feeCents}
           />
