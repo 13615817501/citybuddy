@@ -47,7 +47,12 @@ export function PublishDraftButton({
         onClick={() => setOpen(true)}
         className="flex shrink-0 items-center gap-1 rounded-DEFAULT bg-primary-container px-space-xs py-1 font-label-sm text-label-sm text-on-primary-container transition-all hover:brightness-110"
       >
-        <span className="material-symbols-outlined text-[14px]">
+        {/* 图标是字体连字，不 aria-hidden 会把连字原文读进按钮的 accessible name
+            （e2e 按 name 精确匹配会失配） */}
+        <span
+          aria-hidden="true"
+          className="material-symbols-outlined text-[14px]"
+        >
           vertical_align_top
         </span>
         <span>发布上线</span>
