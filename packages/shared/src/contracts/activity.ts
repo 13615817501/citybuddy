@@ -29,6 +29,20 @@ export type ActivityStatus = (typeof ActivityStatus)[number];
 export const FeeMode = ["free", "aa", "fixed"] as const;
 export type FeeMode = (typeof FeeMode)[number];
 
+/**
+ * 招募人数下限 —— **平台成局门槛**。
+ *
+ * 平台口径：报名满 3 人才记为「成局」（B 端看板「成局率 (≥3人)」用的就是
+ * `enrolledCount >= 3`）。所以 `capacity < 3` 的局**在数学上永远不可能成局**，
+ * 让它被创建出来就是给运营和用户挖坑 —— 写侧（创建 / AI 文案入参）一律按这个
+ * 下限拦，前后端共用这一个常量，不许各端各写一个 3。
+ *
+ * ⚠️ 读模型（`ActivitySchema` / `EnrollmentQuotaSchema`）**不**收紧到这个值：
+ * 库里存在门槛生效前写入的 `capacity = 2` 存量行，读侧收紧等于宣称「库里没有这种
+ * 数据」——契约与事实不符，将来解析存量行就会炸。下限由写侧强制。
+ */
+export const MinActivityCapacity = 3 as const;
+
 /** 活动（局）。 */
 export const ActivitySchema = z.object({
   id: z.string().uuid(),
@@ -92,6 +106,7 @@ export const ActivitySchema = z.object({
   /** 开始时间 ISO8601 */
   scheduledAt: z.string(),
   durationMinutes: z.number().int().min(15).max(1440).default(120),
+  /** 读模型下限是 2 不是 3 —— 见 `MinActivityCapacity`（存量行仍要能解析） */
   capacity: z.number().int().min(2).max(500),
   enrolledCount: z.number().int().min(0).default(0),
   feeMode: z.enum(FeeMode).default("free"),
@@ -192,7 +207,8 @@ export const CopywritingRequestSchema = z.object({
   city: z.string().max(50).default(""),
   /** 开始时间 ISO8601 */
   scheduledAt: z.string().default(""),
-  capacity: z.number().int().min(2).max(500).default(10),
+  /** 与发局同口径：低于成局门槛的人数不进 AI 入参（见 `MinActivityCapacity`） */
+  capacity: z.number().int().min(MinActivityCapacity).max(500).default(10),
   feeMode: z.enum(FeeMode).default("free"),
   feeCents: z.number().int().min(0).nullable().default(null),
 });
@@ -264,7 +280,8 @@ export const CreateActivitySchema = z.object({
   longitude: z.number().min(-180).max(180).optional(),
   scheduledAt: z.string(),
   durationMinutes: z.number().int().min(15).max(1440).default(120),
-  capacity: z.number().int().min(2).max(500),
+  /** 写侧下限 = 平台成局门槛（B/C 端共用，见 `MinActivityCapacity`） */
+  capacity: z.number().int().min(MinActivityCapacity).max(500),
   feeMode: z.enum(FeeMode).default("free"),
   feeCents: z.number().int().min(0).nullable().default(null),
 });

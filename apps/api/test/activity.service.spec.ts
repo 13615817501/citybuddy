@@ -21,6 +21,10 @@ import { SecretCryptoService } from "../src/common/crypto/secret-crypto.service"
 import { createValidationPipe } from "../src/common/pipes/validation.pipe";
 import { CreateActivityDto } from "../src/modules/activity/dto/activity.dto";
 import { CoverUploadUrlRequestDto } from "../src/modules/activity/dto/activity.dto";
+import { AdminCreateActivityDto } from "../src/modules/admin/dto/official-activity.dto";
+import { MIN_ACTIVITY_CAPACITY } from "../src/common/constants/activity-capacity";
+// 门槛的**唯一事实源**在契约里（单测跑 ts-jest，可以直接 import 值；src 里不行）
+import { MinActivityCapacity } from "@citybuddy/shared";
 
 /** 取异常里的业务错误码与 HTTP 状态码。 */
 function errorShape(error: unknown): { status: number; code: string } {
@@ -276,11 +280,56 @@ describe("ActivityService", () => {
       expect(fields).toContain("scheduledAt");
     });
 
-    it("人数上限越界时 details 指明 capacity", async () => {
-      const { shape, fields } = await reject({ ...validDto, capacity: 1 });
+    it("人数低于平台成局门槛 → 422 且 details 指明 capacity", async () => {
+      // 门槛 = 3 人（契约 `MinActivityCapacity`，与看板「成局率 (≥3人)」同口径）：
+      // 2 人的局**在数学上永远成不了局**，必须在参数校验层就拦下（防前端绕过）。
+      // ⚠️ 这里用契约常量而不是字面量 2 —— DTO 的下限若与契约漂移，这条就红
+      const { shape, fields } = await reject({
+        ...validDto,
+        capacity: MinActivityCapacity - 1,
+      });
 
       expect(shape).toEqual({ status: 422, code: "VALIDATION_ERROR" });
       expect(fields).toContain("capacity");
+    });
+
+    it("人数正好等于门槛 → 校验通过", async () => {
+      const dto = (await pipe.transform(
+        { ...validDto, capacity: MinActivityCapacity },
+        { type: "body", metatype: CreateActivityDto },
+      )) as CreateActivityDto;
+
+      expect(dto.capacity).toBe(MinActivityCapacity);
+    });
+
+    it("api 侧的运行时取值与契约门槛一致（编译期绑定之外再兜一道）", () => {
+      expect(MIN_ACTIVITY_CAPACITY).toBe(MinActivityCapacity);
+    });
+
+    it("人数超上限（capacity=501）→ 422 且 details 指明 capacity", async () => {
+      const { shape, fields } = await reject({ ...validDto, capacity: 501 });
+
+      expect(shape).toEqual({ status: 422, code: "VALIDATION_ERROR" });
+      expect(fields).toContain("capacity");
+    });
+
+    it("B 端官方发布走同一份校验：低于门槛也是 422（继承来的，不是重抄的）", async () => {
+      const error = await pipe
+        .transform(
+          {
+            ...validDto,
+            hostId: "11111111-1111-4111-8111-111111111111",
+            status: "open",
+            capacity: MinActivityCapacity - 1,
+          },
+          { type: "body", metatype: AdminCreateActivityDto },
+        )
+        .catch((e: unknown) => e);
+
+      expect(errorShape(error)).toEqual({
+        status: 422,
+        code: "VALIDATION_ERROR",
+      });
     });
 
     it("场地设施说明超长时 details 指明 venueNotes", async () => {

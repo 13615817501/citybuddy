@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   AdminCreateActivitySchema,
   CreateActivitySchema,
+  MinActivityCapacity,
   OfficialActivityStatsSchema,
   OfficialHostListSchema,
   OfficialHostSchema,
@@ -228,10 +229,26 @@ describe("AdminCreateActivitySchema", () => {
     ).toThrow();
   });
 
-  it("capacity 仍是最小 2", () => {
+  it("capacity 下限 = 平台成局门槛：2 人被拒、3 人放行（B/C 端同源）", () => {
+    // 门槛值是**产品口径**不是随手挑的默认数：改它等于改「成局」的定义，
+    // 所以这里写死断言 3，改动必须是有意识的（看板「成局率 (≥3人)」同口径）
+    expect(MinActivityCapacity).toBe(3);
+
+    // B 端（AdminCreateActivitySchema 继承 CreateActivitySchema）
     expect(() =>
-      AdminCreateActivitySchema.parse({ ...baseCreate, capacity: 1 }),
+      AdminCreateActivitySchema.parse({ ...baseCreate, capacity: 2 }),
     ).toThrow();
+    // C 端发局走的是同一个 schema —— 不能只收紧 B 端留个后门
+    expect(() =>
+      CreateActivitySchema.parse({ ...baseCreate, capacity: 2 }),
+    ).toThrow();
+
+    expect(
+      AdminCreateActivitySchema.parse({ ...baseCreate, capacity: 3 }).capacity,
+    ).toBe(3);
+    expect(
+      CreateActivitySchema.parse({ ...baseCreate, capacity: 3 }).capacity,
+    ).toBe(3);
   });
 
   it("hostContactPhone 仍可省略，且填了就要是合法手机号", () => {

@@ -15,6 +15,13 @@ import {
   Min,
   MinLength,
 } from "class-validator";
+// ⚠️ 人数上下限**不在这里写死数字**，也**不运行时 import shared**（shared 只发 .ts 源码，
+// CommonJS 的 api require 不了）—— 取值在 `common/constants/activity-capacity.ts`，
+// 那里用 `typeof MinActivityCapacity` 与契约做了编译期绑定，改门槛必须两处一起改。
+import {
+  MAX_ACTIVITY_CAPACITY,
+  MIN_ACTIVITY_CAPACITY,
+} from "../../../common/constants/activity-capacity";
 
 export enum ActivityCategoryDto {
   SPORTS = "sports",
@@ -262,15 +269,16 @@ export class CreateActivityDto {
   durationMinutes?: number;
 
   @ApiProperty({
-    description: "招募人数上限（2–500）",
-    minimum: 2,
-    maximum: 500,
+    description:
+      "招募人数上限（3–500）—— 平台成局门槛是 3 人，低于门槛的局永远成不了局",
+    minimum: MIN_ACTIVITY_CAPACITY,
+    maximum: MAX_ACTIVITY_CAPACITY,
     example: 8,
   })
   @Type(() => Number)
   @IsInt()
-  @Min(2)
-  @Max(500)
+  @Min(MIN_ACTIVITY_CAPACITY)
+  @Max(MAX_ACTIVITY_CAPACITY)
   capacity!: number;
 
   @ApiPropertyOptional({
@@ -404,11 +412,14 @@ export class CopywritingRequestDto {
   @MaxLength(50)
   scheduledAt?: string;
 
-  @ApiPropertyOptional({ minimum: 2, maximum: 500 })
+  @ApiPropertyOptional({
+    minimum: MIN_ACTIVITY_CAPACITY,
+    maximum: MAX_ACTIVITY_CAPACITY,
+  })
   @Type(() => Number)
   @IsInt()
-  @Min(2)
-  @Max(500)
+  @Min(MIN_ACTIVITY_CAPACITY)
+  @Max(MAX_ACTIVITY_CAPACITY)
   capacity?: number;
 
   @ApiPropertyOptional({ enum: FeeModeDto })

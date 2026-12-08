@@ -2356,9 +2356,9 @@
           },
           "capacity": {
             "type": "number",
-            "minimum": 2,
+            "minimum": 3,
             "maximum": 500,
-            "description": "招募人数上限（2–500）",
+            "description": "招募人数上限（3–500）—— 平台成局门槛是 3 人，低于门槛的局永远成不了局",
             "example": 8
           },
           "feeMode": {
@@ -2410,7 +2410,7 @@
           },
           "capacity": {
             "type": "number",
-            "minimum": 2,
+            "minimum": 3,
             "maximum": 500
           },
           "feeMode": {
@@ -3304,9 +3304,9 @@
           },
           "capacity": {
             "type": "number",
-            "minimum": 2,
+            "minimum": 3,
             "maximum": 500,
-            "description": "招募人数上限（2–500）",
+            "description": "招募人数上限（3–500）—— 平台成局门槛是 3 人，低于门槛的局永远成不了局",
             "example": 8
           },
           "feeMode": {

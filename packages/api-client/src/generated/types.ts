@@ -277,7 +277,7 @@ export interface AdminCreateActivityDto {
    */
   durationMinutes?: number;
   /**
-   * 招募人数上限（2–500）
+   * 招募人数上限（3–500）—— 平台成局门槛是 3 人，低于门槛的局永远成不了局
    */
   capacity: number;
   /**
@@ -520,7 +520,7 @@ export interface CreateActivityDto {
    */
   durationMinutes?: number;
   /**
-   * 招募人数上限（2–500）
+   * 招募人数上限（3–500）—— 平台成局门槛是 3 人，低于门槛的局永远成不了局
    */
   capacity: number;
   /**
