@@ -8,7 +8,11 @@ import type {
   FeeMode,
   OfficialHost,
 } from "@citybuddy/shared";
-import { CoverUploadMaxBytes, CoverContentType } from "@citybuddy/shared";
+import {
+  CoverContentType,
+  CoverUploadMaxBytes,
+  MinActivityCapacity,
+} from "@citybuddy/shared";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import {
@@ -44,6 +48,14 @@ import {
  *
  * ⚠️ 官方身份「有几个画几个」—— 数据源返回 2 个就画 2 张卡，不补假卡凑 3 张；
  * 返回 0 个时进入空态并禁用提交。
+ *
+ * ## 招募人数下限 = 平台成局门槛（2026-12-08）
+ *
+ * 平台口径「报名满 3 人记为成局」（看板「成局率 (≥3人)」同源），所以
+ * `capacity < 3` 的局**在数学上永远成不了局**。唯一事实源是契约里的
+ * `MinActivityCapacity`，这里只做三件事：减号到门槛就禁用置灰、手动输入失焦
+ * 收敛回门槛值并给红字、提交前 `validate()` 再拦一道（后端仍会 422 兜底）。
+ * 稿上那个「成局最低门槛」只读格**已删除**，规则改由 Label 上的 `?` 气泡说明。
  */
 
 /** 活动分类 —— 值与 `packages/shared` 的 `ActivityCategory` 一致；emoji 纯装饰。 */
@@ -149,17 +161,47 @@ function FieldLabel({
   label,
   hint,
   hintClass = "text-on-surface-variant",
+  tooltip,
   error,
 }: {
   label: string;
   hint?: string;
   hintClass?: string;
+  /** Label 右侧的 `?` 悬浮说明（纯 CSS：`group/tip` + hover/focus 显隐，不引 UI 库） */
+  tooltip?: string;
   error?: string;
 }) {
   return (
     <>
       <label className="flex items-center justify-between gap-space-sm px-1 font-label-md text-label-md text-on-surface">
-        <span className="truncate">{label}</span>
+        <span className="flex min-w-0 items-center gap-1">
+          <span className="truncate">{label}</span>
+          {tooltip ? (
+            <span className="group/tip relative flex shrink-0 items-center">
+              {/* 可聚焦的触发点：名字来自里面那句 sr-only 文案（连字图标 aria-hidden，
+                  否则读屏会念出「help」这个连字原文）。
+                  ⚠️ **不在这里挂 `aria-label`** —— 那句话里含「招募总人数」，
+                  会与人数输入框的 `aria-label` 撞车（e2e 的 getByLabel 严格模式命中两个） */}
+              <span tabIndex={0} className="cursor-help outline-none">
+                <span
+                  aria-hidden="true"
+                  className="material-symbols-outlined text-[15px] text-slate-400 transition-colors group-hover/tip:text-slate-600 group-focus-within/tip:text-slate-600"
+                >
+                  help
+                </span>
+                <span className="sr-only">{tooltip}</span>
+              </span>
+              {/* 视觉气泡只服务鼠标/焦点用户 → aria-hidden，同一句话已由上面的 sr-only 给过读屏 */}
+              <span
+                role="tooltip"
+                aria-hidden="true"
+                className="pointer-events-none absolute left-1/2 top-full z-50 mt-2 w-64 -translate-x-1/2 rounded-DEFAULT bg-slate-900 px-3 py-2 font-body-sm text-body-sm font-normal leading-relaxed text-white opacity-0 shadow-lg transition-opacity duration-150 group-hover/tip:opacity-100 group-focus-within/tip:opacity-100"
+              >
+                {tooltip}
+              </span>
+            </span>
+          ) : null}
+        </span>
         {hint ? (
           <span className={`shrink-0 font-label-sm text-label-sm ${hintClass}`}>
             {hint}
@@ -235,6 +277,11 @@ export function OfficialActivityForm({
   const [district, setDistrict] = useState("");
   const [address, setAddress] = useState("");
   const [capacity, setCapacity] = useState(6);
+  /**
+   * 人数输入框的**文本态** —— 允许中途为空 / 只输了一半（否则退格删不掉数字），
+   * 收敛统一放在 `onBlur`。真值仍是上面的 `capacity`（提交只用它）。
+   */
+  const [capacityText, setCapacityText] = useState("6");
   const [feeMode, setFeeMode] = useState<FeeMode>("aa");
   const [feeYuan, setFeeYuan] = useState("");
   const [description, setDescription] = useState("");
@@ -313,8 +360,11 @@ export function OfficialActivityForm({
     else if (endMinutes - startMinutes < 15 || endMinutes - startMinutes > 1440)
       next.scheduledAt = "时长需在 15 分钟到 24 小时之间";
 
-    if (!Number.isInteger(capacity) || capacity < 2 || capacity > 500)
-      next.capacity = "招募人数上限需在 2–500 之间";
+    // 人数以**输入框文本**为准：运营可能填完没失焦就直接点提交
+    const typedCapacity = Number(capacityText.trim());
+    if (!Number.isInteger(typedCapacity) || typedCapacity < MinActivityCapacity)
+      next.capacity = `招募人数不能低于平台成局门槛（${MinActivityCapacity}人）`;
+    else if (typedCapacity > 500) next.capacity = "招募人数上限不能超过 500 人";
 
     if (feeMode === "fixed") {
       const cents = yuanToCents(feeYuan);
@@ -327,6 +377,47 @@ export function OfficialActivityForm({
       next.hostContactPhone = "请填写合法的手机号，或留空";
 
     return next;
+  }
+
+  /** stepper 与输入框共用：数字与文本一起改，两边永远不打架。 */
+  function applyCapacity(next: number) {
+    setCapacity(next);
+    setCapacityText(String(next));
+  }
+
+  function clearCapacityError() {
+    setErrors((e) => (e.capacity ? { ...e, capacity: undefined } : e));
+  }
+
+  /**
+   * 手动输入人数 —— 输入过程中**不当场 clamp**（否则想打「12」会被门槛卡住），
+   * 只在失焦时收敛（2026-12-08 验收口径）。
+   */
+  function onCapacityInput(raw: string) {
+    setCapacityText(raw);
+    const parsed = Number(raw.trim());
+    if (raw.trim() !== "" && Number.isInteger(parsed)) setCapacity(parsed);
+    clearCapacityError();
+  }
+
+  /** 失焦收敛：低于平台成局门槛 → 就地重置为门槛值 + 红字；超上限 → 收到 500。 */
+  function onCapacityBlur() {
+    const parsed = Number(capacityText.trim());
+    if (!Number.isInteger(parsed) || parsed < MinActivityCapacity) {
+      applyCapacity(MinActivityCapacity);
+      setErrors((e) => ({
+        ...e,
+        capacity: `招募人数不能低于平台成局门槛（${MinActivityCapacity}人）`,
+      }));
+      return;
+    }
+    if (parsed > 500) {
+      applyCapacity(500);
+      setErrors((e) => ({ ...e, capacity: "招募人数上限不能超过 500 人" }));
+      return;
+    }
+    applyCapacity(parsed);
+    clearCapacityError();
   }
 
   /** 组装提交体 —— 字段与 `AdminCreateActivitySchema` 一一对应。 */
@@ -649,9 +740,10 @@ export function OfficialActivityForm({
         ) : null}
       </div>
 
-      {/* 2. Basic Info（稿 04）—— 主题独享一整行，长标题不再和分类抢宽度 */}
-      <div className="grid grid-cols-1 gap-space-md md:grid-cols-3">
-        <div className="flex min-w-0 flex-col gap-space-xs md:col-span-2">
+      {/* 2. Basic Info + 规模（稿 04，2026-12-08 重构）——
+          主题**独占一整行**（长标题不再被截断）；分类与招募规模同行各占一半 */}
+      <div className="grid grid-cols-1 gap-space-md md:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-space-xs md:col-span-full">
           <FieldLabel label="活动主题名称" error={errors.title} />
           <input
             className={inputClass}
@@ -669,6 +761,58 @@ export function OfficialActivityForm({
             onChange={(v) => setCategory(v as ActivityCategory)}
             options={CATEGORIES}
           />
+        </div>
+        <div className="flex min-w-0 flex-col gap-space-xs">
+          <FieldLabel
+            label="招募规模上限"
+            hint="推荐 4~8 人更易成局"
+            tooltip={`平台规定，报名满 ${MinActivityCapacity} 人即记为成局。因此招募总人数不能低于 ${MinActivityCapacity} 人。`}
+            error={errors.capacity}
+          />
+          <div className="flex h-11 min-w-0 items-center justify-between rounded-DEFAULT border border-slate-200 bg-white px-space-md transition-colors focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500">
+            <span className="shrink-0 font-body-md text-body-md text-on-surface">
+              招募总人数
+            </span>
+            <div className="flex shrink-0 items-center gap-space-xs">
+              {/* 到门槛就禁用减号 —— 人数下限是平台成局门槛，不是随便定的 */}
+              <button
+                type="button"
+                aria-label="减少一人"
+                disabled={capacity <= MinActivityCapacity}
+                onClick={() => {
+                  applyCapacity(Math.max(MinActivityCapacity, capacity - 1));
+                  clearCapacityError();
+                }}
+                className="flex h-6 w-6 items-center justify-center rounded-full bg-surface-container text-on-surface transition-colors hover:bg-surface-container-high disabled:cursor-not-allowed disabled:bg-surface-container-low disabled:text-on-surface-variant/40 disabled:hover:bg-surface-container-low"
+              >
+                -
+              </button>
+              {/* 数字可直接改（`min` 就是门槛）；失焦时收敛，低于门槛重置为 3 并红字 */}
+              <input
+                type="number"
+                inputMode="numeric"
+                aria-label="招募总人数"
+                min={MinActivityCapacity}
+                max={500}
+                value={capacityText}
+                onChange={(e) => onCapacityInput(e.target.value)}
+                onBlur={onCapacityBlur}
+                className="w-14 bg-transparent px-1 text-center font-headline-sm text-headline-sm text-primary outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+              />
+              <button
+                type="button"
+                aria-label="增加一人"
+                disabled={capacity >= 500}
+                onClick={() => {
+                  applyCapacity(Math.min(500, capacity + 1));
+                  clearCapacityError();
+                }}
+                className="flex h-6 w-6 items-center justify-center rounded-full bg-surface-container text-on-surface transition-colors hover:bg-surface-container-high disabled:cursor-not-allowed disabled:bg-surface-container-low disabled:text-on-surface-variant/40 disabled:hover:bg-surface-container-low"
+              >
+                +
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -752,60 +896,11 @@ export function OfficialActivityForm({
         </div>
       </div>
 
-      {/* 4. Quota & Cost（稿 04）—— 人数与门槛各占一列（数字与文字都不挤）；
-          费用独占一整行（col-span-2），composite 盒里的下拉与金额才放得开 */}
+      {/* 4. Cost（稿 04）—— 人数已上移与「活动分类」同行；
+          稿上「成局最低门槛」那一格**删掉**：逐活动门槛契约里没有，
+          而平台口径（报名满 3 人记为成局，看板「成局率 (≥3人)」同源）
+          改由「招募规模上限」Label 上的 `?` 气泡说明，不再占一个格子 */}
       <div className="grid grid-cols-1 gap-space-md md:grid-cols-2">
-        <div className="flex min-w-0 flex-col gap-space-xs">
-          <FieldLabel
-            label="招募规模上限"
-            hint="推荐 4~8 人更易成局"
-            error={errors.capacity}
-          />
-          <div className="flex h-11 min-w-0 items-center justify-between rounded-DEFAULT bg-surface-container-low px-space-md">
-            <span className="shrink-0 font-body-md text-body-md text-on-surface">
-              招募总人数
-            </span>
-            <div className="flex shrink-0 items-center gap-space-xs">
-              <button
-                type="button"
-                aria-label="减少一人"
-                onClick={() => setCapacity((c) => Math.max(2, c - 1))}
-                className="flex h-6 w-6 items-center justify-center rounded-full bg-surface-container text-on-surface hover:bg-surface-container-high"
-              >
-                -
-              </button>
-              <span className="px-2 font-headline-sm text-headline-sm text-primary">
-                {capacity}
-              </span>
-              <button
-                type="button"
-                aria-label="增加一人"
-                onClick={() => setCapacity((c) => Math.min(500, c + 1))}
-                className="flex h-6 w-6 items-center justify-center rounded-full bg-surface-container text-on-surface hover:bg-surface-container-high"
-              >
-                +
-              </button>
-            </div>
-          </div>
-        </div>
-        {/* 稿上第二格「成局最低门槛 4 人」—— 逐活动的门槛契约里没有，
-            但**平台口径**有一条真的：看板「成局率 (≥3人)」用的就是
-            `enrolledCount >= 3`（admin.service.ts）。所以这格画成**只读展示盒**
-            （不是控件，没有 onClick），数字是平台口径不是拍脑袋。 */}
-        <div className="flex min-w-0 flex-col gap-space-xs">
-          <FieldLabel label="成局最低门槛" hint="平台口径，不可改" />
-          <div
-            className="flex h-11 min-w-0 items-center justify-between rounded-DEFAULT bg-surface-container-low px-space-md"
-            title="平台口径：报名满 3 人记为成局，与看板「成局率 (≥3人)」同口径"
-          >
-            <span className="truncate font-body-md text-body-md text-on-surface">
-              报名满 3 人记为成局
-            </span>
-            <span className="shrink-0 font-label-lg text-label-lg text-on-surface">
-              3 人
-            </span>
-          </div>
-        </div>
         <div className="flex min-w-0 flex-col gap-space-xs md:col-span-2">
           <FieldLabel
             label="费用分摊形式 (合规AA制)"
