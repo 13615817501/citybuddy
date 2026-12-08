@@ -91,6 +91,8 @@ export function CustomDatePicker({
   onChange,
   min,
   ariaLabel,
+  id,
+  onBlur: onBlurProp,
   placeholder = "请选择日期",
 }: {
   /** `YYYY-MM-DD`；空串 = 未选 */
@@ -99,6 +101,10 @@ export function CustomDatePicker({
   /** 最早可选日期（`YYYY-MM-DD`），省略 = 不限 */
   min?: string;
   ariaLabel: string;
+  /** 输入框 id（表单用它做「聚焦到第一个报错字段」） */
+  id?: string;
+  /** 失焦回调（表单在失焦时做格式校验，见 b-end-form-validation.md §2） */
+  onBlur?: () => void;
   placeholder?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -148,6 +154,7 @@ export function CustomDatePicker({
     if (next && rootRef.current?.contains(next)) return;
     setOpen(false);
     setText(value);
+    onBlurProp?.();
   }
 
   return (
@@ -160,6 +167,7 @@ export function CustomDatePicker({
           calendar_today
         </span>
         <input
+          id={id}
           aria-label={ariaLabel}
           inputMode="numeric"
           placeholder={placeholder}

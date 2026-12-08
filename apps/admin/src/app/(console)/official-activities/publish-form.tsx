@@ -121,9 +121,102 @@ interface FormErrors {
   hostId?: string;
   title?: string;
   scheduledAt?: string;
+  address?: string;
   capacity?: string;
   feeCents?: string;
   hostContactPhone?: string;
+}
+
+/**
+ * 提交拦截时的扫描顺序 = 聚焦顺序（`harness/conventions/b-end-form-validation.md`
+ * §2「拦截与聚焦」）。与各字段控件的 `id="field-<key>"` 一一对应。
+ */
+const FIELD_ORDER: (keyof FormErrors)[] = [
+  "hostId",
+  "title",
+  "scheduledAt",
+  "address",
+  "capacity",
+  "feeCents",
+  "hostContactPhone",
+];
+
+/** 规范 §3：中国大陆 11 位手机号（唯一事实源，别处不许再写一份正则）。 */
+const PHONE_RE = /^1[3-9]\d{9}$/;
+
+/** 规范 §3：金额仅允许正数、最多两位小数。 */
+const MONEY_RE = /^\d+(\.\d{1,2})?$/;
+
+// ---- 单字段校验器（纯函数：吃值吐红字，`undefined` = 通过）----
+// 拆成纯函数是为了让三种触发时机（onSubmit 全扫 / onBlur 查格式 /
+// onChange 清错）复用**同一份**判断，而不是各写一遍悄悄漂移。
+
+function titleErrorOf(value: string): string | undefined {
+  if (!value.trim()) return "请填写活动主题";
+  if (value.trim().length > 60) return "活动主题不能超过 60 字";
+  return undefined;
+}
+
+function scheduleErrorOf(
+  date: string,
+  start: string,
+  end: string,
+): string | undefined {
+  if (!date || !start || !end) return "请填写活动日期与起止时段";
+  const sm = minutesOf(start);
+  const em = minutesOf(end);
+  if (sm === null || em === null) return "起止时段格式不完整";
+  if (em <= sm) return "结束时间必须晚于开始时间";
+  const iso = toIso(date, start);
+  if (!iso) return "活动日期不合法";
+  if (new Date(iso).getTime() <= Date.now()) return "开始时间必须晚于当前时间";
+  if (em - sm < 15 || em - sm > 1440) return "时长需在 15 分钟到 24 小时之间";
+  return undefined;
+}
+
+/** 规范 §3：活动日期必须大于或等于今天（失焦时查）。 */
+function dateRangeErrorOf(date: string, today: string): string | undefined {
+  if (date && date < today) return "活动日期不能早于今天";
+  return undefined;
+}
+
+function addressErrorOf(value: string): string | undefined {
+  if (!value.trim()) return "请填写详细地址";
+  return undefined;
+}
+
+/** 人数以**输入框文本**为准：运营可能填完没失焦就直接点提交。 */
+function capacityErrorOf(text: string): string | undefined {
+  const typed = Number(text.trim());
+  if (!Number.isInteger(typed) || typed < MinActivityCapacity)
+    return `招募人数不能低于平台成局门槛（${MinActivityCapacity}人）`;
+  if (typed > 500) return "招募人数上限不能超过 500 人";
+  return undefined;
+}
+
+/** 金额：固定费用模式下必填为正数、最多两位小数。 */
+function feeErrorOf(mode: FeeMode, value: string): string | undefined {
+  if (mode !== "fixed") return undefined;
+  const trimmed = value.trim();
+  if (!trimmed) return "固定费用模式必须填写大于 0 的金额";
+  if (!MONEY_RE.test(trimmed)) return "金额需为正数，最多两位小数";
+  const cents = yuanToCents(trimmed);
+  if (cents === null || cents <= 0) return "固定费用模式必须填写大于 0 的金额";
+  return undefined;
+}
+
+/** 手机号格式（空值不管 —— 必填性留给提交时判，规范 §2）。 */
+function phoneFormatErrorOf(value: string): string | undefined {
+  const trimmed = value.trim();
+  if (trimmed && !PHONE_RE.test(trimmed))
+    return "请填写合法的中国大陆 11 位手机号";
+  return undefined;
+}
+
+/** 提交时：团长联系方式必填 + 格式（B 端表单口径；契约里它仍可空，C 端不受影响）。 */
+function phoneErrorOf(value: string): string | undefined {
+  if (!value.trim()) return "请填写团长联系方式";
+  return phoneFormatErrorOf(value);
 }
 
 /** 把 `date` + `HH:MM` 拼成 ISO8601（按浏览器本地时区解释）。 */
@@ -175,6 +268,7 @@ function FieldLabel({
   hint,
   hintClass = "text-on-surface-variant",
   tooltip,
+  required = false,
   error,
 }: {
   label: string;
@@ -182,12 +276,19 @@ function FieldLabel({
   hintClass?: string;
   /** Label 右侧的 `?` 悬浮说明（纯 CSS：`group/tip` + hover/focus 显隐，不引 UI 库） */
   tooltip?: string;
+  /** 必填字段：Label 前置红色星号（规范 §1「星号前置」） */
+  required?: boolean;
   error?: string;
 }) {
   return (
     <>
       <label className="flex items-center justify-between gap-space-sm px-1 font-label-md text-label-md text-on-surface">
         <span className="flex min-w-0 items-center gap-1">
+          {required ? (
+            <span aria-hidden="true" className="mr-1 text-rose-500">
+              *
+            </span>
+          ) : null}
           <span className="truncate">{label}</span>
           {tooltip ? (
             <span className="group/tip relative flex shrink-0 items-center">
@@ -359,42 +460,44 @@ export function OfficialActivityForm({
           CoverUploadMaxBytes / 1024 / 1024,
         )} MB · 文件直传对象存储`;
 
-  /** 前端先拦一道 —— 后端仍是最终裁决（规格要求「指明是哪一项」）。 */
+  /**
+   * 前端先拦一道 —— 后端仍是最终裁决（规格要求「指明是哪一项」）。
+   *
+   * ⚠️ 触发时机按 `harness/conventions/form-validation.md`：
+   * 本函数**只在 onSubmit 跑**（空值 + 全部规则的全局扫描）；
+   * 格式校验在各字段的 onBlur；onChange 只**清**错不**报**错（见 `revalidate`）。
+   */
   function validate(): FormErrors {
     const next: FormErrors = {};
     if (!hostId) next.hostId = "请选择官方发布身份";
-    if (!title.trim()) next.title = "请填写活动主题";
-    else if (title.trim().length > 60) next.title = "活动主题不能超过 60 字";
-
-    if (!date || !startTime || !endTime)
-      next.scheduledAt = "请填写活动日期与起止时段";
-    else if (startMinutes === null || endMinutes === null)
-      next.scheduledAt = "起止时段格式不完整";
-    else if (endMinutes <= startMinutes)
-      next.scheduledAt = "结束时间必须晚于开始时间";
-    else if (!scheduledIso) next.scheduledAt = "活动日期不合法";
-    else if (new Date(scheduledIso).getTime() <= Date.now())
-      next.scheduledAt = "开始时间必须晚于当前时间";
-    else if (endMinutes - startMinutes < 15 || endMinutes - startMinutes > 1440)
-      next.scheduledAt = "时长需在 15 分钟到 24 小时之间";
-
-    // 人数以**输入框文本**为准：运营可能填完没失焦就直接点提交
-    const typedCapacity = Number(capacityText.trim());
-    if (!Number.isInteger(typedCapacity) || typedCapacity < MinActivityCapacity)
-      next.capacity = `招募人数不能低于平台成局门槛（${MinActivityCapacity}人）`;
-    else if (typedCapacity > 500) next.capacity = "招募人数上限不能超过 500 人";
-
-    if (feeMode === "fixed") {
-      const cents = yuanToCents(feeYuan);
-      if (cents === null || cents <= 0)
-        next.feeCents = "固定费用模式必须填写大于 0 的金额";
-    }
-
-    const phone = hostContactPhone.trim();
-    if (phone && !/^1[3-9]\d{9}$/.test(phone))
-      next.hostContactPhone = "请填写合法的手机号，或留空";
-
+    const t = titleErrorOf(title);
+    if (t) next.title = t;
+    const s = scheduleErrorOf(date, startTime, endTime);
+    if (s) next.scheduledAt = s;
+    const a = addressErrorOf(address);
+    if (a) next.address = a;
+    const c = capacityErrorOf(capacityText);
+    if (c) next.capacity = c;
+    const f = feeErrorOf(feeMode, feeYuan);
+    if (f) next.feeCents = f;
+    const p = phoneErrorOf(hostContactPhone);
+    if (p) next.hostContactPhone = p;
     return next;
+  }
+
+  /**
+   * 提交拦截后把视口与焦点送到**第一个**报错字段（规范 §2「拦截与聚焦」）。
+   * 顺序 = `FIELD_ORDER`，与各字段 `id="field-<key>"` 对应。
+   */
+  function focusFirstError(found: FormErrors) {
+    const first = FIELD_ORDER.find((key) => found[key]);
+    if (!first) return;
+    requestAnimationFrame(() => {
+      const el = document.getElementById(`field-${first}`);
+      if (!el) return;
+      el.scrollIntoView({ block: "center", behavior: "smooth" });
+      el.focus({ preventScroll: true });
+    });
   }
 
   /** stepper 与输入框共用：数字与文本一起改，两边永远不打架。 */
@@ -438,6 +541,79 @@ export function OfficialActivityForm({
     clearCapacityError();
   }
 
+  /**
+   * **修复反馈（onChange）** —— 规范 §2：
+   * 输入框已经报错时，用户重新输入要实时复判；一旦合法立刻清红字。
+   * ⚠️ **未处于报错态时什么都不做** —— onChange 绝不主动报错（那是 onBlur 的活）。
+   */
+  function revalidate(key: keyof FormErrors, message: string | undefined) {
+    setErrors((e) => {
+      if (!e[key]) return e;
+      if (message) return { ...e, [key]: message };
+      const next = { ...e };
+      delete next[key];
+      return next;
+    });
+  }
+
+  /** 手机号失焦：只查**格式**（空值留给提交时判，规范 §2）。 */
+  function onPhoneBlur() {
+    setErrors((e) => {
+      const msg = phoneFormatErrorOf(hostContactPhone);
+      if (msg) return { ...e, hostContactPhone: msg };
+      if (!e.hostContactPhone) return e;
+      const next = { ...e };
+      delete next.hostContactPhone;
+      return next;
+    });
+  }
+
+  /** 金额失焦：只查**格式**（正数 + 最多两位小数）。 */
+  function onFeeBlur() {
+    setErrors((e) => {
+      const msg = feeErrorOf(feeMode, feeYuan);
+      if (msg) return { ...e, feeCents: msg };
+      if (!e.feeCents) return e;
+      const next = { ...e };
+      delete next.feeCents;
+      return next;
+    });
+  }
+
+  /**
+   * 时段失焦：结束时间必须晚于开始时间（规范 §3，用户 2026-12-08 点名）。
+   * 只在**两段都有值**时判；空值是必填问题，交给提交时扫。
+   */
+  function onTimeBlur() {
+    const sm = minutesOf(startTime);
+    const em = minutesOf(endTime);
+    setErrors((e) => {
+      if (sm !== null && em !== null && em <= sm) {
+        return { ...e, scheduledAt: "结束时间必须晚于开始时间" };
+      }
+      if (e.scheduledAt === "结束时间必须晚于开始时间") {
+        const next = { ...e };
+        delete next.scheduledAt;
+        return next;
+      }
+      return e;
+    });
+  }
+
+  /** 日期失焦：活动日期必须大于或等于今天（规范 §3）。 */
+  function onDateBlur() {
+    setErrors((e) => {
+      const msg = dateRangeErrorOf(date, todayInputValue());
+      if (msg) return { ...e, scheduledAt: msg };
+      if (e.scheduledAt === "活动日期不能早于今天") {
+        const next = { ...e };
+        delete next.scheduledAt;
+        return next;
+      }
+      return e;
+    });
+  }
+
   /** 组装提交体 —— 字段与 `AdminCreateActivitySchema` 一一对应。 */
   function buildPayload(status: "draft" | "open") {
     const cents = yuanToCents(feeYuan);
@@ -475,6 +651,8 @@ export function OfficialActivityForm({
     setErrors(found);
     if (Object.keys(found).length > 0) {
       setNotice({ kind: "error", text: "表单还有未填好或填错的项，见红字。" });
+      // 规范 §2「拦截与聚焦」：请求不发，视口与焦点送到第一个报错的字段
+      focusFirstError(found);
       return;
     }
 
@@ -707,6 +885,7 @@ export function OfficialActivityForm({
                 className="group relative flex h-full cursor-pointer flex-col justify-between gap-space-xs rounded-DEFAULT bg-surface-container p-space-sm transition-all duration-200 hover:bg-surface-container-high has-[:checked]:bg-primary-container has-[:checked]:text-on-primary-container"
               >
                 <input
+                  id={index === 0 ? "field-hostId" : undefined}
                   type="radio"
                   name="official-host"
                   value={host.id}
@@ -762,13 +941,17 @@ export function OfficialActivityForm({
           主题**独占一整行**（长标题不再被截断）；分类与招募规模同行各占一半 */}
       <div className="grid grid-cols-1 gap-space-md md:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-space-xs md:col-span-full">
-          <FieldLabel label="活动主题名称" error={errors.title} />
+          <FieldLabel label="活动主题名称" required error={errors.title} />
           <input
+            id="field-title"
             className={inputClass}
             value={title}
             maxLength={60}
             placeholder="【官方种子局】周六滨江日落羽毛球·初中级包场畅打"
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => {
+              setTitle(e.target.value);
+              revalidate("title", titleErrorOf(e.target.value));
+            }}
           />
         </div>
         <div className="flex min-w-0 flex-col gap-space-xs">
@@ -784,6 +967,7 @@ export function OfficialActivityForm({
         <div className="flex min-w-0 flex-col gap-space-xs">
           <FieldLabel
             label="招募规模上限"
+            required
             hint="推荐 4~8 人更易成局"
             tooltip={`平台规定，报名满 ${MinActivityCapacity} 人即记为成局。因此招募总人数不能低于 ${MinActivityCapacity} 人。`}
             error={errors.capacity}
@@ -810,6 +994,7 @@ export function OfficialActivityForm({
               </button>
               {/* 数字可直接改（`min` 就是门槛）；失焦时收敛，低于门槛重置为 3 并红字 */}
               <input
+                id="field-capacity"
                 type="number"
                 inputMode="numeric"
                 aria-label="招募总人数"
@@ -843,12 +1028,17 @@ export function OfficialActivityForm({
           触发器外壳与普通输入框同款，传值契约不变（`YYYY-MM-DD` / `HH:mm`） */}
       <div className="grid grid-cols-1 gap-space-md md:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-space-xs">
-          <FieldLabel label="活动日期" error={errors.scheduledAt} />
+          <FieldLabel label="活动日期" required error={errors.scheduledAt} />
           <CustomDatePicker
+            id="field-scheduledAt"
             ariaLabel="活动日期"
             value={date}
             min={todayInputValue()}
-            onChange={setDate}
+            onChange={(v) => {
+              setDate(v);
+              revalidate("scheduledAt", scheduleErrorOf(v, startTime, endTime));
+            }}
+            onBlur={onDateBlur}
           />
         </div>
         {/* 稿上这一格是「16:30 - 18:30」一个区间文本框 —— 照稿还原，
@@ -856,6 +1046,7 @@ export function OfficialActivityForm({
         <div className="flex min-w-0 flex-col gap-space-xs">
           <FieldLabel
             label="活动时段"
+            required
             hint={humanSchedule(date, range) ?? undefined}
             hintClass="text-primary"
           />
@@ -863,7 +1054,11 @@ export function OfficialActivityForm({
             <CustomTimePicker
               ariaLabel="开始时间"
               value={startTime}
-              onChange={setStartTime}
+              onChange={(v) => {
+                setStartTime(v);
+                revalidate("scheduledAt", scheduleErrorOf(date, v, endTime));
+              }}
+              onBlur={onTimeBlur}
             />
             <span className="shrink-0 font-body-md text-body-md text-on-surface-variant">
               -
@@ -871,7 +1066,11 @@ export function OfficialActivityForm({
             <CustomTimePicker
               ariaLabel="结束时间"
               value={endTime}
-              onChange={setEndTime}
+              onChange={(v) => {
+                setEndTime(v);
+                revalidate("scheduledAt", scheduleErrorOf(date, startTime, v));
+              }}
+              onBlur={onTimeBlur}
             />
           </div>
         </div>
@@ -879,15 +1078,19 @@ export function OfficialActivityForm({
 
       {/* 地点（稿 04 的 Venue 格，高德选点不画）—— 独占一行，地址与区划都不挤 */}
       <div className="flex min-w-0 flex-col gap-space-xs">
-        <FieldLabel label="活动地点 (Venue)" />
+        <FieldLabel label="活动地点 (Venue)" required error={errors.address} />
         <div className="relative min-w-0">
           <span className={iconClass}>location_on</span>
           <input
+            id="field-address"
             className={`${inputClass} w-full pl-10 pr-3`}
             value={address}
             maxLength={200}
             placeholder="详细地址，例如：滨江体育公园羽毛球馆 3 号场地"
-            onChange={(e) => setAddress(e.target.value)}
+            onChange={(e) => {
+              setAddress(e.target.value);
+              revalidate("address", addressErrorOf(e.target.value));
+            }}
           />
         </div>
         <div className="grid min-w-0 grid-cols-2 gap-space-xs">
@@ -921,6 +1124,7 @@ export function OfficialActivityForm({
         <div className="flex min-w-0 flex-col gap-space-xs md:col-span-2">
           <FieldLabel
             label="费用分摊形式 (合规AA制)"
+            required
             hint="线下自行结算"
             hintClass="text-tertiary"
             error={errors.feeCents}
@@ -956,6 +1160,7 @@ export function OfficialActivityForm({
               className="h-5 shrink-0 border-l border-slate-300"
             />
             <input
+              id="field-feeCents"
               className="h-full min-w-0 flex-1 bg-transparent px-space-xs font-body-md text-body-md text-on-surface outline-none placeholder:text-on-surface-variant/60 disabled:opacity-60"
               value={feeYuan}
               inputMode="decimal"
@@ -963,7 +1168,11 @@ export function OfficialActivityForm({
               placeholder={
                 feeMode === "free" ? "免费局不用填" : "人均金额（元）"
               }
-              onChange={(e) => setFeeYuan(e.target.value)}
+              onChange={(e) => {
+                setFeeYuan(e.target.value);
+                revalidate("feeCents", feeErrorOf(feeMode, e.target.value));
+              }}
+              onBlur={onFeeBlur}
             />
           </div>
         </div>
@@ -1132,16 +1341,25 @@ export function OfficialActivityForm({
         <div className="flex min-w-0 flex-col gap-space-xs">
           <FieldLabel
             label="团长联系方式"
-            hint="选填 · 仅该活动的报名者可见"
+            required
+            hint="仅该活动的报名者可见"
             error={errors.hostContactPhone}
           />
           <input
+            id="field-hostContactPhone"
             className={inputClass}
             value={hostContactPhone}
             inputMode="numeric"
             maxLength={11}
             placeholder="领队的手机号"
-            onChange={(e) => setHostContactPhone(e.target.value)}
+            onChange={(e) => {
+              setHostContactPhone(e.target.value);
+              revalidate(
+                "hostContactPhone",
+                phoneFormatErrorOf(e.target.value),
+              );
+            }}
+            onBlur={onPhoneBlur}
           />
         </div>
         <div className="flex min-w-0 flex-col gap-space-xs md:col-span-full">

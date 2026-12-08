@@ -49,11 +49,14 @@ export function CustomTimePicker({
   value,
   onChange,
   ariaLabel,
+  onBlur: onBlurProp,
 }: {
   /** `HH:mm`；空串 = 未填 */
   value: string;
   onChange: (value: string) => void;
   ariaLabel: string;
+  /** 焦点离开整个控件时触发（表单在失焦时校验时间区间，见 b-end-form-validation.md §2） */
+  onBlur?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -89,6 +92,13 @@ export function CustomTimePicker({
     }`;
   }
 
+  /** 焦点**离开整个控件**（在两段之间移动不算）→ 通知表单做失焦校验。 */
+  function onSegmentBlur(event: React.FocusEvent<HTMLButtonElement>) {
+    const next = event.relatedTarget as Node | null;
+    if (next && rootRef.current?.contains(next)) return;
+    onBlurProp?.();
+  }
+
   return (
     <div ref={rootRef} className="relative min-w-0 flex-1">
       <div
@@ -106,6 +116,7 @@ export function CustomTimePicker({
           aria-haspopup="listbox"
           aria-expanded={open}
           onClick={() => setOpen((o) => !o)}
+          onBlur={onSegmentBlur}
           className={segmentClass(hour !== "")}
         >
           {hour || "时"}
@@ -119,6 +130,7 @@ export function CustomTimePicker({
           aria-haspopup="listbox"
           aria-expanded={open}
           onClick={() => setOpen((o) => !o)}
+          onBlur={onSegmentBlur}
           className={segmentClass(minute !== "")}
         >
           {minute || "分"}

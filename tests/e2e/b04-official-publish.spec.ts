@@ -155,6 +155,11 @@ test("存草稿 → C 端不可见 → 发布上线 → C 端可见且进行中 
   await page.getByLabel("活动日期").fill(tomorrow());
   await pickTime(page, "开始时间", "16", "30");
   await pickTime(page, "结束时间", "18", "30");
+  // 必填项（B 端表单规范）：详细地址 + 团长联系方式
+  await page
+    .getByPlaceholder("详细地址，例如：滨江体育公园羽毛球馆 3 号场地")
+    .fill("滨江体育公园羽毛球馆 3 号场地");
+  await page.getByPlaceholder("领队的手机号").fill("13800000000");
 
   // ① 存草稿 —— 可逆且不影响他人，**不弹确认**，直接生效
   await page.getByRole("button", { name: "暂存为草稿模板" }).click();
@@ -231,6 +236,23 @@ test("招募人数减不到成局门槛以下（capacity ≥ 3，前后端同一
   ).toBeVisible();
 });
 
+test("空表单提交被拦下，焦点落在第一个报错字段", async ({ page, context }) => {
+  await injectAdminSession(context);
+  await page.goto(ADMIN_URL + "/official-activities");
+  await expect(page.getByText("创建/发布官方种子局").first()).toBeVisible({
+    timeout: 60_000,
+  });
+
+  await page.getByRole("button", { name: "立即发布上线官方局" }).click();
+
+  // 请求被拦住：确认弹窗都不该出现
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // 焦点落到第一个报错字段（规范 §2「拦截与聚焦」）
+  await expect(page.locator("#field-title")).toBeFocused();
+  // 且该字段有红字
+  await expect(page.getByText("请填写活动主题").first()).toBeVisible();
+});
+
 test("标题含敏感词 → 发布被拒且列表不新增", async ({ page, context }) => {
   await injectAdminSession(context);
   // 「加微信」是 seed 里现成的启用词（category TRAFFIC）
@@ -247,6 +269,11 @@ test("标题含敏感词 → 发布被拒且列表不新增", async ({ page, con
   await page.getByLabel("活动日期").fill(tomorrow());
   await pickTime(page, "开始时间", "16", "30");
   await pickTime(page, "结束时间", "18", "30");
+  // 必填项（B 端表单规范）：详细地址 + 团长联系方式
+  await page
+    .getByPlaceholder("详细地址，例如：滨江体育公园羽毛球馆 3 号场地")
+    .fill("滨江体育公园羽毛球馆 3 号场地");
+  await page.getByPlaceholder("领队的手机号").fill("13800000000");
 
   await page.getByRole("button", { name: "立即发布上线官方局" }).click();
   // 先过确认弹窗，错误话术在弹窗里就地显示（中文，不是裸码）
