@@ -7,7 +7,7 @@
     "dev": "next dev -p 3001",
     "build": "next build",
     "start": "next start -p 3001",
-    "lint": "eslint . --max-warnings 0 && node ../../scripts/check-b-end-layout.mjs",
+    "lint": "eslint . --max-warnings 0 && node ../../scripts/check-b-end-layout.mjs && node ../../scripts/check-b-end-form-validation.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests"
   },
