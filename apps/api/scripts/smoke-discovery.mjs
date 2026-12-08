@@ -950,22 +950,35 @@ if (dbUrlForEnrollment) {
     // ---- 17.5 只剩一个名额 → **真并发**两个请求
     // 单测用假的 tx 证明不了并发（$transaction 就是 fn(tx)，天然串行）——
     // 真并发只有真 HTTP + 真库才测得出来。
+    // ⚠️ capacity 用 3 不用 2 —— 平台成局门槛是 3 人（契约 `MinActivityCapacity`）。
+    // 这里直接写库、绕过了 DTO 校验，但造出 capacity=2 的行会让库里的数据与
+    // 「人数不得少于 3」的口径不符（读模型因此被迫放宽到 2）。
+    // 「只剩一个名额」改成 3 - 2 来造，并发语义完全不变。
     const raceActivity = await makeActivity({
       title: "冒烟只剩一个名额的局",
-      capacity: 2,
-      enrolledCount: 1,
+      capacity: 3,
+      enrolledCount: 2,
     });
-    // 补上那「已经占掉的一个名额」
-    await prisma.enrollment.create({
-      data: {
-        activityId: raceActivity.id,
-        userId: targetUserId,
-        status: "CONFIRMED",
-        emergencyContactName: "v1.smoke.smoke.smoke",
-        emergencyContactPhone: "v1.smoke.smoke.smoke",
-        agreementAcceptedAt: new Date(),
-      },
+    // 补上那「已经占掉的两个名额」——两个**不同**用户，且都不能是
+    // 待会儿抢名额的那两个（否则撞上的是「重复报名」而不是「抢名额」）
+    const seatHolderRes = await post("/auth/login/sms", {
+      phone: "13900000003",
+      code: CODE,
     });
+    const seatHolderId = seatHolderRes.body?.user?.id;
+    for (const userId of [targetUserId, seatHolderId]) {
+      if (!userId) continue;
+      await prisma.enrollment.create({
+        data: {
+          activityId: raceActivity.id,
+          userId,
+          status: "CONFIRMED",
+          emergencyContactName: "v1.smoke.smoke.smoke",
+          emergencyContactPhone: "v1.smoke.smoke.smoke",
+          agreementAcceptedAt: new Date(),
+        },
+      });
+    }
 
     // 两个**不同的**用户（否则撞的是「重复报名」而不是「抢名额」）
     const raceTokens = [];
@@ -1010,7 +1023,7 @@ if (dbUrlForEnrollment) {
       });
       check(
         "并发之后**没有超占**名额",
-        raceActivityAfter?.enrolledCount === 2,
+        raceActivityAfter?.enrolledCount === 3,
         `enrolledCount=${raceActivityAfter?.enrolledCount} status=${raceActivityAfter?.status}`,
       );
       check(
