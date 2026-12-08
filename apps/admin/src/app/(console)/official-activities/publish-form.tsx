@@ -58,15 +58,19 @@ import {
  * 稿上那个「成局最低门槛」只读格**已删除**，规则改由 Label 上的 `?` 气泡说明。
  */
 
-/** 活动分类 —— 值与 `packages/shared` 的 `ActivityCategory` 一致；emoji 纯装饰。 */
+/**
+ * 活动分类 —— 值与 `packages/shared` 的 `ActivityCategory` 一致。
+ * ⚠️ **不带 emoji**（验收第十五轮）：下拉选项走 AntD / Element Plus 那套干净排版，
+ * 表情符号在选项列表里既对不齐又不可控（不同平台渲染宽度不一样）。
+ */
 const CATEGORIES: { value: ActivityCategory; label: string }[] = [
-  { value: "sports", label: "🏸 运动活力 (Sports)" },
-  { value: "food", label: "☕ 美食探店 (Food)" },
-  { value: "outdoor", label: "🥾 户外徒步 (Outdoor)" },
-  { value: "culture", label: "🎨 展演手作 (Culture)" },
-  { value: "boardgame", label: "🎲 桌游剧本 (Boardgame)" },
-  { value: "study", label: "📚 学习自习 (Study)" },
-  { value: "other", label: "✨ 其他 (Other)" },
+  { value: "sports", label: "运动活力 (Sports)" },
+  { value: "food", label: "美食探店 (Food)" },
+  { value: "outdoor", label: "户外徒步 (Outdoor)" },
+  { value: "culture", label: "展演手作 (Culture)" },
+  { value: "boardgame", label: "桌游剧本 (Boardgame)" },
+  { value: "study", label: "学习自习 (Study)" },
+  { value: "other", label: "其他 (Other)" },
 ];
 
 const FEE_MODES: { value: FeeMode; label: string }[] = [
@@ -754,7 +758,7 @@ export function OfficialActivityForm({
             className={inputClass}
             value={title}
             maxLength={60}
-            placeholder="例如：【官方种子局】周六滨江羽毛球..."
+            placeholder="【官方种子局】周六滨江日落羽毛球·初中级包场畅打"
             onChange={(e) => setTitle(e.target.value)}
           />
         </div>
@@ -762,6 +766,7 @@ export function OfficialActivityForm({
           <FieldLabel label="活动分类 (Category)" />
           <CustomSelect
             ariaLabel="活动分类"
+            placeholder="请选择分类"
             value={category}
             onChange={(v) => setCategory(v as ActivityCategory)}
             options={CATEGORIES}
@@ -882,6 +887,7 @@ export function OfficialActivityForm({
         <div className="grid min-w-0 grid-cols-2 gap-space-xs">
           <CustomSelect
             ariaLabel="城市"
+            placeholder="请选择城市"
             value={city}
             onChange={(v) => {
               setCity(v);

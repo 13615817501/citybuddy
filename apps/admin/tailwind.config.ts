@@ -187,6 +187,17 @@ export default {
           { lineHeight: "14px", letterSpacing: "0.02em", fontWeight: "600" },
         ],
       },
+      // 自定义下拉面板的入场动画（CustomSelect）：淡入 + 4px 下落，200ms。
+      // 不装 tailwindcss-animate 插件，直接在这里补一个 token。
+      keyframes: {
+        "select-in": {
+          "0%": { opacity: "0", transform: "translateY(-4px)" },
+          "100%": { opacity: "1", transform: "translateY(0)" },
+        },
+      },
+      animation: {
+        "select-in": "select-in 200ms ease-out",
+      },
     },
   },
   plugins: [],
