@@ -2,6 +2,7 @@ import {
   expect,
   test,
   type BrowserContext,
+  type Page,
   request as playwrightRequest,
 } from "@playwright/test";
 
@@ -116,6 +117,23 @@ function tomorrow(): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
+/**
+ * 时间是「双列数字滚轮」：点触发段弹面板 → 点小时列 → 点分钟列
+ * （面板选完不关，靠点外面关；列表 max-h 滚动由 Playwright 自动滚进视野）。
+ * ⚠️ 选项名必须 exact —— 小时列与分钟列都有「16」这类重名选项，靠 listbox 名区分。
+ */
+async function pickTime(page: Page, label: string, hh: string, mm: string) {
+  await page.getByRole("button", { name: `${label}小时` }).click();
+  await page
+    .getByRole("listbox", { name: `${label}小时` })
+    .getByRole("option", { name: hh, exact: true })
+    .click();
+  await page
+    .getByRole("listbox", { name: `${label}分钟` })
+    .getByRole("option", { name: mm, exact: true })
+    .click();
+}
+
 test("存草稿 → C 端不可见 → 发布上线 → C 端可见且进行中 +1", async ({
   page,
   context,
@@ -135,8 +153,8 @@ test("存草稿 → C 端不可见 → 发布上线 → C 端可见且进行中 
     .getByPlaceholder("【官方种子局】周六滨江日落羽毛球·初中级包场畅打")
     .fill(title);
   await page.getByLabel("活动日期").fill(tomorrow());
-  await page.getByLabel("开始时间").fill("16:30");
-  await page.getByLabel("结束时间").fill("18:30");
+  await pickTime(page, "开始时间", "16", "30");
+  await pickTime(page, "结束时间", "18", "30");
 
   // ① 存草稿 —— 可逆且不影响他人，**不弹确认**，直接生效
   await page.getByRole("button", { name: "暂存为草稿模板" }).click();
@@ -227,8 +245,8 @@ test("标题含敏感词 → 发布被拒且列表不新增", async ({ page, con
     .getByPlaceholder("【官方种子局】周六滨江日落羽毛球·初中级包场畅打")
     .fill(title);
   await page.getByLabel("活动日期").fill(tomorrow());
-  await page.getByLabel("开始时间").fill("16:30");
-  await page.getByLabel("结束时间").fill("18:30");
+  await pickTime(page, "开始时间", "16", "30");
+  await pickTime(page, "结束时间", "18", "30");
 
   await page.getByRole("button", { name: "立即发布上线官方局" }).click();
   // 先过确认弹窗，错误话术在弹窗里就地显示（中文，不是裸码）
