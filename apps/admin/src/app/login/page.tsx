@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { loginAdmin } from "./actions";
+import { controlFocusWithin } from "@/components/ui/control-styles";
 
 /**
  * B 端登录页 —— **1:1 还原设计稿 B01**
@@ -256,7 +257,11 @@ export default function LoginPage() {
                 >
                   管理员账号
                 </label>
-                <div className="relative rounded-xl border border-slate-200 bg-slate-50/50 transition-all focus-within:border-[#3525cd]">
+                {/* 聚焦配方走全站唯一事实源（control-styles）—— 稿上原来是裸的
+                    focus-within:border-[#3525cd]，2026-12-08 用户要求聚焦态全站统一 */}
+                <div
+                  className={`relative rounded-xl border border-slate-200 bg-slate-50/50 transition-all ${controlFocusWithin}`}
+                >
                   <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400">
                     <span className="material-symbols-outlined text-[20px]">
                       person
@@ -283,7 +288,11 @@ export default function LoginPage() {
                 >
                   登录密码
                 </label>
-                <div className="relative rounded-xl border border-slate-200 bg-slate-50/50 transition-all focus-within:border-[#3525cd]">
+                {/* 聚焦配方走全站唯一事实源（control-styles）—— 稿上原来是裸的
+                    focus-within:border-[#3525cd]，2026-12-08 用户要求聚焦态全站统一 */}
+                <div
+                  className={`relative rounded-xl border border-slate-200 bg-slate-50/50 transition-all ${controlFocusWithin}`}
+                >
                   <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400">
                     <span className="material-symbols-outlined text-[20px]">
                       lock

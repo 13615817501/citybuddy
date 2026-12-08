@@ -3,6 +3,13 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ConfirmDialog, DialogField } from "@/components/confirm-dialog";
+import {
+  controlFocus,
+  controlHeight,
+  controlHover,
+  controlSurface,
+  controlText,
+} from "@/components/ui/control-styles";
 import { addSensitiveWord } from "./actions";
 
 /** 敏感词分类（**小写** —— 与 shared 契约一致，后端负责转库枚举）。 */
@@ -76,7 +83,7 @@ export function AddSensitiveWordButton() {
             分类
           </span>
           <select
-            className="h-10 w-full rounded border border-outline-variant bg-surface-container-lowest px-space-md font-body-md text-body-md text-on-surface shadow-sm outline-none transition-all focus:border-primary focus:ring-2 focus:ring-primary/20"
+            className={`${controlSurface} ${controlHover} ${controlFocus} ${controlHeight} w-full px-space-md ${controlText}`}
             value={category}
             onChange={(e) => setCategory(e.target.value)}
           >

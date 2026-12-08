@@ -1,6 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import {
+  controlActive,
+  controlFocus,
+  controlHeight,
+  controlHover,
+  controlSurface,
+  controlText,
+} from "./control-styles";
 
 /**
  * 轻量级自定义 Select（验收第十一轮引入，第十四轮后按 AntD / Element Plus 的
@@ -130,10 +138,9 @@ export function CustomSelect({
         aria-expanded={open}
         disabled={disabled}
         onClick={() => setOpen((o) => !o)}
-        className={`flex h-11 w-full items-center justify-between gap-2 rounded-DEFAULT bg-white px-3 py-2 text-left font-body-md text-body-md shadow-sm transition-colors duration-200 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none ${
-          open
-            ? "border border-indigo-500 ring-2 ring-indigo-500/20"
-            : "border border-slate-300 hover:border-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+        className={`${controlSurface} ${controlHeight} flex w-full items-center justify-between gap-2 px-3 py-2 text-left ${controlText} disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none ${
+          // 展开 = 聚焦：边框与光环必须和原生输入框聚焦时逐字一致
+          open ? controlActive : `${controlHover} ${controlFocus}`
         }`}
       >
         <span

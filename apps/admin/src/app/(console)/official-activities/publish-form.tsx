@@ -16,6 +16,14 @@ import {
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import {
+  controlFocus,
+  controlFocusWithin,
+  controlHeight,
+  controlHover,
+  controlSurface,
+  controlText,
+} from "@/components/ui/control-styles";
+import {
   generateOfficialCopy,
   requestCoverUploadUrl,
   submitOfficialActivity,
@@ -150,12 +158,11 @@ function todayInputValue(): string {
 }
 
 /**
- * 输入框样式（验收第六轮）—— 白底 + 浅灰边 + 聚焦 indigo 环，
- * 水平内边距 `px-3` 保证文字不贴边；带图标的格子另行加 `pl-10`。
- * （早先照设计稿用的是无边框浅紫底，运营反馈「像禁用态」，本轮按验收改白底描边。）
+ * 输入框样式 —— 状态配方统一来自 `components/ui/control-styles`（唯一事实源），
+ * 这里只补这个页面自己的内边距；带图标的格子另行加 `pl-10`。
+ * （白底描边是验收第六轮定的：早先照设计稿的无边框浅紫底，运营反馈「像禁用态」。）
  */
-const inputClass =
-  "h-11 w-full rounded-DEFAULT border border-slate-200 bg-white px-3 font-body-md text-body-md text-on-surface outline-none transition-colors placeholder:text-on-surface-variant/60 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500";
+const inputClass = `${controlSurface} ${controlHover} ${controlFocus} ${controlHeight} w-full px-3 ${controlText}`;
 
 /** 带前置图标的输入框外壳 —— 图标绝对定位，输入框留出左内边距。 */
 const iconClass =
@@ -779,7 +786,9 @@ export function OfficialActivityForm({
             tooltip={`平台规定，报名满 ${MinActivityCapacity} 人即记为成局。因此招募总人数不能低于 ${MinActivityCapacity} 人。`}
             error={errors.capacity}
           />
-          <div className="flex h-11 min-w-0 items-center justify-between rounded-DEFAULT border border-slate-200 bg-white px-space-md transition-colors focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500">
+          <div
+            className={`${controlSurface} ${controlHover} ${controlFocusWithin} ${controlHeight} flex min-w-0 items-center justify-between px-space-md`}
+          >
             <span className="shrink-0 font-body-md text-body-md text-on-surface">
               招募总人数
             </span>
@@ -922,7 +931,9 @@ export function OfficialActivityForm({
           {/* 稿上是**一个**带 payments 图标的浅色输入框；契约要 feeMode + feeCents
               两个字段，所以把模式下拉嵌进同一个盒子（左段 + 竖分隔线 + 金额），
               视觉上仍是稿上那一格 */}
-          <div className="relative flex h-11 min-w-0 items-center rounded-DEFAULT border border-slate-200 bg-white pl-10 pr-space-xs transition-colors focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500">
+          <div
+            className={`${controlSurface} ${controlHover} ${controlFocusWithin} ${controlHeight} relative flex min-w-0 items-center pl-10 pr-space-xs`}
+          >
             <span className={iconClass}>payments</span>
             <select
               className="h-full w-32 shrink-0 bg-transparent font-body-md text-body-md text-on-surface outline-none"
@@ -1070,7 +1081,7 @@ export function OfficialActivityForm({
 
         <div className="flex min-w-0 flex-col gap-space-sm">
           <textarea
-            className="w-full resize-none rounded-DEFAULT border border-slate-200 bg-white px-3 py-2 font-body-sm text-body-sm leading-relaxed text-on-surface outline-none transition-colors placeholder:text-on-surface-variant/60 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500"
+            className={`${controlSurface} ${controlHover} ${controlFocus} w-full resize-none px-3 py-2 font-body-sm text-body-sm leading-relaxed text-on-surface placeholder:text-on-surface-variant/60`}
             rows={5}
             maxLength={2000}
             value={description}
