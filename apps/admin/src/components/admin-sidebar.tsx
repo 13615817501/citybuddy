@@ -52,7 +52,7 @@ export function AdminSidebar({
     <aside className="fixed top-0 left-0 z-40 flex h-screen w-64 flex-col justify-between bg-surface-container-low p-space-lg shadow-[0_1px_8px_rgba(0,0,0,0.04)]">
       <div className="flex flex-col gap-space-lg">
         {/* 品牌区 */}
-        <div className="flex items-center justify-between px-space-xs">
+        <div className="flex items-center justify-between px-3">
           <div className="flex items-center gap-space-sm">
             <div className="flex h-10 w-10 items-center justify-center rounded bg-gradient-to-tr from-primary to-secondary text-on-primary shadow-sm">
               <span className="material-symbols-outlined text-[22px]">
@@ -73,8 +73,11 @@ export function AdminSidebar({
           </span>
         </div>
 
-        {/* 导航 */}
-        <nav className="flex flex-col gap-space-xs">
+        {/* 导航（验收第十七轮）：菜单整体内缩 `px-3`，选中/悬浮背景不再贴死侧边栏边缘。
+            ⚠️ 圆角用 `rounded-md`（6px）而不是字面的 `rounded-lg` —— 本项目 borderRadius
+            被设计稿覆盖（DEFAULT 1rem / lg 2rem / xl 3rem）：`rounded`（=1rem）在 36px 高的
+            菜单行上就是用户说的「两端全圆胶囊」，lg/xl 只会更圆；6px 才是 AntD 菜单的弧度 */}
+        <nav className="flex flex-col gap-space-xs px-3">
           {NAV.map((item) => {
             const active = pathname === item.href;
             const badge = item.badge === "reports" ? pendingReports : null;
@@ -85,8 +88,8 @@ export function AdminSidebar({
                 aria-current={active ? "page" : undefined}
                 className={
                   active
-                    ? "flex items-center justify-between gap-space-md rounded bg-primary-container px-space-md py-space-sm font-headline-sm text-on-primary-container shadow-sm transition-all duration-200"
-                    : "flex items-center justify-between gap-space-md rounded px-space-md py-space-sm text-on-surface-variant transition-all duration-200 hover:bg-surface-container-high hover:text-on-surface"
+                    ? "flex w-full items-center justify-between gap-3 rounded-md bg-primary-container px-space-md py-space-sm font-headline-sm text-on-primary-container shadow-sm transition-all duration-200"
+                    : "flex w-full items-center justify-between gap-3 rounded-md px-space-md py-space-sm text-on-surface-variant transition-all duration-200 hover:bg-slate-100 hover:text-on-surface"
                 }
               >
                 <span className="flex items-center gap-space-md">
@@ -110,7 +113,7 @@ export function AdminSidebar({
 
       {/* 底部：运营资料卡 + 退出 */}
       <div className="flex flex-col gap-space-md pt-space-md">
-        <div className="flex items-center justify-between px-space-xs">
+        <div className="flex items-center justify-between px-3">
           <div className="flex items-center gap-space-sm">
             <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary">
               <span className="material-symbols-outlined text-[18px] text-on-primary">
