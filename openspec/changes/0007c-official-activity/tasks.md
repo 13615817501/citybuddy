@@ -19,6 +19,13 @@
 - [x] 1.5 跑 `pnpm codegen` 把新端点与响应同步进 `packages/api-client/src/generated/`；**验证方式**：`git diff packages/api-client` 里出现新端点，且 `git diff --exit-code openapi.json packages/api-client/src/generated` 输出为空
   > ⚠️ **必须排在 3.3–3.9 之后** —— OpenAPI 是从 NestJS 应用生成的，端点不存在时跑 codegen 拿不到它（0007 1.2 同一条注记）
   > ⚠️ **禁止手改 `packages/api-client/src/generated/**`**
+- [x] 1.6 **人数下限收紧到平台成局门槛（3 人）**：`activity.ts` 导出 `MinActivityCapacity = 3`，`CreateActivitySchema` 与 `CopywritingRequestSchema` 的 `capacity` 由 `min(2)` 改 `min(3)`；**验证方式**：shared / api 单测断言 `capacity = 2` 被拒（422 `VALIDATION_ERROR` 且 details 指明 `capacity`）、`= 3` 放行，B 端 `AdminCreateActivityDto` 同一条断言 > ✅ shared 98 passed、api 578 passed、codegen 后 `openapi.json` 三处 `minimum: 2 → 3`
+  > ⚠️ **这是 2026-12-08 用户定的漏洞**：门槛 3 人原本**只是看板「成局率 (≥3人)」的统计口径**（`admin.service.ts` 的 `enrolledCount >= 3`），契约下限却还是 2 —— 于是 B/C 端都能发出一个**在数学上永远成不了局**的活动。收紧后写侧一处改、两端生效（`AdminCreateActivitySchema` 继承 `CreateActivitySchema`）
+  > ⚠️ **读模型刻意保持 `min(2)`**（`ActivitySchema` / `EnrollmentQuotaSchema`）：库里有门槛生效前写入的存量行（冒烟夹具「冒烟只剩一个名额的局」capacity=2）。读侧收紧等于宣称「库里没有这种数据」——契约与事实不符，解析存量行就会炸。下限由写侧强制，两处都留了注释说明
+  > ⚠️ **api 侧不能运行时 import shared 的值**（踩到了）：`activity.dto.ts` 一开始直接 `import { MinActivityCapacity } from "@citybuddy/shared"`，`pnpm codegen` 立刻 `ERR_MODULE_NOT_FOUND` —— shared 是**只发 `.ts` 源码**的包（`main: ./src/index.ts`），api 是 CommonJS，`nest build` 产物 require 不到。改法沿用 `common/constants/cover-content-types.ts` 的样板：新增 `common/constants/activity-capacity.ts`，`import type` + `export const MIN_ACTIVITY_CAPACITY: typeof MinActivityCapacity = 3`（**编译期绑定**：shared 改门槛而这里没跟上就编译不过），单测再断言两者相等兜一道
+  > ✅ 同步收紧的四处：C 端发局页（`apps/app/src/pages/create/index.vue`：`canSubmit` 与 stepper 下限，减号到门槛置灰 + 卡片标注「满 3 人即成局」）· ai-service 的 `CopywritingRequest.capacity`（`ge=2 → ge=3`，Python 拿不到 TS 常量，注释里写明两处一起改）· 冒烟夹具 `smoke-discovery.mjs` 17.5（capacity 2→3、enrolledCount 1→2，「只剩一个名额」改成 3−2 来造，并发语义不变，断言随之改 3）· B 端 stepper（见 5.4 注记）
+  > ✅ 测试：`activity.service.spec.ts` 用**契约常量**而不是字面量写断言（`MinActivityCapacity - 1` → 422），DTO 下限若与契约漂移这条就红；`official-activity.spec.ts` 一条断言同时钉住 B/C 两个 schema + `expect(MinActivityCapacity).toBe(3)`（改门槛必须是有意识的产品决定）；e2e `b04-official-publish.spec.ts` 加一条「减号减不到 3 以下 + 手动输 2 失焦重置并给红字」
+  > ⚠️ 规格侧：`activity-publishing` delta 用 **MODIFIED** 重述「校验发局必填信息」（9 个场景一个不丢），场景「取值超出允许范围」**保留原名**只改内容 —— OpenSpec 里换名必须走 REMOVED + ADDED；`b-end-admin-console` delta 的「官方种子活动发布页」补一句下限要求 + 一个场景。`pnpm spec:validate` 与 `npx openspec validate --strict` 双绿
 
 ## 2. 数据库（Prisma 迁移 + seed）
 
@@ -84,6 +91,7 @@
   > ⚠️ 验收第三轮（2026-12-07 晚）返工身份卡两处：① 主标题去掉 `truncate` 改 `whitespace-normal break-words` 允许换行 —— 截断成「官方搭子…」会让运营选错身份；② 副行三人同显「信用分 96」没有区分度 → 契约补 `publishedOfficialCount`（该身份**曾上线**的官方局数，草稿不计；service 用一条带过滤的 `_count` 带出，不额外查询），副行画「已发 N 局官方局 / 尚未发过官方局」，信用分退成右上角 ⭐ 小角标，整卡再加 `title` tooltip（昵称 + 信用分 + 已发局数）= 用户给的方案 A+B+C 轻量组合。proposal 冲突处置表对应行同步改写
   > ⚠️ 验收第四轮（同日，纯样式）：① 父 Grid 加 `items-stretch`、卡片 `h-full flex flex-col justify-between` → 三卡底边绝对对齐、状态行贴底；② ⭐ 信用分从右上角挪进底部状态行右侧（标题区彻底干净，换行不再撞角标）；③ 主标题 `line-clamp-2 leading-snug` 防溢出；④ 选中态（深紫底）的状态行与信用分改 `group-has-[:checked]:text-white/70|80`，对比度不再发糊
   > ⚠️ 验收第五、六轮（同日，纯样式，只跑 lint + typecheck）：五轮 = 主题独享一行→又按六轮改回与分类同行 2/3+1/3、长文本三字段 `col-span-full`、大盘三格底边平齐、满员率环放大 + 口径长段落收进 `help` 图标 tooltip、监控卡时间格式化到分；六轮 = 输入框统一白底 + `border-slate-200` + 聚焦 indigo 环（运营反馈浅紫底像禁用态）、水平内边距 `px-3` / 带图标 `pl-10`、Label 行 `px-1` 与输入框边缘对齐、时段改**两个原生 time 控件**（结束早于开始 → 字段级错误）、城市/区 `grid-cols-2` 各 50%、「暂存为草稿」浅色按钮加 `border-slate-300` 白底
+  > ⚠️ 验收第十四轮（2026-12-08，布局 + 交互，与 1.6 的人数下限同一批）：① 活动主题**重新独占一整行**（`md:col-span-full`）—— 六轮改回的 2/3+1/3 在真实长标题下仍会截断，本轮推翻；② 活动分类与招募规模上限同行各 50%（`md:grid-cols-2`），费用格因此单独成行；③ **删掉**「成局最低门槛」只读格（连同它的 Label）—— 平台口径改成「招募规模上限」Label 右侧的 `?` 悬浮气泡（纯 Tailwind：`group/tip` + `group-hover/tip` / `group-focus-within/tip`，不引第三方 UI 库；连字图标内层 `aria-hidden`、外层 `role="img"` + `aria-label`，另给读屏一份 `sr-only` 同文案）；④ 人数格从「只读数字 + 加减号」升级成**可直接输入**的 `type="number"`（`min` 就是契约门槛）：减号到门槛禁用置灰，手动输入**失焦才收敛**（低于门槛就地重置为 3 + 红字「招募人数不能低于平台成局门槛（3人）」）—— 输入过程中不 clamp，否则「12」这种两位数打不出来；⑤ 人数盒改白底 + `border-slate-200` + 聚焦 indigo 环，与同一行的分类下拉对齐（六轮那条输入框口径）
 - [x] 5.5 AI 帮写区块：按钮「一键生成文案」→ 调 `POST /admin/activities/copywriting` → 回填标题/描述/标签；`degraded === true` 时提示「生成失败，已保留你填写的内容」（**不是**把回显当生成结果）；第二个按钮文案是**「重新生成」**；**验证方式**：停掉 AI 服务后点按钮 → 表单内容不变 + 出现降级提示，不出现编造的文案
   > ⚠️ 不显示「GPT-4o + CityBuddy Tone」标签（项目不是 GPT-4o）
   > ⚠️ 生成中要 disable 按钮 + spinner，避免连点重复调用
@@ -121,7 +129,10 @@
   > ⚠️ **「不改一行」只对 `discovery.service.spec.ts` 成立**（冷启动排序一行没碰，原样全绿）；`activity.service.spec.ts` 改了 2 条断言 + 加了 8 条新用例，原因见 3.1 的注记
   > ✅ 全量 **575 passed / 31 suites**（本轮前是 539 / 30），lint 与 typecheck 干净
   > ⚠️ 另外 3 个手工构造 `AdminService` 的既有 spec（`admin-dashboard` / `admin-users` / `emergency-contact`）因为构造函数多了第 6 个参数而编译不过，各补了一行 `{} as unknown as ActivityService` —— 这是 D2「注入 ActivityService」的必然代价，不是回归
-- [ ] 6.3 e2e `tests/e2e/b04-official-publish.spec.ts`：登录 → 进 B04 → 选官方身份 → 填表 → **存草稿**（列表出现草稿行）→ **发布上线**（确认弹窗 → 状态变更）→ 右栏「进行中官方局」+1；另加一条**违规文案被拦**（填一个词库里的敏感词 → 页面显示不合规提示、列表不新增）；**验证方式**：`pnpm exec playwright test tests/e2e/b04-official-publish.spec.ts` 通过
+- [x] 6.3 e2e `tests/e2e/b04-official-publish.spec.ts`：登录 → 进 B04 → 选官方身份 → 填表 → **存草稿**（列表出现草稿行）→ **发布上线**（确认弹窗 → 状态变更）→ 右栏「进行中官方局」+1；另加一条**违规文案被拦**（填一个词库里的敏感词 → 页面显示不合规提示、列表不新增）；**验证方式**：`pnpm exec playwright test tests/e2e/b04-official-publish.spec.ts` 通过
+  > ✅ **3/3 绿（24.3s）**，跑法是 `E2E_BASE_URL=http://localhost:3001 pnpm exec playwright test -c tests/e2e/playwright.config.ts b04-official-publish`（`E2E_BASE_URL` 指到 3001 就不是「本机默认地址」，Playwright 不再自己起 H5，直接复用已跑的 api/admin）：① 存草稿 → C 端 `GET /activities` **查不到** → 草稿卡「发布上线」+ 确认弹窗 → C 端查得到 → 「进行中官方局」+1（打真实 stats 端点，与页面同一数据源，不是读页面数字）；② 标题含「加微信」→ 弹窗内就地显示「内容包含不合规信息，请修改后再提交」且监控卡不新增；③ 人数减号减不到门槛以下 + 手动输 2 失焦重置为 3 并出红字（1.6 那条）
+  > ⚠️ **补上了 3.7 单测盖不到的那个洞** —— 「`status=draft` → C 端查不到」以前只有仓库白名单过滤在纸面上保证，现在是真链路断言
+  > ⚠️ 两个 locator 坑：① 按钮里的字体连字图标不 `aria-hidden` 会被读进 accessible name，`getByRole(name, { exact: true })` 当场失配（`publish-draft-button.tsx` 已修）；② `getByLabel("招募总人数")` 会**同时命中** tooltip 触发点（它的说明文案里含这四个字）→ 严格模式 violation，改用 `getByRole("spinbutton", { name, exact: true })`，同时把 tooltip 触发点的 `aria-label` 去掉（sr-only 那句已经把话给读屏了，不需要再挂一份）
   > ⚠️ 时间字段用**相对「现在」**的值（不要写死日期 —— 写死的日期会过期，症状会伪装成「数据没返回」）
   > ⚠️ 只跑 C 端用例时可 `E2E_WITH_ADMIN=0` 跳过 admin 启动；本轮反之
 - [ ] 6.4 smoke 真链路（roadmap「每个模块的固定收尾项」）：往 `apps/api/scripts/smoke-*.mjs` 加一条 —— 运营令牌发一条官方局 → C 端广场能查到且 `isOfficial = true` → **冷启动检索把它排在第一**；**验证方式**：`pnpm --filter @citybuddy/api smoke` 通过并贴真实输出
