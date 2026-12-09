@@ -1,136 +1,238 @@
-<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta content="width=device-width, initial-scale=1.0" name="viewport"><meta content="web_blank" name="shell-type"><link href="https://fonts.googleapis.com" rel="preconnect"><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"><script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script><script id="tailwind-config">tailwind.config={darkMode:"class",theme:{extend:{"colors":{"primary":"#3525cd","secondary-fixed-dim":"#d2bbff","error-container":"#ffdad6","on-surface-variant":"#464555","inverse-on-surface":"#eef0ff","surface":"#faf8ff","on-primary-container":"#dad7ff","primary-fixed":"#e2dfff","surface-variant":"#dae2fd","on-tertiary":"#ffffff","outline":"#777587","primary-container":"#4f46e5","surface-bright":"#faf8ff","on-tertiary-fixed":"#002113","on-error":"#ffffff","background":"#faf8ff","on-primary-fixed-variant":"#3323cc","surface-tint":"#4d44e3","on-primary-fixed":"#0f0069","on-error-container":"#93000a","tertiary":"#005338","tertiary-fixed":"#6ffbbe","surface-dim":"#d2d9f4","tertiary-fixed-dim":"#4edea3","on-tertiary-container":"#67f4b7","primary-fixed-dim":"#c3c0ff","on-secondary-container":"#fffbff","inverse-surface":"#283044","on-surface":"#131b2e","outline-variant":"#c7c4d8","surface-container-highest":"#dae2fd","on-background":"#131b2e","error":"#ba1a1a","secondary-container":"#8a4cfc","surface-container-low":"#f2f3ff","on-secondary":"#ffffff","on-tertiary-fixed-variant":"#005236","tertiary-container":"#006e4b","on-primary":"#ffffff","on-secondary-fixed":"#25005a","inverse-primary":"#c3c0ff","secondary":"#712ae2","surface-container-lowest":"#ffffff","secondary-fixed":"#eaddff","surface-container":"#eaedff","on-secondary-fixed-variant":"#5a00c6","surface-container-high":"#e2e7ff"},"borderRadius":{"DEFAULT":"1rem","lg":"2rem","xl":"3rem","full":"9999px"},"spacing":{"space-xs":"0.25rem","space-xl":"1.5rem","gutter":"0.75rem","space-lg":"1rem","margin":"1rem","space-sm":"0.5rem","space-md":"0.75rem"},"fontFamily":{"label-lg":["Plus Jakarta Sans","sans-serif"],"body-lg":["Plus Jakarta Sans","sans-serif"],"label-sm":["Plus Jakarta Sans","sans-serif"],"label-md":["Plus Jakarta Sans","sans-serif"],"headline-sm":["Plus Jakarta Sans","sans-serif"],"headline-lg":["Plus Jakarta Sans","sans-serif"],"display-stat":["Plus Jakarta Sans","sans-serif"],"headline-xl":["Plus Jakarta Sans","sans-serif"],"headline-md":["Plus Jakarta Sans","sans-serif"],"body-md":["Plus Jakarta Sans","sans-serif"],"body-sm":["Plus Jakarta Sans","sans-serif"]}}}};</script><style>
-    @layer base {
-      html, body { margin:0; padding:0; }
-      body { overscroll-behavior:none; }
+<!DOCTYPE html><html lang="zh-CN" data-immersive-translate-page-theme="light"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>B端-管理后台登录</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com" rel="preconnect">
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;family=Noto+Sans+SC:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet">
+<script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              DEFAULT: '#3525cd',
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#3525cd',
+              600: '#2b1ebb',
+              700: '#221699',
+            }
+          },
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', '"Noto Sans SC"', 'sans-serif'],
+          }
+        }
+      }
     }
-    .grid-bg-pattern {
+  </script>
+<style>
+    .bg-grid-pattern {
       background-size: 32px 32px;
       background-image: 
-        linear-gradient(to right, rgba(99, 102, 241, 0.04) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(99, 102, 241, 0.04) 1px, transparent 1px);
+        linear-gradient(to right, rgba(99, 102, 241, 0.05) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(99, 102, 241, 0.05) 1px, transparent 1px);
     }
-  </style></head><body class="min-h-screen bg-slate-50/80 font-body-md text-slate-800 flex flex-col justify-between selection:bg-indigo-100 selection:text-indigo-800 relative overflow-x-hidden"><!-- Ambient Subtle Gradient & Grid Background -->
-<div class="fixed inset-0 grid-bg-pattern pointer-events-none opacity-80"></div>
-<div class="fixed -top-40 left-1/2 -translate-x-1/2 w-[800px] h-[500px] bg-gradient-to-b from-indigo-100/50 via-purple-50/30 to-transparent rounded-full blur-3xl pointer-events-none"></div>
-<!-- Top Subtle Brand Bar -->
-<!-- Main Container: Centered Classic B-End Login Card -->
-<main class="relative z-10 w-full min-h-screen flex flex-col lg:flex-row overflow-hidden"><!-- Left: Neo-Luminous Social Grid & AI Vector Hub (52%) -->
-<div class="lg:w-[52%] xl:w-[52%] relative bg-[#0b0f19] text-white p-8 lg:p-14 flex flex-col justify-between overflow-hidden shadow-2xl border-r border-indigo-500/20 select-none"><div class="absolute inset-0 pointer-events-none overflow-hidden"><div class="absolute inset-0 bg-gradient-to-br from-[#12102e] via-[#1a144b] to-[#0d1536]"></div><div class="absolute inset-0 opacity-25" style="background-image: linear-gradient(to right, rgba(129, 140, 248, 0.18) 1px, transparent 1px), linear-gradient(to bottom, rgba(129, 140, 248, 0.18) 1px, transparent 1px); background-size: 36px 36px;"></div><div class="absolute -top-24 -left-20 w-[550px] h-[550px] bg-indigo-600/30 rounded-full blur-[130px]"></div><div class="absolute top-1/3 -right-24 w-[480px] h-[480px] bg-violet-600/25 rounded-full blur-[120px]"></div><div class="absolute -bottom-24 left-1/4 w-[450px] h-[450px] bg-emerald-500/20 rounded-full blur-[110px]"></div><div class="absolute top-1/2 left-1/3 w-[300px] h-[300px] bg-cyan-500/15 rounded-full blur-[90px]"></div></div><div class="relative z-10"><div class="flex items-center justify-between flex-wrap gap-4"><div class="flex items-center gap-3.5"><div class="w-11 h-11 rounded-2xl bg-gradient-to-tr from-cyan-400 via-indigo-500 to-violet-500 p-0.5 shadow-lg shadow-indigo-500/40 flex items-center justify-center"><div class="w-full h-full bg-[#0d1224] rounded-[14px] flex items-center justify-center"><span class="material-symbols-outlined text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 to-indigo-300 text-[24px]">hub</span></div></div><div><div class="flex items-center gap-2"><span class="font-headline-sm text-2xl font-extrabold tracking-tight text-white">CityBuddy</span><span class="text-[11px] px-2.5 py-0.5 rounded-full font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-400/30 font-mono tracking-wide backdrop-blur-md">Admin OS</span></div><p class="text-[11px] text-indigo-200/70 font-mono mt-0.5 tracking-wide">AI-Native Urban Social Grid Engine</p></div></div><div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 border border-white/15 text-xs font-mono text-white backdrop-blur-xl shadow-lg whitespace-nowrap"><span class="relative flex h-2 w-2"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span><span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-400 shadow-sm shadow-emerald-400"></span></span><span class="text-[11px] font-semibold text-emerald-300 tracking-wide">全城搭子神经中枢 V1.0 在线</span></div></div></div><div class="relative z-10 my-6 lg:my-auto space-y-6"><div class="space-y-2.5"><div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-xs text-indigo-300 font-semibold font-mono tracking-wider backdrop-blur-md shadow-sm whitespace-nowrap"><span class="material-symbols-outlined text-[15px] text-cyan-400">electric_bolt</span><span class="">VECTOR SIMILARITY MATCH ENGINE</span></div><h2 class="text-2xl lg:text-3xl font-extrabold tracking-tight leading-snug text-white">城市青年社交神经中枢<br><span class="text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-indigo-300 to-violet-300">毫秒级同频组局调度与安全治理</span></h2><p class="text-xs text-slate-300/90 leading-relaxed max-w-xl">基于 pgvector 向量混合检索与大模型意图嗅探，毫秒级召回兴趣、时空与信用三维同频搭子，驱动全城健康、阳光、高履约的青年组局生态。</p></div><div class="relative rounded-2xl bg-slate-900/75 border border-indigo-400/30 p-5 backdrop-blur-2xl shadow-2xl overflow-hidden"><div class="absolute -top-12 -right-12 w-40 h-40 bg-indigo-500/20 rounded-full blur-2xl pointer-events-none"></div><div class="flex items-center justify-between pb-3.5 border-b border-indigo-500/20 whitespace-nowrap"><div class="flex items-center gap-2.5"><span class="material-symbols-outlined text-cyan-400 text-[20px]">radar</span><span class="text-xs font-bold text-white tracking-wide">同城搭子时空热力与向量多维空间</span></div><span class="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-400/40 flex items-center gap-1.5 shadow-sm font-semibold"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span> LIVE STREAMING</span></div><div class="relative h-52 my-3 rounded-xl bg-[#090d1a]/90 border border-indigo-500/20 overflow-hidden flex items-center justify-center"><div class="absolute inset-0" style="background-image: radial-gradient(circle at 1px 1px, rgba(129, 140, 248, 0.2) 1px, transparent 0); background-size: 20px 20px;"></div><div class="absolute w-44 h-44 rounded-full border border-indigo-500/25"></div><div class="absolute w-32 h-32 rounded-full border border-cyan-400/30 animate-pulse"></div><div class="absolute w-20 h-20 rounded-full border border-violet-400/40 bg-indigo-950/60 flex items-center justify-center"><div class="w-3.5 h-3.5 rounded-full bg-cyan-400 shadow-lg shadow-cyan-400/60 animate-ping"></div></div><div class="absolute top-3 left-3 p-2 rounded-xl bg-slate-900/90 border border-emerald-400/40 shadow-xl text-[11px] backdrop-blur-md flex items-center gap-2 transform hover:scale-105 transition-all"><span class="w-2 h-2 rounded-full bg-emerald-400 shadow-sm shadow-emerald-400"></span><div><span class="font-medium text-slate-100">🏸 滨江夜羽毛球 · 双打</span><span class="ml-1.5 text-[10px] text-emerald-300 font-mono bg-emerald-500/20 px-1.5 py-0.5 rounded border border-emerald-400/40 font-bold">98% 意图匹配</span></div></div><div class="absolute top-8 right-3 p-2 rounded-xl bg-slate-900/90 border border-cyan-400/40 shadow-xl text-[11px] backdrop-blur-md flex items-center gap-2 transform hover:scale-105 transition-all"><span class="w-2 h-2 rounded-full bg-cyan-400 shadow-sm shadow-cyan-400"></span><div><span class="font-medium text-slate-100">☕️ 静安早咖搭子 · 交流</span><span class="ml-1.5 text-[10px] text-cyan-300 font-mono bg-cyan-500/20 px-1.5 py-0.5 rounded border border-cyan-400/40 font-bold">3/4 成局中</span></div></div><div class="absolute bottom-3 left-6 p-2 rounded-xl bg-slate-900/90 border border-violet-400/40 shadow-xl text-[11px] backdrop-blur-md flex items-center gap-2 transform hover:scale-105 transition-all"><span class="w-2 h-2 rounded-full bg-violet-400 shadow-sm shadow-violet-400"></span><div><span class="font-medium text-slate-100">🥏 奥体周末飞盘 · 进阶</span><span class="ml-1.5 text-[10px] text-violet-300 font-mono bg-violet-500/20 px-1.5 py-0.5 rounded border border-violet-400/40 font-bold">已成局 · 满员</span></div></div></div><div class="grid grid-cols-3 gap-2.5 pt-1"><div class="p-3 rounded-xl bg-white/5 border border-white/10 hover:border-cyan-400/40 transition-colors shadow-sm backdrop-blur-sm"><div class="text-[10px] text-slate-400 font-mono">多维 RRF 召回 P99</div><div class="text-base font-bold text-cyan-300 font-mono mt-1 flex items-baseline gap-1">28<span class="text-[11px] font-normal text-slate-400">ms</span></div></div><div class="p-3 rounded-xl bg-white/5 border border-white/10 hover:border-indigo-400/40 transition-colors shadow-sm backdrop-blur-sm"><div class="text-[10px] text-slate-400 font-mono">实时搭子流动指数</div><div class="text-base font-bold text-indigo-300 font-mono mt-1 flex items-baseline gap-1">8,940<span class="text-[11px] font-normal text-slate-400">组/时</span></div></div><div class="p-3 rounded-xl bg-white/5 border border-white/10 hover:border-emerald-400/40 transition-colors shadow-sm backdrop-blur-sm"><div class="text-[10px] text-slate-400 font-mono">信用履约安全护盾</div><div class="text-base font-bold text-emerald-300 font-mono mt-1 flex items-baseline gap-1">99.8<span class="text-[11px] font-normal text-slate-400">%</span></div></div></div></div></div><div class="relative z-10 pt-4 border-t border-indigo-500/20 flex items-center justify-between text-[11px] text-slate-400 gap-2 whitespace-nowrap"><div class="flex items-center gap-3 shrink-0"><div class="flex items-center gap-1.5 text-cyan-300 font-mono font-medium whitespace-nowrap"><span class="material-symbols-outlined text-[15px] text-cyan-400">database</span><span class="">pgvector RAG</span></div><span class="text-slate-600">•</span><div class="flex items-center gap-1.5 text-slate-300 font-medium whitespace-nowrap"><span class="material-symbols-outlined text-[15px] text-emerald-400">verified_user</span><span class="">微信内容安全 2.0 联防</span></div></div><div class="flex items-center gap-2 font-mono text-[10px] text-slate-300 shrink-0"><span class="px-2 py-0.5 rounded bg-white/10 border border-white/15 shadow-sm whitespace-nowrap">ISO27001 认证</span><span class="px-2 py-0.5 rounded bg-white/10 border border-white/15 shadow-sm whitespace-nowrap">TLS 1.3</span></div></div></div>
-<!-- Right: Enterprise Modern Sign-in Form (48%) -->
-<div class="lg:w-[48%] xl:w-[48%] bg-surface flex flex-col justify-between p-6 sm:p-10 lg:p-16 relative">
-<!-- Top Security Health Indicator -->
-<div class="flex items-center justify-between text-xs text-slate-500 pb-2 gap-3 flex-wrap sm:flex-nowrap"><div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-50 border border-indigo-200/60 text-[11px] text-indigo-900 font-medium shadow-sm whitespace-nowrap shrink-0"><span class="material-symbols-outlined text-[14px] text-indigo-600">auto_awesome</span><span class="">pgvector 混合召回引擎 · <span class="text-emerald-500 font-semibold">运行中</span></span></div><div class="flex items-center gap-2 bg-slate-50/80 px-2.5 py-1 rounded-full border border-slate-200/70 shadow-sm whitespace-nowrap shrink-0"><span class="w-2 h-2 rounded-full bg-emerald-500 inline-block animate-pulse shadow-sm shadow-emerald-400 shrink-0"></span><span class="text-slate-600 font-medium text-[11px] flex items-center gap-1 font-mono whitespace-nowrap">今日同城组局活跃中 · <span class="font-bold text-slate-800">2,680+</span> 局</span></div></div>
-<!-- Form Centered Container -->
-<div class="w-full max-w-[420px] mx-auto my-auto py-8">
-<!-- Form Header -->
-<div class="mb-8 space-y-2">
-<div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-50 border border-indigo-200/60 text-xs font-semibold text-primary mb-1 whitespace-nowrap">
-<span class="material-symbols-outlined text-[15px]">admin_panel_settings</span>
-<span class="">CityBuddy Admin 治理中枢</span>
+    .dark-grid-pattern {
+      background-size: 24px 24px;
+      background-image: 
+        linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+    }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    }
+    .material-symbols-outlined.fill-1 {
+      font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    }
+  </style>
+<style data-id="immersive-translate-input-injected-css"></style></head>
+<body class="bg-[#f5f6fa] min-h-screen text-slate-800 antialiased font-sans flex flex-col justify-between items-center p-4 lg:p-8" style="background: radial-gradient(circle at 15% 15%, rgba(99, 102, 241, 0.08) 0%, transparent 40%), radial-gradient(circle at 85% 85%, rgba(113, 42, 226, 0.06) 0%, transparent 40%), rgb(250, 248, 255);">
+<!-- 顶部空留白/顶栏微章 -->
+<div class="w-full max-w-5xl flex justify-between items-center py-2 px-1">
+<div class="flex items-center gap-2">
+<div class="w-8 h-8 rounded-xl bg-gradient-to-tr from-[#3525cd] to-[#6366f1] flex items-center justify-center text-white font-black text-sm shadow-md shadow-indigo-500/20">
+        CB
+      </div>
+<div class="flex flex-col">
+<span class="text-sm font-bold tracking-tight text-slate-900 leading-none">CityBuddy</span>
+<span class="text-[10px] text-slate-500 font-medium tracking-wide">ENTERPRISE CLOUD</span>
 </div>
-<h1 class="text-2xl font-bold tracking-tight text-slate-900">CityBuddy 管理后台</h1>
-<p class="text-sm text-slate-500 leading-relaxed">青年同城组局运营治理系统 · 统一认证入口</p>
 </div>
-<!-- Login Form -->
-<form class="space-y-5" id="login-form" onsubmit="event.preventDefault(); submitLogin();">
-<!-- Username Input -->
+<div class="flex items-center gap-3">
+<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+<span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+        全城搭子神经中枢 V1.0 在线
+      </span>
+<span class="text-xs text-slate-400 font-medium hidden sm:inline-block">集群节点: cn-east-01</span>
+</div>
+</div>
+<!-- 中心登录卡片 (左右各 50%) -->
+<main class="w-full max-w-5xl my-auto bg-white rounded-3xl shadow-xl shadow-slate-200 border border-slate-200 overflow-hidden flex flex-col md:flex-row">
+<!-- 左侧深色品牌科技感面板 (无 backdrop-blur / 无 mix-blend-mode 保证极佳无头导出) -->
+<div class="relative md:w-1/2 bg-[#0c0d1e] text-white p-8 lg:p-10 flex flex-col justify-between overflow-hidden min-h-[480px]">
+<!-- 装饰性渐变底纹环 -->
+<div class="absolute -top-20 -left-20 w-72 h-72 rounded-full bg-[#3525cd]/25 pointer-events-none"></div>
+<div class="absolute -bottom-20 -right-20 w-72 h-72 rounded-full bg-[#712ae2]/20 pointer-events-none"></div>
+<!-- 左侧顶部：品牌与标题 -->
+<div class="relative z-10">
+<div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-xs text-indigo-200 mb-5">
+<span class="material-symbols-outlined text-xs text-indigo-400">auto_awesome</span>
+<span>AI 原生同城搭子时空匹配系统</span>
+</div>
+<h1 class="text-2xl lg:text-3xl font-extrabold tracking-tight text-white mb-2 leading-tight">
+          全城搭子神经中枢<br>
+<span class="text-transparent bg-clip-text bg-gradient-to-r from-indigo-300 via-purple-300 to-indigo-100">管理后台控制台</span>
+</h1>
+<p class="text-slate-400 text-xs lg:text-sm font-normal leading-relaxed">
+          基于 pgvector 向量语义与 RRF 融合重排引擎，实时驱动全城兴趣社交、线下组局与信誉风控体系。
+        </p>
+</div>
+<!-- 左侧中部：雷达卡片与时空指标 -->
+<div class="relative z-10 my-6">
+<div class="bg-[#16172e] border border-white/10 rounded-2xl p-5 shadow-inner">
+<div class="flex items-center justify-between mb-4">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-indigo-400 text-lg">radar</span>
+<span class="text-xs font-semibold text-slate-200 tracking-wider">实时意图召回雷达</span>
+</div>
+<span class="text-[11px] font-mono text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20 flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span>
+              99.8% 召回率
+            </span>
+</div>
+<!-- 雷达态势简图 -->
+<div class="h-28 w-full relative flex items-center justify-center bg-[#0d0e1c]/60 rounded-xl border border-indigo-500/20">
+<!-- 极坐标网格圈 -->
+<div class="absolute inset-0 m-auto w-24 h-24 rounded-full border border-indigo-500/30"></div>
+<div class="absolute inset-0 m-auto w-16 h-16 rounded-full border border-indigo-500/40"></div>
+<div class="absolute inset-0 m-auto w-8 h-8 rounded-full border border-indigo-500/60 bg-indigo-500/20"></div>
+
+
+<!-- 动态热点 -->
+<div class="absolute top-3 left-1/4 flex items-center gap-1 bg-[#1a1b35] px-1.5 py-0.5 rounded border border-indigo-400/30 shadow-md">
+<span class="w-2 h-2 rounded-full bg-indigo-400"></span>
+<span class="text-[10px] text-indigo-200 font-mono">滨江羽毛球</span>
+</div>
+<div class="absolute bottom-3 right-10 flex items-center gap-1 bg-[#1a1b35] px-1.5 py-0.5 rounded border border-purple-400/30 shadow-md">
+<span class="w-2 h-2 rounded-full bg-purple-400"></span>
+<span class="text-[10px] text-purple-200 font-mono">周末桌游探店</span>
+</div>
+<div class="absolute top-7 right-1/4 flex items-center gap-1 bg-[#1a1b35] px-1.5 py-0.5 rounded border border-emerald-400/30 shadow-md">
+<span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+<span class="text-[10px] text-emerald-200 font-mono">龙井徒步</span>
+</div>
+</div>
+</div>
+</div>
+<!-- 左侧底部：三个指标贴 -->
+<div class="relative z-10 grid grid-cols-3 gap-3 pt-3 border-t border-white/10">
+<div class="flex flex-col bg-[#16172e]/60 p-2 rounded-xl border border-white/5">
+<span class="text-[11px] text-slate-400 font-medium">今日活跃搭子</span>
+<span class="text-base font-bold text-white mt-0.5 tracking-tight font-mono">12,840</span>
+<span class="text-[10px] text-emerald-400 flex items-center mt-0.5">
+<span class="material-symbols-outlined text-[12px]">trending_up</span>+18.4%
+          </span>
+</div>
+<div class="flex flex-col bg-[#16172e]/60 p-2 rounded-xl border border-white/5">
+<span class="text-[11px] text-slate-400 font-medium">AI意图精准度</span>
+<span class="text-base font-bold text-white mt-0.5 tracking-tight font-mono">98.6%</span>
+<span class="text-[10px] text-indigo-300 flex items-center mt-0.5">
+<span class="material-symbols-outlined text-[12px]">bolt</span>RRF 融合
+          </span>
+</div>
+<div class="flex flex-col bg-[#16172e]/60 p-2 rounded-xl border border-white/5">
+<span class="text-[11px] text-slate-400 font-medium">履约信誉保障</span>
+<span class="text-base font-bold text-white mt-0.5 tracking-tight font-mono">99.9%</span>
+<span class="text-[10px] text-purple-300 flex items-center mt-0.5">
+<span class="material-symbols-outlined text-[12px]">verified_user</span>0虚假局
+          </span>
+</div>
+</div>
+</div>
+<!-- 右侧纯净标准管理员登录表单 (50%) -->
+<div class="md:w-1/2 p-8 lg:p-12 flex flex-col justify-between bg-white">
+<div>
+<div class="flex items-center justify-between mb-8">
+<div class="flex items-center gap-2">
+<span class="w-2 h-2 rounded-full bg-[#3525cd]"></span>
+<span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">身份认证与安全审计</span>
+</div>
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600 border border-slate-200">
+<span class="material-symbols-outlined text-[14px] text-slate-500">lock</span>
+            TLS 1.3
+          </span>
+</div>
+<div class="mb-8">
+<h2 class="text-2xl font-bold text-slate-900 tracking-tight">管理员登录</h2>
+<p class="text-slate-500 text-xs sm:text-sm mt-1.5">
+            请使用分配的管理员凭据登录 CityBuddy 控制台
+          </p>
+</div>
+<!-- 登录表单 -->
+<form class="space-y-5" onsubmit="event.preventDefault();">
+<!-- 管理员账号 -->
 <div class="space-y-1.5">
-<label class="block text-xs font-semibold text-slate-700 tracking-wide" for="username">管理员账号</label>
-<div class="relative flex items-center">
-<span class="material-symbols-outlined absolute left-3.5 text-slate-400 text-[18px] pointer-events-none transition-colors">alternate_email</span>
-<input autocomplete="username" class="w-full h-11 pl-10 pr-3.5 bg-white border border-slate-300 rounded-xl text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-600/20 focus:border-indigo-600 transition-all placeholder:text-slate-400 shadow-sm" id="username" placeholder="请输入管理员账号" required="" type="text" value="haolin.lin@citybuddy.internal">
+<label class="block text-xs font-semibold text-slate-700" for="admin-account">
+              管理员账号
+            </label>
+<div class="relative rounded-xl border border-slate-200 focus-within:border-[#3525cd] transition-all bg-slate-50/50">
+<div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+<span class="material-symbols-outlined text-[20px]">person</span>
+</div>
+<input class="w-full pl-10 pr-4 py-3 bg-transparent text-sm text-slate-800 placeholder-slate-400 font-medium focus:outline-none rounded-xl" id="admin-account" placeholder="请输入管理员账号" type="text" value="admin@citybuddy.com">
 </div>
 </div>
-<!-- Password Input -->
+<!-- 登录密码 -->
 <div class="space-y-1.5">
-<label class="block text-xs font-semibold text-slate-700 tracking-wide" for="password">登录密码</label>
-<div class="relative flex items-center">
-<span class="material-symbols-outlined absolute left-3.5 text-slate-400 text-[18px] pointer-events-none transition-colors">lock</span>
-<input autocomplete="current-password" class="w-full h-11 pl-10 pr-10 bg-white border border-slate-300 rounded-xl text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-600/20 focus:border-indigo-600 transition-all placeholder:text-slate-400 font-mono tracking-wider shadow-sm" id="password" placeholder="请输入管理员安全密码" required="" type="password" value="CityBuddy#Enterprise">
-<button aria-label="切换密码可见状态" class="absolute right-2.5 text-slate-400 hover:text-slate-600 p-1 flex items-center justify-center transition-colors cursor-pointer" onclick="togglePasswordVisibility()" type="button">
-<span class="material-symbols-outlined text-[18px]" id="pwd-icon">visibility_off</span>
+<label class="block text-xs font-semibold text-slate-700" for="admin-password">
+              登录密码
+            </label>
+<div class="relative rounded-xl border border-slate-200 focus-within:border-[#3525cd] transition-all bg-slate-50/50">
+<div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+<span class="material-symbols-outlined text-[20px]">lock</span>
+</div>
+<input class="w-full pl-10 pr-10 py-3 bg-transparent text-sm text-slate-800 placeholder-slate-400 font-medium focus:outline-none rounded-xl" id="admin-password" placeholder="请输入登录密码" type="password" value="••••••••••••">
+<button class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600 transition-colors" type="button">
+<span class="material-symbols-outlined text-[20px]">visibility</span>
 </button>
 </div>
 </div>
-<!-- Remeber Me & Forgot Password -->
-<div class="flex items-center justify-between text-xs pt-1">
-<label class="flex items-center gap-2 cursor-pointer select-none group">
-<input checked="" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300 transition cursor-pointer" type="checkbox">
-<span class="text-slate-600 group-hover:text-slate-900 transition-colors">记住登录状态（30天）</span>
+<!-- 记住登录状态 30 天 + 忘记密码 -->
+<div class="flex items-center justify-between pt-1">
+<label class="flex items-center gap-2 cursor-pointer select-none">
+<input checked="" class="w-4 h-4 rounded text-[#3525cd] border-slate-300 focus:ring-[#3525cd] focus:ring-offset-0 transition-colors" type="checkbox">
+<span class="text-xs text-slate-600 font-medium">记住登录状态 30 天</span>
 </label>
-<a class="text-indigo-600 hover:text-indigo-800 font-medium hover:underline transition-colors flex items-center gap-0.5" href="#">
-<span class="">忘记密码？</span>
-</a>
+<a class="text-xs font-semibold text-[#3525cd] hover:text-indigo-700 hover:underline transition-colors" href="javascript:void(0)">
+              忘记密码？
+            </a>
 </div>
-<!-- CTA Button -->
-<button class="w-full h-11 mt-3 rounded-xl bg-gradient-to-r from-indigo-600 to-primary hover:from-indigo-700 hover:to-indigo-800 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-md shadow-indigo-500/20 active:scale-[0.99] transition-all cursor-pointer" id="submit-btn" type="submit">
-<span class="">登 录 进入控制台</span>
+<!-- 登录进入控制台按钮 -->
+<div class="pt-2">
+<button class="w-full py-3.5 px-4 rounded-xl bg-[#3525cd] hover:bg-[#2b1ebb] text-white text-sm font-bold tracking-wide shadow-md flex items-center justify-center gap-2 transition-all hover:-translate-y-0.5" type="submit">
+<span>登录进入控制台</span>
 <span class="material-symbols-outlined text-[18px]">arrow_forward</span>
 </button>
+</div>
 </form>
 </div>
-<!-- Bottom Enterprise Compliance & Zero-Trust Notice -->
-<div class="pt-6 border-t border-slate-200/70 text-center sm:flex sm:items-center sm:justify-between text-xs text-slate-500">
-<p class="text-slate-400">Copyright © 2024 CityBuddy Inc. All Rights Reserved.</p>
-<div class="flex items-center justify-center gap-2 text-slate-500 mt-2 sm:mt-0 font-medium text-[11px] whitespace-nowrap">
-<span class="material-symbols-outlined text-[15px] text-indigo-600">verified_user</span>
-<span class="">TLS 1.3 链路加密 · 微信内容安全 2.0 · 零信任审计</span>
+<!-- 右侧底部安全说明与版权信息 -->
+<div class="pt-8 mt-6 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between text-[11px] text-slate-400 gap-2">
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px] text-emerald-500">verified</span>
+          操作日志已被端到端安全审计
+        </span>
+<span>© 2025 CityBuddy Inc.</span>
 </div>
 </div>
-</div></main>
-<!-- Global Classic Footer -->
-<!-- Interactive Scripts -->
-<script>
-  function togglePasswordVisibility() {
-    const input = document.getElementById('password');
-    const icon = document.getElementById('pwd-icon');
-    if (input.type === 'password') {
-      input.type = 'text';
-      icon.textContent = 'visibility';
-    } else {
-      input.type = 'password';
-      icon.textContent = 'visibility_off';
-    }
-  }
-
-  const accountTab = document.getElementById('tab-account');
-  const qrTab = document.getElementById('tab-qr');
-  const loginForm = document.getElementById('login-form');
-  const qrSection = document.getElementById('qr-section');
-
-  accountTab.addEventListener('click', () => {
-    accountTab.className = "flex-1 pb-3 text-sm font-bold text-indigo-600 border-b-2 border-indigo-600 transition-colors flex items-center justify-center gap-1.5 cursor-pointer";
-    qrTab.className = "flex-1 pb-3 text-sm font-medium text-slate-500 hover:text-slate-800 border-b-2 border-transparent transition-colors flex items-center justify-center gap-1.5 cursor-pointer";
-    loginForm.classList.remove('hidden');
-    qrSection.classList.add('hidden');
-  });
-
-  qrTab.addEventListener('click', () => {
-    qrTab.className = "flex-1 pb-3 text-sm font-bold text-indigo-600 border-b-2 border-indigo-600 transition-colors flex items-center justify-center gap-1.5 cursor-pointer";
-    accountTab.className = "flex-1 pb-3 text-sm font-medium text-slate-500 hover:text-slate-800 border-b-2 border-transparent transition-colors flex items-center justify-center gap-1.5 cursor-pointer";
-    loginForm.classList.add('hidden');
-    qrSection.classList.remove('hidden');
-  });
-
-  function submitLogin() {
-    const btn = document.getElementById('submit-btn');
-    btn.innerHTML = `<span class="material-symbols-outlined text-[18px] animate-spin">progress_activity</span><span>正在登录...</span>`;
-    btn.disabled = true;
-    setTimeout(() => {
-      btn.innerHTML = `<span class="material-symbols-outlined text-[18px]">check_circle</span><span>登录成功，正在跳转...</span>`;
-      btn.classList.remove('bg-indigo-600', 'hover:bg-indigo-700');
-      btn.classList.add('bg-emerald-600');
-    }, 1000);
-  }
-</script>
-
-
-
-
-
-
-
-
+</main>
+<!-- 底部页脚说明 -->
+<footer class="w-full max-w-5xl py-3 text-center text-xs text-slate-400">
+<p>CityBuddy 同城搭子智能运营治理系统 · 混合检索与时空意图分流平台</p>
+</footer>
 
 
 

@@ -61,6 +61,8 @@
 | `EMERGENCY_CONTACT_REQUIRED`  | 422  | 缺紧急联系人姓名或电话（`details.missing` 指明缺哪项）       |
 | `MODERATION_REJECTED`         | 422  | 内容未通过合规检测                                           |
 | `ACTIVITY_NOT_ENDED`          | 422  | 活动尚未结束，不能评价                                       |
+| `ACTIVITY_NOT_DRAFT`          | 422  | 该活动不是草稿，不能执行「发布上线」（0007c）                |
+| `HOST_NOT_OFFICIAL`           | 422  | 选定的发布身份不是平台登记的官方身份（0007c）                |
 | `REVIEW_TARGET_NOT_ENROLLED`  | 422  | 评价目标未报名（含**已取消报名**的人）                       |
 | `REVIEW_NOT_FOUND`            | 404  | 评价记录不存在                                               |
 | `USER_BANNED`                 | 403  | 账号被封禁                                                   |
@@ -106,20 +108,32 @@
 
 ### B 端（operator / admin）
 
-| 方法     | 路径                                         | 说明                                                                  |
-| -------- | -------------------------------------------- | --------------------------------------------------------------------- |
-| GET      | `/api/v1/admin/dashboard`                    | 看板：日活、发布量、AI 成功率与降级率                                 |
-| GET      | `/api/v1/admin/activities`                   | 活动审核列表                                                          |
-| POST     | `/api/v1/admin/activities/{id}/offline`      | 强制下架                                                              |
-| GET      | `/api/v1/admin/users`                        | 用户列表                                                              |
-| POST     | `/api/v1/admin/users/{id}/ban`               | 封禁用户                                                              |
-| POST     | `/api/v1/admin/users/{id}/credit-score`      | 调整信用分（**绝对值** + 原因 + 有效期；过期后回归自动算分）          |
-| GET      | `/api/v1/admin/users/{id}/emergency-contact` | 按用户查询紧急联系人（平台可见）                                      |
-| GET      | `/api/v1/admin/reports`                      | 举报列表                                                              |
-| POST     | `/api/v1/admin/reports/{id}/resolve`         | 处理举报                                                              |
-| GET/POST | `/api/v1/admin/sensitive-words`              | 敏感词库（新增 = upsert，**重复提交即恢复启用**）                     |
-| PATCH    | `/api/v1/admin/sensitive-words/{id}`         | 停用 / 启用敏感词（**软禁用** `{ enabled }`；停用后立刻不再触发拦截） |
-| GET      | `/api/v1/admin/ai-debug`                     | AI 调试台：意图提取与三路召回打分                                     |
+| 方法     | 路径                                         | 说明                                                                                                         |
+| -------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| GET      | `/api/v1/admin/dashboard`                    | 看板：日活、发布量、AI 成功率与降级率                                                                        |
+| GET      | `/api/v1/admin/activities`                   | 活动审核列表                                                                                                 |
+| POST     | `/api/v1/admin/activities/{id}/offline`      | 强制下架                                                                                                     |
+| GET      | `/api/v1/admin/users`                        | 用户列表                                                                                                     |
+| POST     | `/api/v1/admin/users/{id}/ban`               | 封禁用户                                                                                                     |
+| POST     | `/api/v1/admin/users/{id}/credit-score`      | 调整信用分（**绝对值** + 原因 + 有效期；过期后回归自动算分）                                                 |
+| GET      | `/api/v1/admin/users/{id}/emergency-contact` | 按用户查询紧急联系人（平台可见）                                                                             |
+| GET      | `/api/v1/admin/reports`                      | 举报列表                                                                                                     |
+| POST     | `/api/v1/admin/reports/{id}/resolve`         | 处理举报                                                                                                     |
+| GET/POST | `/api/v1/admin/sensitive-words`              | 敏感词库（新增 = upsert，**重复提交即恢复启用**）                                                            |
+| PATCH    | `/api/v1/admin/sensitive-words/{id}`         | 停用 / 启用敏感词（**软禁用** `{ enabled }`；停用后立刻不再触发拦截）                                        |
+| GET      | `/api/v1/admin/ai-debug`                     | AI 调试台：意图提取与三路召回打分                                                                            |
+| GET      | `/api/v1/admin/official-hosts`               | 官方发布身份列表（0007c；**被封禁的不返回**）                                                                |
+| POST     | `/api/v1/admin/activities`                   | **发布官方活动**（0007c；`hostId` 必须是官方身份，否则 422 `HOST_NOT_OFFICIAL`；`status` 收 `draft`/`open`） |
+| POST     | `/api/v1/admin/activities/{id}/publish`      | **草稿发布上线**（0007c；非草稿 422 `ACTIVITY_NOT_DRAFT`，开始时间已过 422 `ACTIVITY_ALREADY_STARTED`）      |
+| POST     | `/api/v1/admin/activities/cover-upload-url`  | 官方活动的封面图直传地址（与 C 端同款，0007c）                                                               |
+| POST     | `/api/v1/admin/activities/copywriting`       | 官方活动的 AI 帮写（转调 C 端同一套，0007c）                                                                 |
+| GET      | `/api/v1/admin/official-activities/stats`    | 官方活动统计（进行中 / 今日新增 / 草稿 / 已满员，0007c）                                                     |
+
+> ⚠️ **0007c：官方内容同样过合规检测，不豁免** —— 官方活动的标题与描述走**与普通活动
+> 完全相同**的敏感词与引流检测，命中即 422 `MODERATION_REJECTED`（发布者身份不影响）。
+> `isOfficial` 标记由**服务端**强制写入，调用方**传了也会被拒**（`forbidNonWhitelisted`
+> 直接 422 `VALIDATION_ERROR`）—— 不留「运营自己标官方」的口子。
+> 草稿**不对 C 端可见**（不进广场列表、不进检索结果、不进推荐）。
 
 > ⚠️ **`POST /admin/users/{id}/credit-score` 的入参在 0006c 变过**（破坏性变更）：
 >

@@ -1,6 +1,13 @@
 "use client";
 
 import { useEffect } from "react";
+import {
+  controlFocus,
+  controlHeight,
+  controlHover,
+  controlSurface,
+  controlText,
+} from "@/components/ui/control-styles";
 
 /**
  * 确认弹窗 —— **不可逆操作统一走它**（设计语言按 B 端设计稿 token）。
@@ -137,7 +144,7 @@ export function DialogField({
         {label}
       </span>
       <input
-        className="h-10 w-full rounded border border-outline-variant bg-surface-container-lowest px-space-md font-body-md text-body-md text-on-surface shadow-sm outline-none transition-all placeholder:text-on-surface-variant/50 focus:border-primary focus:ring-2 focus:ring-primary/20"
+        className={`${controlSurface} ${controlHover} ${controlFocus} ${controlHeight} w-full px-space-md ${controlText}`}
         {...input}
       />
       {hint ? (

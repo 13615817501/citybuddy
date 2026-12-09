@@ -2,14 +2,47 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Material Symbols 的渲染参数 —— 与设计稿 <head> 里的字体轴一致。 */
+/* Material Symbols 的渲染参数 —— 与设计稿 <head> 里的字体轴一致。
+ * ⚠️ font-family 指向**自托管的 variable 字体**（fontsource），不是 CDN 那份。 */
 .material-symbols-outlined {
+  font-family: 'Material Symbols Outlined Variable';
+  font-weight: normal;
+  font-style: normal;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-block;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
   font-variation-settings:
     'FILL' 0,
     'wght' 400,
     'GRAD' 0,
     'opsz' 24;
   user-select: none;
+}
+
+/* 登录页页面底（设计稿 2026-11-24 新稿）：两团柔和径向光压在 #faf8ff 上。
+ * ⚠️ 旧稿这层是 `bg-grid-pattern` 网格纹，新稿换成了径向光 —— 别把网格加回来。
+ * ⚠️ 用 CSS 类而不是 Tailwind 任意值：radial-gradient 带逗号，
+ *    塞进 `bg-[…]` 得把逗号全换成下划线，可读性就没了。 */
+.bg-login-radial {
+  background:
+    radial-gradient(circle at 15% 15%, rgba(99, 102, 241, 0.08) 0%, transparent 40%),
+    radial-gradient(circle at 85% 85%, rgba(113, 42, 226, 0.06) 0%, transparent 40%),
+    #faf8ff;
+}
+
+/* logo 图标的渐变字（cyan-300 → indigo-300，与设计稿 bg-clip-text 同色）。
+ * ⚠️ 必须连 -webkit-text-fill-color 一起钉死：只写 color: transparent 时，
+ * 个别 Chromium 版本对字体连字字形的 background-clip 会失效，图标退化成实心色块。 */
+.icon-gradient-text {
+  background-image: linear-gradient(to right, #67e8f9, #a5b4fc);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
 }
 
 /* 设计稿隐藏了滚动条（::-webkit-scrollbar{display:none}），保持一致 */
@@ -26,3 +59,9 @@ body {
 body {
   overscroll-behavior: none;
 }
+
+/* 2026-12-08：这里原先有一段强制覆盖原生 <select> 选项配色的 CSS
+   （验收第十一轮，当时表单里还剩「费用模式」一处原生下拉）。
+   第十九轮把最后两处原生 select（费用模式、敏感词分类）也换成了
+   components/ui/CustomSelect.tsx —— 全站已无原生下拉，覆盖规则随之删除。
+   以后若有人再引原生 select，请直接用 CustomSelect，别复活这段 CSS。 */

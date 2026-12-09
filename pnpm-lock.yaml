@@ -252,12 +252,24 @@ importers:
       "@citybuddy/shared":
         specifier: workspace:*
         version: link:../../packages/shared
+      "@fontsource-variable/material-symbols-outlined":
+        specifier: ^5.3.9
+        version: 5.3.9
+      "@fontsource-variable/plus-jakarta-sans":
+        specifier: ^5.3.0
+        version: 5.3.0
+      date-fns:
+        specifier: ^4.4.0
+        version: 4.4.0
       next:
         specifier: ^15.1.3
         version: 15.5.29(@babel/core@7.29.13(supports-color@8.1.1))(@playwright/test@1.64.1)(@types/node@22.20.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.107.1)
       react:
         specifier: ^19.0.0
         version: 19.3.1
+      react-day-picker:
+        specifier: ^10.0.2
+        version: 10.0.2(@types/react@19.3.0)(react@19.3.1)
       react-dom:
         specifier: ^19.0.0
         version: 19.3.1(react@19.3.1)
@@ -1682,6 +1694,12 @@ packages:
       }
     engines: { node: ">=0.1.90" }
 
+  "@date-fns/tz@1.5.0":
+    resolution:
+      {
+        integrity: sha512-lwYN/vDPeNRULcepoE/LO2Pgx+7/RV+S9ARfbc9lr2DtGkOD7pAiruHvbR1RX3Qyf6ja47EWJDMsNK5vK08DJg==,
+      }
+
   "@dcloudio/types@3.4.32":
     resolution:
       {
@@ -2518,6 +2536,18 @@ packages:
         integrity: sha512-43/qtrDUokr7LJqoF2c3+RInu/t4zfrpYdoSDfYyhg52rwLV6TnOvdG4fXm7IkSB3wErkcmJS9iEhjVtOSEjjA==,
       }
     engines: { node: ^18.18.0 || ^20.9.0 || >=21.1.0 }
+
+  "@fontsource-variable/material-symbols-outlined@5.3.9":
+    resolution:
+      {
+        integrity: sha512-Q4rqYIHWgXJ07+mq8e+8/UOtfKjbi9EEwjJOdaXRtGpeMfmzujBjfeZn4hVewghPl8aljwOAQfTMXLLslP8EKg==,
+      }
+
+  "@fontsource-variable/plus-jakarta-sans@5.3.0":
+    resolution:
+      {
+        integrity: sha512-/l/4r0yyWK9JzAlmA0LiYgGgmJe/Gswt4jTJEzr5QhJfwMbvJZDmYWyW0M4X7yCK69BajMVlV/Lx8g7WDc1+sw==,
+      }
 
   "@humanfs/core@0.19.2":
     resolution:
@@ -6245,6 +6275,12 @@ packages:
       }
     engines: { node: ">=10" }
 
+  date-fns@4.4.0:
+    resolution:
+      {
+        integrity: sha512-+1UMbeh68lH1SegH83CGWwpb6OHHbpSgr3+s5Eww5M4CAgswBpoWS0AjTOfEJ33HiYKz1hdj/KTFprzXHmq/6w==,
+      }
+
   de-indent@1.0.2:
     resolution:
       {
@@ -9699,6 +9735,19 @@ packages:
         integrity: sha512-btXCnMmRIBINM2LDZoEmOogIZU7Qe7zn4BpomSKZ/ykbLObuBdvG+mFq11DL6fjH1DRwHhrlgtYWG96bJiC7Cg==,
       }
 
+  react-day-picker@10.0.2:
+    resolution:
+      {
+        integrity: sha512-QetiKtZWE9Uaw/pM/SYNv6WPYOTRnSJ2puL0GgwkmUFMIwiY0dtjH1W4B7DOVXVNQM0ZOClGpH/heOfBSzWeiA==,
+      }
+    engines: { node: ">=18" }
+    peerDependencies:
+      "@types/react": ">=16.8.0"
+      react: ">=16.8.0"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+
   react-dom@19.3.1:
     resolution:
       {
@@ -12470,6 +12519,8 @@ snapshots:
   "@colors/colors@1.5.0":
     optional: true
 
+  "@date-fns/tz@1.5.0": {}
+
   "@dcloudio/types@3.4.32": {}
 
   "@dcloudio/uni-app@3.0.0-4020920240930001(@dcloudio/types@3.4.32)(postcss@8.5.32)(rollup@4.67.5)(supports-color@8.1.1)(vue@3.5.45(typescript@5.9.3))":
@@ -13061,6 +13112,10 @@ snapshots:
     dependencies:
       "@eslint/core": 0.17.0
       levn: 0.4.1
+
+  "@fontsource-variable/material-symbols-outlined@5.3.9": {}
+
+  "@fontsource-variable/plus-jakarta-sans@5.3.0": {}
 
   "@humanfs/core@0.19.2":
     dependencies:
@@ -15663,6 +15718,8 @@ snapshots:
       whatwg-mimetype: 2.3.0
       whatwg-url: 8.7.0
 
+  date-fns@4.4.0: {}
+
   de-indent@1.0.2: {}
 
   debug@2.6.9(supports-color@8.1.1):
@@ -18127,6 +18184,14 @@ snapshots:
     dependencies:
       defu: 6.1.7
       destr: 2.0.5
+
+  react-day-picker@10.0.2(@types/react@19.3.0)(react@19.3.1):
+    dependencies:
+      "@date-fns/tz": 1.5.0
+      date-fns: 4.4.0
+      react: 19.3.1
+    optionalDependencies:
+      "@types/react": 19.3.0
 
   react-dom@19.3.1(react@19.3.1):
     dependencies:

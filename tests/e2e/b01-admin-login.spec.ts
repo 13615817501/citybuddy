@@ -25,15 +25,20 @@ async function fillLogin(
   password: string,
 ) {
   await page.goto(ADMIN_URL + "/login");
-  await page.fill("#account", account);
-  await page.fill("#password", password);
+  // ⚠️ 用**可见 label** 而不是 `#id` 定位 —— 设计稿换版时把 id 从
+  // `account`/`password` 改成了 `admin-account`/`admin-password`，
+  // 按 id 写的用例整轮全挂（2026-11-24 实测 6 连败）。label 跟界面文案走，
+  // 改版时至少能在「文案变了」这个语义层被发现，而不是莫名超时。
+  await page.getByLabel("管理员账号").fill(account);
+  await page.getByLabel("登录密码").fill(password);
   await page.click("#submit-btn");
 }
 
 test("未登录访问后台 → 重定向到登录页", async ({ page }) => {
   await page.goto(ADMIN_URL + "/");
   await page.waitForURL(/\/login/, { timeout: 30_000 });
-  await expect(page.getByText("CityBuddy 管理后台")).toBeVisible();
+  // 落到登录页的标志：表单标题（旧稿的「CityBuddy 管理后台」字样已不存在）
+  await expect(page.getByRole("heading", { name: "管理员登录" })).toBeVisible();
 });
 
 test("运营账号登录成功 → 进入看板，侧边栏显示昵称", async ({ page }) => {
@@ -41,7 +46,8 @@ test("运营账号登录成功 → 进入看板，侧边栏显示昵称", async 
 
   // 登录成功后 replace 到 /
   await page.waitForURL(ADMIN_URL + "/", { timeout: 30_000 });
-  await expect(page.getByText("今日活跃用户")).toBeVisible({ timeout: 30_000 });
+  // 落到看板的标志：顶栏面包屑标题（KPI 卡文案会随设计稿改，标题不会）
+  await expect(page.getByText("运营全景")).toBeVisible({ timeout: 30_000 });
   // 侧边栏用户卡显示 seed 运营账号的昵称
   await expect(page.getByText("运营小助手")).toBeVisible();
 });
@@ -63,10 +69,114 @@ test("账号不存在 → 与密码错误**同一句**提示（防枚举）", as
   });
 });
 
+/**
+ * 布局规范（`harness/conventions/b-end-layout.md` §2.2）的行为断言：
+ * 大屏一屏无滚动条；小屏允许唯一的全局滚动条且 CTA 始终可触达。
+ *
+ * ⚠️ 这两条是**规范**不是观感偏好 —— 曾经照设计稿把外层写成
+ * `h-screen overflow-hidden`，小屏下登录按钮被裁掉够不着。
+ */
+test("1080p 大屏一屏放下，不出滚动条", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto(ADMIN_URL + "/login");
+  await page.waitForTimeout(2000);
+
+  const m = await page.evaluate(() => ({
+    scrollHeight: document.documentElement.scrollHeight,
+    innerHeight: window.innerHeight,
+  }));
+  expect(m.scrollHeight).toBeLessThanOrEqual(m.innerHeight);
+
+  // 1080p 空间充足 —— 营销区（雷达卡）应正常展示，**不被误降级**
+  await expect(page.getByText("实时意图召回雷达")).toBeVisible();
+});
+
+/**
+ * 规范 §2.2 流式高度锁：800px 高时卡片取 80vh=640px（落在 min/max 之间），
+ * 营销区完整展示、整页一屏无滚动条（640 + chrome ≈ 788 ≤ 800）。
+ * ⚠️ 回归保险：曾用 `hidden` 做「降级」→ 左半屏剩空深色板；曾用媒体查询压内部 →
+ * 压扁失真。两次都被用户判「和设计稿没对齐」。
+ */
+test("800px 高的笔记本视口：营销区照常展示且一屏无滚动条", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(ADMIN_URL + "/login");
+  await page.waitForTimeout(2000);
+
+  await expect(page.getByText("实时意图召回雷达")).toBeVisible();
+  await expect(page.getByText("今日活跃搭子")).toBeVisible();
+
+  const m = await page.evaluate(() => ({
+    scrollHeight: document.documentElement.scrollHeight,
+    innerHeight: window.innerHeight,
+  }));
+  expect(m.scrollHeight).toBeLessThanOrEqual(m.innerHeight);
+});
+
+/**
+ * 规范 §2.2 终极兜底：625px 高（1366×768 笔记本 100% 缩放的真实内高）放不下一张
+ * **不压缩**的卡（左面板自然高约 601 + 最简 chrome 约 88）→ 允许全局滚动，
+ * 但绝不裁剪、绝不压缩：营销区完整展示，底部数据卡必须完整落在卡片盒子里
+ * （高度锁的 min-h 底线守着这件事）。
+ */
+test("625px 高：不裁剪不压缩，兜底滚动且 CTA 可触达", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 625 });
+  await page.goto(ADMIN_URL + "/login");
+  await page.waitForTimeout(2000);
+
+  // 营销区一个都不许藏
+  await expect(page.getByText("实时意图召回雷达")).toBeVisible();
+  await expect(page.getByText("今日活跃搭子")).toBeVisible();
+
+  // **不裁剪**：底部数据卡完整落在主卡片盒子里
+  const clip = await page.evaluate(() => {
+    const card = document.querySelector("main > div:nth-child(2)")!;
+    const label = [...card.querySelectorAll("span")].find((s) =>
+      s.textContent?.includes("今日活跃搭子"),
+    )!;
+    const cb = card.getBoundingClientRect();
+    const sb = label.closest("div")!.getBoundingClientRect();
+    return { cardBottom: cb.bottom, statsBottom: sb.bottom };
+  });
+  expect(clip.statsBottom).toBeLessThanOrEqual(clip.cardBottom + 1);
+
+  // 兜底滚动：滚到底 CTA 可触达
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect(
+    page.getByRole("button", { name: "登录进入控制台" }),
+  ).toBeVisible();
+});
+
+test("极矮视口（560px 高）自然滚动，滚到底登录按钮仍可触达", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 560 });
+  await page.goto(ADMIN_URL + "/login");
+  await page.waitForTimeout(2000);
+
+  // 就算要滚，营销区也**不藏**（§2.2：严禁 hidden，兜底滚动 ≠ 隐藏）
+  await expect(page.getByText("实时意图召回雷达")).toBeVisible();
+
+  const m = await page.evaluate(() => ({
+    scrollHeight: document.documentElement.scrollHeight,
+    innerHeight: window.innerHeight,
+  }));
+  // 内容比视口高 → 允许出现全局滚动条（防御性兜底）
+  expect(m.scrollHeight).toBeGreaterThan(m.innerHeight);
+
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  // CTA 文案是「登录进入控制台」（新稿去掉了旧稿「登 录」中间的空格）；
+  // 用子串匹配：按钮里还有 material-symbols 图标的连字文本，accessible name
+  // 末尾会带上它，整串相等匹配会挂。
+  await expect(
+    page.getByRole("button", { name: "登录进入控制台" }),
+  ).toBeVisible();
+});
+
 test("登出后回登录页，再访问后台仍被拦", async ({ page }) => {
   await fillLogin(page, ADMIN_ACCOUNT, ADMIN_PASSWORD);
   await page.waitForURL(ADMIN_URL + "/", { timeout: 30_000 });
-  await expect(page.getByText("今日活跃用户")).toBeVisible({ timeout: 30_000 });
+  // 落到看板的标志：顶栏面包屑标题（KPI 卡文案会随设计稿改，标题不会）
+  await expect(page.getByText("运营全景")).toBeVisible({ timeout: 30_000 });
 
   // 侧边栏底部的登出按钮
   await page.click('button[title="退出登录"]');

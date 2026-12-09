@@ -58,6 +58,16 @@ export const ErrorCode = {
   ACTIVITY_NOT_ENROLLED: "ACTIVITY_NOT_ENROLLED",
   /// 活动尚未结束，不能评价 —— 422
   ACTIVITY_NOT_ENDED: "ACTIVITY_NOT_ENDED",
+  /// 该活动不是草稿，不能再执行「发布上线」 —— 422
+  ///
+  /// 与 `ACTIVITY_ALREADY_STARTED` 分开的理由：那是「时间过了」，这是「状态不对」，
+  /// 运营看到的处置动作不同（前者要改时间，后者是重复点击或页面过期）。
+  ACTIVITY_NOT_DRAFT: "ACTIVITY_NOT_DRAFT",
+  /// 发布官方活动时选的身份不是平台登记的官方身份 —— 422
+  ///
+  /// ⚠️ **不用 `ROLE_REQUIRED`**：那是「你这个账号没权限」（403，调用者本人的问题）；
+  /// 这条是「你有权发布，但你填的发布身份不合法」（422，请求体的问题）。
+  HOST_NOT_OFFICIAL: "HOST_NOT_OFFICIAL",
   ENROLLMENT_NOT_FOUND: "ENROLLMENT_NOT_FOUND",
   ENROLLMENT_DUPLICATED: "ENROLLMENT_DUPLICATED",
   ENROLLMENT_CLOSED: "ENROLLMENT_CLOSED",

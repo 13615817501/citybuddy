@@ -185,6 +185,19 @@
 - Client Component 操作失败 → 就地错误提示，操作项状态回滚
 - 不可逆操作（下架 / 封禁 / 停用）→ 确认弹窗 + 明确写清后果
 
+**布局与滚动（实现期新增，规范优先于设计稿）**：
+见 `harness/conventions/b-end-layout.md`。设计稿 B02 的顶栏是 `fixed` + 主区 `pt-16`
+占位，登录稿外层可以被理解成「撑满一屏」—— 照抄会得到「fixed 顶栏 + 占位补丁」
+和「小屏裁掉登录按钮」两种病。落地形态：
+
+- 控制台：侧边栏 `fixed h-screen`；顶栏 **`sticky top-0 z-50`**（在 `pl-72` 的主列里
+  随内容流动）；主内容区自然撑高，**页面级唯一滚动条**；
+- 登录页：外层 **`min-h-screen`**（不是 `h-screen overflow-hidden`）；1080p 一屏放下
+  （雷达区高度 `clamp(7rem,18vh,13rem)` 作弹性吸收）；小屏自然滚动兜底。
+
+机械守卫：`scripts/check-b-end-layout.mjs` 接进 admin 的 lint（静态）+
+e2e `b01`/`b02` 的行为断言（1080p 无滚动条 / 小屏 CTA 可触达 / 无嵌套滚动 / 吸顶）。
+
 ## Risks / Trade-offs
 
 **[Risk] 给 C 端控制器加 `@Roles` 可能挡住未登录就能用的接口** → 只给 8 个已登录态的 C 端控制器加；`auth` / `geo` / `health` 不加；同时修 `RolesGuard` 让它认 `@Public()`，避免以后有人踩坑。Mitigation：`auth.controller.ts` 的登录用例 + e2e 回归。

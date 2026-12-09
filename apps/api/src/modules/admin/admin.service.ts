@@ -4,6 +4,8 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from "@nestjs/common";
+import type { ActivityStatus } from "@prisma/client";
+import type { Activity } from "@citybuddy/shared";
 import { PrismaService } from "../../prisma/prisma.service";
 import { EmergencyContactService } from "../emergency-contact/emergency-contact.service";
 import { CreditService } from "../activity-feedback/credit.service";
@@ -11,6 +13,19 @@ import { SensitiveWordLibraryService } from "../moderation/sensitive-word-librar
 import { toDbCategory } from "../moderation/sensitive-words";
 import { SecretCryptoService } from "../../common/crypto/secret-crypto.service";
 import { maskPhone } from "../../common/crypto/phone-crypto";
+import { ActivityService } from "../activity/activity.service";
+import type {
+  CopywritingRequestDto,
+  CopywritingResponseDto,
+  CoverUploadUrlRequestDto,
+  CreateActivityDto,
+} from "../activity/dto/activity.dto";
+import {
+  OfficialPublishStatusDto,
+  type AdminCreateActivityDto,
+  type OfficialActivityStatsDto,
+  type OfficialHostDto,
+} from "./dto/official-activity.dto";
 
 @Injectable()
 export class AdminService {
@@ -22,47 +37,110 @@ export class AdminService {
     private readonly credit: CreditService,
     private readonly wordLibrary: SensitiveWordLibraryService,
     private readonly crypto: SecretCryptoService,
+    /**
+     * 官方活动发布**复用** C 端那条发布链路（0007c design.md D2）——
+     * 校验 / 合规检测 / 封面归属 / 加密 / embedding 全部共用。
+     * 刻意不在这里另写一份：复制一遍就是第二个事实源，
+     * 以后改合规规则漏改一处就是「官方局绕过风控」。
+     */
+    private readonly activities: ActivityService,
   ) {}
 
   // ---------------------------------------------------------- 看板
 
   /**
-   * 运营看板 —— 当日的五个指标。
+   * 运营看板 —— 当日指标（设计稿 B02 的 KPI 卡）。
    *
    * ⚠️ **AI 成功率与降级率不重复计数**：`matchLog.engine` 只有 `AI` / `FALLBACK`
    * 两个取值，而 `logMatch()` 里 `engine: degraded ? "FALLBACK" : "AI"` 与
    * `degraded` **恒等** → `engine = "AI"` 的记录一定 `degraded = false`，
    * `degraded = true` 的记录一定 `engine = "FALLBACK"`。
    * 两组**不重叠**，`total = aiSuccess + aiDegraded` 是对的。**别动它。**
+   *
+   * ⚠️ **设计稿里的「敏感拦截 N 次」没有落库**（被拦的活动压根不建行，
+   * 也就没有可数的记录）→ **不返回该字段**，界面上那一项不显示。
+   * 不编数字是硬规矩；真要这个数得先加一张拦截计数表。
    */
   async dashboard() {
     const since = startOfToday();
-    const [dau, publishedToday, aiSuccess, aiDegraded, pendingReports] =
-      await Promise.all([
-        // ⚠️ **匿名匹配不算一个人** —— `groupBy(by: ["userId"])` 会把
-        // `userId = null`（未登录用户）算成**一个**人。
-        // 过滤掉 null 之后，groupBy 的行数就是「今日有匹配行为的**用户**数」。
-        this.prisma.matchLog
-          .groupBy({
-            by: ["userId"],
-            where: { userId: { not: null }, createdAt: { gte: since } },
-          })
-          .then((rows) => rows.length),
-        this.prisma.activity.count({
-          where: { createdAt: { gte: since } },
-        }),
-        this.prisma.matchLog.count({
-          where: { engine: "AI", createdAt: { gte: since } },
-        }),
-        this.prisma.matchLog.count({
-          where: { degraded: true, createdAt: { gte: since } },
-        }),
-        this.prisma.report.count({ where: { status: "PENDING" } }),
-      ]);
+    const yesterday = startOfYesterday();
+    const weekStart = startOfWeek();
+    const [
+      dau,
+      dauYesterday,
+      publishedThisWeek,
+      publishedToday,
+      formedActivities,
+      officialSeedCount,
+      aiSuccess,
+      aiDegraded,
+      latencyAgg,
+      creditAdjustments,
+      pendingReports,
+    ] = await Promise.all([
+      // ⚠️ **匿名匹配不算一个人** —— `groupBy(by: ["userId"])` 会把
+      // `userId = null`（未登录用户）算成**一个**人。
+      // 过滤掉 null 之后，groupBy 的行数就是「今日有匹配行为的**用户**数」。
+      this.prisma.matchLog
+        .groupBy({
+          by: ["userId"],
+          where: { userId: { not: null }, createdAt: { gte: since } },
+        })
+        .then((rows) => rows.length),
+      // 昨日同期（环比用）—— 窗口是「昨天一整天」，不是「昨天的同一时刻」
+      this.prisma.matchLog
+        .groupBy({
+          by: ["userId"],
+          where: {
+            userId: { not: null },
+            createdAt: { gte: yesterday, lt: since },
+          },
+        })
+        .then((rows) => rows.length),
+      // 本周发布量（设计稿 B02 的 KPI 卡口径）—— **同时就是成局率的分母**，
+      // 不再单发一条 where 一模一样的 count（省一次 DB 往返）
+      this.prisma.activity.count({ where: { createdAt: { gte: weekStart } } }),
+      // 今日发布量（规格里的指标）
+      this.prisma.activity.count({ where: { createdAt: { gte: since } } }),
+      // 成局率：报名人数 ≥3 的活动（设计稿「成局率 (≥3人)」）
+      this.prisma.activity.count({
+        where: { createdAt: { gte: weekStart }, enrolledCount: { gte: 3 } },
+      }),
+      // 官方种子局数（设计稿 KPI 卡右下）
+      this.prisma.activity.count({
+        where: { createdAt: { gte: weekStart }, isOfficial: true },
+      }),
+      this.prisma.matchLog.count({
+        where: { engine: "AI", createdAt: { gte: since } },
+      }),
+      this.prisma.matchLog.count({
+        where: { degraded: true, createdAt: { gte: since } },
+      }),
+      // 平均延迟 —— matchLog.latencyMs 的均值（设计稿「平均延迟 820ms」）
+      this.prisma.matchLog.aggregate({
+        where: { createdAt: { gte: since } },
+        _avg: { latencyMs: true },
+      }),
+      // 信用纠偏单数（设计稿「信用纠偏 7单」）
+      this.prisma.creditAdjustment.count({
+        where: { createdAt: { gte: since }, revokedAt: null },
+      }),
+      this.prisma.report.count({ where: { status: "PENDING" } }),
+    ]);
 
     const total = aiSuccess + aiDegraded;
     return {
       dau,
+      dauYesterday,
+      publishedThisWeek,
+      // 成局率 = 本周成局活动 / 本周发布活动（分母为 0 时给 0，不给 NaN）
+      formedRate:
+        publishedThisWeek === 0
+          ? 0
+          : Math.round((formedActivities / publishedThisWeek) * 1000) / 10,
+      officialSeedCount,
+      avgLatencyMs: Math.round(latencyAgg._avg.latencyMs ?? 0),
+      creditAdjustments,
       publishedToday,
       aiMatchSuccessRate:
         total === 0 ? 0 : Math.round((aiSuccess / total) * 100),
@@ -73,11 +151,29 @@ export class AdminService {
 
   // ---------------------------------------------------------- 活动审核与风控
 
-  async listActivities(status?: string) {
+  /**
+   * 活动审核列表。
+   *
+   * @param status     活动状态筛选（大小写都收）；不合法的值直接 422
+   * @param isOfficial 只看官方局 / 只看非官方局；不传 = 全部（0007c）
+   */
+  async listActivities(status?: string, isOfficial?: boolean) {
+    const dbStatus = toDbActivityStatus(status);
     return this.prisma.activity.findMany({
-      where: status ? { status: status.toUpperCase() as never } : {},
+      where: {
+        ...(dbStatus ? { status: dbStatus } : {}),
+        ...(isOfficial === undefined ? {} : { isOfficial }),
+      },
       include: {
-        host: { select: { id: true, nickname: true, creditScore: true } },
+        host: {
+          select: {
+            id: true,
+            nickname: true,
+            creditScore: true,
+            avatarUrl: true,
+            isOfficialHost: true,
+          },
+        },
       },
       orderBy: { createdAt: "desc" },
       take: 100,
@@ -96,6 +192,190 @@ export class AdminService {
       where: { id },
       data: { status: "OFFLINE", offlineReason: reason ?? "违规内容" },
     });
+  }
+
+  // ---------------------------------------------------------- 官方活动发布（0007c）
+
+  /**
+   * 官方发布身份列表 —— B 端发布页那个身份选择器的数据源。
+   *
+   * ⚠️ **排除已封禁的身份**：封禁是运营自己的操作，封了就不该还能用它发包
+   * （规格：「被封禁的官方身份 SHALL NOT 出现在可选列表中」）。
+   *
+   * ⚠️ **可能返回空数组** —— 那是「没有可用官方身份」的真实状态，不是错误。
+   * 前端据此进入空态并禁用发布，而不是补几张假身份卡凑数。
+   */
+  async listOfficialHosts(): Promise<OfficialHostDto[]> {
+    const rows = await this.prisma.user.findMany({
+      where: { isOfficialHost: true, status: { not: "BANNED" } },
+      select: {
+        id: true,
+        nickname: true,
+        avatarUrl: true,
+        creditScore: true,
+        // 「已发 N 局」—— 该身份**曾上线**的官方局计数（草稿不算发过）。
+        // B04 身份卡的副标题用它在身份之间做区分；信用分退到角标。
+        _count: {
+          select: {
+            hostedActivities: {
+              where: { isOfficial: true, status: { not: "DRAFT" } },
+            },
+          },
+        },
+      },
+      orderBy: { createdAt: "asc" },
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      nickname: row.nickname,
+      avatarUrl: row.avatarUrl ?? null,
+      creditScore: row.creditScore,
+      publishedOfficialCount: row._count.hostedActivities,
+    }));
+  }
+
+  /**
+   * 发布官方活动。
+   *
+   * ⚠️ **`isOfficial` 由这里强制写入，不接受调用方指定** ——
+   * 这个端点的权限模型是按「官方」设计的，开一个「运营可以发非官方局」的口子没有意义。
+   *
+   * ⚠️ **发布身份必须是登记过的官方身份**（`users.is_official_host`）。
+   * 这一条是本轮的核心约束：改之前，官方徽章纯凭一个布尔值发放，
+   * 而那条种子局的 host 是普通用户「阿强」—— 库里他和任何人没有区别。
+   *
+   * ⚠️ **合规检测不豁免**：官方局一样展示给 C 端用户，运营账号被盗或误粘贴
+   * 引流文案的后果比用户发局更严重（平台自己在发违规内容，还带官方徽章）。
+   * 复用 `ActivityService.create()` 就天然继承了全套检测。
+   *
+   * @param operatorId 当前登录的运营账号 —— 封面图归属校验的主体（design.md D3）
+   */
+  async createOfficialActivity(
+    operatorId: string,
+    dto: AdminCreateActivityDto,
+  ): Promise<Activity> {
+    const host = await this.prisma.user.findUnique({
+      where: { id: dto.hostId },
+      select: { id: true, isOfficialHost: true, status: true },
+    });
+    if (!host || !host.isOfficialHost || host.status === "BANNED") {
+      throw new UnprocessableEntityException({
+        code: "HOST_NOT_OFFICIAL",
+        message: "发布身份不是平台登记的官方身份",
+      });
+    }
+
+    // `hostId` / `status` 是 B 端专属字段，不属于 C 端的发局请求体 ——
+    // 剥掉再交给共用的 create()，避免它被当成活动字段落库。
+    const { hostId, status, ...createDto } = dto;
+
+    return this.activities.create(hostId, createDto as CreateActivityDto, {
+      coverOwnerId: operatorId,
+      isOfficial: true,
+      status: status ?? OfficialPublishStatusDto.OPEN,
+    });
+  }
+
+  /**
+   * 草稿上线。
+   *
+   * ⚠️ **要重新校验开始时间** —— 草稿可能存了好几天，存的时候合法、上线时已经过期。
+   * 沿用发局的 `ACTIVITY_ALREADY_STARTED` 口径，前端不必为它写第二套话术。
+   *
+   * ⚠️ 上线后状态是 `OPEN` 而不是 `FULL`：草稿的 `enrolledCount` 恒为 0
+   * （没人能报名一个 C 端查不到的活动），所以不可能已满员。
+   */
+  async publishOfficialActivity(id: string) {
+    const activity = await this.prisma.activity.findUnique({ where: { id } });
+    if (!activity) {
+      throw new NotFoundException({
+        code: "ACTIVITY_NOT_FOUND",
+        message: "活动不存在",
+      });
+    }
+    if (activity.status !== "DRAFT") {
+      throw new UnprocessableEntityException({
+        code: "ACTIVITY_NOT_DRAFT",
+        message: "该活动不是草稿，不能再次发布上线",
+      });
+    }
+    if (activity.scheduledAt.getTime() <= Date.now()) {
+      throw new UnprocessableEntityException({
+        code: "ACTIVITY_ALREADY_STARTED",
+        message: "活动开始时间必须晚于当前时间",
+      });
+    }
+    return this.prisma.activity.update({
+      where: { id },
+      data: { status: "OPEN" },
+    });
+  }
+
+  /**
+   * 官方活动的封面图上传地址。
+   *
+   * ⚠️ **归属登记到运营账号，不是官方身份**（design.md D3）——
+   * `cover_uploads` 记的语义是「谁签发的这个 key」。上传的人是运营，
+   * 活动的主人是官方身份，两者不是同一行。护栏强度不变：
+   * A 运营签发的 key 由 B 运营发布 → 422。
+   */
+  async officialCoverUploadUrl(
+    operatorId: string,
+    dto: CoverUploadUrlRequestDto,
+  ) {
+    return this.activities.createCoverUploadUrl(operatorId, dto);
+  }
+
+  /**
+   * 官方活动的 AI 帮写 —— **转调**同一个 service。
+   *
+   * ⚠️ 返回形状原样透传（含 `engine` 与 `degraded`）：帮写失败时返回的是
+   * **运营自己填的内容**，前端据 `degraded` 提示「生成失败」，
+   * 而不是把回显当成生成结果展示。
+   */
+  async officialCopywriting(
+    dto: CopywritingRequestDto,
+  ): Promise<CopywritingResponseDto> {
+    return this.activities.copywriting(dto);
+  }
+
+  /**
+   * 官方种子池统计 —— **只有两项**。
+   *
+   * ⚠️ 设计稿右栏另外三项（平均满员耗时 / 带动真实新用户 / 成局转化健康度）
+   * **库里算不出来**：没有满员时刻（`enrolled_count` 只有当前值、没有变更历史）、
+   * 没有注册来源归因链路、没有目标值配置 → 不返回，界面也不显示。
+   * 不编数字是硬规矩。
+   *
+   * ⚠️ **日界复用 `startOfToday()`**（东八区），不重写一份 ——
+   * 0007 4.2 在这上面栽过：`Date.UTC(y,m,d)` 是 UTC 零点，
+   * 还得再减 8 小时偏移才是东八区零点的真实 UTC 时刻。
+   */
+  async officialActivityStats(): Promise<OfficialActivityStatsDto> {
+    const now = new Date();
+    const since = startOfToday(now);
+    // 「进行中」的统一 where —— 四个数里有两个要复用它（ongoing / full）
+    const ongoingWhere = {
+      isOfficial: true,
+      status: { in: ["OPEN", "FULL"] as ActivityStatus[] },
+      endsAt: { gt: now },
+    };
+    const [ongoingOfficial, todayNewOfficial, draftOfficial, fullOfficial] =
+      await Promise.all([
+        // 「进行中」= 可报名且尚未结束 —— 与 C 端广场列表同一口径
+        // （`activity.repository.ts` 的 `status IN (OPEN, FULL) AND ends_at > now`）
+        this.prisma.activity.count({ where: ongoingWhere }),
+        this.prisma.activity.count({
+          where: { isOfficial: true, createdAt: { gte: since } },
+        }),
+        this.prisma.activity.count({
+          where: { isOfficial: true, status: "DRAFT" },
+        }),
+        this.prisma.activity.count({
+          where: { ...ongoingWhere, status: "FULL" as ActivityStatus },
+        }),
+      ]);
+    return { ongoingOfficial, todayNewOfficial, draftOfficial, fullOfficial };
   }
 
   // ---------------------------------------------------------- 用户管理
@@ -311,6 +591,39 @@ export class AdminService {
 }
 
 /**
+ * 活动状态：契约里的小写值 / B 端传来的大写值 → Prisma 枚举。
+ *
+ * ⚠️ **替掉原来的 `status.toUpperCase() as never`** —— `as never` 会让任何字符串
+ * 都通过编译，非法值静默变成一个匹配不到任何行的查询（看起来像「没有数据」，
+ * 实际上是筛选条件写错了）。0007 3.4 在敏感词分类上修过同一个问题，这是漏网的那处。
+ */
+const ACTIVITY_STATUS_MAP: Record<string, ActivityStatus> = {
+  draft: "DRAFT",
+  open: "OPEN",
+  full: "FULL",
+  ongoing: "ONGOING",
+  completed: "COMPLETED",
+  cancelled: "CANCELLED",
+  offline: "OFFLINE",
+};
+
+/** 空值 = 不筛选；非法值 = 422 并把可选值列出来（不静默返回空列表）。 */
+export function toDbActivityStatus(value?: string): ActivityStatus | undefined {
+  const trimmed = value?.trim();
+  if (!trimmed) return undefined;
+  const mapped = ACTIVITY_STATUS_MAP[trimmed.toLowerCase()];
+  if (!mapped) {
+    throw new UnprocessableEntityException({
+      code: "VALIDATION_ERROR",
+      message: `活动状态不合法：${trimmed}（可选：${Object.keys(
+        ACTIVITY_STATUS_MAP,
+      ).join("、")}）`,
+    });
+  }
+  return mapped;
+}
+
+/**
  * 今日的起点（**东八区**日界）。
  *
  * ⚠️ **为什么不用服务器本地时区**：`new Date(y, m, d)` 取的是**服务器本地时区**的日界 ——
@@ -336,4 +649,27 @@ export function startOfToday(now: Date = new Date()): Date {
       shifted.getUTCDate(),
     ) - offsetMs,
   );
+}
+
+/** 昨日的起点（东八区）—— 「环比昨日」用。 */
+export function startOfYesterday(now: Date = new Date()): Date {
+  return new Date(startOfToday(now).getTime() - 24 * 60 * 60 * 1000);
+}
+
+/**
+ * 本周起点（东八区，**周一 00:00**）——「本周活动发布量」用。
+ *
+ * ⚠️ 周一为界（ISO 惯例）。`getUTCDay()` 里周日=0 → 换算成「距周一的天数」。
+ */
+export function startOfWeek(now: Date = new Date()): Date {
+  const offsetMs = 8 * 60 * 60 * 1000;
+  const shifted = new Date(now.getTime() + offsetMs);
+  const dayOfWeek = shifted.getUTCDay(); // 0=周日
+  const daysSinceMonday = (dayOfWeek + 6) % 7;
+  const midnight = Date.UTC(
+    shifted.getUTCFullYear(),
+    shifted.getUTCMonth(),
+    shifted.getUTCDate(),
+  );
+  return new Date(midnight - daysSinceMonday * 24 * 60 * 60 * 1000 - offsetMs);
 }

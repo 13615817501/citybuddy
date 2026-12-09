@@ -56,24 +56,81 @@ async function injectAdminSession(context: BrowserContext): Promise<string> {
   }
 }
 
+/**
+ * 布局规范（`harness/conventions/b-end-layout.md` §2.1）的行为断言：
+ * 页面级自然滚动、顶栏 sticky 吸顶、主内容区无嵌套滚动容器。
+ */
+test("控制台：页面级滚动 + 顶栏吸顶 + 无嵌套滚动容器", async ({
+  page,
+  context,
+}) => {
+  await injectAdminSession(context);
+  await page.setViewportSize({ width: 1280, height: 700 });
+  await page.goto(ADMIN_URL + "/users");
+  await expect(page.getByText("用户管理与信用纠偏").first()).toBeVisible({
+    timeout: 30_000,
+  });
+
+  // 主内容区里不允许出现「自己能滚」的容器（表格的横向 overflow-x 不算）
+  const nested = await page.evaluate(() => {
+    const bad: string[] = [];
+    for (const el of document.querySelectorAll("main, main *")) {
+      const oy = getComputedStyle(el).overflowY;
+      if (
+        (oy === "auto" || oy === "scroll") &&
+        el.scrollHeight > el.clientHeight + 4
+      ) {
+        bad.push(String(el.className).slice(0, 60));
+      }
+    }
+    return bad;
+  });
+  expect(nested).toEqual([]);
+
+  // 滚下去之后顶栏仍吸在 y=0
+  await page.evaluate(() => window.scrollTo(0, 600));
+  await page.waitForTimeout(300);
+  const headerBox = await page.locator("header").boundingBox();
+  expect(headerBox?.y).toBe(0);
+});
+
 test.describe("运营看板", () => {
-  test("五个指标都渲染，且是数字", async ({ page, context }) => {
+  /**
+   * 设计稿 B02 的 4 张 KPI 卡（2026-11-24 从「五个指标」扩成带子项的四卡）。
+   *
+   * ⚠️ caption 断言用**中文前缀** —— 卡标题带设计稿的英文副标
+   * （「· Daily Active」之类），副标是视觉文案，改版时不该让回归测试跟着改。
+   */
+  test("四张 KPI 卡与子项都渲染，数值不是 NaN", async ({ page, context }) => {
     await injectAdminSession(context);
     await page.goto(ADMIN_URL + "/");
 
     for (const caption of [
-      "今日活跃用户",
-      "今日活动发布量",
-      "AI 匹配成功率",
-      "待处理举报",
+      "平台活跃",
+      "本周活动发布量",
+      "AI 检索召回与降级",
+      "风控与争议工单",
     ]) {
       await expect(page.getByText(caption)).toBeVisible({ timeout: 30_000 });
     }
-    // 降级率在小指标块里
-    await expect(page.getByText("降级率（条件筛选）")).toBeVisible();
+
+    // 卡内子项：环比 / 成局率 / 种子局 / 延迟 / 降级 / 纠偏单数
+    for (const sub of [
+      "环比昨日",
+      "成局率 (≥3人)",
+      "官方种子局",
+      "平均延迟:",
+      "静默降级:",
+      "信用纠偏:",
+    ]) {
+      await expect(page.getByText(sub)).toBeVisible();
+    }
 
     // 接口正常时**不应**出现错误条
     await expect(page.getByText("看板数据加载失败")).toHaveCount(0);
+
+    // 聚合漏字段时 React 会渲出 "NaN" —— 这是「显示了编不出来的数」的兜底断言
+    await expect(page.getByText("NaN")).toHaveCount(0);
   });
 });
 

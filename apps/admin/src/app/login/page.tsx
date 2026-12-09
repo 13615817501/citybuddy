@@ -3,20 +3,32 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { loginAdmin } from "./actions";
+import { controlFocusWithin } from "@/components/ui/control-styles";
 
 /**
  * B 端登录页 —— **1:1 还原设计稿 B01**
  * （`docs/design/screens/b-end/01-admin-login.html`）。
  *
- * 结构：左侧 52% 深色品牌面板（渐变光斑 + 网格 + 雷达卡片 + 指标贴），
- * 右侧 48% 登录表单（账号 + 密码 + 记住登录 + CTA）。
+ * 结构（2026-11-24 第二版新稿）：**顶部品牌栏 + 居中卡片 + 页面级 footer** ——
+ * 浅底径向光（`bg-login-radial`，不再是网格纹）上放一张 `max-w-5xl` 的
+ * `rounded-3xl` 白卡，卡内左侧 50% 深色品牌面板 + 右侧 50% 登录表单；
+ * 卡片下方是设计稿的页面级版权行（三段式 `justify-between` 的第三段）。
  *
- * ⚠️ 左侧面板的数字（28ms / 8,940 / 99.8% / 2,680+）是**设计稿的静态品牌内容**
+ * ⚠️ **布局规范 `harness/conventions/b-end-layout.md` §2.2**：
+ * 外层 `min-h-screen`（严禁 h-screen + overflow-hidden 死锁高度）；
+ * 卡片用 `my-auto` + 父级 `justify-between` 实现大屏垂直居中；
+ * 小屏（<700px）卡片自然撑开、允许唯一全局滚动条，登录按钮始终可触达。
+ *
+ * ⚠️ **刻意不用 `backdrop-blur` / `mix-blend-mode` / 全屏 absolute 遮罩** ——
+ * 设计稿本身就这样要求的（它们在无头光栅化下会把整页渲成黑屏），
+ * 而且这三样在真机上也不值当（性能与对比度）。
+ *
+ * ⚠️ 左侧面板的数字（12,840 / 98.6% / 99.9%）是**设计稿的静态品牌内容**
  * （营销视觉，不是运营数据）—— 按稿原样保留；**运营看板**上的每一个数字
  * 都必须来自接口（见 `(console)/page.tsx`），两边规则不同。
  *
- * ⚠️ 「忘记密码」设计稿里是 `href="#"` 的死链接 —— 我们不留死控件：
- * 点了给一句**真实的指引**（联系平台管理员重置）。
+ * ⚠️ 「忘记密码」设计稿里是 `href="javascript:void(0)"` 的死链接 ——
+ * 我们不留死控件：点了给一句**真实的指引**（联系平台管理员重置）。
  */
 export default function LoginPage() {
   const router = useRouter();
@@ -48,397 +60,353 @@ export default function LoginPage() {
     router.refresh();
   }
 
+  // 外层 justify-between：品牌栏贴顶、footer 贴底、卡片居中（设计稿原结构）。
+  // ⚠️ 别加 gap —— chrome 实测 148px，加 gap-4 就变 180，800px 高会溢出 20px。
   return (
-    <main className="relative z-10 flex w-full min-h-screen flex-col overflow-hidden lg:flex-row">
-      {/* ============ 左侧：深色品牌面板（52%） ============ */}
-      <div className="relative flex w-full flex-col justify-between overflow-hidden border-r border-indigo-500/20 bg-[#0b0f19] p-8 text-white select-none shadow-2xl lg:w-[52%] lg:p-14 xl:w-[52%]">
-        {/* 背景：渐变 + 网格 + 光斑 */}
-        <div className="pointer-events-none absolute inset-0 overflow-hidden">
-          <div className="absolute inset-0 bg-gradient-to-br from-[#12102e] via-[#1a144b] to-[#0d1536]" />
-          <div
-            className="absolute inset-0 opacity-25"
-            style={{
-              backgroundImage:
-                "linear-gradient(to right, rgba(129, 140, 248, 0.18) 1px, transparent 1px), linear-gradient(to bottom, rgba(129, 140, 248, 0.18) 1px, transparent 1px)",
-              backgroundSize: "36px 36px",
-            }}
-          />
-          <div className="absolute -top-24 -left-20 h-[550px] w-[550px] rounded-full bg-indigo-600/30 blur-[130px]" />
-          <div className="absolute top-1/3 -right-24 h-[480px] w-[480px] rounded-full bg-violet-600/25 blur-[120px]" />
-          <div className="absolute -bottom-24 left-1/4 h-[450px] w-[450px] rounded-full bg-emerald-500/20 blur-[110px]" />
-          <div className="absolute top-1/2 left-1/3 h-[300px] w-[300px] rounded-full bg-cyan-500/15 blur-[90px]" />
-        </div>
-
-        {/* 顶部品牌行 */}
-        <div className="relative z-10">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-3.5">
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-tr from-cyan-400 via-indigo-500 to-violet-500 p-0.5 shadow-lg shadow-indigo-500/40">
-                <div className="flex h-full w-full items-center justify-center rounded-[14px] bg-[#0d1224]">
-                  <span className="material-symbols-outlined bg-gradient-to-r from-cyan-300 to-indigo-300 bg-clip-text text-[24px] text-transparent">
-                    hub
-                  </span>
-                </div>
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="font-headline-sm text-2xl font-extrabold tracking-tight text-white">
-                    CityBuddy
-                  </span>
-                  <span className="rounded-full border border-indigo-400/30 bg-indigo-500/20 px-2.5 py-0.5 font-mono text-[11px] font-bold tracking-wide text-indigo-300 backdrop-blur-md">
-                    Admin OS
-                  </span>
-                </div>
-                <p className="mt-0.5 font-mono text-[11px] tracking-wide text-indigo-200/70">
-                  AI-Native Urban Social Grid Engine
-                </p>
-              </div>
-            </div>
-            <div className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 font-mono text-xs text-white shadow-lg backdrop-blur-xl">
-              <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400 shadow-sm shadow-emerald-400" />
-              </span>
-              <span className="text-[11px] font-semibold tracking-wide text-emerald-300">
-                全城搭子神经中枢 V1.0 在线
-              </span>
-            </div>
+    <main className="bg-login-radial flex min-h-screen flex-col items-center justify-between p-4 text-slate-800 antialiased lg:p-8">
+      {/* ============ 顶部品牌栏 ============ */}
+      <div className="flex w-full max-w-5xl items-center justify-between px-1 py-2">
+        <div className="flex items-center gap-2">
+          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-tr from-[#3525cd] to-[#6366f1] text-sm font-black text-white shadow-md shadow-indigo-500/20">
+            CB
           </div>
-        </div>
-
-        {/* 中部：主标语 + 雷达卡片 */}
-        <div className="relative z-10 my-6 space-y-6 lg:my-auto">
-          <div className="space-y-2.5">
-            <div className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-indigo-400/30 bg-indigo-500/20 px-3 py-1 font-mono text-xs font-semibold tracking-wider text-indigo-300 shadow-sm backdrop-blur-md">
-              <span className="material-symbols-outlined text-[15px] text-cyan-400">
-                electric_bolt
-              </span>
-              <span>VECTOR SIMILARITY MATCH ENGINE</span>
-            </div>
-            <h2 className="text-2xl font-extrabold leading-snug tracking-tight text-white lg:text-3xl">
-              城市青年社交神经中枢
-              <br />
-              <span className="bg-gradient-to-r from-cyan-300 via-indigo-300 to-violet-300 bg-clip-text text-transparent">
-                毫秒级同频组局调度与安全治理
-              </span>
-            </h2>
-            <p className="max-w-xl text-xs leading-relaxed text-slate-300/90">
-              基于 pgvector
-              向量混合检索与大模型意图嗅探，毫秒级召回兴趣、时空与信用三维同频搭子，驱动全城健康、阳光、高履约的青年组局生态。
-            </p>
-          </div>
-
-          {/* 雷达卡片 */}
-          <div className="relative overflow-hidden rounded-2xl border border-indigo-400/30 bg-slate-900/75 p-5 shadow-2xl backdrop-blur-2xl">
-            <div className="pointer-events-none absolute -top-12 -right-12 h-40 w-40 rounded-full bg-indigo-500/20 blur-2xl" />
-            <div className="flex items-center justify-between border-b border-indigo-500/20 pb-3.5 whitespace-nowrap">
-              <div className="flex items-center gap-2.5">
-                <span className="material-symbols-outlined text-[20px] text-cyan-400">
-                  radar
-                </span>
-                <span className="text-xs font-bold tracking-wide text-white">
-                  同城搭子时空热力与向量多维空间
-                </span>
-              </div>
-              <span className="flex items-center gap-1.5 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-300 shadow-sm">
-                <span className="h-1.5 w-1.5 animate-ping rounded-full bg-emerald-400" />
-                LIVE STREAMING
-              </span>
-            </div>
-            <div className="relative my-3 flex h-52 items-center justify-center overflow-hidden rounded-xl border border-indigo-500/20 bg-[#090d1a]/90">
-              <div
-                className="absolute inset-0"
-                style={{
-                  backgroundImage:
-                    "radial-gradient(circle at 1px 1px, rgba(129, 140, 248, 0.2) 1px, transparent 0)",
-                  backgroundSize: "20px 20px",
-                }}
-              />
-              <div className="absolute h-44 w-44 rounded-full border border-indigo-500/25" />
-              <div className="absolute h-32 w-32 animate-pulse rounded-full border border-cyan-400/30" />
-              <div className="absolute flex h-20 w-20 items-center justify-center rounded-full border border-violet-400/40 bg-indigo-950/60">
-                <div className="h-3.5 w-3.5 animate-ping rounded-full bg-cyan-400 shadow-lg shadow-cyan-400/60" />
-              </div>
-              <div className="absolute top-3 left-3 flex items-center gap-2 rounded-xl border border-emerald-400/40 bg-slate-900/90 p-2 text-[11px] shadow-xl backdrop-blur-md transition-all hover:scale-105">
-                <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-sm shadow-emerald-400" />
-                <div>
-                  <span className="font-medium text-slate-100">
-                    🏸 滨江夜羽毛球 · 双打
-                  </span>
-                  <span className="ml-1.5 rounded border border-emerald-400/40 bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-300">
-                    98% 意图匹配
-                  </span>
-                </div>
-              </div>
-              <div className="absolute top-8 right-3 flex items-center gap-2 rounded-xl border border-cyan-400/40 bg-slate-900/90 p-2 text-[11px] shadow-xl backdrop-blur-md transition-all hover:scale-105">
-                <span className="h-2 w-2 rounded-full bg-cyan-400 shadow-sm shadow-cyan-400" />
-                <div>
-                  <span className="font-medium text-slate-100">
-                    ☕️ 静安早咖搭子 · 交流
-                  </span>
-                  <span className="ml-1.5 rounded border border-cyan-400/40 bg-cyan-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-cyan-300">
-                    3/4 成局中
-                  </span>
-                </div>
-              </div>
-              <div className="absolute bottom-3 left-6 flex items-center gap-2 rounded-xl border border-violet-400/40 bg-slate-900/90 p-2 text-[11px] shadow-xl backdrop-blur-md transition-all hover:scale-105">
-                <span className="h-2 w-2 rounded-full bg-violet-400 shadow-sm shadow-violet-400" />
-                <div>
-                  <span className="font-medium text-slate-100">
-                    🥏 奥体周末飞盘 · 进阶
-                  </span>
-                  <span className="ml-1.5 rounded border border-violet-400/40 bg-violet-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-violet-300">
-                    已成局 · 满员
-                  </span>
-                </div>
-              </div>
-            </div>
-            <div className="grid grid-cols-3 gap-2.5 pt-1">
-              <div className="rounded-xl border border-white/10 bg-white/5 p-3 shadow-sm backdrop-blur-sm transition-colors hover:border-cyan-400/40">
-                <div className="font-mono text-[10px] text-slate-400">
-                  多维 RRF 召回 P99
-                </div>
-                <div className="mt-1 flex items-baseline gap-1 font-mono text-base font-bold text-cyan-300">
-                  28
-                  <span className="text-[11px] font-normal text-slate-400">
-                    ms
-                  </span>
-                </div>
-              </div>
-              <div className="rounded-xl border border-white/10 bg-white/5 p-3 shadow-sm backdrop-blur-sm transition-colors hover:border-indigo-400/40">
-                <div className="font-mono text-[10px] text-slate-400">
-                  实时搭子流动指数
-                </div>
-                <div className="mt-1 flex items-baseline gap-1 font-mono text-base font-bold text-indigo-300">
-                  8,940
-                  <span className="text-[11px] font-normal text-slate-400">
-                    组/时
-                  </span>
-                </div>
-              </div>
-              <div className="rounded-xl border border-white/10 bg-white/5 p-3 shadow-sm backdrop-blur-sm transition-colors hover:border-emerald-400/40">
-                <div className="font-mono text-[10px] text-slate-400">
-                  信用履约安全护盾
-                </div>
-                <div className="mt-1 flex items-baseline gap-1 font-mono text-base font-bold text-emerald-300">
-                  99.8
-                  <span className="text-[11px] font-normal text-slate-400">
-                    %
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* 底部合规 chips */}
-        <div className="relative z-10 flex items-center justify-between gap-2 border-t border-indigo-500/20 pt-4 text-[11px] text-slate-400 whitespace-nowrap">
-          <div className="flex shrink-0 items-center gap-3">
-            <div className="flex items-center gap-1.5 font-mono font-medium whitespace-nowrap text-cyan-300">
-              <span className="material-symbols-outlined text-[15px] text-cyan-400">
-                database
-              </span>
-              <span>pgvector RAG</span>
-            </div>
-            <span className="text-slate-600">•</span>
-            <div className="flex items-center gap-1.5 font-medium whitespace-nowrap text-slate-300">
-              <span className="material-symbols-outlined text-[15px] text-emerald-400">
-                verified_user
-              </span>
-              <span>微信内容安全 2.0 联防</span>
-            </div>
-          </div>
-          <div className="flex shrink-0 items-center gap-2 font-mono text-[10px] text-slate-300">
-            <span className="rounded border border-white/15 bg-white/10 px-2 py-0.5 shadow-sm whitespace-nowrap">
-              ISO27001 认证
+          <div className="flex flex-col">
+            <span className="text-sm leading-none font-bold tracking-tight text-slate-900">
+              CityBuddy
             </span>
-            <span className="rounded border border-white/15 bg-white/10 px-2 py-0.5 shadow-sm whitespace-nowrap">
-              TLS 1.3
+            <span className="text-[10px] font-medium tracking-wide text-slate-500">
+              ENTERPRISE CLOUD
             </span>
           </div>
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
+            全城搭子神经中枢 V1.0 在线
+          </span>
+          <span className="hidden text-xs font-medium text-slate-400 sm:inline-block">
+            集群节点: cn-east-01
+          </span>
         </div>
       </div>
 
-      {/* ============ 右侧：登录表单（48%） ============ */}
-      <div className="relative flex w-full flex-col justify-between bg-surface p-6 sm:p-10 lg:w-[48%] lg:p-16 xl:w-[48%]">
-        {/* 顶部状态指示 */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-2 text-xs text-slate-500 sm:flex-nowrap">
-          <div className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-indigo-200/60 bg-indigo-50 px-2.5 py-1 text-[11px] font-medium whitespace-nowrap text-indigo-900 shadow-sm">
-            <span className="material-symbols-outlined text-[14px] text-indigo-600">
-              auto_awesome
-            </span>
-            <span>
-              pgvector 混合召回引擎 ·{" "}
-              <span className="font-semibold text-emerald-500">运行中</span>
-            </span>
-          </div>
-          <div className="flex shrink-0 items-center gap-2 rounded-full border border-slate-200/70 bg-slate-50/80 px-2.5 py-1 shadow-sm whitespace-nowrap">
-            <span className="inline-block h-2 w-2 shrink-0 animate-pulse rounded-full bg-emerald-500 shadow-sm shadow-emerald-400" />
-            <span className="flex items-center gap-1 font-mono text-[11px] font-medium whitespace-nowrap text-slate-600">
-              今日同城组局活跃中 ·{" "}
-              <span className="font-bold text-slate-800">2,680+</span> 局
-            </span>
-          </div>
-        </div>
+      {/* ============ 中心登录卡片 ============
+          ⚠️ 这里是 <div> 不是 <main> —— 一个文档只允许一个 <main>（外层那个）。
+          ⚠️ **流式高度锁**（规范 §2.2）：`h-[80vh] min-h-[600px] max-h-[850px]` ——
+          小屏自动收缩、大屏撑满不空旷；**min-h 是实测的左面板自然高度底线**
+          （左栏不压缩时自然高约 601px）：规范原文写的 550 会把底部数据卡裁掉，
+          故按实测上调到 600，见规范 §2.2 实测附注。
+          内部靠 Flex 分配剩余空间，**不靠媒体查询缩字号/缩核心元素**。 */}
+      <div className="flex h-[80vh] min-h-[600px] max-h-[850px] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl shadow-slate-200 md:flex-row">
+        {/* ---------- 左侧：深色品牌面板（h-full + justify-between 弹性分配） ---------- */}
+        <div className="relative flex h-full flex-col justify-between overflow-hidden bg-[#0c0d1e] p-8 text-white md:w-1/2 lg:p-10">
+          {/* 装饰性渐变底纹环 */}
+          <div className="pointer-events-none absolute -top-20 -left-20 h-72 w-72 rounded-full bg-[#3525cd]/25" />
+          <div className="pointer-events-none absolute -right-20 -bottom-20 h-72 w-72 rounded-full bg-[#712ae2]/20" />
 
-        {/* 表单主体 */}
-        <div className="mx-auto my-auto w-full max-w-[420px] py-8">
-          <div className="mb-8 space-y-2">
-            <div className="mb-1 inline-flex items-center gap-1.5 rounded-full border border-indigo-200/60 bg-indigo-50 px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-primary">
-              <span className="material-symbols-outlined text-[15px]">
-                admin_panel_settings
+          {/* 顶部：品牌与标题 */}
+          <div className="relative z-10">
+            <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs text-indigo-200">
+              <span className="material-symbols-outlined text-xs text-indigo-400">
+                auto_awesome
               </span>
-              <span>CityBuddy Admin 治理中枢</span>
+              <span>AI 原生同城搭子时空匹配系统</span>
             </div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-              CityBuddy 管理后台
+            {/* ⚠️ 紧凑态**只砍 mb 这类宏观间距**；字号（text-2xl/lg:text-3xl）是核心视觉，
+                任何高度下都不缩（规范 §2.2：严禁缩放核心视觉元素）。 */}
+            <h1 className="mb-2 text-2xl leading-tight font-extrabold tracking-tight text-white lg:text-3xl">
+              全城搭子神经中枢
+              <br />
+              <span className="bg-gradient-to-r from-indigo-300 via-purple-300 to-indigo-100 bg-clip-text text-transparent">
+                管理后台控制台
+              </span>
             </h1>
-            <p className="text-sm leading-relaxed text-slate-500">
-              青年同城组局运营治理系统 · 统一认证入口
+            <p className="text-xs leading-relaxed font-normal text-slate-400 lg:text-sm">
+              基于 pgvector 向量语义与 RRF
+              融合重排引擎，实时驱动全城兴趣社交、线下组局与信誉风控体系。
             </p>
           </div>
 
-          <form className="space-y-5" onSubmit={onSubmit}>
-            {/* 管理员账号 */}
-            <div className="space-y-1.5">
-              <label
-                className="block text-xs font-semibold tracking-wide text-slate-700"
-                htmlFor="account"
-              >
-                管理员账号
-              </label>
-              <div className="relative flex items-center">
-                <span className="material-symbols-outlined pointer-events-none absolute left-3.5 text-[18px] text-slate-400 transition-colors">
-                  alternate_email
+          {/* 中部：雷达卡片 —— **营销区，任何高度都不许隐藏、不许缩**（规范 §2.2）。
+              卡片变矮时剩余空间由父级 `justify-between` 自然分配，元素自身不动。
+              ⚠️ 三次历史教训：`hidden` 降级 → 左半屏空深色板；媒体查询压内部 →
+              压扁失真；卡片 min-h 设得比自然高度矮 → 底部数据卡被裁。都别再犯。 */}
+          <div className="relative z-10 my-6">
+            <div className="rounded-2xl border border-white/10 bg-[#16172e] p-5 shadow-inner">
+              <div className="mb-4 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="material-symbols-outlined text-lg text-indigo-400">
+                    radar
+                  </span>
+                  <span className="text-xs font-semibold tracking-wider text-slate-200">
+                    实时意图召回雷达
+                  </span>
+                </div>
+                <span className="flex items-center gap-1 rounded border border-emerald-500/20 bg-emerald-500/10 px-2 py-0.5 font-mono text-[11px] text-emerald-400">
+                  <span className="h-1.5 w-1.5 animate-ping rounded-full bg-emerald-400" />
+                  99.8% 召回率
                 </span>
-                <input
-                  id="account"
-                  type="text"
-                  autoComplete="username"
-                  required
-                  className="h-11 w-full rounded-xl border border-slate-300 bg-white pl-10 pr-3.5 text-sm text-slate-900 shadow-sm transition-all placeholder:text-slate-400 focus:border-indigo-600 focus:ring-2 focus:ring-indigo-600/20 focus:outline-none"
-                  placeholder="请输入管理员账号"
-                  value={account}
-                  onChange={(e) => setAccount(e.target.value)}
-                />
+              </div>
+              {/* 雷达态势简图：三环 + 三个热点（设计稿原样，**无十字准线** ——
+                  第三版稿把准线删了，别加回来）。 */}
+              {/* ⚠️ 雷达容器**不参与高度压缩**：h-28 是设计稿原比例，min-h 钉死它
+                  不被父容器压成一条线（规范 §2.2：比例不失真）。 */}
+              <div className="relative flex h-28 min-h-[112px] w-full items-center justify-center rounded-xl border border-indigo-500/20 bg-[#0d0e1c]/60">
+                {/* 极坐标网格圈 */}
+                <div className="absolute inset-0 m-auto h-24 w-24 rounded-full border border-indigo-500/30" />
+                <div className="absolute inset-0 m-auto h-16 w-16 rounded-full border border-indigo-500/40" />
+                <div className="absolute inset-0 m-auto h-8 w-8 rounded-full border border-indigo-500/60 bg-indigo-500/20" />
+                {/* 动态热点 */}
+                <span className="absolute top-3 left-1/4 flex items-center gap-1 rounded border border-indigo-400/30 bg-[#1a1b35] px-1.5 py-0.5 font-mono text-[10px] text-indigo-200 shadow-md">
+                  <span className="h-2 w-2 rounded-full bg-indigo-400" />
+                  滨江羽毛球
+                </span>
+                <span className="absolute right-10 bottom-3 flex items-center gap-1 rounded border border-purple-400/30 bg-[#1a1b35] px-1.5 py-0.5 font-mono text-[10px] text-purple-200 shadow-md">
+                  <span className="h-2 w-2 rounded-full bg-purple-400" />
+                  周末桌游探店
+                </span>
+                <span className="absolute top-7 right-1/4 flex items-center gap-1 rounded border border-emerald-400/30 bg-[#1a1b35] px-1.5 py-0.5 font-mono text-[10px] text-emerald-200 shadow-md">
+                  <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                  龙井徒步
+                </span>
               </div>
             </div>
+          </div>
 
-            {/* 登录密码 */}
-            <div className="space-y-1.5">
-              <label
-                className="block text-xs font-semibold tracking-wide text-slate-700"
-                htmlFor="password"
-              >
-                登录密码
-              </label>
-              <div className="relative flex items-center">
-                <span className="material-symbols-outlined pointer-events-none absolute left-3.5 text-[18px] text-slate-400 transition-colors">
+          {/* 底部：三个指标贴（**设计稿静态品牌内容**，非运营数据）——
+              同属营销区：不隐藏、不压缩；卡片高度锁变矮时靠 justify-between 分留白。 */}
+          <div className="relative z-10 grid grid-cols-3 gap-3 border-t border-white/10 pt-3">
+            <div className="flex flex-col rounded-xl border border-white/5 bg-[#16172e]/60 p-2">
+              <span className="text-[11px] font-medium text-slate-400">
+                今日活跃搭子
+              </span>
+              <span className="mt-0.5 font-mono text-base font-bold tracking-tight text-white">
+                12,840
+              </span>
+              <span className="mt-0.5 flex items-center text-[10px] text-emerald-400">
+                <span className="material-symbols-outlined text-[12px]">
+                  trending_up
+                </span>
+                +18.4%
+              </span>
+            </div>
+            <div className="flex flex-col rounded-xl border border-white/5 bg-[#16172e]/60 p-2">
+              <span className="text-[11px] font-medium text-slate-400">
+                AI意图精准度
+              </span>
+              <span className="mt-0.5 font-mono text-base font-bold tracking-tight text-white">
+                98.6%
+              </span>
+              <span className="mt-0.5 flex items-center text-[10px] text-indigo-300">
+                <span className="material-symbols-outlined text-[12px]">
+                  bolt
+                </span>
+                RRF 融合
+              </span>
+            </div>
+            <div className="flex flex-col rounded-xl border border-white/5 bg-[#16172e]/60 p-2">
+              <span className="text-[11px] font-medium text-slate-400">
+                履约信誉保障
+              </span>
+              <span className="mt-0.5 font-mono text-base font-bold tracking-tight text-white">
+                99.9%
+              </span>
+              <span className="mt-0.5 flex items-center text-[10px] text-purple-300">
+                <span className="material-symbols-outlined text-[12px]">
+                  verified_user
+                </span>
+                0虚假局
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* ---------- 右侧：登录表单（h-full + justify-center，表单恒居中、原尺寸） ---------- */}
+        <div className="flex h-full flex-col justify-center gap-6 bg-white p-8 md:w-1/2 lg:p-12">
+          <div>
+            <div className="mb-8 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="h-2 w-2 rounded-full bg-[#3525cd]" />
+                <span className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
+                  身份认证与安全审计
+                </span>
+              </div>
+              <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600">
+                <span className="material-symbols-outlined text-[14px] text-slate-500">
                   lock
                 </span>
-                <input
-                  id="password"
-                  type={showPassword ? "text" : "password"}
-                  autoComplete="current-password"
-                  required
-                  className="h-11 w-full rounded-xl border border-slate-300 bg-white pl-10 pr-10 font-mono tracking-wider text-sm text-slate-900 shadow-sm transition-all placeholder:text-slate-400 focus:border-indigo-600 focus:ring-2 focus:ring-indigo-600/20 focus:outline-none"
-                  placeholder="请输入管理员安全密码"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
+                TLS 1.3
+              </span>
+            </div>
+
+            <div className="mb-8">
+              <h2 className="text-2xl font-bold tracking-tight text-slate-900">
+                管理员登录
+              </h2>
+              <p className="mt-1.5 text-xs text-slate-500 sm:text-sm">
+                请使用分配的管理员凭据登录 CityBuddy 控制台
+              </p>
+            </div>
+
+            <form className="space-y-5" onSubmit={onSubmit}>
+              {/* 管理员账号 */}
+              <div className="space-y-1.5">
+                <label
+                  className="block text-xs font-semibold text-slate-700"
+                  htmlFor="admin-account"
+                >
+                  管理员账号
+                </label>
+                {/* 聚焦配方走全站唯一事实源（control-styles）—— 稿上原来是裸的
+                    focus-within:border-[#3525cd]，2026-12-08 用户要求聚焦态全站统一 */}
+                <div
+                  className={`relative rounded-xl border border-slate-200 bg-slate-50/50 transition-all ${controlFocusWithin}`}
+                >
+                  <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400">
+                    <span className="material-symbols-outlined text-[20px]">
+                      person
+                    </span>
+                  </div>
+                  <input
+                    id="admin-account"
+                    type="text"
+                    autoComplete="username"
+                    required
+                    className="w-full rounded-xl bg-transparent py-3 pr-4 pl-10 text-sm font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none"
+                    placeholder="请输入管理员账号"
+                    value={account}
+                    onChange={(e) => setAccount(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              {/* 登录密码 */}
+              <div className="space-y-1.5">
+                <label
+                  className="block text-xs font-semibold text-slate-700"
+                  htmlFor="admin-password"
+                >
+                  登录密码
+                </label>
+                {/* 聚焦配方走全站唯一事实源（control-styles）—— 稿上原来是裸的
+                    focus-within:border-[#3525cd]，2026-12-08 用户要求聚焦态全站统一 */}
+                <div
+                  className={`relative rounded-xl border border-slate-200 bg-slate-50/50 transition-all ${controlFocusWithin}`}
+                >
+                  <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400">
+                    <span className="material-symbols-outlined text-[20px]">
+                      lock
+                    </span>
+                  </div>
+                  <input
+                    id="admin-password"
+                    type={showPassword ? "text" : "password"}
+                    autoComplete="current-password"
+                    required
+                    className="w-full rounded-xl bg-transparent py-3 pr-10 pl-10 text-sm font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none"
+                    placeholder="请输入登录密码"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    aria-label="切换密码可见状态"
+                    className="absolute inset-y-0 right-0 flex items-center pr-3.5 text-slate-400 transition-colors hover:text-slate-600"
+                    onClick={() => setShowPassword((v) => !v)}
+                  >
+                    <span className="material-symbols-outlined text-[20px]">
+                      {showPassword ? "visibility_off" : "visibility"}
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {/* 记住登录 & 忘记密码 */}
+              <div className="flex items-center justify-between pt-1">
+                <label className="flex cursor-pointer items-center gap-2 select-none">
+                  <input
+                    type="checkbox"
+                    checked={remember}
+                    onChange={(e) => setRemember(e.target.checked)}
+                    className="h-4 w-4 rounded border-slate-300 text-[#3525cd] transition-colors focus:ring-[#3525cd] focus:ring-offset-0"
+                  />
+                  <span className="text-xs font-medium text-slate-600">
+                    记住登录状态 30 天
+                  </span>
+                </label>
                 <button
                   type="button"
-                  aria-label="切换密码可见状态"
-                  className="absolute right-2.5 flex cursor-pointer items-center justify-center p-1 text-slate-400 transition-colors hover:text-slate-600"
-                  onClick={() => setShowPassword((v) => !v)}
+                  className="text-xs font-semibold text-[#3525cd] transition-colors hover:text-indigo-700 hover:underline"
+                  onClick={() =>
+                    setNotice(
+                      "运营账号由平台统一开通，忘记密码请联系平台管理员重置。",
+                    )
+                  }
                 >
-                  <span className="material-symbols-outlined text-[18px]">
-                    {showPassword ? "visibility" : "visibility_off"}
-                  </span>
+                  忘记密码？
                 </button>
               </div>
-            </div>
 
-            {/* 记住登录 & 忘记密码 */}
-            <div className="flex items-center justify-between pt-1 text-xs">
-              <label className="group flex cursor-pointer items-center gap-2 select-none">
-                <input
-                  type="checkbox"
-                  checked={remember}
-                  onChange={(e) => setRemember(e.target.checked)}
-                  className="h-4 w-4 cursor-pointer rounded border-slate-300 text-indigo-600 transition focus:ring-indigo-500"
-                />
-                <span className="text-slate-600 transition-colors group-hover:text-slate-900">
-                  记住登录状态（30天）
-                </span>
-              </label>
-              <button
-                type="button"
-                className="flex items-center gap-0.5 font-medium text-indigo-600 transition-colors hover:text-indigo-800 hover:underline"
-                onClick={() =>
-                  setNotice(
-                    "运营账号由平台统一开通，忘记密码请联系平台管理员重置。",
-                  )
-                }
-              >
-                <span>忘记密码？</span>
-              </button>
-            </div>
+              {/* 错误 / 提示 */}
+              {error ? (
+                <p
+                  role="alert"
+                  className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700"
+                >
+                  {error}
+                </p>
+              ) : null}
+              {notice ? (
+                <p className="rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2.5 text-sm text-indigo-900">
+                  {notice}
+                </p>
+              ) : null}
 
-            {/* 错误 / 提示 */}
-            {error ? (
-              <p
-                role="alert"
-                className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700"
-              >
-                {error}
-              </p>
-            ) : null}
-            {notice ? (
-              <p className="rounded-xl border border-indigo-200/60 bg-indigo-50 px-3.5 py-2.5 text-sm text-indigo-900">
-                {notice}
-              </p>
-            ) : null}
+              {/* CTA（设计稿：py-3.5 + font-bold + hover 上浮；busy 态保留 disabled 视觉） */}
+              <div className="pt-2">
+                <button
+                  id="submit-btn"
+                  type="submit"
+                  disabled={busy}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#3525cd] px-4 py-3.5 text-sm font-bold tracking-wide text-white shadow-md transition-all hover:-translate-y-0.5 hover:bg-[#2b1ebb] disabled:opacity-70 disabled:hover:translate-y-0"
+                >
+                  {busy ? (
+                    <>
+                      <span className="material-symbols-outlined animate-spin text-[18px]">
+                        progress_activity
+                      </span>
+                      <span>正在登录...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>登录进入控制台</span>
+                      <span className="material-symbols-outlined text-[18px]">
+                        arrow_forward
+                      </span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
 
-            {/* CTA */}
-            <button
-              id="submit-btn"
-              type="submit"
-              disabled={busy}
-              className="mt-3 flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-primary text-sm font-semibold text-white shadow-md shadow-indigo-500/20 transition-all active:scale-[0.99] hover:from-indigo-700 hover:to-indigo-800 disabled:opacity-70"
-            >
-              {busy ? (
-                <>
-                  <span className="material-symbols-outlined animate-spin text-[18px]">
-                    progress_activity
-                  </span>
-                  <span>正在登录...</span>
-                </>
-              ) : (
-                <>
-                  <span>登 录 进入控制台</span>
-                  <span className="material-symbols-outlined text-[18px]">
-                    arrow_forward
-                  </span>
-                </>
-              )}
-            </button>
-          </form>
-        </div>
-
-        {/* 底部合规声明 */}
-        <div className="border-t border-slate-200/70 pt-6 text-center text-xs text-slate-500 sm:flex sm:items-center sm:justify-between">
-          <p className="text-slate-400">
-            Copyright © 2024 CityBuddy Inc. All Rights Reserved.
-          </p>
-          <div className="mt-2 flex items-center justify-center gap-2 whitespace-nowrap text-[11px] font-medium text-slate-500 sm:mt-0">
-            <span className="material-symbols-outlined text-[15px] text-indigo-600">
-              verified_user
+          {/* 底部审计声明（设计稿：pt-8 mt-6、小屏竖排、图标 verified） */}
+          <div className="mt-6 flex flex-col items-center justify-between gap-2 border-t border-slate-100 pt-8 text-[11px] text-slate-400 sm:flex-row">
+            <span className="flex items-center gap-1">
+              <span className="material-symbols-outlined text-[14px] text-emerald-500">
+                verified
+              </span>
+              操作日志已被端到端安全审计
             </span>
-            <span>TLS 1.3 链路加密 · 微信内容安全 2.0 · 零信任审计</span>
+            <span>© 2025 CityBuddy Inc.</span>
           </div>
         </div>
       </div>
+
+      {/* ============ 页面级 footer（设计稿三段式 justify-between 的第三段） ============ */}
+      <footer className="w-full max-w-5xl py-3 text-center text-xs text-slate-400">
+        <p>CityBuddy 同城搭子智能运营治理系统 · 混合检索与时空意图分流平台</p>
+      </footer>
     </main>
   );
 }

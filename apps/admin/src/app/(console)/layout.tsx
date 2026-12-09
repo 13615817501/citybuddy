@@ -37,15 +37,18 @@ export default async function ConsoleLayout({
   return (
     <div className="min-h-screen bg-surface">
       <AdminSidebar pendingReports={pendingReports} profile={profile} />
-      <AdminHeader
-        pendingReports={pendingReports}
-        nickname={profile?.nickname ?? "运营人员"}
-      />
-      <main className="relative w-full pl-72 pt-16">
-        <div className="flex w-full flex-col gap-space-xl px-space-xl py-space-xl">
+      {/* 布局规范 §2.1：主内容列自然撑开，**页面级唯一滚动条**由 body 产生；
+          顶栏 sticky 吸顶在这一列里，不再用 fixed + pt-16 占位。
+          内容列左偏移 = 侧边栏宽（设计稿 B02：ml-64）。 */}
+      <div className="flex min-h-screen flex-col pl-64">
+        <AdminHeader
+          pendingReports={pendingReports}
+          nickname={profile?.nickname ?? "运营人员"}
+        />
+        <main className="relative flex w-full flex-1 flex-col gap-space-xl bg-surface px-space-xl py-space-xl">
           {children}
-        </div>
-      </main>
+        </main>
+      </div>
     </div>
   );
 }

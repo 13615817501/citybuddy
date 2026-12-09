@@ -21,6 +21,10 @@ import { SecretCryptoService } from "../src/common/crypto/secret-crypto.service"
 import { createValidationPipe } from "../src/common/pipes/validation.pipe";
 import { CreateActivityDto } from "../src/modules/activity/dto/activity.dto";
 import { CoverUploadUrlRequestDto } from "../src/modules/activity/dto/activity.dto";
+import { AdminCreateActivityDto } from "../src/modules/admin/dto/official-activity.dto";
+import { MIN_ACTIVITY_CAPACITY } from "../src/common/constants/activity-capacity";
+// 门槛的**唯一事实源**在契约里（单测跑 ts-jest，可以直接 import 值；src 里不行）
+import { MinActivityCapacity } from "@citybuddy/shared";
 
 /** 取异常里的业务错误码与 HTTP 状态码。 */
 function errorShape(error: unknown): { status: number; code: string } {
@@ -276,11 +280,56 @@ describe("ActivityService", () => {
       expect(fields).toContain("scheduledAt");
     });
 
-    it("人数上限越界时 details 指明 capacity", async () => {
-      const { shape, fields } = await reject({ ...validDto, capacity: 1 });
+    it("人数低于平台成局门槛 → 422 且 details 指明 capacity", async () => {
+      // 门槛 = 3 人（契约 `MinActivityCapacity`，与看板「成局率 (≥3人)」同口径）：
+      // 2 人的局**在数学上永远成不了局**，必须在参数校验层就拦下（防前端绕过）。
+      // ⚠️ 这里用契约常量而不是字面量 2 —— DTO 的下限若与契约漂移，这条就红
+      const { shape, fields } = await reject({
+        ...validDto,
+        capacity: MinActivityCapacity - 1,
+      });
 
       expect(shape).toEqual({ status: 422, code: "VALIDATION_ERROR" });
       expect(fields).toContain("capacity");
+    });
+
+    it("人数正好等于门槛 → 校验通过", async () => {
+      const dto = (await pipe.transform(
+        { ...validDto, capacity: MinActivityCapacity },
+        { type: "body", metatype: CreateActivityDto },
+      )) as CreateActivityDto;
+
+      expect(dto.capacity).toBe(MinActivityCapacity);
+    });
+
+    it("api 侧的运行时取值与契约门槛一致（编译期绑定之外再兜一道）", () => {
+      expect(MIN_ACTIVITY_CAPACITY).toBe(MinActivityCapacity);
+    });
+
+    it("人数超上限（capacity=501）→ 422 且 details 指明 capacity", async () => {
+      const { shape, fields } = await reject({ ...validDto, capacity: 501 });
+
+      expect(shape).toEqual({ status: 422, code: "VALIDATION_ERROR" });
+      expect(fields).toContain("capacity");
+    });
+
+    it("B 端官方发布走同一份校验：低于门槛也是 422（继承来的，不是重抄的）", async () => {
+      const error = await pipe
+        .transform(
+          {
+            ...validDto,
+            hostId: "11111111-1111-4111-8111-111111111111",
+            status: "open",
+            capacity: MinActivityCapacity - 1,
+          },
+          { type: "body", metatype: AdminCreateActivityDto },
+        )
+        .catch((e: unknown) => e);
+
+      expect(errorShape(error)).toEqual({
+        status: 422,
+        code: "VALIDATION_ERROR",
+      });
     });
 
     it("场地设施说明超长时 details 指明 venueNotes", async () => {
@@ -701,6 +750,10 @@ describe("ActivityService", () => {
         expect.objectContaining({ coverKey }),
         { key: coverKey, url: `http://localhost:9000/citybuddy/${coverKey}` },
         null,
+        // ⚠️ 第 5 个参数是 0007c 加的发布选项。C 端调用点不传 options，
+        // 所以这里**必须是默认值**（非官方 + 直接上线）—— 这条断言就是
+        // 「加了官方发布能力，C 端发局行为一个字没变」的机械证明。
+        { isOfficial: false, status: "OPEN" },
       );
     });
 
@@ -714,6 +767,7 @@ describe("ActivityService", () => {
         expect.anything(),
         { key: null, url: null },
         null,
+        { isOfficial: false, status: "OPEN" },
       );
     });
   });
@@ -1177,6 +1231,154 @@ describe("ActivityService", () => {
       await service.create("user-1", validDto);
 
       expect(repository.isCoverKeyOwnedBy as jest.Mock).not.toHaveBeenCalled();
+    });
+  });
+
+  // ------------------------------------------------- 官方活动发布的可选项（0007c）
+
+  /**
+   * 这一组断言的是 design.md D2 的核心承诺：
+   * **官方发布与普通发布共用同一条链路，差异只有三点**
+   * （isOfficial 强制、status 可为草稿、封面归属校验的主体是运营账号）。
+   *
+   * 尤其重要的是「合规检测不豁免」—— 官方局一样展示给 C 端用户，
+   * 运营账号被盗或误粘贴引流文案的后果比用户发局更严重。
+   */
+  describe("官方活动发布的可选项（0007c）", () => {
+    const coverKey =
+      "activities/2026/11/1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed.jpg";
+
+    it("传 isOfficial + draft 时，仓库收到 DRAFT 与官方标记", async () => {
+      (repository.create as jest.Mock).mockResolvedValue(
+        makeRow({ isOfficial: true, status: "DRAFT" }),
+      );
+
+      await service.create("official-host-1", validDto, {
+        isOfficial: true,
+        status: "draft",
+      });
+
+      expect(repository.create as jest.Mock).toHaveBeenCalledWith(
+        "official-host-1",
+        expect.anything(),
+        { key: null, url: null },
+        null,
+        { isOfficial: true, status: "DRAFT" },
+      );
+    });
+
+    it("传 isOfficial + open 时，仓库收到 OPEN", async () => {
+      (repository.create as jest.Mock).mockResolvedValue(
+        makeRow({ isOfficial: true }),
+      );
+
+      await service.create("official-host-1", validDto, {
+        isOfficial: true,
+        status: "open",
+      });
+
+      expect(repository.create as jest.Mock).toHaveBeenCalledWith(
+        "official-host-1",
+        expect.anything(),
+        { key: null, url: null },
+        null,
+        { isOfficial: true, status: "OPEN" },
+      );
+    });
+
+    it("官方发布**同样跑文本合规检测**（不豁免）", async () => {
+      (repository.create as jest.Mock).mockResolvedValue(makeRow());
+
+      await service.create("official-host-1", validDto, { isOfficial: true });
+
+      expect(moderation.checkText as jest.Mock).toHaveBeenCalledTimes(1);
+    });
+
+    it("官方内容命中敏感词时拒绝发布，且活动不落库", async () => {
+      (moderation.checkText as jest.Mock).mockResolvedValue({
+        passed: false,
+        hits: ["加微信"],
+        categories: ["traffic"],
+        degraded: false,
+      });
+
+      const error = await service
+        .create("official-host-1", validDto, { isOfficial: true })
+        .catch((e: unknown) => e);
+
+      expect(errorShape(error)).toEqual({
+        status: 422,
+        code: "MODERATION_REJECTED",
+      });
+      expect(repository.create as jest.Mock).not.toHaveBeenCalled();
+    });
+
+    it("封面图归属按 coverOwnerId 校验，而不是 hostId（design.md D3）", async () => {
+      (repository.isCoverKeyOwnedBy as jest.Mock).mockResolvedValue(true);
+      (repository.create as jest.Mock).mockResolvedValue(makeRow());
+
+      await service.create(
+        "official-host-1",
+        { ...validDto, coverKey },
+        {
+          coverOwnerId: "operator-1",
+          isOfficial: true,
+        },
+      );
+
+      // 上传的人是运营账号，活动的 host 是官方身份 —— 校验的主体必须是签发者
+      expect(repository.isCoverKeyOwnedBy as jest.Mock).toHaveBeenCalledWith(
+        coverKey,
+        "operator-1",
+      );
+    });
+
+    it("不传 coverOwnerId 时归属校验回落到 hostId（C 端行为不变）", async () => {
+      (repository.isCoverKeyOwnedBy as jest.Mock).mockResolvedValue(true);
+      (repository.create as jest.Mock).mockResolvedValue(makeRow());
+
+      await service.create("user-1", { ...validDto, coverKey });
+
+      expect(repository.isCoverKeyOwnedBy as jest.Mock).toHaveBeenCalledWith(
+        coverKey,
+        "user-1",
+      );
+    });
+
+    it("封面图归属校验失败时拒绝发布（B 端护栏与 C 端一样强）", async () => {
+      (repository.isCoverKeyOwnedBy as jest.Mock).mockResolvedValue(false);
+
+      const error = await service
+        .create(
+          "official-host-1",
+          { ...validDto, coverKey },
+          { coverOwnerId: "operator-B", isOfficial: true },
+        )
+        .catch((e: unknown) => e);
+
+      expect(errorShape(error)).toEqual({
+        status: 422,
+        code: "VALIDATION_ERROR",
+      });
+      expect(repository.create as jest.Mock).not.toHaveBeenCalled();
+    });
+
+    it("官方发布的必填校验与 C 端一致（开始时间已过照样拒）", async () => {
+      const error = await service
+        .create(
+          "official-host-1",
+          {
+            ...validDto,
+            scheduledAt: new Date(Date.now() - 1000).toISOString(),
+          },
+          { isOfficial: true },
+        )
+        .catch((e: unknown) => e);
+
+      expect(errorShape(error)).toEqual({
+        status: 422,
+        code: "ACTIVITY_ALREADY_STARTED",
+      });
     });
   });
 });

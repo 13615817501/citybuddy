@@ -59,3 +59,6 @@ apps/admin/next-env.d.ts
 
 # 临时脚本目录（截图 / 冒烟脚本）
 .tmp/
+
+# 设计稿本地渲染预览（**不覆盖 stitch 原图**，仅查看用）
+.design-preview/

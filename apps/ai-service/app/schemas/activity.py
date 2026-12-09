@@ -21,7 +21,10 @@ class CopywritingRequest(BaseModel):
     category: ActivityCategory = "other"
     city: str = Field(default="", max_length=50)
     scheduled_at: str = ""
-    capacity: int = Field(default=10, ge=2)
+    #: 下限 3 = **平台成局门槛**（报名满 3 人才记为成局），与 TS 契约的
+    #: `MinActivityCapacity` 同口径；Python 侧没法 import 那个常量，所以这里写死 3，
+    #: 改门槛时两处一起改（apps/api 的 DTO 会先拦一道）。
+    capacity: int = Field(default=10, ge=3)
     fee_cents: int | None = Field(default=None, ge=0)
     extra_notes: str = Field(default="", max_length=1000)
 

@@ -21,6 +21,28 @@ export const adminPaths = {
   /** 强制下架活动 */
   activityOffline: (id: string) => `/admin/activities/${id}/offline`,
 
+  /** 发布官方活动（0007c）—— `isOfficial` 由服务端强制，请求体不接受它 */
+  officialActivities: "/admin/activities",
+  /** 官方发布身份列表（身份选择器的数据源；可能为空数组） */
+  officialHosts: "/admin/official-hosts",
+  /** 草稿上线 */
+  officialActivityPublish: (id: string) => `/admin/activities/${id}/publish`,
+  /** 官方活动封面图直传地址（归属登记到当前运营账号） */
+  officialActivityCoverUploadUrl: "/admin/activities/cover-upload-url",
+  /** 官方活动 AI 帮写（失败时回显已填内容，靠 `degraded` 区分） */
+  officialActivityCopywriting: "/admin/activities/copywriting",
+  /** 官方种子池统计 —— 只有「进行中」与「今日新增」两项 */
+  officialActivityStats: "/admin/official-activities/stats",
+
+  /**
+   * 行政区划列表（城市 + 区域，扁平）。
+   *
+   * ⚠️ **B 端也不许硬编码一份区划字典** —— 字典的唯一事实源在后端
+   * （`apps/api/src/common/geo/districts.ts`），前端复制一份就会漂移。
+   * 这个端点是 `@Public()` 的，B 端服务端取数不需要令牌。
+   */
+  geoDistricts: "/geo/districts",
+
   /** 用户列表 */
   users: "/admin/users",
   /** 封禁用户 */

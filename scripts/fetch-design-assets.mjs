@@ -11,8 +11,8 @@
  *
  * 凭证只从环境变量读取 —— 绝不写进仓库。
  */
-import { mkdirSync, readFileSync, writeFileSync, existsSync, renameSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { mkdirSync, readFileSync, writeFileSync, existsSync, renameSync, readdirSync, rmSync } from 'node:fs';
+import { dirname, join, resolve, basename } from 'node:path';
 
 const PROJECT_ID = process.env.STITCH_PROJECT_ID ?? '10285541205576154339';
 const OUT_DIR = resolve(process.cwd(), 'docs', 'design');
@@ -42,11 +42,20 @@ function withKey(url) {
 }
 
 async function stitchGet(url) {
-  const res = await fetch(withKey(url));
-  if (!res.ok) {
-    throw new Error(`GET ${url} -> ${res.status} ${res.statusText}`);
+  // ⚠️ **503 会频发**（stitch 侧限流）—— 退避重试，别让一次 503 把整轮拉取打断。
+  let lastError;
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    try {
+      const res = await fetch(withKey(url));
+      if (res.ok) return res;
+      lastError = new Error(`GET ${url} -> ${res.status} ${res.statusText}`);
+      if (res.status !== 503 && res.status !== 429) break;
+    } catch (error) {
+      lastError = error;
+    }
+    await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
   }
-  return res;
+  throw lastError ?? new Error(`GET ${url} 失败`);
 }
 
 /**
@@ -106,6 +115,10 @@ const C_END = {
 
 const B_END = {
   'B端-管理后台登录': '01-admin-login',
+  // ⚠️ **同名变体** —— 2026-11-24 用户重新生成了登录页（原稿的截图是无头光栅化
+  // 黑屏：backdrop-filter / mix-blend-mode / 全屏 absolute 遮罩在无头渲染下失效）。
+  // 新稿在画布上是独立卡片，标题带「（全新正常版）」后缀 → 映射到同一个 slug。
+  'B端-管理后台登录（全新正常版）': '01-admin-login',
   'B端-运营数据看板': '02-ops-dashboard',
   'B端-活动审核与风控': '03-activity-review',
   'B端-官方种子活动发布': '04-official-seed-publish',
@@ -122,6 +135,8 @@ const SCREEN_OWNER = {
   '活动详情与报名': 'apps/app · 0008b-c-detail-and-plaza（后端 0006a-enrollment-core）',
   '个人中心与信用评价': 'apps/app · 0008c-c-create-and-profile（后端 0006c-rating-and-credit）',
   'B端-管理后台登录': 'apps/admin · 0007-admin-console',
+  // ⚠️ 同名变体（2026-11-24 重新生成，避开无头光栅化黑屏）→ 归属同上
+  'B端-管理后台登录（全新正常版）': 'apps/admin · 0007-admin-console',
   'B端-运营数据看板': 'apps/admin · 0007-admin-console',
   'B端-活动审核与风控': 'apps/admin · 0007-admin-console',
   'B端-官方种子活动发布': 'apps/admin · 0007c-official-activity（后端 0005a-publish-and-status）',
@@ -151,6 +166,10 @@ async function main() {
 
   const index = [];
   let total = 0;
+  /** 每个目录里「这次应该存在」的文件名 —— 用来清掉扩展名变更留下的旧文件 */
+  const expected = new Map();
+  /** 下载失败的项 —— 跑完统一报告，不中断整轮 */
+  const failed = [];
 
   for (const instance of instances) {
     const title = instance.label ?? 'untitled';
@@ -163,10 +182,18 @@ async function main() {
     const dir = join(OUT_DIR, 'screens', group);
 
     // 2. 取该屏幕的 HTML 与截图下载地址
-    const screenRes = await stitchGet(
-      `https://stitch.googleapis.com/v1/${instance.sourceScreen}`,
-    );
-    const screen = await screenRes.json();
+    // ⚠️ **单个屏幕失败不中断整轮** —— 其余屏幕照拉，最后汇总报告。
+    let screen;
+    try {
+      const screenRes = await stitchGet(
+        `https://stitch.googleapis.com/v1/${instance.sourceScreen}`,
+      );
+      screen = await screenRes.json();
+    } catch (error) {
+      console.warn(`⚠ ${group}/${slug} 取屏幕信息失败：${error.message}`);
+      failed.push(`${group}/${slug}`);
+      continue;
+    }
 
     const htmlUrl = screen.htmlCode?.downloadUrl;
     const shotUrl = screen.screenshot?.downloadUrl;
@@ -174,28 +201,60 @@ async function main() {
     let ext = 'jpg';
 
     if (htmlUrl) {
-      bytes += await download(htmlUrl, join(dir, `${slug}.html`));
+      try {
+        bytes += await download(htmlUrl, join(dir, `${slug}.html`));
+        expected.set(dir, (expected.get(dir) ?? new Set()).add(`${slug}.html`));
+      } catch (error) {
+        console.warn(`⚠ ${group}/${slug}.html 下载失败：${error.message}`);
+        failed.push(`${group}/${slug}.html`);
+      }
     }
     if (shotUrl) {
-      // 先下到临时名，按魔数定扩展名后再改名，避免索引与实际文件不一致
-      const tmp = join(dir, `.${slug}.tmp`);
-      bytes += await download(shotUrl, tmp);
-      ext = detectExt(readFileSync(tmp), screen.screenshot?.mimeType ?? '');
-      renameSync(tmp, join(dir, `${slug}.${ext}`));
+      try {
+        // 先下到临时名，按魔数定扩展名后再改名，避免索引与实际文件不一致
+        const tmp = join(dir, `.${slug}.tmp`);
+        bytes += await download(shotUrl, tmp);
+        ext = detectExt(readFileSync(tmp), screen.screenshot?.mimeType ?? '');
+        renameSync(tmp, join(dir, `${slug}.${ext}`));
+        expected.set(dir, (expected.get(dir) ?? new Set()).add(`${slug}.${ext}`));
+      } catch (error) {
+        console.warn(`⚠ ${group}/${slug}.${ext} 下载失败：${error.message}`);
+        failed.push(`${group}/${slug}.${ext}`);
+      }
     }
 
     total += bytes;
-    index.push({
-      title,
-      group,
-      slug,
-      ext,
-      device: screen.deviceType,
-      width: screen.width,
-      height: screen.height,
-      owner: SCREEN_OWNER[title] ?? '',
-    });
+    // 同 slug 的多个画面（同名变体）只保留**第一条**进索引 ——
+    // 否则索引里会出现两行指向同一个文件。
+    if (!index.some((s) => s.group === group && s.slug === slug)) {
+      index.push({
+        title,
+        group,
+        slug,
+        ext,
+        device: screen.deviceType,
+        width: screen.width,
+        height: screen.height,
+        owner: SCREEN_OWNER[title] ?? '',
+      });
+    }
     console.log(`✓ ${group}/${slug}  (${(bytes / 1024).toFixed(0)} KB)`);
+  }
+
+  // 清理**扩展名变更留下的旧文件**（例如 jpg → png 之后旧的 .jpg 还在，
+  // 索引指向 .png、旧 .jpg 却留在目录里 → 目录与索引不一致）
+  for (const [dir, files] of expected) {
+    for (const name of readdirSync(dir)) {
+      if (name === 'README.md' || name.startsWith('.')) continue;
+      if (files.has(name)) continue;
+      // 只有「同 slug 的另一个扩展名」才删，别误伤别的文件
+      const stem = name.replace(/\.(jpg|png|gif|webp|html)$/, '');
+      const stillExpected = [...files].some((f) => f.replace(/\.(jpg|png|gif|webp|html)$/, '') === stem);
+      if (stillExpected) {
+        rmSync(join(dir, name), { force: true });
+        console.log(`  ⌫ 清理旧文件 ${basename(dir)}/${name}`);
+      }
+    }
   }
 
   // 设计系统（token 与设计规范）—— 从项目元数据取
