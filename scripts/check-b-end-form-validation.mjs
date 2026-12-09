@@ -9,16 +9,24 @@
  * 所以这里把能静态判的三条做成检查，挂在 `apps/admin` 的 lint 里
  * （`pnpm --filter @citybuddy/admin lint` 会跑它）：
  *
- * 1. **严禁「选填」**：规范 §1 —— 非必填字段不许在 Label 旁用「选填」二字；
+ * 1. **严禁「选填 / 可省略」**：规范 §1 —— 只标必填（红星），不标非必填；
  * 2. **手机号正则唯一**：规范 §3 —— 大陆手机号只认 `/^1[3-9]\d{9}$/`，
  *    全站只允许**这一份**（别处再抄一份必然漂移）；
  * 3. **必填星号存在**：规范 §1 —— 星号用红色 `text-rose-500`，
- *    组件里必须真的渲染它（有人把星号删了要红）。
+ *    组件里必须真的渲染它（有人把星号删了要红）；
+ * 4. **错误提示走统一组件**：规范 §4 —— 错误红字必须用
+ *    `components/ui/FieldError`（统一 `text-rose-500` + `role="alert"` +
+ *    绝对定位不占流），不许各处内联手写；
+ * 5. **错误节点在控件下方**：规范 §4「错误提示位置」—— 每一处 `<FieldError`
+ *    的上方（同一区块内）必须能看到它所属的控件，否则就是「挤在 Label 行里」
+ *    ——那会把输入框往下顶，整行 Grid 错位；
+ * 6. **报错态边框存在**：规范 §4「输入框报错态」—— 红边 + 红晕
+ *    （`border-rose-500` + `focus:ring-rose-500/20`）必须在 admin 源码里存在。
  *
  * ⚠️ 规范里**判不了静态**的部分（onBlur vs onSubmit 的时机、提交聚焦）
  * 由人工 review + e2e 兜着，不要指望这个脚本。
  */
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -42,9 +50,9 @@ const problems = [];
 // ① 严禁「选填」
 for (const file of files) {
   const text = readFileSync(file, "utf8");
-  if (text.includes("选填")) {
+  if (text.includes("选填") || text.includes("可省略")) {
     problems.push(
-      `「选填」出现在 ${path.relative(REPO_ROOT, file)} —— 规范 §1：非必填字段不加星号，也不用「选填」二字占视觉空间。`,
+      `「选填 / 可省略」出现在 ${path.relative(REPO_ROOT, file)} —— 规范 §1：只标必填（红星），不标非必填。`,
     );
   }
 }
@@ -72,6 +80,84 @@ const hasAsterisk = files.some((f) =>
 if (!hasAsterisk) {
   problems.push(
     "admin 源码里找不到红色星号（text-rose-500）—— 规范 §1：必填字段 Label 前必须加红色星号。",
+  );
+}
+
+// ④ 错误提示必须走统一组件 FieldError
+const fieldErrorPath = path.join(ADMIN_SRC, "components/ui/FieldError.tsx");
+if (!existsSync(fieldErrorPath)) {
+  problems.push(
+    "缺少 components/ui/FieldError.tsx —— 规范 §4：错误红字必须由统一组件渲染（统一颜色 / role=alert / 预留高度）。",
+  );
+} else {
+  const fieldError = readFileSync(fieldErrorPath, "utf8");
+  for (const [needle, why] of [
+    ['role="alert"', 'role="alert"'],
+    ["text-rose-500", "text-rose-500"],
+    ["absolute", "absolute（绝对定位，不占文档流）"],
+    ["top-full", "top-full（贴在控件正下方）"],
+  ]) {
+    if (!fieldError.includes(needle)) {
+      problems.push(
+        `components/ui/FieldError.tsx 里缺少 ${why} —— 规范 §4。`,
+      );
+    }
+  }
+  if (fieldError.includes("min-h-[")) {
+    problems.push(
+      "components/ui/FieldError.tsx 里用了 min-h-[…] 预留高度 —— 规范 §4：错误提示必须绝对定位、不占流；预留高度会让未报错的表单项下方出现一片突兀空白。",
+    );
+  }
+}
+
+// ⑤ 处理表单错误的组件必须用 FieldError（不许内联手写错误节点）
+for (const file of files) {
+  const text = readFileSync(file, "utf8");
+  if (!/\berrors\./.test(text)) continue;
+  if (!text.includes("FieldError")) {
+    problems.push(
+      `${path.relative(REPO_ROOT, file)} 处理了表单错误（errors.）却没有用 FieldError —— 规范 §4：错误提示必须走统一组件。`,
+    );
+  }
+}
+
+// ⑥ 每一处 <FieldError> 的上方必须能看到它所属的控件
+const CONTROL_TAGS = [
+  // 复合盒（人数、费用）不是 input，但也是控件
+  "controlSurface",
+  // 身份选择器是一组 radio，同样是控件
+  "official-host",
+  "<input",
+  "<textarea",
+  "<CustomSelect",
+  "<CustomDatePicker",
+  "<CustomTimePicker",
+];
+for (const file of files) {
+  const lines = readFileSync(file, "utf8").split("\n");
+  lines.forEach((line, index) => {
+    if (!line.includes("<FieldError")) return;
+    const window = lines
+      .slice(Math.max(0, index - 45), index)
+      .join("\n");
+    if (!CONTROL_TAGS.some((tag) => window.includes(tag))) {
+      problems.push(
+        `${path.relative(REPO_ROOT, file)}:${index + 1} 的 <FieldError> 上方没有控件 —— 规范 §4：错误提示必须紧贴控件正下方（挤在 Label 行里会顶歪整行 Grid）。`,
+      );
+    }
+  });
+}
+
+// ⑦ 报错态边框（红边 + 红晕）必须存在
+const adminSource = files.map((f) => readFileSync(f, "utf8")).join("\n");
+if (!adminSource.includes("border-rose-500")) {
+  problems.push(
+    "admin 源码里找不到 border-rose-500 —— 规范 §4：字段报错时边框必须变红。",
+  );
+}
+if (!adminSource.includes("ring-rose-500/20")) {
+  problems.push(
+    "admin 源码里找不到 focus:ring-rose-500/20 —— 规范 §4：字段报错聚焦时必须带红色外发光。",
   );
 }
 

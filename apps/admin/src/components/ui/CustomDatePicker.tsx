@@ -92,6 +92,7 @@ export function CustomDatePicker({
   min,
   ariaLabel,
   id,
+  error = false,
   onBlur: onBlurProp,
   placeholder = "请选择日期",
 }: {
@@ -103,6 +104,8 @@ export function CustomDatePicker({
   ariaLabel: string;
   /** 输入框 id（表单用它做「聚焦到第一个报错字段」） */
   id?: string;
+  /** 报错态：红边 + 红晕（规范 §4「输入框报错态」） */
+  error?: boolean;
   /** 失焦回调（表单在失焦时做格式校验，见 b-end-form-validation.md §2） */
   onBlur?: () => void;
   placeholder?: string;
@@ -181,7 +184,12 @@ export function CustomDatePicker({
           onFocus={() => setOpen(true)}
           onClick={() => setOpen(true)}
           onBlur={onBlur}
-          className={`${controlSurface} ${controlHover} ${controlFocus} ${controlHeight} w-full pl-10 pr-3 ${controlText}`}
+          className={`${controlSurface} ${controlHover} ${controlHeight} w-full pl-10 pr-3 ${controlText} ${
+            // 报错态替换聚焦态的紫（两个 focus:border-* 同时挂着谁生效不可靠）
+            error
+              ? "border-rose-500 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
+              : controlFocus
+          }`}
         />
       </div>
 

@@ -50,6 +50,7 @@ export function CustomTimePicker({
   ariaLabel,
   placeholder = "时 : 分",
   icon,
+  error = false,
   onBlur: onBlurProp,
 }: {
   /** `HH:mm`；空串 = 未填 */
@@ -63,6 +64,8 @@ export function CustomTimePicker({
    * **只在区间里最左那个框放**，两个框各一个时钟图标太吵（第二十四轮）。
    */
   icon?: string;
+  /** 报错态：红边 + 红晕（规范 §4「输入框报错态」） */
+  error?: boolean;
   /** 焦点离开控件时触发（表单在失焦时校验时间区间，见 b-end-form-validation.md §2） */
   onBlur?: () => void;
 }) {
@@ -151,7 +154,14 @@ export function CustomTimePicker({
         }}
         className={`${controlSurface} ${controlHeight} relative flex w-full items-center gap-2 ${
           icon ? "pl-9 pr-3" : "px-3"
-        } text-left ${controlText} ${open ? controlActive : `${controlHover} ${controlFocus}`}`}
+        } text-left ${controlText} ${
+          open
+            ? controlActive
+            : error
+              ? // 报错态替换聚焦态的紫（两个 focus:border-* 同时挂着谁生效不可靠）
+                "border-rose-500 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
+              : `${controlHover} ${controlFocus}`
+        }`}
       >
         {icon ? (
           <span

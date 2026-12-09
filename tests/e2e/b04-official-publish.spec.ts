@@ -231,9 +231,7 @@ test("招募人数减不到成局门槛以下（capacity ≥ 3，前后端同一
   await input.fill("2");
   await input.blur();
   await expect(input).toHaveValue("3");
-  await expect(
-    page.getByText("招募人数不能低于平台成局门槛（3人）").first(),
-  ).toBeVisible();
+  await expect(page.getByText("人数不能少于 3 人").first()).toBeVisible();
 });
 
 test("空表单提交被拦下，焦点落在第一个报错字段", async ({ page, context }) => {
@@ -250,7 +248,7 @@ test("空表单提交被拦下，焦点落在第一个报错字段", async ({ pa
   // 焦点落到第一个报错字段（规范 §2「拦截与聚焦」）
   await expect(page.locator("#field-title")).toBeFocused();
   // 且该字段有红字
-  await expect(page.getByText("请填写活动主题").first()).toBeVisible();
+  await expect(page.getByText("此项为必填").first()).toBeVisible();
 });
 
 test("标题含敏感词 → 发布被拒且列表不新增", async ({ page, context }) => {
