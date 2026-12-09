@@ -9,8 +9,7 @@
 > **当前模块**：`0007c-official-activity`（官方活动发布）—— ✅ **已实现、已自测、已归档（2026-12-09）**，
 > 规格已并入 `openspec/specs/`，change 目录在 `openspec/changes/archive/2026-12-09-0007c-official-activity/`。
 > **下一个模块**：`0010a-ai-debug-console`（AI 检索调试台，roadmap 第 43 行）。
-> ⚠️ `0007`（B 端运营台）也已归档（2026-12-07）；两者都已合入 `fix/admin-selfhost-fonts`，
-> **该分支仍待合入 main** —— 演示前确认 main 上有这两个模块。
+> ⚠️ `0007`（B 端运营台）也已归档（2026-12-07）；两者已随 **PR #7 + 基座 PR #6 合并进 main**（2026-12-09）。
 >
 > ✅ **`0007` 交付了什么**：① **B 端独立登录**（账号 + 密码按设计稿 B01；scrypt 哈希零新依赖；
 > **绝不建号**；「账号不存在」与「密码错」同码同时延防枚举；httpOnly cookie 会话 + middleware 守卫）；
