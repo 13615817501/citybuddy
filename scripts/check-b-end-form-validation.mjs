@@ -44,12 +44,19 @@ function collect(dir) {
   return out;
 }
 
+/** 读源码时**去掉注释** —— 注释里提到 absolute / pb-5 / 选填 这些词不该被判成违规。 */
+function stripComments(text) {
+  return text
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/(^|[^:])\/\/.*$/gm, "$1");
+}
+
 const files = collect(ADMIN_SRC);
 const problems = [];
 
 // ① 严禁「选填」
 for (const file of files) {
-  const text = readFileSync(file, "utf8");
+  const text = stripComments(readFileSync(file, "utf8"));
   if (text.includes("选填") || text.includes("可省略")) {
     problems.push(
       `「选填 / 可省略」出现在 ${path.relative(REPO_ROOT, file)} —— 规范 §1：只标必填（红星），不标非必填。`,
@@ -90,12 +97,13 @@ if (!existsSync(fieldErrorPath)) {
     "缺少 components/ui/FieldError.tsx —— 规范 §4：错误红字必须由统一组件渲染（统一颜色 / role=alert / 预留高度）。",
   );
 } else {
-  const fieldError = readFileSync(fieldErrorPath, "utf8");
+  const fieldError = stripComments(readFileSync(fieldErrorPath, "utf8"));
   for (const [needle, why] of [
     ['role="alert"', 'role="alert"'],
     ["text-rose-500", "text-rose-500"],
-    ["absolute", "absolute（绝对定位，不占文档流）"],
-    ["top-full", "top-full（贴在控件正下方）"],
+    ["block", "block（流式块级元素）"],
+    ["text-xs", "text-xs"],
+    ["mt-1", "mt-1（紧贴控件下沿）"],
   ]) {
     if (!fieldError.includes(needle)) {
       problems.push(
@@ -103,16 +111,21 @@ if (!existsSync(fieldErrorPath)) {
       );
     }
   }
-  if (fieldError.includes("min-h-[")) {
+  if (fieldError.includes("absolute")) {
     problems.push(
-      "components/ui/FieldError.tsx 里用了 min-h-[…] 预留高度 —— 规范 §4：错误提示必须绝对定位、不占流；预留高度会让未报错的表单项下方出现一片突兀空白。",
+      "components/ui/FieldError.tsx 里用了 absolute —— 规范 §5：错误提示走流式布局（block mt-1）；绝对定位会让红字浮在预留空白里，下方出现断崖式空档。",
+    );
+  }
+  if (fieldError.includes("min-h-[") || fieldError.includes("pb-")) {
+    problems.push(
+      "components/ui/FieldError.tsx 里预留了高度（min-h- / pb-）—— 规范 §5：不为错误提示预留固定高度，未报错时那一片空白是纯噪音。",
     );
   }
 }
 
 // ⑤ 处理表单错误的组件必须用 FieldError（不许内联手写错误节点）
 for (const file of files) {
-  const text = readFileSync(file, "utf8");
+  const text = stripComments(readFileSync(file, "utf8"));
   if (!/\berrors\./.test(text)) continue;
   if (!text.includes("FieldError")) {
     problems.push(
@@ -134,7 +147,7 @@ const CONTROL_TAGS = [
   "<CustomTimePicker",
 ];
 for (const file of files) {
-  const lines = readFileSync(file, "utf8").split("\n");
+  const lines = stripComments(readFileSync(file, "utf8")).split("\n");
   lines.forEach((line, index) => {
     if (!line.includes("<FieldError")) return;
     const window = lines
@@ -143,6 +156,13 @@ for (const file of files) {
     if (!CONTROL_TAGS.some((tag) => window.includes(tag))) {
       problems.push(
         `${path.relative(REPO_ROOT, file)}:${index + 1} 的 <FieldError> 上方没有控件 —— 规范 §4：错误提示必须紧贴控件正下方（挤在 Label 行里会顶歪整行 Grid）。`,
+      );
+    }
+    // 规范 §5：含错误提示的多列 Grid 必须 items-start（某列被红字撑高时
+    // 不许把邻居顶歪）—— 文件里只要渲染了 <FieldError>，就该有这层保护
+    if (!lines.join("\n").includes("items-start")) {
+      problems.push(
+        `${path.relative(REPO_ROOT, file)} 渲染了 <FieldError> 但没有 items-start —— 规范 §5：多列 Grid 必须 items-start，红字撑高本列时不能顶歪邻居。`,
       );
     }
   });

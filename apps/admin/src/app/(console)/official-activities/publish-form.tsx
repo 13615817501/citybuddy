@@ -901,90 +901,94 @@ export function OfficialActivityForm({
           </span>
         </label>
 
-        {noOfficialHost ? (
-          <p
-            role="alert"
-            className="rounded-DEFAULT bg-error-container px-space-md py-space-sm font-body-sm text-body-sm text-on-error-container"
-          >
-            当前没有可用的官方发布身份（未登记，或已全部被封禁）——
-            无法发布官方局。
-          </p>
-        ) : (
-          <div className="grid grid-cols-1 items-stretch gap-space-sm sm:grid-cols-2 lg:grid-cols-3">
-            {officialHosts.map((host, index) => (
-              <label
-                key={host.id}
-                title={`${host.nickname} · 信用分 ${host.creditScore} · 已发 ${host.publishedOfficialCount} 局官方局`}
-                className="group relative flex h-full cursor-pointer flex-col justify-between gap-space-xs rounded-DEFAULT bg-surface-container p-space-sm transition-all duration-200 hover:bg-surface-container-high has-[:checked]:bg-primary-container has-[:checked]:text-on-primary-container"
-              >
-                <input
-                  id={index === 0 ? "field-hostId" : undefined}
-                  type="radio"
-                  name="official-host"
-                  value={host.id}
-                  checked={hostId === host.id}
-                  onChange={() => setHostId(host.id)}
-                  className="sr-only"
-                />
-                {/* 标题区彻底干净：不放角标；最多两行、行高收紧（验收第四轮 #2 #3） */}
-                <div className="flex items-start gap-space-xs">
-                  <HostMark
-                    host={host}
-                    icon={HOST_ICONS[index] ?? "verified"}
+        <div className="relative">
+          {noOfficialHost ? (
+            <p
+              role="alert"
+              className="rounded-DEFAULT bg-error-container px-space-md py-space-sm font-body-sm text-body-sm text-on-error-container"
+            >
+              当前没有可用的官方发布身份（未登记，或已全部被封禁）——
+              无法发布官方局。
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 items-stretch gap-space-sm sm:grid-cols-2 lg:grid-cols-3">
+              {officialHosts.map((host, index) => (
+                <label
+                  key={host.id}
+                  title={`${host.nickname} · 信用分 ${host.creditScore} · 已发 ${host.publishedOfficialCount} 局官方局`}
+                  className="group relative flex h-full cursor-pointer flex-col justify-between gap-space-xs rounded-DEFAULT bg-surface-container p-space-sm transition-all duration-200 hover:bg-surface-container-high has-[:checked]:bg-primary-container has-[:checked]:text-on-primary-container"
+                >
+                  <input
+                    id={index === 0 ? "field-hostId" : undefined}
+                    type="radio"
+                    name="official-host"
+                    value={host.id}
+                    checked={hostId === host.id}
+                    onChange={() => setHostId(host.id)}
+                    className="sr-only"
                   />
-                  <span className="line-clamp-2 min-w-0 break-words font-label-md text-label-md font-bold leading-snug">
-                    {host.nickname}
-                  </span>
-                </div>
-                {/* 底部状态行贴底（卡片 h-full + justify-between，三卡底边对齐）：
+                  {/* 标题区彻底干净：不放角标；最多两行、行高收紧（验收第四轮 #2 #3） */}
+                  <div className="flex items-start gap-space-xs">
+                    <HostMark
+                      host={host}
+                      icon={HOST_ICONS[index] ?? "verified"}
+                    />
+                    <span className="line-clamp-2 min-w-0 break-words font-label-md text-label-md font-bold leading-snug">
+                      {host.nickname}
+                    </span>
+                  </div>
+                  {/* 底部状态行贴底（卡片 h-full + justify-between，三卡底边对齐）：
                     左 = 真实活跃度，右 = 信用分 ⭐（从右上角挪进来，不再与标题打架）。
                     选中态（深紫底）用白/70 保对比度（验收第四轮 #1 #4） */}
-                <div className="flex items-center justify-between gap-space-xs">
-                  <span className="flex min-w-0 items-center gap-1 font-body-sm text-body-sm text-on-surface-variant group-has-[:checked]:text-white/70">
-                    <span className="material-symbols-outlined shrink-0 text-[14px]">
-                      {host.publishedOfficialCount > 0
-                        ? "event_available"
-                        : "event_busy"}
+                  <div className="flex items-center justify-between gap-space-xs">
+                    <span className="flex min-w-0 items-center gap-1 font-body-sm text-body-sm text-on-surface-variant group-has-[:checked]:text-white/70">
+                      <span className="material-symbols-outlined shrink-0 text-[14px]">
+                        {host.publishedOfficialCount > 0
+                          ? "event_available"
+                          : "event_busy"}
+                      </span>
+                      <span className="truncate">
+                        {host.publishedOfficialCount > 0
+                          ? `已发 ${host.publishedOfficialCount} 局官方局`
+                          : "尚未发过官方局"}
+                      </span>
                     </span>
-                    <span className="truncate">
-                      {host.publishedOfficialCount > 0
-                        ? `已发 ${host.publishedOfficialCount} 局官方局`
-                        : "尚未发过官方局"}
+                    <span className="flex shrink-0 items-center gap-0.5 font-label-sm text-label-sm text-on-surface-variant group-has-[:checked]:text-white/80">
+                      <span className="material-symbols-outlined text-[12px] text-secondary group-has-[:checked]:text-white/80">
+                        star
+                      </span>
+                      {host.creditScore}
                     </span>
-                  </span>
-                  <span className="flex shrink-0 items-center gap-0.5 font-label-sm text-label-sm text-on-surface-variant group-has-[:checked]:text-white/80">
-                    <span className="material-symbols-outlined text-[12px] text-secondary group-has-[:checked]:text-white/80">
-                      star
-                    </span>
-                    {host.creditScore}
-                  </span>
-                </div>
-              </label>
-            ))}
-          </div>
-        )}
-        {errors.hostId ? <FieldError message={errors.hostId} /> : null}
+                  </div>
+                </label>
+              ))}
+            </div>
+          )}
+          {errors.hostId ? <FieldError message={errors.hostId} /> : null}
+        </div>
       </div>
 
       {/* 2. Basic Info + 规模（稿 04，2026-12-08 重构）——
           主题**独占一整行**（长标题不再被截断）；分类与招募规模同行各占一半 */}
-      <div className="grid grid-cols-1 gap-space-md md:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-x-4 gap-y-5 md:grid-cols-2">
         <div className="relative flex min-w-0 flex-col gap-space-xs md:col-span-full">
           <FieldLabel label="活动主题名称" required />
-          <input
-            id="field-title"
-            className={errors.title ? inputErrorClass : inputClass}
-            value={title}
-            maxLength={60}
-            placeholder="【官方种子局】周六滨江日落羽毛球·初中级包场畅打"
-            onChange={(e) => {
-              setTitle(e.target.value);
-              revalidate("title", titleErrorOf(e.target.value));
-            }}
-          />
-          <FieldError message={errors.title} />
+          <div className="relative min-w-0">
+            <input
+              id="field-title"
+              className={errors.title ? inputErrorClass : inputClass}
+              value={title}
+              maxLength={60}
+              placeholder="【官方种子局】周六滨江日落羽毛球·初中级包场畅打"
+              onChange={(e) => {
+                setTitle(e.target.value);
+                revalidate("title", titleErrorOf(e.target.value));
+              }}
+            />
+            <FieldError message={errors.title} />
+          </div>
         </div>
-        <div className="flex min-w-0 flex-col gap-space-xs">
+        <div className="relative flex min-w-0 flex-col gap-space-xs">
           <FieldLabel label="活动分类 (Category)" />
           <CustomSelect
             ariaLabel="活动分类"
@@ -1001,56 +1005,58 @@ export function OfficialActivityForm({
             hint="推荐 4~8 人更易成局"
             tooltip={`平台规定，报名满 ${MinActivityCapacity} 人即记为成局。因此招募总人数不能低于 ${MinActivityCapacity} 人。`}
           />
-          <div
-            className={`${controlSurface} ${controlHover} ${controlHeight} flex min-w-0 items-center justify-between px-space-md ${
-              errors.capacity ? boxErrorClass : controlFocusWithin
-            }`}
-          >
-            <span className="shrink-0 font-body-md text-body-md text-on-surface">
-              招募总人数
-            </span>
-            <div className="flex shrink-0 items-center gap-space-xs">
-              {/* 到门槛就禁用减号 —— 人数下限是平台成局门槛，不是随便定的 */}
-              <button
-                type="button"
-                aria-label="减少一人"
-                disabled={capacity <= MinActivityCapacity}
-                onClick={() => {
-                  applyCapacity(Math.max(MinActivityCapacity, capacity - 1));
-                  clearCapacityError();
-                }}
-                className="flex h-6 w-6 items-center justify-center rounded-full bg-surface-container text-on-surface transition-colors hover:bg-surface-container-high disabled:cursor-not-allowed disabled:bg-surface-container-low disabled:text-on-surface-variant/40 disabled:hover:bg-surface-container-low"
-              >
-                -
-              </button>
-              {/* 数字可直接改（`min` 就是门槛）；失焦时收敛，低于门槛重置为 3 并红字 */}
-              <input
-                id="field-capacity"
-                type="number"
-                inputMode="numeric"
-                aria-label="招募总人数"
-                min={MinActivityCapacity}
-                max={500}
-                value={capacityText}
-                onChange={(e) => onCapacityInput(e.target.value)}
-                onBlur={onCapacityBlur}
-                className="w-14 bg-transparent px-1 text-center font-headline-sm text-headline-sm text-primary outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-              />
-              <button
-                type="button"
-                aria-label="增加一人"
-                disabled={capacity >= 500}
-                onClick={() => {
-                  applyCapacity(Math.min(500, capacity + 1));
-                  clearCapacityError();
-                }}
-                className="flex h-6 w-6 items-center justify-center rounded-full bg-surface-container text-on-surface transition-colors hover:bg-surface-container-high disabled:cursor-not-allowed disabled:bg-surface-container-low disabled:text-on-surface-variant/40 disabled:hover:bg-surface-container-low"
-              >
-                +
-              </button>
+          <div className="relative min-w-0">
+            <div
+              className={`${controlSurface} ${controlHover} ${controlHeight} flex min-w-0 items-center justify-between px-space-md ${
+                errors.capacity ? boxErrorClass : controlFocusWithin
+              }`}
+            >
+              <span className="shrink-0 font-body-md text-body-md text-on-surface">
+                招募总人数
+              </span>
+              <div className="flex shrink-0 items-center gap-space-xs">
+                {/* 到门槛就禁用减号 —— 人数下限是平台成局门槛，不是随便定的 */}
+                <button
+                  type="button"
+                  aria-label="减少一人"
+                  disabled={capacity <= MinActivityCapacity}
+                  onClick={() => {
+                    applyCapacity(Math.max(MinActivityCapacity, capacity - 1));
+                    clearCapacityError();
+                  }}
+                  className="flex h-6 w-6 items-center justify-center rounded-full bg-surface-container text-on-surface transition-colors hover:bg-surface-container-high disabled:cursor-not-allowed disabled:bg-surface-container-low disabled:text-on-surface-variant/40 disabled:hover:bg-surface-container-low"
+                >
+                  -
+                </button>
+                {/* 数字可直接改（`min` 就是门槛）；失焦时收敛，低于门槛重置为 3 并红字 */}
+                <input
+                  id="field-capacity"
+                  type="number"
+                  inputMode="numeric"
+                  aria-label="招募总人数"
+                  min={MinActivityCapacity}
+                  max={500}
+                  value={capacityText}
+                  onChange={(e) => onCapacityInput(e.target.value)}
+                  onBlur={onCapacityBlur}
+                  className="w-14 bg-transparent px-1 text-center font-headline-sm text-headline-sm text-primary outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                />
+                <button
+                  type="button"
+                  aria-label="增加一人"
+                  disabled={capacity >= 500}
+                  onClick={() => {
+                    applyCapacity(Math.min(500, capacity + 1));
+                    clearCapacityError();
+                  }}
+                  className="flex h-6 w-6 items-center justify-center rounded-full bg-surface-container text-on-surface transition-colors hover:bg-surface-container-high disabled:cursor-not-allowed disabled:bg-surface-container-low disabled:text-on-surface-variant/40 disabled:hover:bg-surface-container-low"
+                >
+                  +
+                </button>
+              </div>
             </div>
+            <FieldError message={errors.capacity} />
           </div>
-          <FieldError message={errors.capacity} />
         </div>
       </div>
 
@@ -1058,22 +1064,27 @@ export function OfficialActivityForm({
           ⚠️ 验收第十七轮：原生 date/time 的面板是 Windows 系统渲染（深蓝高亮 + 黑边，
           CSS 定制不到），换成自封装的 CustomDatePicker / CustomTimePicker；
           触发器外壳与普通输入框同款，传值契约不变（`YYYY-MM-DD` / `HH:mm`） */}
-      <div className="grid grid-cols-1 gap-space-md md:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-x-4 gap-y-5 md:grid-cols-2">
         <div className="relative flex min-w-0 flex-col gap-space-xs">
           <FieldLabel label="活动日期" required />
-          <CustomDatePicker
-            id="field-scheduledAt"
-            ariaLabel="活动日期"
-            error={dateError !== undefined}
-            value={date}
-            min={todayInputValue()}
-            onChange={(v) => {
-              setDate(v);
-              revalidate("scheduledAt", scheduleErrorOf(v, startTime, endTime));
-            }}
-            onBlur={onDateBlur}
-          />
-          <FieldError message={dateError} />
+          <div className="relative min-w-0">
+            <CustomDatePicker
+              id="field-scheduledAt"
+              ariaLabel="活动日期"
+              error={dateError !== undefined}
+              value={date}
+              min={todayInputValue()}
+              onChange={(v) => {
+                setDate(v);
+                revalidate(
+                  "scheduledAt",
+                  scheduleErrorOf(v, startTime, endTime),
+                );
+              }}
+              onBlur={onDateBlur}
+            />
+            <FieldError message={dateError} />
+          </div>
         </div>
         {/* 稿上这一格是「16:30 - 18:30」一个区间文本框 —— 照稿还原，
             时长由区间算出（契约要 `durationMinutes`），不另加稿上没有的下拉 */}
@@ -1084,35 +1095,40 @@ export function OfficialActivityForm({
             hint={humanSchedule(date, range) ?? undefined}
             hintClass="text-primary"
           />
-          <div className="flex min-w-0 items-center gap-space-xs">
-            <CustomTimePicker
-              ariaLabel="开始时间"
-              placeholder="开始时间"
-              icon="schedule"
-              error={timeError !== undefined}
-              value={startTime}
-              onChange={(v) => {
-                setStartTime(v);
-                revalidate("scheduledAt", scheduleErrorOf(date, v, endTime));
-              }}
-              onBlur={onTimeBlur}
-            />
-            <span className="shrink-0 font-body-md text-body-md text-on-surface-variant">
-              -
-            </span>
-            <CustomTimePicker
-              ariaLabel="结束时间"
-              placeholder="结束时间"
-              error={timeError !== undefined}
-              value={endTime}
-              onChange={(v) => {
-                setEndTime(v);
-                revalidate("scheduledAt", scheduleErrorOf(date, startTime, v));
-              }}
-              onBlur={onTimeBlur}
-            />
+          <div className="relative min-w-0">
+            <div className="flex min-w-0 items-center gap-space-xs">
+              <CustomTimePicker
+                ariaLabel="开始时间"
+                placeholder="开始时间"
+                icon="schedule"
+                error={timeError !== undefined}
+                value={startTime}
+                onChange={(v) => {
+                  setStartTime(v);
+                  revalidate("scheduledAt", scheduleErrorOf(date, v, endTime));
+                }}
+                onBlur={onTimeBlur}
+              />
+              <span className="shrink-0 font-body-md text-body-md text-on-surface-variant">
+                -
+              </span>
+              <CustomTimePicker
+                ariaLabel="结束时间"
+                placeholder="结束时间"
+                error={timeError !== undefined}
+                value={endTime}
+                onChange={(v) => {
+                  setEndTime(v);
+                  revalidate(
+                    "scheduledAt",
+                    scheduleErrorOf(date, startTime, v),
+                  );
+                }}
+                onBlur={onTimeBlur}
+              />
+            </div>
+            <FieldError message={timeError} />
           </div>
-          <FieldError message={timeError} />
         </div>
       </div>
 
@@ -1121,19 +1137,21 @@ export function OfficialActivityForm({
         <FieldLabel label="活动地点 (Venue)" required />
         <div className="relative min-w-0">
           <span className={iconClass}>location_on</span>
-          <input
-            id="field-address"
-            className={`${errors.address ? inputErrorClass : inputClass} w-full pl-10 pr-3`}
-            value={address}
-            maxLength={200}
-            placeholder="详细地址，例如：滨江体育公园羽毛球馆 3 号场地"
-            onChange={(e) => {
-              setAddress(e.target.value);
-              revalidate("address", addressErrorOf(e.target.value));
-            }}
-          />
+          <div className="relative min-w-0">
+            <input
+              id="field-address"
+              className={`${errors.address ? inputErrorClass : inputClass} w-full pl-10 pr-3`}
+              value={address}
+              maxLength={200}
+              placeholder="详细地址，例如：滨江体育公园羽毛球馆 3 号场地"
+              onChange={(e) => {
+                setAddress(e.target.value);
+                revalidate("address", addressErrorOf(e.target.value));
+              }}
+            />
+          </div>
+          <FieldError message={errors.address} />
         </div>
-        <FieldError message={errors.address} />
         <div className="grid min-w-0 grid-cols-2 gap-space-xs">
           <CustomSelect
             ariaLabel="城市"
@@ -1161,7 +1179,7 @@ export function OfficialActivityForm({
           稿上「成局最低门槛」那一格**删掉**：逐活动门槛契约里没有，
           而平台口径（报名满 3 人记为成局，看板「成局率 (≥3人)」同源）
           改由「招募规模上限」Label 上的 `?` 气泡说明，不再占一个格子 */}
-      <div className="grid grid-cols-1 gap-space-md md:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-x-4 gap-y-5 md:grid-cols-2">
         <div className="relative flex min-w-0 flex-col gap-space-xs md:col-span-2">
           <FieldLabel
             label="费用分摊形式 (合规AA制)"
@@ -1172,61 +1190,64 @@ export function OfficialActivityForm({
           {/* 稿上是**一个**带 payments 图标的浅色输入框；契约要 feeMode + feeCents
               两个字段，所以把模式下拉嵌进同一个盒子（左段 + 竖分隔线 + 金额），
               视觉上仍是稿上那一格 */}
-          <div
-            className={`${controlSurface} ${controlHover} ${controlHeight} relative flex min-w-0 items-center pl-10 pr-space-xs ${
-              errors.feeCents ? boxErrorClass : controlFocusWithin
-            }`}
-          >
-            <span className={iconClass}>payments</span>
-            {/* 原生 select 退役（验收第十九轮）：Windows 系统深蓝高亮与整页两套语言，
+          <div className="relative min-w-0">
+            <div
+              className={`${controlSurface} ${controlHover} ${controlHeight} relative flex min-w-0 items-center pl-10 pr-space-xs ${
+                errors.feeCents ? boxErrorClass : controlFocusWithin
+              }`}
+            >
+              <span className={iconClass}>payments</span>
+              {/* 原生 select 退役（验收第十九轮）：Windows 系统深蓝高亮与整页两套语言，
                 下拉列表还会把下方表单遮出一块系统样式。改嵌 CustomSelect 的
                 **embedded** 变体 —— 描边与聚焦光环由外壳给，不框里套框 */}
-            <div className="h-full w-36 shrink-0">
-              <CustomSelect
-                embedded
-                className="h-full"
-                ariaLabel="费用模式"
-                value={feeMode}
-                onChange={(v) => {
-                  const next = v as FeeMode;
-                  setFeeMode(next);
-                  // 切到免费：金额框除了禁用还要**清空** —— 留着一个旧数字
-                  // 会让人以为它还会生效（提交体里 free 恒传 null）；
-                  // 清空的同时把这条金额错误也撤掉（否则红字挂在禁用框上）
-                  if (next === "free") {
-                    setFeeYuan("");
-                    revalidate("feeCents", undefined);
-                  }
+              <div className="h-full w-36 shrink-0">
+                <CustomSelect
+                  embedded
+                  className="h-full"
+                  ariaLabel="费用模式"
+                  value={feeMode}
+                  onChange={(v) => {
+                    const next = v as FeeMode;
+                    setFeeMode(next);
+                    // 切到免费：金额框除了禁用还要**清空** —— 留着一个旧数字
+                    // 会让人以为它还会生效（提交体里 free 恒传 null）；
+                    // 清空的同时把这条金额错误也撤掉（否则红字挂在禁用框上）
+                    if (next === "free") {
+                      setFeeYuan("");
+                      revalidate("feeCents", undefined);
+                    }
+                  }}
+                  options={FEE_MODES}
+                />
+              </div>
+              <span
+                aria-hidden="true"
+                className="h-5 shrink-0 border-l border-slate-300"
+              />
+              <input
+                id="field-feeCents"
+                className="h-full min-w-0 flex-1 bg-transparent px-space-xs font-body-md text-body-md text-on-surface outline-none placeholder:text-on-surface-variant/60 disabled:opacity-60"
+                value={feeYuan}
+                inputMode="decimal"
+                disabled={feeMode === "free"}
+                placeholder={
+                  feeMode === "free" ? "免费局不用填" : "人均金额（元）"
+                }
+                onChange={(e) => {
+                  setFeeYuan(e.target.value);
+                  revalidate("feeCents", feeErrorOf(feeMode, e.target.value));
                 }}
-                options={FEE_MODES}
+                onBlur={onFeeBlur}
               />
             </div>
-            <span
-              aria-hidden="true"
-              className="h-5 shrink-0 border-l border-slate-300"
-            />
-            <input
-              id="field-feeCents"
-              className="h-full min-w-0 flex-1 bg-transparent px-space-xs font-body-md text-body-md text-on-surface outline-none placeholder:text-on-surface-variant/60 disabled:opacity-60"
-              value={feeYuan}
-              inputMode="decimal"
-              disabled={feeMode === "free"}
-              placeholder={
-                feeMode === "free" ? "免费局不用填" : "人均金额（元）"
-              }
-              onChange={(e) => {
-                setFeeYuan(e.target.value);
-                revalidate("feeCents", feeErrorOf(feeMode, e.target.value));
-              }}
-              onBlur={onFeeBlur}
-            />
+            {/* 复合组件：红字要指向**右侧的金额输入框**（图标留白 40px + 模式下拉 144px） */}
+            <FieldError message={errors.feeCents} className="ml-[184px]" />
           </div>
-          <FieldError message={errors.feeCents} />
         </div>
       </div>
 
       {/* 5. Cover Poster（稿 04） */}
-      <div className="flex flex-col gap-space-xs">
+      <div className="relative flex flex-col gap-space-xs">
         <label className="flex items-center justify-between gap-space-sm px-1 font-label-md text-label-md text-on-surface">
           <span className="truncate">官方品质封面海报 (Cover Visual)</span>
           <span className="flex shrink-0 items-center gap-1 font-label-sm text-label-sm text-tertiary">
@@ -1375,8 +1396,8 @@ export function OfficialActivityForm({
 
       {/* 标签 / 联系方式（短，两列）；场地 / 装备 / 集合特征（长，独占整行，
           placeholder 不允许被截断） */}
-      <div className="grid grid-cols-1 gap-space-md md:grid-cols-2">
-        <div className="flex min-w-0 flex-col gap-space-xs">
+      <div className="grid grid-cols-1 items-start gap-x-4 gap-y-5 md:grid-cols-2">
+        <div className="relative flex min-w-0 flex-col gap-space-xs">
           <FieldLabel label="活动标签" hint="逗号分隔，最多 10 个" />
           <input
             className={inputClass}
@@ -1391,25 +1412,27 @@ export function OfficialActivityForm({
             required
             hint="仅该活动的报名者可见"
           />
-          <input
-            id="field-hostContactPhone"
-            className={errors.hostContactPhone ? inputErrorClass : inputClass}
-            value={hostContactPhone}
-            inputMode="numeric"
-            maxLength={11}
-            placeholder="领队的手机号"
-            onChange={(e) => {
-              setHostContactPhone(e.target.value);
-              revalidate(
-                "hostContactPhone",
-                phoneFormatErrorOf(e.target.value),
-              );
-            }}
-            onBlur={onPhoneBlur}
-          />
-          <FieldError message={errors.hostContactPhone} />
+          <div className="relative min-w-0">
+            <input
+              id="field-hostContactPhone"
+              className={errors.hostContactPhone ? inputErrorClass : inputClass}
+              value={hostContactPhone}
+              inputMode="numeric"
+              maxLength={11}
+              placeholder="领队的手机号"
+              onChange={(e) => {
+                setHostContactPhone(e.target.value);
+                revalidate(
+                  "hostContactPhone",
+                  phoneFormatErrorOf(e.target.value),
+                );
+              }}
+              onBlur={onPhoneBlur}
+            />
+            <FieldError message={errors.hostContactPhone} />
+          </div>
         </div>
-        <div className="flex min-w-0 flex-col gap-space-xs md:col-span-full">
+        <div className="relative flex min-w-0 flex-col gap-space-xs md:col-span-full">
           <FieldLabel label="场地设施说明" />
           <input
             className={inputClass}
@@ -1419,7 +1442,7 @@ export function OfficialActivityForm({
             onChange={(e) => setVenueNotes(e.target.value)}
           />
         </div>
-        <div className="flex min-w-0 flex-col gap-space-xs md:col-span-full">
+        <div className="relative flex min-w-0 flex-col gap-space-xs md:col-span-full">
           <FieldLabel label="装备清单" />
           <input
             className={inputClass}
@@ -1430,7 +1453,7 @@ export function OfficialActivityForm({
           />
         </div>
         {/* ⚠️ 稿上叫「暗号集合」—— 暗号机制已在 0006b 整套删除，这里叫「集合特征」 */}
-        <div className="flex min-w-0 flex-col gap-space-xs md:col-span-full">
+        <div className="relative flex min-w-0 flex-col gap-space-xs md:col-span-full">
           <FieldLabel label="集合特征" tooltip="线下相认的依据" />
           <input
             className={inputClass}

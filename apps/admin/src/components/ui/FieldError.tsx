@@ -2,28 +2,37 @@
 
 /**
  * 表单项的错误提示 —— **B 端统一组件**（`harness/conventions/b-end-form-validation.md`
- * §4「错误状态视觉与布局规范」）。
+ * §4「错误状态视觉与布局规范」+ §5「错误提示布局规范」）。
  *
- * ## 为什么是绝对定位
+ * ## 为什么是流式而不是绝对定位
  *
- * 红字如果**占文档流**，一出现就把下面的表单项往下顶 —— 左右两列因此错位、
- * 页面整段抖动（用户 2026-12-09 截图指过这个问题）。
- * 所以它**绝对定位**在控件正下方（`absolute top-full`），**永远不占流**：
- * 出现与消失对布局零影响，红字浮在下方的间隙里。
+ * 试过两轮绝对定位（`absolute top-full` + 容器 `pb-5` 预留），都不理想：
+ * 绝对定位时红字浮在预留的空白里，**下面留出一大片断崖似的空白**，视觉割裂；
+ * 而预留高度本身又会在未报错时留白。
  *
- * 代价是它不预留高度 —— 所以文案必须**短、单行**（`whitespace-nowrap` +
- * `text-xs`），否则会横着溢出到相邻列。错误区域因此统一由调用方保证
- * 「父容器是 `relative`」。
+ * 现在用**最自然的流式布局**：红字就是控件下面的一个普通块级元素
+ * （`block mt-1`），占了就占了 —— 代价是那一列会**长高一点点**，
+ * 但：
+ * ① 多列 Grid 统一 `items-start` → 另一列的内容**位置纹丝不动**，
+ *    只有本列自己往下长，不会把邻居顶歪；
+ * ② 纵向间距统一 `gap-y-5`，红字几乎贴着控件下沿（`mt-1`），
+ *    不会出现「红字悬在半空、下面一片空」的断层。
  *
- * `pointer-events-none`：红字浮在间隙里时，别挡住下面那行的 Label 点击。
  * `role="alert"` 只在真有错误时挂上 —— 空节点也带 alert 会让读屏播报空内容。
  */
-export function FieldError({ message }: { message?: string }) {
+export function FieldError({
+  message,
+  className = "",
+}: {
+  message?: string;
+  /** 附加类（复合组件要让红字指向右侧输入框时用，如 `ml-[184px]`） */
+  className?: string;
+}) {
   if (!message) return null;
   return (
     <span
       role="alert"
-      className="pointer-events-none absolute left-0 top-full z-20 whitespace-nowrap text-xs leading-3 text-rose-500"
+      className={`block mt-1 text-xs leading-tight text-rose-500 ${className}`}
     >
       {message}
     </span>

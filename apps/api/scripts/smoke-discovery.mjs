@@ -1340,6 +1340,125 @@ if (dbUrlForEnrollment) {
   check("拿得到 DATABASE_URL（用来造报名资格场景）", false, "报名约束没测到");
 }
 
+// ---- 官方种子活动发布（0007c 真链路）：运营发官方局 → C 端广场可见 → 冷启动检索把它排第一
+// ⚠️ 这一段是 0007c 的**核心价值证明**：写入路径打通之后，0003 那条「冷启动优先推官方」
+// 第一次有了**真数据**可推（以前库里只有 seed 造的那一条官方局）。
+const ADMIN_ACCOUNT =
+  process.env.SMOKE_ADMIN_ACCOUNT ?? "haolin.lin@citybuddy.internal";
+const ADMIN_PASSWORD =
+  process.env.SMOKE_ADMIN_PASSWORD ?? "CityBuddy#Enterprise";
+
+const adminLogin = await post("/auth/login/admin", {
+  account: ADMIN_ACCOUNT,
+  password: ADMIN_PASSWORD,
+});
+check(
+  "B 端运营登录返回 2xx",
+  adminLogin.status >= 200 && adminLogin.status < 300,
+  `status=${adminLogin.status}`,
+);
+const adminToken = adminLogin.body?.accessToken;
+check("拿到运营 accessToken", typeof adminToken === "string");
+
+if (adminToken) {
+  const hostsRes = await get("/admin/official-hosts", adminToken);
+  check(
+    "官方身份列表返回 2xx",
+    hostsRes.status >= 200 && hostsRes.status < 300,
+    `status=${hostsRes.status}`,
+  );
+  // ⚠️ 这个端点返回的是**数组**（Swagger 标了 isArray），不是 { items }
+  const officialHosts = Array.isArray(hostsRes.body)
+    ? hostsRes.body
+    : hostsRes.body?.items ?? [];
+  const officialHostId = officialHosts[0]?.id;
+  check(
+    "有可选的官方发布身份",
+    typeof officialHostId === "string",
+    `hosts=${officialHosts.length}`,
+  );
+
+  if (officialHostId) {
+    // 标题里塞一个**唯一词** —— 冷启动阈值只有 5，唯一词保证候选里只有这一条，
+    // 于是「官方优先」的排序是确定性的（否则会被别的活动挤掉，测不出冷启动规则）
+    const marker = `官方冷启验证${Date.now()}`;
+    const scheduledAt = new Date(
+      Date.now() + 3 * 24 * 3600 * 1000,
+    ).toISOString();
+
+    const publishRes = await post(
+      "/admin/activities",
+      {
+        hostId: officialHostId,
+        status: "open",
+        title: `${marker} 羽毛球新手局`,
+        description: "冒烟脚本发布的官方种子局",
+        category: "sports",
+        city: "上海",
+        scheduledAt,
+        durationMinutes: 120,
+        capacity: 6,
+        feeMode: "free",
+      },
+      adminToken,
+    );
+    check(
+      "运营发布官方局 → 2xx",
+      publishRes.status >= 200 && publishRes.status < 300,
+      `status=${publishRes.status} body=${JSON.stringify(publishRes.body).slice(0, 160)}`,
+    );
+    const publishedId = publishRes.body?.id;
+    check(
+      "官方局带 isOfficial 标记（服务端强制，调用方给不了）",
+      publishRes.body?.isOfficial === true,
+      `isOfficial=${publishRes.body?.isOfficial}`,
+    );
+
+    // C 端广场列表（真·面向用户的那个列表）
+    const plazaRes = await get("/activities?pageSize=50", token);
+    check(
+      "C 端广场返回 2xx",
+      plazaRes.status >= 200 && plazaRes.status < 300,
+      `status=${plazaRes.status}`,
+    );
+    const plazaItems = plazaRes.body?.items ?? [];
+    const inPlaza = plazaItems.find((a) => a.id === publishedId);
+    check(
+      "官方局出现在 C 端广场且标记为官方",
+      Boolean(inPlaza) && inPlaza?.isOfficial === true,
+      `found=${Boolean(inPlaza)}`,
+    );
+
+    // 冷启动检索：候选少于阈值时官方优先 → 唯一词让它排在第一
+    const coldRes = await post("/discovery", { query: marker }, token);
+    check(
+      "/discovery 冷启动查询返回 2xx",
+      coldRes.status >= 200 && coldRes.status < 300,
+      `status=${coldRes.status}`,
+    );
+    const coldItems = coldRes.body?.items ?? [];
+    // ⚠️ **冷启动排序只在候选数少于阈值（5）时启用** —— 候选够多时走原打分排序，
+    // 「官方排第一」就不再由这条规则保证。所以这里分两种情况断言，
+    // 别拿「碰巧排第一」冒充「冷启动规则生效」。
+    const COLD_START_THRESHOLD = 5;
+    const coldStartApplies = coldItems.length < COLD_START_THRESHOLD;
+    check(
+      "官方局能被检索召回",
+      coldItems.some((it) => it.id === publishedId),
+      `items=${coldItems.length}`,
+    );
+    check(
+      coldStartApplies
+        ? "候选少于冷启动阈值 → 官方局排第一"
+        : `候选 ${coldItems.length} 条 ≥ 冷启动阈值 ${COLD_START_THRESHOLD} → 本轮冷启动规则未触发（不判失败）`,
+      coldStartApplies
+        ? coldItems[0]?.id === publishedId
+        : true,
+      `first=${coldItems[0]?.id} coldStartApplies=${coldStartApplies}`,
+    );
+  }
+}
+
 console.log("");
 if (failures.length > 0) {
   console.error(`冒烟失败 ${failures.length} 项：`);
@@ -1347,5 +1466,5 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(
-  "冒烟通过：登录 → AI 找局 → 意图 → 理由 → 鉴权（含坏令牌 401）→ 微信建号 → 偏好与区域落库 → **区划列表（公开接口）+ 回访登录更新偏好与区域（不再静默丢弃）+ 已登录主动更新偏好（非法取值被拒）** → 封面图直传 → 紧急联系人（加密落库 + 仅本人与平台可查）→ 内容合规（违规文案与伪装封面图被拒且未落库）→ AI 帮写 → 报名资格（已开始/已取消/已下架均被拒）+ 真并发名额（只成功一个、不超占）+ 报名人名单（不含紧急联系人）→ 评价与信用分（团长评价 2xx + 信用分真的变了 + 变动留痕 + 重复评价覆盖 + 非团长 403 + 未结束 422）→ **C 端个人中心（hosted-by-me + pending-reviews + 导出权限校验）**，全链路 OK。",
+  "冒烟通过：登录 → AI 找局 → 意图 → 理由 → 鉴权（含坏令牌 401）→ 微信建号 → 偏好与区域落库 → **区划列表（公开接口）+ 回访登录更新偏好与区域（不再静默丢弃）+ 已登录主动更新偏好（非法取值被拒）** → 封面图直传 → 紧急联系人（加密落库 + 仅本人与平台可查）→ 内容合规（违规文案与伪装封面图被拒且未落库）→ AI 帮写 → 报名资格（已开始/已取消/已下架均被拒）+ 真并发名额（只成功一个、不超占）+ 报名人名单（不含紧急联系人）→ 评价与信用分（团长评价 2xx + 信用分真的变了 + 变动留痕 + 重复评价覆盖 + 非团长 403 + 未结束 422）→ **C 端个人中心（hosted-by-me + pending-reviews + 导出权限校验）** → **0007c 官方发布（运营发官方局 → isOfficial 强制标记 → C 端广场可见 → 冷启动检索召回）**，全链路 OK。",
 );
