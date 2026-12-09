@@ -57,6 +57,10 @@ export type CreateEnrollment = z.infer<typeof CreateEnrollmentSchema>;
 /** 报名人数与名额状态。 */
 export const EnrollmentQuotaSchema = z.object({
   activityId: z.string().uuid(),
+  /**
+   * 读模型下限是 2 不是 3 —— 写侧的门槛（`MinActivityCapacity`）生效前入库的
+   * 存量行仍要能解析；收紧读侧等于宣称「库里没有 capacity=2 的数据」。
+   */
   capacity: z.number().int().min(2),
   enrolledCount: z.number().int().min(0),
   remaining: z.number().int(),

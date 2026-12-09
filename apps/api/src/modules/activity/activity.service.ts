@@ -167,6 +167,32 @@ export function deriveActivityStatus(
   };
 }
 
+/**
+ * 发布活动的可选项（0007c）—— **只有 B 端发布官方活动时会传**。
+ *
+ * 每一项的默认值都等于 C 端发局的现有行为，所以 `create()` 的 C 端调用点
+ * 一行都不用改（`activity.service.spec.ts` 原样全绿就是这条的机械证明）。
+ *
+ * ⚠️ **官方发布与普通发布的差异只有这三点** —— 校验、合规检测、加密、
+ * embedding 全部共用同一条链路。刻意不在 `AdminService` 里另写一份发布逻辑：
+ * 复制一遍就是第二个事实源，以后改合规规则要记得改两处，
+ * 漏一处就是「官方局绕过风控」（既有红线：存量字段不是后门）。
+ */
+export interface CreateActivityOptions {
+  /**
+   * 封面图归属校验的主体 —— 缺省就是 `hostId`。
+   *
+   * B 端发布官方活动时两者不是同一行：**上传的人是运营账号，活动的 host 是官方身份**。
+   * `cover_uploads` 记的语义本来就是「谁签发的这个 key」，所以登记到签发者（运营账号）
+   * 最符合原意，护栏强度也不变：A 运营签发的 key 由 B 运营发布 → 422。
+   */
+  coverOwnerId?: string;
+  /** 是否标记为官方活动 —— B 端强制 `true`，C 端恒为 `false` */
+  isOfficial?: boolean;
+  /** 初始状态 —— 只允许「草稿」与「直接上线」两种 */
+  status?: "draft" | "open";
+}
+
 @Injectable()
 export class ActivityService {
   private readonly logger = new Logger(ActivityService.name);
@@ -364,7 +390,11 @@ export class ActivityService {
     return result;
   }
 
-  async create(hostId: string, dto: CreateActivityDto): Promise<Activity> {
+  async create(
+    hostId: string,
+    dto: CreateActivityDto,
+    options: CreateActivityOptions = {},
+  ): Promise<Activity> {
     // 错误码按 docs/api/README.md 的错误码表来：
     // 参数类 → 422 VALIDATION_ERROR；「开始时间已过」是业务规则 → 422 ACTIVITY_ALREADY_STARTED。
     // （之前这里抛的是 BadRequestException = 400，与错误码表对不上。）
@@ -401,9 +431,14 @@ export class ActivityService {
     // ⚠️ **归属校验**（技术债 ⑰）：只验格式不够 ——
     // 否则可以把**别人已上传的** key 挂到自己的活动上。
     // 查无此 key 也算不通过（只有本次登录用户自己签发过的才算）。
+    //
+    // ⚠️ **校验的主体是「签发这个 key 的人」，不一定等于 host**（0007c）：
+    // B 端发布官方活动时，上传的是运营账号、host 是官方身份。
+    // 所以这里用 coverOwnerId（缺省回落到 hostId，C 端行为不变）。
+    const coverOwnerId = options.coverOwnerId ?? hostId;
     if (
       coverKey &&
-      !(await this.repository.isCoverKeyOwnedBy(coverKey, hostId))
+      !(await this.repository.isCoverKeyOwnedBy(coverKey, coverOwnerId))
     ) {
       throw new UnprocessableEntityException({
         code: "VALIDATION_ERROR",
@@ -493,6 +528,11 @@ export class ActivityService {
         url: coverUrl,
       },
       hostContactPhone,
+      {
+        // 官方标记与初始状态 —— C 端调用点不传 options，这里就是 false / OPEN（行为不变）
+        isOfficial: options.isOfficial ?? false,
+        status: options.status === "draft" ? "DRAFT" : "OPEN",
+      },
     );
     // 发布成功即返回，向量化在后台跑（不阻塞响应、失败不影响发布）。
     this.scheduleEmbedding(row.id);

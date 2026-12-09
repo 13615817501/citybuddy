@@ -210,6 +210,94 @@ export interface AdjustCreditScoreDto {
   expiresInDays?: number;
 }
 
+export interface AdminCreateActivityDto {
+  /**
+   * 活动主题（1–60 字）；只含空白字符视为未填
+   */
+  title: string;
+  /**
+   * 封面图的对象标识（对象存储 key，由上传地址接口取得）—— 不是可访问地址
+   */
+  coverKey?: string;
+  /**
+   * 活动描述（最长 2000 字）—— 会参与发布前的文本合规检测
+   */
+  description?: string;
+  /**
+   * 活动分类
+   */
+  category:
+    "sports" | "food" | "outdoor" | "culture" | "boardgame" | "study" | "other";
+  /**
+   * 活动标签（最多 10 个，每个最长 20 字）—— 也是初始检索词的来源
+   */
+  tags?: string[];
+  /**
+   * 城市名（中文）—— 行政区划编码由后端在 Repository 边界补齐
+   */
+  city: string;
+  /**
+   * 区/县名（中文，可省略）—— 会归一成字典里的短名（「浦东新区」→「浦东」）再落库
+   */
+  district?: string;
+  /**
+   * 详细地址（可省略，最长 200 字）
+   */
+  address?: string;
+  /**
+   * 场地设施说明（详情页地点行下方的副标题）
+   */
+  venueNotes?: string;
+  /**
+   * 装备清单（详情页「装备自备与提供清单」区块）
+   */
+  equipmentNotes?: string;
+  /**
+   * 集合特征（团长自填的线下相认依据，例：「穿蓝色冲锋衣，3 号场门口」）
+   */
+  meetingFeature?: string;
+  /**
+   * 团长自填的手机号（该活动的联系方式，可省略）—— 不进合规规则层
+   */
+  hostContactPhone?: string;
+  /**
+   * 纬度（可省略）—— 本期地理粒度只到行政区划，且当前没有查询读它，所以不强制
+   */
+  latitude?: number;
+  /**
+   * 经度（可省略）—— 同 `latitude`，不强制、不参与检索
+   */
+  longitude?: number;
+  /**
+   * 活动开始时间（ISO8601）；必须晚于当前时间
+   */
+  scheduledAt: string;
+  /**
+   * 活动时长（分钟，15–1440）；结束时刻由后端按「开始时间 + 时长」算出并落库
+   */
+  durationMinutes?: number;
+  /**
+   * 招募人数上限（3–500）—— 平台成局门槛是 3 人，低于门槛的局永远成不了局
+   */
+  capacity: number;
+  /**
+   * 费用模式：免费 / AA 均摊 / 固定费用。⚠️ 仅作展示与分摊参考，MVP 不做在线支付
+   */
+  feeMode?: "free" | "aa" | "fixed";
+  /**
+   * 费用（分）；AA 模式为人均
+   */
+  feeCents?: number;
+  /**
+   * 发布身份 —— 必须是平台登记的官方身份（`GET /admin/official-hosts` 里的那些），否则 422 HOST_NOT_OFFICIAL
+   */
+  hostId: string;
+  /**
+   * 存草稿还是直接上线；缺省为直接上线
+   */
+  status?: "draft" | "open";
+}
+
 export interface AdminLoginDto {
   /**
    * 运营账号（email 形态）
@@ -366,17 +454,38 @@ export interface CoverUploadUrlResponseDto {
 }
 
 export interface CreateActivityDto {
+  /**
+   * 活动主题（1–60 字）；只含空白字符视为未填
+   */
   title: string;
   /**
    * 封面图的对象标识（对象存储 key，由上传地址接口取得）—— 不是可访问地址
    */
   coverKey?: string;
+  /**
+   * 活动描述（最长 2000 字）—— 会参与发布前的文本合规检测
+   */
   description?: string;
+  /**
+   * 活动分类
+   */
   category:
     "sports" | "food" | "outdoor" | "culture" | "boardgame" | "study" | "other";
+  /**
+   * 活动标签（最多 10 个，每个最长 20 字）—— 也是初始检索词的来源
+   */
   tags?: string[];
+  /**
+   * 城市名（中文）—— 行政区划编码由后端在 Repository 边界补齐
+   */
   city: string;
+  /**
+   * 区/县名（中文，可省略）—— 会归一成字典里的短名（「浦东新区」→「浦东」）再落库
+   */
   district?: string;
+  /**
+   * 详细地址（可省略，最长 200 字）
+   */
   address?: string;
   /**
    * 场地设施说明（详情页地点行下方的副标题）
@@ -395,19 +504,28 @@ export interface CreateActivityDto {
    */
   hostContactPhone?: string;
   /**
-   * 经纬度 —— **可省略**。
-   *
-   * ⚠️ 本期地理粒度只到行政区划（PRD §4.1），C 端发局页只收「选区 + 详细地址」；
-   * 且当前**没有任何查询读这两列** → 强制必填等于逼前端编数据。
+   * 纬度（可省略）—— 本期地理粒度只到行政区划，且当前没有查询读它，所以不强制
    */
   latitude?: number;
+  /**
+   * 经度（可省略）—— 同 `latitude`，不强制、不参与检索
+   */
   longitude?: number;
   /**
-   * ISO8601 时间
+   * 活动开始时间（ISO8601）；必须晚于当前时间
    */
   scheduledAt: string;
+  /**
+   * 活动时长（分钟，15–1440）；结束时刻由后端按「开始时间 + 时长」算出并落库
+   */
   durationMinutes?: number;
+  /**
+   * 招募人数上限（3–500）—— 平台成局门槛是 3 人，低于门槛的局永远成不了局
+   */
   capacity: number;
+  /**
+   * 费用模式：免费 / AA 均摊 / 固定费用。⚠️ 仅作展示与分摊参考，MVP 不做在线支付
+   */
   feeMode?: "free" | "aa" | "fixed";
   /**
    * 费用（分）；AA 模式为人均
@@ -896,6 +1014,48 @@ export interface MeProfileDto {
    * 偏好细分标签（用户真正勾的那几个）—— 回显用
    */
   preferenceSubTags: string[];
+}
+
+export interface OfficialActivityStatsDto {
+  /**
+   * 进行中的官方局：带官方标记、可报名、且尚未结束
+   */
+  ongoingOfficial: number;
+  /**
+   * 今日新增官方局（日界固定东八区，与运营看板同一口径）
+   */
+  todayNewOfficial: number;
+  /**
+   * 草稿态官方局：存了还没上线（B04 大盘第三格；稿上那格是算不出来的「带动新用户」，不画）
+   */
+  draftOfficial: number;
+  /**
+   * 已满员且仍在进行中的官方局（B04 环形图用它除以 ongoingOfficial 画真实满员率）
+   */
+  fullOfficial: number;
+}
+
+export interface OfficialHostDto {
+  /**
+   * 官方身份的账号标识
+   */
+  id: string;
+  /**
+   * 官方身份的昵称 —— C 端活动卡与详情页展示的就是它
+   */
+  nickname: string;
+  /**
+   * 官方身份的头像；没上传过就是 null（前端退回首字徽章）
+   */
+  avatarUrl?: string | null;
+  /**
+   * 信用分（0–100）—— 冷启动排序里「官方优先」之后按它降序，所以官方身份之间的分值差异会影响排序
+   */
+  creditScore: number;
+  /**
+   * 该身份**曾上线**的官方局数量（草稿不计）—— B04 身份卡副标题用它区分各个身份；0 表示还没发过
+   */
+  publishedOfficialCount: number;
 }
 
 export interface PendingReviewActivityDto {

@@ -4,6 +4,8 @@ import { apiFetch, ApiError } from "@/lib/api";
 import { adminPaths } from "@/lib/paths";
 import { USER_STATUS_LABELS, labelOf } from "@/lib/labels";
 import { ErrorBanner } from "@/components/error-banner";
+// 顶栏搜索是「工具条密度」异型控件（灰底胶囊 h-9），只统一它的聚焦光环配方
+import { controlFocus } from "@/components/ui/control-styles";
 import { BanUserButton } from "./ban-button";
 import { AdjustCreditScoreButton } from "./adjust-credit-button";
 
@@ -89,7 +91,7 @@ export default async function UsersPage({
             name="keyword"
             defaultValue={keyword}
             placeholder="搜索昵称或完整手机号..."
-            className="h-9 w-72 rounded-full bg-surface-container-low pl-9 pr-space-md font-body-sm text-body-sm text-on-surface outline-none transition-colors placeholder:text-on-surface-variant focus:bg-surface-container-lowest"
+            className={`h-9 w-72 rounded-full bg-surface-container-low pl-9 pr-space-md font-body-sm text-body-sm text-on-surface outline-none transition-colors placeholder:text-on-surface-variant focus:bg-surface-container-lowest ${controlFocus}`}
           />
         </div>
         <button

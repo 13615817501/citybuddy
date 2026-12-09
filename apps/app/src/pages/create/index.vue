@@ -18,6 +18,8 @@
 import { computed, ref } from "vue";
 import { onLoad } from "@dcloudio/uni-app";
 import type { AdministrativeDivisionDto } from "@citybuddy/api-client";
+// 人数下限来自跨端契约（**不在前端另写一个 3**）：平台成局门槛
+import { MinActivityCapacity } from "@citybuddy/shared";
 import { activityApi } from "@/api/activity";
 import { geoApi } from "@/api/geo";
 import { ApiError, isUnauthorized } from "@/api/client";
@@ -47,6 +49,9 @@ const address = ref("");
 const meetingFeature = ref("");
 const hostContactPhone = ref("");
 const capacity = ref(4);
+/** 人数上下限 —— 下限是平台成局门槛（契约里的 `MinActivityCapacity`），不在前端另写一个 3 */
+const minCapacity = MinActivityCapacity;
+const maxCapacity = 500;
 const feeMode = ref<"free" | "aa" | "fixed">("aa");
 const feeCents = ref<number | null>(null);
 const description = ref("");
@@ -161,13 +166,23 @@ function scheduledAtIso(): string {
   return new Date(year, month - 1, day, hour, minute, 0, 0).toISOString();
 }
 
+/** 人数步进 —— 减号到成局门槛就点不动（模板里同步置灰）。 */
+function decreaseCapacity() {
+  capacity.value = Math.max(minCapacity, capacity.value - 1);
+}
+
+function increaseCapacity() {
+  capacity.value = Math.min(maxCapacity, capacity.value + 1);
+}
+
 /** 能不能提交（前端只拦**明显**不行的，剩下的交给后端判）。 */
 const canSubmit = computed(() => {
   if (submitting.value) return false;
   if (!title.value.trim()) return false;
   if (!date.value) return false;
   if (!startClock.value || !endClock.value) return false;
-  if (capacity.value < 2 || capacity.value > 500) return false;
+  if (capacity.value < minCapacity || capacity.value > maxCapacity)
+    return false;
   return true;
 });
 
@@ -518,20 +533,25 @@ function onBack() {
         />
       </view>
 
-      <!-- 人数上限 -->
+      <!-- 人数上限 —— 下限是**平台成局门槛**，到门槛就把减号置灰禁用 -->
       <view class="card cb-glass">
-        <view class="card__label">人数上限</view>
+        <view class="card__label">
+          人数上限
+          <text class="card__label-hint">满 {{ minCapacity }} 人即成局</text>
+        </view>
         <view class="stepper">
           <view
             class="stepper__btn"
-            @click="capacity = Math.max(2, capacity - 1)"
+            :class="{ 'stepper__btn--disabled': capacity <= minCapacity }"
+            @click="decreaseCapacity"
           >
             <text class="stepper__sign">-</text>
           </view>
           <text class="stepper__value">{{ capacity }} 人</text>
           <view
             class="stepper__btn"
-            @click="capacity = Math.min(500, capacity + 1)"
+            :class="{ 'stepper__btn--disabled': capacity >= maxCapacity }"
+            @click="increaseCapacity"
           >
             <text class="stepper__sign">+</text>
           </view>
@@ -902,6 +922,15 @@ function onBack() {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+/* 到成局门槛（或上限）时置灰 —— 点不动的按钮必须看得出点不动 */
+.stepper__btn--disabled {
+  opacity: 0.4;
+}
+
+.stepper__btn--disabled .stepper__sign {
+  color: var(--cb-on-surface-variant);
 }
 
 .stepper__sign {

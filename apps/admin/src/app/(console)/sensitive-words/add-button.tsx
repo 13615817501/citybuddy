@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ConfirmDialog, DialogField } from "@/components/confirm-dialog";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import { addSensitiveWord } from "./actions";
 
 /** 敏感词分类（**小写** —— 与 shared 契约一致，后端负责转库枚举）。 */
@@ -75,17 +76,13 @@ export function AddSensitiveWordButton() {
           <span className="font-label-md text-label-md text-on-surface-variant">
             分类
           </span>
-          <select
-            className="h-10 w-full rounded border border-outline-variant bg-surface-container-lowest px-space-md font-body-md text-body-md text-on-surface shadow-sm outline-none transition-all focus:border-primary focus:ring-2 focus:ring-primary/20"
+          {/* 原生 select 退役（与费用模式同一轮）：系统深蓝高亮与 B 端两套语言 */}
+          <CustomSelect
+            ariaLabel="分类"
             value={category}
-            onChange={(e) => setCategory(e.target.value)}
-          >
-            {CATEGORIES.map((c) => (
-              <option key={c.value} value={c.value}>
-                {c.label}
-              </option>
-            ))}
-          </select>
+            onChange={setCategory}
+            options={CATEGORIES}
+          />
         </label>
       </ConfirmDialog>
     </>

@@ -6,6 +6,7 @@ import { EmergencyContactRepository } from "../src/modules/emergency-contact/eme
 import { EmergencyContactService } from "../src/modules/emergency-contact/emergency-contact.service";
 import { CreditService } from "../src/modules/activity-feedback/credit.service";
 import type { SensitiveWordLibraryService } from "../src/modules/moderation/sensitive-word-library.service";
+import type { ActivityService } from "../src/modules/activity/activity.service";
 import { EnrollmentRepository } from "../src/modules/enrollment/enrollment.repository";
 import {
   EnrollmentService,
@@ -193,6 +194,8 @@ describe("AdminService —— 平台端点", () => {
       {} as unknown as CreditService,
       {} as unknown as SensitiveWordLibraryService,
       {} as unknown as SecretCryptoService,
+      // 官方活动发布复用的发布链路（0007c）—— 紧急联系人用例不碰它
+      {} as unknown as ActivityService,
     );
 
     const result = await admin.emergencyContact(USER_ID);

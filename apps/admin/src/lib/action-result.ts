@@ -19,7 +19,12 @@ const ERROR_MESSAGES: Record<string, string> = {
   SENSITIVE_WORD_NOT_FOUND: "敏感词不存在",
   ACTIVITY_NOT_HOST: "只有活动发起人可以导出报名表",
   ACTIVITY_OFFLINE: "活动已下架",
-  ACTIVITY_ALREADY_STARTED: "活动已开始，无法操作",
+  ACTIVITY_ALREADY_STARTED: "活动开始时间已过 —— 开始时间必须晚于当前时间",
+  /// 与「已开始」分开：那是时间过了，这是状态不对（重复点击或页面已过期）
+  ACTIVITY_NOT_DRAFT: "该活动不是草稿，不能再次发布上线",
+  /// 发布身份不合法 —— 不是「你没权限」，是「你选的身份不对」
+  HOST_NOT_OFFICIAL: "发布身份不是平台登记的官方账号，请重新选择",
+  MODERATION_REJECTED: "内容包含不合规信息，请修改后再提交",
   ROLE_REQUIRED: "没有操作权限",
   VALIDATION_ERROR: "提交的内容不合法",
 };

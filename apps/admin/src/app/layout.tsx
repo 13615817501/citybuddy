@@ -4,7 +4,10 @@ import type { Metadata } from "next";
 // 图标字体加载失败时，`<span class="material-symbols-outlined">lock</span>`
 // 会**把连字原文当文字渲染**（页面上出现一排英文单词），正文也会掉回系统字体。
 // fontsource 把 woff2 打进构建产物，离线也能渲染 —— 与 C 端「图标本地化」同一条规矩。
-import "@fontsource-variable/material-symbols-outlined";
+// ⚠️ 引 **full.css**（全轴）而不是默认 index.css（只有 wght 轴）——
+// 设计稿 B04 的横幅火焰图标用了 `font-variation-settings: 'FILL' 1`（实心），
+// 只带 wght 轴的字体文件里没有 FILL 轴，实心设置会被静默忽略、渲染成空心。
+import "@fontsource-variable/material-symbols-outlined/full.css";
 import "@fontsource-variable/plus-jakarta-sans";
 import "./globals.css";
 

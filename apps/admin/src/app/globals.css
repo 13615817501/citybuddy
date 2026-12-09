@@ -59,3 +59,9 @@ body {
 body {
   overscroll-behavior: none;
 }
+
+/* 2026-12-08：这里原先有一段强制覆盖原生 <select> 选项配色的 CSS
+   （验收第十一轮，当时表单里还剩「费用模式」一处原生下拉）。
+   第十九轮把最后两处原生 select（费用模式、敏感词分类）也换成了
+   components/ui/CustomSelect.tsx —— 全站已无原生下拉，覆盖规则随之删除。
+   以后若有人再引原生 select，请直接用 CustomSelect，别复活这段 CSS。 */

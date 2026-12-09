@@ -2009,3 +2009,90 @@ aria 快照里表单完好、按钮不 busy、`role="alert"` 一个都没有；
 **如何修复**：杀掉 dev server、`rm -rf apps/admin/.next`、重启，再跑 e2e（14/14 转绿）。
 **根本修法**：`next build` 与 `next dev` **不要共用同一个 `.next`** ——
 要验生产构建就先停 dev，或换目录/端口；e2e 进行期间只做 `typecheck`，不做 `build`。
+
+---
+
+### 2026-12-09 · `next dev` 成了孤儿进程还在占端口 —— e2e 怪症状全指向它
+
+**现象**：b04 三条 e2e 集体红，症状**互不相干**：① 按钮卡在「保存中…」不动，
+server action 像被吞了；② 下一条直接 `ERR_CONNECTION_REFUSED`；③ 再下一条断言
+「监控卡里出现新草稿」超时。**没有一条报错指向业务代码**。
+
+**原因**：3001 端口上是**上个会话遗留的 orphan `next dev`**（会话结束时后台任务
+没被回收）。它在濒死状态：server action 的响应回不来、连接被拒、页面刷新拿不到
+新数据 —— 三个症状同一个根因。`netstat -ano | findstr :3001` 才发现端口还占着，
+而我以为是「dev server 刚重启还没编译完」。
+
+**如何定位**：e2e 出现**「看起来互不相关」**的一串怪症状时，先查端口占用与进程归属：
+
+```bash
+netstat -ano | grep -E ":(3000|3001|5173|8765).*LISTENING"
+```
+
+再对比「这个 PID 是我这次会话起的吗」。⚠️ `EADDRINUSE` 只说明**有人占着**，
+不说明占着的是**谁**。
+
+**如何修复**：杀掉旧进程（或换端口）再起一个新的；`taskkill /PID <pid> /F`。
+**预防**：每次开工先 `netstat` 看一眼四个端口；发现「我以为已经停掉的进程还在」
+就先清掉再跑 e2e。**e2e 红了先怀疑环境，再怀疑代码**。
+
+---
+
+### 2026-12-09 · 绝对定位的包含块是「最近的定位祖先」—— 带 padding 的锚点会让 `top-full` 算到预留带之外
+
+**现象**：错误红字（`absolute top-full`）本该浮在输入框下方 4px 的预留带里，
+实际却**掉到了下一个模块头上**，把下面的标题压住了。
+
+**原因**：绝对定位元素的包含块 = **最近的定位祖先**（不是「最近的那层 div」）。
+当时红字挂在「字段容器」上，而那个容器带 `pb-5`/`pb-6` —— 包含块取的是它的
+**padding box**（含 padding），`top-full` = padding box 的底边，
+于是红字被放到**预留带之外**。
+
+**如何定位**：量坐标（`boundingBox()`）比读代码快：红字的 `y` 与控件底边的差值
+若远大于 `mt-1`（4px），就是包含块算错了。
+
+**如何修复**：**挂红字的那层容器不能有 padding** —— 给控件单独套一层
+没有 padding 的 `relative` 内壳，红字挂在内壳里；外层只负责 `pb`/`mb` 预留。
+**根本修法**：红字**与控件的偏移**只由「控件那一层」决定，预留空间交给外层的
+`gap`/`margin`，两件事分开。
+
+---
+
+### 2026-12-09 · `apps/api` 是 CommonJS —— 运行时 `import` shared 的**值**会炸 codegen
+
+**现象**：在 Nest DTO 里 `import { MinActivityCapacity } from "@citybuddy/shared"`
+之后，`pnpm codegen` 立刻 `ERR_MODULE_NOT_FOUND`（指向
+`packages/shared/src/contracts/common`）；而 `tsc` 与 jest 全绿 —— **只有构建产物
+运行时才炸**。
+
+**原因**：`@citybuddy/shared` 是**只发源码**的包（`main: ./src/index.ts`），
+`apps/api` 是 CommonJS 且依赖 `emitDecoratorMetadata` → 运行时 `require()` 一个
+`.ts` 走 ESM 解析，**扩展名省略的相对 import 直接解析失败**。
+
+**如何修复**：`apps/api` 里对 shared **只 `import type`**（编译期擦除）；
+需要**运行时的常量**就放 `apps/api/src/common/constants/*.ts`，用
+`import type` + `typeof 共享常量` 做**编译期绑定**（共享改了门槛而本地没跟上 →
+**直接编译不过**），再加一条单测断言两者相等。样板见
+`apps/api/src/common/constants/activity-capacity.ts` 与 `cover-content-types.ts`。
+
+**预防**：`apps/api/src` 里出现 `import { 某个值 } from "@citybuddy/shared"`
+（不是 `import type`）就是错的 —— lint 未必拦得住，codegen 会拦。
+
+---
+
+### 2026-12-09 · 原生 `date` / `time` 面板在 Windows 上不可定制 —— 换成自封装控件
+
+**现象**：B 端表单的日期与时间在 Windows 上是**系统渲染**的面板：深蓝高亮 +
+黑边 + 下拉遮住下方表单，CSS 深度定制不到（`::-webkit-calendar-picker-indicator`
+只能改图标）。
+
+**如何修复**：日期用无头库 **react-day-picker v10**（结构与语义自己给，样式全自控，
+配 `date-fns` 的 `zhCN`）；时间**不用第二个日期库** —— 复用 `CustomSelect` 做成
+**两列数字滚轮**（小时 00–23 / 分钟 00–59），点数字只填对应位、面板不关。
+两者都封装成 `CustomDatePicker` / `CustomTimePicker`，**传值契约不变**
+（`YYYY-MM-DD` / `HH:mm`）。
+
+**顺带两个坑**：① 触发器是 `input` 时，点面板里的元素会先触发 `blur` →
+`onBlur` 里若无条件关面板，click 落地前面板已卸载 → **永远选不中**；
+要看 `event.relatedTarget` 是否落在组件内。② 字体连字图标不 `aria-hidden`
+会被读进 accessible name，`getByRole(name, { exact: true })` 直接失配。

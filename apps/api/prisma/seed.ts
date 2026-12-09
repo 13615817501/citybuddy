@@ -21,6 +21,50 @@ const ADMIN_ACCOUNT = "haolin.lin@citybuddy.internal";
 const ADMIN_PASSWORD = "CityBuddy#Enterprise";
 
 /**
+ * 官方发布身份（0007c）—— B 端发官方局时只能选这几个。
+ *
+ * ⚠️ **它们必须是 `users` 里的真实行**，不能是配置里的字符串：
+ * `activities.host_id` 是指向 users 的外键，而 C 端要展示宿主的
+ * 昵称 / 头像 / 信用分 / 评价均分 —— 全部从那一行读出来。
+ *
+ * ⚠️ **刻意不给手机号、不给 `account`/`passwordHash`** ——
+ * 这三个账号是「发布身份」，不是「能登录的人」：
+ * - 没手机号 → C 端短信登录（按 `phone_hash` upsert）撞不到它们
+ * - 没账号密码 → B 端登不进它们
+ * `openid` 用 `seed_official_*` 这种不可能与真实微信 openid 撞上的值。
+ *
+ * ⚠️ **三个身份给同一个信用分** —— 冷启动排序是「官方优先 → 其次信用分降序」
+ * （`discovery.service.ts` 的 `applyColdStartOrder`），给不同分值等于引入一个
+ * 没有产品依据的排序差异（design.md Open Question 1）。
+ */
+const OFFICIAL_HOSTS = [
+  {
+    key: "club",
+    openid: "seed_official_club",
+    nickname: "CityBuddy 官方搭子俱乐部",
+    preferenceTags: ["other", "culture"],
+  },
+  {
+    key: "sports",
+    openid: "seed_official_sports",
+    nickname: "官方周末运动分会",
+    preferenceTags: ["sports", "outdoor"],
+  },
+  {
+    key: "tasting",
+    openid: "seed_official_tasting",
+    nickname: "官方探店体验社",
+    preferenceTags: ["food"],
+  },
+] as const;
+
+/** 官方身份的键 —— `SeedActivity.officialIdentity` 用它指定挂哪个身份 */
+type OfficialIdentityKey = (typeof OFFICIAL_HOSTS)[number]["key"];
+
+/** 官方身份的统一信用分（理由见上） */
+const OFFICIAL_CREDIT_SCORE = 96;
+
+/**
  * 种子用户的手机号 —— **存的是密文 + 摘要**，不是明文。
  *
  * `users.phone` 现在存 AES-GCM 密文，唯一性由 `users.phone_hash`（HMAC 摘要）承担。
@@ -71,6 +115,11 @@ interface SeedActivity {
   feeCents: number;
   feeMode: "FREE" | "AA" | "FIXED";
   isOfficial?: boolean;
+  /**
+   * 官方活动挂在哪个官方身份下（仅 `isOfficial: true` 时有意义）。
+   * 省略时默认挂「官方搭子俱乐部」（综合类）。
+   */
+  officialIdentity?: OfficialIdentityKey;
   status?: "OPEN" | "FULL" | "COMPLETED";
   /** 场地设施说明（详情页地点行下方的副标题） */
   venueNotes?: string;
@@ -168,6 +217,8 @@ const ACTIVITIES: SeedActivity[] = [
     feeCents: 4000,
     feeMode: "FIXED",
     isOfficial: true,
+    // 羽毛球 → 挂「官方周末运动分会」（语义对得上；设计稿 B04 的示例局也是羽毛球）
+    officialIdentity: "sports",
   },
   {
     id: "00000000-0000-4000-8000-000000000002",
@@ -561,6 +612,46 @@ async function main(): Promise<void> {
     },
   });
 
+  // ---- 官方发布身份（0007c）
+  //
+  // ⚠️ **`update` 分支必须写全 `isOfficialHost` / `roles` / `creditScore` / `nickname`** ——
+  // 0007 2.6 在这上面栽过：`update: {}` 对**已经建好的库**完全不生效，
+  // 改了 seed 却看不到变化。官方身份的这几项是「配置」不是「用户资料」，改了就该立刻生效。
+  const officialHostIds = new Map<OfficialIdentityKey, string>();
+  for (const o of OFFICIAL_HOSTS) {
+    const row = await prisma.user.upsert({
+      where: { openid: o.openid },
+      update: {
+        nickname: o.nickname,
+        roles: ["member", "host"],
+        isOfficialHost: true,
+        creditScore: OFFICIAL_CREDIT_SCORE,
+        city: SHANGHAI.name,
+        preferenceTags: [...o.preferenceTags],
+      },
+      create: {
+        openid: o.openid,
+        nickname: o.nickname,
+        roles: ["member", "host"],
+        isOfficialHost: true,
+        creditScore: OFFICIAL_CREDIT_SCORE,
+        city: SHANGHAI.name,
+        preferenceTags: [...o.preferenceTags],
+      },
+    });
+    officialHostIds.set(o.key, row.id);
+  }
+
+  /** 官方活动挂到哪个身份；没指定就用综合类的「搭子俱乐部」 */
+  const officialHostIdOf = (a: SeedActivity): string => {
+    const key = a.officialIdentity ?? "club";
+    const id = officialHostIds.get(key);
+    if (!id) {
+      throw new Error(`seed 内部错误：未知的官方身份 "${key}"`);
+    }
+    return id;
+  };
+
   // ---- 活动
   // 锚定到「最近的周六」+ 固定偏移 —— 让每个活动落在稳定的星期几，
   // 这样「周末」「晚上」「白天」这类时间约束的评测结果不随运行日期漂移。
@@ -573,7 +664,11 @@ async function main(): Promise<void> {
       a.status ?? (a.enrolledCount >= a.capacity ? "FULL" : "OPEN");
 
     const content = {
-      hostId: host.id,
+      // 官方活动挂**官方身份**，其余挂普通宿主阿强。
+      // ⚠️ 原来这里是无条件的 `host.id` —— 于是那条官方种子局的 host 是普通用户
+      // 「羽毛球搭子阿强」（credit 82），C 端却给他挂了官方认证徽章。
+      // 库里他和别人没有任何区别，徽章纯凭 `isOfficial` 一个布尔值发放。
+      hostId: a.isOfficial ? officialHostIdOf(a) : host.id,
       title: a.title,
       description: a.description,
       category: a.category,
@@ -634,6 +729,36 @@ async function main(): Promise<void> {
     );
   }
 
+  /**
+   * ⚠️ **守卫 2 —— 不是注释，是真的会抛**（0007c）：
+   * 每条官方活动的 host 必须是**登记过的官方身份**。
+   *
+   * 为什么要这条守卫：本轮之前，那条官方种子局的 host 是普通用户「阿强」——
+   * C 端给他挂了官方认证徽章，而库里他和任何人没有区别。这个状态**存在了很久都没人发现**，
+   * 因为它不报错、不崩溃，只是数据在说谎。
+   *
+   * 文档里写「官方活动要挂官方身份」三个月后没人记得；seed 一跑就抛，忘不了。
+   * （依据既有约定：规则要落成机械守卫，不只写进文档。）
+   */
+  const officialRows = await prisma.activity.findMany({
+    where: { isOfficial: true },
+    select: {
+      id: true,
+      title: true,
+      host: { select: { nickname: true, isOfficialHost: true } },
+    },
+  });
+  const misHosted = officialRows.filter((r) => !r.host.isOfficialHost);
+  if (misHosted.length > 0) {
+    throw new Error(
+      `seed 守卫：有 ${misHosted.length} 个官方活动的 host 不是登记的官方身份` +
+        `（C 端会给一个普通账号挂官方认证徽章）：` +
+        misHosted
+          .map((r) => `${r.title} → host「${r.host.nickname}」(${r.id})`)
+          .join("、"),
+    );
+  }
+
   // ---- 敏感词
   await prisma.sensitiveWord.upsert({
     where: { word: "加微信" },
@@ -649,7 +774,9 @@ async function main(): Promise<void> {
   console.log(
     `seed 完成：${ACTIVITIES.length} 个活动（${[...byCategory]
       .map(([c, n]) => `${c}:${n}`)
-      .join(" ")}），3 个用户，1 条敏感词`,
+      .join(" ")}），${3 + OFFICIAL_HOSTS.length} 个用户（含 ${
+      OFFICIAL_HOSTS.length
+    } 个官方发布身份），1 条敏感词`,
   );
   console.log(
     `边界样本：已满员 ${ACTIVITIES.filter((a) => a.status === "FULL").length} 个、` +
@@ -658,6 +785,10 @@ async function main(): Promise<void> {
   );
   console.log(
     `宿主：${host.nickname}    运营：${operator.nickname}    成员：${member.nickname}`,
+  );
+  console.log(
+    `官方发布身份（B 端发官方局时只能选这几个，信用分统一 ${OFFICIAL_CREDIT_SCORE}）：` +
+      OFFICIAL_HOSTS.map((o) => o.nickname).join(" / "),
   );
   console.log(
     `B 端登录：${ADMIN_ACCOUNT} / ${ADMIN_PASSWORD}` +
