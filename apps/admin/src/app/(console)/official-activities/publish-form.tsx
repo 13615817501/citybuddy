@@ -1053,6 +1053,8 @@ export function OfficialActivityForm({
           <div className="flex min-w-0 items-center gap-space-xs">
             <CustomTimePicker
               ariaLabel="开始时间"
+              placeholder="开始时间"
+              icon="schedule"
               value={startTime}
               onChange={(v) => {
                 setStartTime(v);
@@ -1065,6 +1067,7 @@ export function OfficialActivityForm({
             </span>
             <CustomTimePicker
               ariaLabel="结束时间"
+              placeholder="结束时间"
               value={endTime}
               onChange={(v) => {
                 setEndTime(v);

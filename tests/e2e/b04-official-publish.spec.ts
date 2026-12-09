@@ -118,12 +118,12 @@ function tomorrow(): string {
 }
 
 /**
- * 时间是「双列数字滚轮」：点触发段弹面板 → 点小时列 → 点分钟列
- * （面板选完不关，靠点外面关；列表 max-h 滚动由 Playwright 自动滚进视野）。
+ * 时间选择器（第二十二轮重写后）：触发器是**一个**输入框按钮，点开是左右两列
+ * 数字滚轮（表头「时」「分」）→ 点小时列 → 点分钟列（面板选完不关，靠点外面关）。
  * ⚠️ 选项名必须 exact —— 小时列与分钟列都有「16」这类重名选项，靠 listbox 名区分。
  */
 async function pickTime(page: Page, label: string, hh: string, mm: string) {
-  await page.getByRole("button", { name: `${label}小时` }).click();
+  await page.getByRole("button", { name: label, exact: true }).click();
   await page
     .getByRole("listbox", { name: `${label}小时` })
     .getByRole("option", { name: hh, exact: true })

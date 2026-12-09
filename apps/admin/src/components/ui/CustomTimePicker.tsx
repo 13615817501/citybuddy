@@ -2,33 +2,39 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
-  controlFocusWithin,
+  controlActive,
+  controlFocus,
   controlHeight,
   controlHover,
   controlSurface,
+  controlText,
 } from "./control-styles";
 
 /**
- * 自定义时间选择器（验收第十七轮引入，第二十轮极简重构）。
+ * 自定义时间选择器（验收第十七轮引入，第二十轮极简重构，第二十二轮按 AntD
+ * TimePicker 结构重写）。
  *
- * ## 形态（第二十轮定稿）
+ * ## 形态（第二十二轮定稿）
  *
- * - 触发器 = 与普通输入框同款外壳里的 **`[时 : 分]` 两段**：未选时是浅灰单字
- *   「时」「分」（**不显示 `00`** —— 会误导成半夜；也不写「请选择」—— 太占地方），
- *   点选后变成具体数字；点任一段弹面板；
- * - 面板 = **两列数字滚轮**（左 00–23、右 00–59，经典 TimePicker 形态），
- *   没有「小时/分钟」文字标签（两列本身自明）；列宽 `w-20` 刚好容纳两位数 +
- *   `max-h-48` 滚动（`overscroll-contain` 不滚穿外层）；
- * - 点某个数字只填对应段、**面板不关**（还要选另一段），点外面 / Escape 才关。
+ * - 触发器 = **一个完整的输入框**（白底 + 细灰边 + 同款圆角阴影）：
+ *   **纯文字** —— 未选时是传入的占位（区间里分别传「开始时间」「结束时间」，
+ *   两个框都写「时 : 分」太重复），选过之后显示 `HH : mm`；
+ *   时钟图标**只在区间里最左那个框内**（第二十四轮：Label 旁不放、两个框也不各放一个），
+ *   框内绝对定位 + `pointer-events-none`，文字用 `pl-9` 让开；
+ * - 面板 = 一个整体弹窗，内部**左右两列**（左 00–23、右 00–59），
+ *   两列等宽、数字居中、各带一个极简表头（「时」「分」，`text-xs text-slate-400`），
+ *   列内 `max-h-[200px] overflow-y-auto` 滚动；
+ *   **两列之间没有悬空的冒号** —— 上一版那个 `self-center` 的冒号是渲染残留，
+ *   现在列与列之间用一条细分隔线（`border-l border-slate-100`）；
+ * - 点某个数字只填对应位、**面板不关**（还要选另一位），点外面 / Escape 才关。
  *
- * ## 历史
+ * ## 与其它下拉一致
  *
- * - 十七轮：替掉原生 `type="time"`（Windows 系统面板 CSS 定制不到）；
- * - 十九轮：Popover 里复用 CustomSelect 两列 —— 嵌套触发器 + 标签太臃肿；
- * - 二十轮：去掉中间层，直接双列滚轮（本文件）。
+ * 面板样式与 `CustomSelect` 逐项同款（白底、`border-slate-100`、
+ * `shadow-lg shadow-slate-200/50`、入场动画 `animate-select-in`、`z-50`），
+ * 触发器与普通输入框同一套 `control-styles` 配方。
  *
  * ⚠️ **传值契约不变**：对外仍是 `HH:mm` 字符串，后端字段一个字没动。
- * ⚠️ 不提供手敲 —— 时间就是点选的（日期那个控件保留手敲，格式更复杂）。
  */
 
 const HH_MM = /^([01]\d|2[0-3]):([0-5]\d)$/;
@@ -38,24 +44,26 @@ const pad = (n: number) => `${n}`.padStart(2, "0");
 const HOURS = Array.from({ length: 24 }, (_, h) => pad(h));
 const MINUTES = Array.from({ length: 60 }, (_, m) => pad(m));
 
-/** 数字滚轮里的一格。 */
-function columnButtonClass(active: boolean): string {
-  return `flex w-full items-center justify-center rounded-md py-1.5 font-body-md text-body-md transition-colors duration-150 hover:bg-slate-100 ${
-    active ? "bg-indigo-50 font-medium text-indigo-600" : "text-slate-700"
-  }`;
-}
-
 export function CustomTimePicker({
   value,
   onChange,
   ariaLabel,
+  placeholder = "时 : 分",
+  icon,
   onBlur: onBlurProp,
 }: {
   /** `HH:mm`；空串 = 未填 */
   value: string;
   onChange: (value: string) => void;
   ariaLabel: string;
-  /** 焦点离开整个控件时触发（表单在失焦时校验时间区间，见 b-end-form-validation.md §2） */
+  /** 未选择时的占位（区间里分别传「开始时间」「结束时间」——两个框都写「时 : 分」太重复） */
+  placeholder?: string;
+  /**
+   * 触发器左侧的图标（Material Symbols 名）——
+   * **只在区间里最左那个框放**，两个框各一个时钟图标太吵（第二十四轮）。
+   */
+  icon?: string;
+  /** 焦点离开控件时触发（表单在失焦时校验时间区间，见 b-end-form-validation.md §2） */
   onBlur?: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -85,104 +93,96 @@ export function CustomTimePicker({
   const hour = matched?.[1] ?? "";
   const minute = matched?.[2] ?? "";
 
-  /** 触发器里的段：未选 = 浅灰单字占位，选中 = 数字。 */
-  function segmentClass(picked: boolean): string {
-    return `w-8 rounded-md py-1 text-center font-body-md text-body-md outline-none transition-colors hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-indigo-500/20 ${
-      picked ? "text-on-surface" : "text-slate-400"
+  /** 数字滚轮里的一格（等宽居中）。 */
+  function columnButtonClass(active: boolean): string {
+    return `flex w-full items-center justify-center rounded-md py-1.5 font-body-md text-body-md transition-colors duration-150 hover:bg-slate-100 ${
+      active ? "bg-indigo-50 font-medium text-indigo-600" : "text-slate-700"
     }`;
   }
 
-  /** 焦点**离开整个控件**（在两段之间移动不算）→ 通知表单做失焦校验。 */
-  function onSegmentBlur(event: React.FocusEvent<HTMLButtonElement>) {
-    const next = event.relatedTarget as Node | null;
-    if (next && rootRef.current?.contains(next)) return;
-    onBlurProp?.();
+  /** 一列（表头 + 滚轮）。 */
+  function column(
+    title: string,
+    listLabel: string,
+    values: string[],
+    current: string,
+    pick: (v: string) => void,
+  ) {
+    return (
+      <div className="flex w-20 flex-col">
+        <span className="pb-1 text-center text-xs text-slate-400">{title}</span>
+        <ul
+          role="listbox"
+          aria-label={listLabel}
+          className="max-h-[200px] w-20 overflow-y-auto overscroll-contain"
+        >
+          {values.map((v) => (
+            <li key={v}>
+              <button
+                type="button"
+                role="option"
+                aria-selected={v === current}
+                onClick={() => pick(v)}
+                className={columnButtonClass(v === current)}
+              >
+                {v}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
   }
 
   return (
     <div ref={rootRef} className="relative min-w-0 flex-1">
-      <div
-        className={`${controlSurface} ${controlHover} ${controlFocusWithin} ${controlHeight} relative flex w-full items-center justify-center gap-1 px-3`}
+      {/* 触发器 = 一个完整输入框：**纯文字**（时钟图标不放框里 —— 区间里两个框
+          各塞一个时钟图标太吵，图标统一放在「活动时段」标签旁） */}
+      <button
+        type="button"
+        aria-label={ariaLabel}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        onBlur={(event) => {
+          const next = event.relatedTarget as Node | null;
+          if (next && rootRef.current?.contains(next)) return;
+          onBlurProp?.();
+        }}
+        className={`${controlSurface} ${controlHeight} relative flex w-full items-center gap-2 ${
+          icon ? "pl-9 pr-3" : "px-3"
+        } text-left ${controlText} ${open ? controlActive : `${controlHover} ${controlFocus}`}`}
       >
-        <span
-          aria-hidden="true"
-          className="material-symbols-outlined pointer-events-none absolute left-3 top-2.5 text-on-surface-variant text-[18px]"
-        >
-          schedule
-        </span>
-        <button
-          type="button"
-          aria-label={`${ariaLabel}小时`}
-          aria-haspopup="listbox"
-          aria-expanded={open}
-          onClick={() => setOpen((o) => !o)}
-          onBlur={onSegmentBlur}
-          className={segmentClass(hour !== "")}
-        >
-          {hour || "时"}
-        </button>
-        <span aria-hidden="true" className="font-body-md text-slate-400">
-          :
-        </span>
-        <button
-          type="button"
-          aria-label={`${ariaLabel}分钟`}
-          aria-haspopup="listbox"
-          aria-expanded={open}
-          onClick={() => setOpen((o) => !o)}
-          onBlur={onSegmentBlur}
-          className={segmentClass(minute !== "")}
-        >
-          {minute || "分"}
-        </button>
-      </div>
-
-      {open ? (
-        <div className="animate-select-in absolute left-0 top-full z-50 mt-1.5 flex items-stretch gap-1 rounded-lg border border-slate-100 bg-white p-1 shadow-xl shadow-slate-200/50">
-          <ul
-            role="listbox"
-            aria-label={`${ariaLabel}小时`}
-            className="max-h-48 w-20 overflow-y-auto overscroll-contain py-1"
-          >
-            {HOURS.map((h) => (
-              <li key={h}>
-                <button
-                  type="button"
-                  role="option"
-                  aria-selected={h === hour}
-                  onClick={() => onChange(`${h}:${minute || "00"}`)}
-                  className={columnButtonClass(h === hour)}
-                >
-                  {h}
-                </button>
-              </li>
-            ))}
-          </ul>
+        {icon ? (
           <span
             aria-hidden="true"
-            className="self-center font-body-md text-slate-400"
+            className="material-symbols-outlined pointer-events-none absolute left-3 top-2.5 text-on-surface-variant text-[18px]"
           >
-            :
+            {icon}
           </span>
-          <ul
-            role="listbox"
-            aria-label={`${ariaLabel}分钟`}
-            className="max-h-48 w-20 overflow-y-auto overscroll-contain py-1"
-          >
-            {MINUTES.map((m) => (
-              <li key={m}>
-                <button
-                  type="button"
-                  role="option"
-                  aria-selected={m === minute}
-                  onClick={() => onChange(`${hour || "00"}:${m}`)}
-                  className={columnButtonClass(m === minute)}
-                >
-                  {m}
-                </button>
-              </li>
-            ))}
-          </ul>
+        ) : null}
+        <span
+          className={`font-body-md text-body-md ${
+            hour && minute ? "text-on-surface" : "text-slate-400"
+          }`}
+        >
+          {hour && minute ? `${hour} : ${minute}` : placeholder}
+        </span>
+      </button>
+
+      {open ? (
+        <div className="animate-select-in absolute left-0 top-full z-50 mt-1.5 flex items-start gap-2 rounded-DEFAULT border border-slate-100 bg-white p-1 shadow-lg shadow-slate-200/50">
+          {column("时", `${ariaLabel}小时`, HOURS, hour, (v) =>
+            onChange(`${v}:${minute || "00"}`),
+          )}
+          {/* 两列之间一条细分隔线（不再有悬空的冒号） */}
+          <span
+            aria-hidden="true"
+            className="h-40 w-px shrink-0 bg-slate-100"
+          />
+          {column("分", `${ariaLabel}分钟`, MINUTES, minute, (v) =>
+            onChange(`${hour || "00"}:${v}`),
+          )}
         </div>
       ) : null}
     </div>
