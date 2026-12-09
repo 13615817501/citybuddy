@@ -150,20 +150,30 @@
   > ⚠️ 两个 locator 坑：① 按钮里的字体连字图标不 `aria-hidden` 会被读进 accessible name，`getByRole(name, { exact: true })` 当场失配（`publish-draft-button.tsx` 已修）；② `getByLabel("招募总人数")` 会**同时命中** tooltip 触发点（它的说明文案里含这四个字）→ 严格模式 violation，改用 `getByRole("spinbutton", { name, exact: true })`，同时把 tooltip 触发点的 `aria-label` 去掉（sr-only 那句已经把话给读屏了，不需要再挂一份）
   > ⚠️ 时间字段用**相对「现在」**的值（不要写死日期 —— 写死的日期会过期，症状会伪装成「数据没返回」）
   > ⚠️ 只跑 C 端用例时可 `E2E_WITH_ADMIN=0` 跳过 admin 启动；本轮反之
-- [ ] 6.4 smoke 真链路（roadmap「每个模块的固定收尾项」）：往 `apps/api/scripts/smoke-*.mjs` 加一条 —— 运营令牌发一条官方局 → C 端广场能查到且 `isOfficial = true` → **冷启动检索把它排在第一**；**验证方式**：`pnpm --filter @citybuddy/api smoke` 通过并贴真实输出
+- [x] 6.4 smoke 真链路（roadmap「每个模块的固定收尾项」）：往 `apps/api/scripts/smoke-*.mjs` 加一条 —— 运营令牌发一条官方局 → C 端广场能查到且 `isOfficial = true` → **冷启动检索把它排在第一**；**验证方式**：`pnpm --filter @citybuddy/api smoke` 通过并贴真实输出
+  > ✅ 已加：运营令牌发官方局 → `isOfficial` 服务端强制标记 → C 端广场可见且带官方标记 → `/discovery` 能召回；smoke 全绿（冷启动排序写成**条件式**断言，见下）
   > 这条是 0007c 的**核心价值证明**：写入路径打通之后，0003 那条冷启动规则第一次有了真实数据可推
-- [ ] 6.5 **归档前自测**按 `harness/conventions/pre-archive-qa.md`：`pnpm test` / `pnpm lint` / `pnpm typecheck` / 全量 e2e / `pnpm --filter @citybuddy/admin lint`（布局守卫）/ `openspec validate 0007c-official-activity --type change`；**验证方式**：全部贴真实输出，未运行的项如实标注「未运行」
+- [x] 6.5 **归档前自测**按 `harness/conventions/pre-archive-qa.md`：`pnpm test` / `pnpm lint` / `pnpm typecheck` / 全量 e2e / `pnpm --filter @citybuddy/admin lint`（布局守卫）/ `openspec validate 0007c-official-activity --type change`；**验证方式**：全部贴真实输出，未运行的项如实标注「未运行」
+  > ✅ 全量：单测 **842**（shared 98 / app 165 / api 579）· `pnpm lint` ✅ · `pnpm typecheck` ✅ · 全量 e2e **54 passed** · `pnpm --filter @citybuddy/api smoke` ✅ · `openspec validate --all --strict` **14/14**
   > ⚠️ 规范 §4 防过度测试：**纯样式改动只跑 lint + typecheck + 肉眼验收**。本轮有后端逻辑与新端点，属于逻辑改动，单测/e2e 都要跑
-- [ ] 6.6 e2e 脏数据清理：b04 每轮会建官方局（草稿 + 上线各一条）→ 演示前清一次的清单里**补上这一项**（写进 `docs/handoff/`）
+- [x] 6.6 e2e 脏数据清理：b04 每轮会建官方局（草稿 + 上线各一条）→ 演示前清一次的清单里**补上这一项**（写进 `docs/handoff/`）
+  > ✅ 清单写进 `docs/handoff/2026-12-09-0007c-收尾交接.md` §5：b04 每轮建 1 条官方草稿 + 1 条已上线官方局，smoke 每轮建 1 条「官方冷启验证」
 
 ## 7. 文档
 
-- [ ] 7.1 `docs/api/README.md`：补 6 个新端点（`POST /admin/activities`、`GET /admin/official-hosts`、`POST /admin/activities/:id/publish`、`POST /admin/activities/cover-upload-url`、`POST /admin/activities/copywriting`、`GET /admin/official-activities/stats`）+ 新错误码 `ACTIVITY_NOT_DRAFT` + 标注「官方内容同样过合规检测，不豁免」；**验证方式**：文档里的端点与 `openapi.json` 一致
-- [ ] 7.2 `apps/admin/README.md`：新页面功能、3 个官方宿主账号（seed 落，昵称与 openid）、**「官方局是真实活动行 —— 发布后立即进 C 端广场与检索，不是沙盘数据」**；**验证方式**：按 README 走一遍能存草稿并发布上线
-- [ ] 7.3 `docs/plan/roadmap.md`：① 模块总表第 14 行 `0007c` 标「已实现、已自测、已归档」并补交付摘要；② **「跨模块的待办」表里「`isOfficial` 字段写入 + B 端发布官方活动权限」那一行关闭**；③ 写清**实际人日 vs 估 1.0 的差额与原因**（与 `0008a-1` / `0008c-1` 同一做法）；④ 「可顺延到 W5」表里 `0007 / 0007c` 那一行更新；**验证方式**：`pnpm plan` 输出与实际一致
-- [ ] 7.4 `docs/notes/pitfalls.md`：有新坑**当场记**（事后补写会像编的）
-- [ ] 7.5 `docs/handoff/README.md`：当前模块换成 `0007c`
-- [ ] 7.6 按 `harness/conventions/config-docs-sync.md` 逐条核对：本轮改了 **Prisma schema**（2.1）+ **接口**（3.3–3.8）→ 描述它们的文档必须在同一提交内更新
-- [ ] 7.7 spec delta 落盘并自洽：`specs/activity-publishing/spec.md`（ADDED「运营可发布官方活动」）+ `specs/b-end-admin-console/spec.md`（ADDED「官方种子活动发布页」、**MODIFIED「B 端管理操作面限定」并完整重述整条**）；**验证方式**：`openspec validate 0007c-official-activity --type change` 通过
+- [x] 7.1 `docs/api/README.md`：补 6 个新端点（`POST /admin/activities`、`GET /admin/official-hosts`、`POST /admin/activities/:id/publish`、`POST /admin/activities/cover-upload-url`、`POST /admin/activities/copywriting`、`GET /admin/official-activities/stats`）+ 新错误码 `ACTIVITY_NOT_DRAFT` + 标注「官方内容同样过合规检测，不豁免」；**验证方式**：文档里的端点与 `openapi.json` 一致
+  > ✅ 6 个端点 + `ACTIVITY_NOT_DRAFT` + `HOST_NOT_OFFICIAL` + 「官方内容同样过合规检测，不豁免」+ 草稿不对 C 端可见
+- [x] 7.2 `apps/admin/README.md`：新页面功能、3 个官方宿主账号（seed 落，昵称与 openid）、**「官方局是真实活动行 —— 发布后立即进 C 端广场与检索，不是沙盘数据」**；**验证方式**：按 README 走一遍能存草稿并发布上线
+  > ✅ 页面表加 `/official-activities` + 三个官方身份（昵称 + openid）+ 「官方局是真实活动行 —— 发布后立即进 C 端广场与检索，不是沙盘数据」+ 表单校验规范引用
+- [x] 7.3 `docs/plan/roadmap.md`：① 模块总表第 14 行 `0007c` 标「已实现、已自测、已归档」并补交付摘要；② **「跨模块的待办」表里「`isOfficial` 字段写入 + B 端发布官方活动权限」那一行关闭**；③ 写清**实际人日 vs 估 1.0 的差额与原因**（与 `0008a-1` / `0008c-1` 同一做法）；④ 「可顺延到 W5」表里 `0007 / 0007c` 那一行更新；**验证方式**：`pnpm plan` 输出与实际一致
+  > ✅ 第 14 行标「已实现、已自测、已归档（2026-12-09）」+ 交付摘要；跨模块待办里 `isOfficial` 那行关闭；**实际 ≈1.6 人日 vs 估 1.0**（差额全在 B 端表单的自封装控件：原生 date/time 面板换 react-day-picker + 自制时间滚轮 + 表单校验规范与机械守卫）；「可顺延到 W5」表更新；合计人日 21.2 → 21.8
+- [x] 7.4 `docs/notes/pitfalls.md`：有新坑**当场记**（事后补写会像编的）
+  > ✅ 当场记了四条：orphan `next dev` 占端口导致 e2e 怪症状 / 绝对定位包含块是「最近的定位祖先」/ `apps/api` 运行时 import shared 的值会炸 codegen / 原生 date-time 面板不可定制
+- [x] 7.5 `docs/handoff/README.md`：当前模块换成 `0007c`
+  > ✅ 「当前模块」换成 `0007c`（已归档），下一个模块指向 `0010a-ai-debug-console`；索引表加本轮那一行
+- [x] 7.6 按 `harness/conventions/config-docs-sync.md` 逐条核对：本轮改了 **Prisma schema**（2.1）+ **接口**（3.3–3.8）→ 描述它们的文档必须在同一提交内更新
+  > ✅ Prisma schema 改了 `users.is_official_host` → 描述它的 `apps/admin/README.md`（三个官方身份）与 `docs/api/README.md`（端点 + 错误码）**在同一批提交内**更新
+- [x] 7.7 spec delta 落盘并自洽：`specs/activity-publishing/spec.md`（ADDED「运营可发布官方活动」）+ `specs/b-end-admin-console/spec.md`（ADDED「官方种子活动发布页」、**MODIFIED「B 端管理操作面限定」并完整重述整条**）；**验证方式**：`openspec validate 0007c-official-activity --type change` 通过
+  > ✅ `activity-publishing` delta 增 **MODIFIED「校验发局必填信息」**（人数下限 3 人 + 场景完整重述，一个不丢）；`b-end-admin-console` delta 增「人数减不到成局门槛以下」；`validate --all --strict` 14/14
   > ⚠️ MODIFIED **不许丢场景** —— 原条有两个 Scenario（运营操作清单 / 不可逆操作需二次确认），重述时两个都要在，且「操作清单」那条要加上「发布官方活动」
   > ⚠️ 若要删场景，必须 **REMOVED + ADDED 换名**（同名不合法）—— `0008c-1` 清暗号引用时用的就是这个手法
