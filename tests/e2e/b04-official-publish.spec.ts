@@ -251,6 +251,51 @@ test("空表单提交被拦下，焦点落在第一个报错字段", async ({ pa
   await expect(page.getByText("此项为必填").first()).toBeVisible();
 });
 
+test("填了日期没填时段 → 报错必须落在「活动时段」", async ({
+  page,
+  context,
+}) => {
+  await injectAdminSession(context);
+  await page.goto(ADMIN_URL + "/official-activities");
+  await expect(page.getByText("创建/发布官方种子局").first()).toBeVisible({
+    timeout: 60_000,
+  });
+
+  await page.getByLabel("活动日期").fill(tomorrow());
+  await page.getByRole("button", { name: "立即发布上线官方局" }).click();
+
+  // ⚠️ 归属断言靠 FieldError 上的 data-field（日期与时段曾经共用一个错误键，
+  // 靠文案猜归属 → 报错串到日期上，用户 2026-12-09 截图指出）
+  await expect(
+    page.locator('[data-field="timeSlot"] [role="alert"]'),
+  ).toBeVisible();
+  await expect(page.locator('[data-field="date"] [role="alert"]')).toHaveCount(
+    0,
+  );
+});
+
+test("填了时段没填日期 → 报错必须落在「活动日期」", async ({
+  page,
+  context,
+}) => {
+  await injectAdminSession(context);
+  await page.goto(ADMIN_URL + "/official-activities");
+  await expect(page.getByText("创建/发布官方种子局").first()).toBeVisible({
+    timeout: 60_000,
+  });
+
+  await pickTime(page, "开始时间", "16", "30");
+  await pickTime(page, "结束时间", "18", "30");
+  await page.getByRole("button", { name: "立即发布上线官方局" }).click();
+
+  await expect(
+    page.locator('[data-field="date"] [role="alert"]'),
+  ).toBeVisible();
+  await expect(
+    page.locator('[data-field="timeSlot"] [role="alert"]'),
+  ).toHaveCount(0);
+});
+
 test("标题含敏感词 → 发布被拒且列表不新增", async ({ page, context }) => {
   await injectAdminSession(context);
   // 「加微信」是 seed 里现成的启用词（category TRAFFIC）

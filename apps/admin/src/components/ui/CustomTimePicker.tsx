@@ -48,6 +48,7 @@ export function CustomTimePicker({
   value,
   onChange,
   ariaLabel,
+  id,
   placeholder = "时 : 分",
   icon,
   error = false,
@@ -57,6 +58,8 @@ export function CustomTimePicker({
   value: string;
   onChange: (value: string) => void;
   ariaLabel: string;
+  /** 触发器 id（表单用它做「聚焦到第一个报错字段」） */
+  id?: string;
   /** 未选择时的占位（区间里分别传「开始时间」「结束时间」——两个框都写「时 : 分」太重复） */
   placeholder?: string;
   /**
@@ -143,6 +146,7 @@ export function CustomTimePicker({
           各塞一个时钟图标太吵，图标统一放在「活动时段」标签旁） */}
       <button
         type="button"
+        id={id}
         aria-label={ariaLabel}
         aria-haspopup="listbox"
         aria-expanded={open}

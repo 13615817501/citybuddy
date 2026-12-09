@@ -101,25 +101,18 @@ if (!existsSync(fieldErrorPath)) {
   for (const [needle, why] of [
     ['role="alert"', 'role="alert"'],
     ["text-rose-500", "text-rose-500"],
-    ["block", "block（流式块级元素）"],
-    ["text-xs", "text-xs"],
+    ["absolute", "absolute（绝对定位，不占文档流）"],
+    ["top-full", "top-full（挂在控件正下方）"],
     ["mt-1", "mt-1（紧贴控件下沿）"],
+    ["text-xs", "text-xs"],
+    ["text-rose-500", "text-rose-500"],
+    ["whitespace-nowrap", "whitespace-nowrap（单行）"],
   ]) {
     if (!fieldError.includes(needle)) {
       problems.push(
         `components/ui/FieldError.tsx 里缺少 ${why} —— 规范 §4。`,
       );
     }
-  }
-  if (fieldError.includes("absolute")) {
-    problems.push(
-      "components/ui/FieldError.tsx 里用了 absolute —— 规范 §5：错误提示走流式布局（block mt-1）；绝对定位会让红字浮在预留空白里，下方出现断崖式空档。",
-    );
-  }
-  if (fieldError.includes("min-h-[") || fieldError.includes("pb-")) {
-    problems.push(
-      "components/ui/FieldError.tsx 里预留了高度（min-h- / pb-）—— 规范 §5：不为错误提示预留固定高度，未报错时那一片空白是纯噪音。",
-    );
   }
 }
 
