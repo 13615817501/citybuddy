@@ -30,8 +30,22 @@ export interface AiCallOptions {
   deadline?: number;
 }
 
-/** AI 微服务默认地址（配置缺失时的兜底，与 `app.config.ts` 一致）。 */
-const DEFAULT_AI_SERVICE_URL = "http://localhost:8000";
+/**
+ * AI 微服务默认地址（配置缺失时的兜底，与 `app.config.ts` 一致）。
+ *
+ * ⚠️ **端口是 8765** —— `pnpm dev:ai` 起的 uvicorn 就是这个端口。
+ * 写成 8000 的后果是「连不上 → 静默降级」：意图走规则版、稠密通道缺席、
+ * 理由回退文案，接口照样 200，界面看上去只是「没那么准」。
+ */
+const DEFAULT_AI_SERVICE_URL = "http://localhost:8765";
+
+/**
+ * 健康探测的超时（毫秒）。
+ *
+ * ⚠️ **要短** —— 这是给界面用的探测，用户不该为了一个「AI 服务在不在」等好几秒。
+ * 1500ms 足够覆盖本地与同机容器；连不上就立刻返回「未连接」。
+ */
+const HEALTH_PROBE_TIMEOUT_MS = 1500;
 
 /**
  * AI 微服务的 HTTP 客户端。
@@ -97,6 +111,32 @@ export class AiServiceClient {
     const timeout = options.timeoutMs ?? 8000;
     if (options.deadline === undefined) return timeout;
     return Math.min(timeout, options.deadline - Date.now());
+  }
+
+  /**
+   * AI 微服务**是否连通** —— 打 `/health`，**不发业务请求**。
+   *
+   * ⚠️ **为什么单独一个方法**：B 端调试台要显示「AI 服务未连接，当前为纯结构化检索」
+   * （0010a）。那必须是**真实探测**的结果，不能靠「最近一次请求有没有降级」去猜 ——
+   * 猜的话，AI 服务刚起、还没被调用过时就会误报「没连接」。
+   *
+   * ⚠️ **只打 `/health`**：探测不该产生模型调用、不该花钱、不该占限流。
+   */
+  async isAvailable(): Promise<boolean> {
+    try {
+      const res = await fetch(`${this.baseUrl()}/health`, {
+        method: "GET",
+        signal: AbortSignal.timeout(HEALTH_PROBE_TIMEOUT_MS),
+      });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  /** AI 微服务的基础地址（诊断信息用）。 */
+  serviceUrl(): string {
+    return this.baseUrl();
   }
 
   private baseUrl(): string {

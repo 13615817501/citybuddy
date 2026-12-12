@@ -210,6 +210,91 @@ export interface AdjustCreditScoreDto {
   expiresInDays?: number;
 }
 
+export interface AdminActivityDto {
+  /**
+   * 活动 ID
+   */
+  id: string;
+  /**
+   * 活动标题
+   */
+  title: string;
+  /**
+   * 封面图地址；没上传过就是 null
+   */
+  coverUrl: string | null;
+  /**
+   * 活动类别（库里的枚举大写）
+   */
+  category: string;
+  /**
+   * 活动状态
+   */
+  status: string;
+  /**
+   * 开始时刻（ISO 8601）
+   */
+  scheduledAt: string;
+  /**
+   * 招募人数
+   */
+  capacity: number;
+  /**
+   * 已报名人数
+   */
+  enrolledCount: number;
+  /**
+   * 费用模式：FREE / AA / FIXED
+   */
+  feeMode: string;
+  /**
+   * 人均费用（分）；免费或未填为 null
+   */
+  feeCents: number | null;
+  /**
+   * 强制下架原因；没被下架为 null
+   */
+  offlineReason: string | null;
+  /**
+   * 创建时刻（ISO 8601）
+   */
+  createdAt: string;
+  /**
+   * 城市；活动没填为 null
+   */
+  city: string | null;
+  /**
+   * 区域；活动没填为 null
+   */
+  district: string | null;
+  /**
+   * 详细地址；活动没填为 null
+   */
+  address: string | null;
+  /**
+   * 是否官方活动（0007c）
+   */
+  isOfficial: boolean;
+  host: {
+    id: string;
+    nickname: string;
+    creditScore: number;
+    avatarUrl: string | null;
+    isOfficialHost: boolean;
+  };
+}
+
+export interface AdminActivityPageDto {
+  /**
+   * 当前页的活动
+   */
+  list: AdminActivityDto[];
+  /**
+   * **过滤后**的总条数（不是全表条数）
+   */
+  total: number;
+}
+
 export interface AdminCreateActivityDto {
   /**
    * 活动主题（1–60 字）；只含空白字符视为未填
@@ -360,6 +445,396 @@ export interface AdministrativeDivisionDto {
    * 所属城市代码；这一项本身是城市时为 null
    */
   cityCode: string | null;
+}
+
+export interface AiDebugAiStatusDto {
+  /**
+   * AI 微服务是否连通（真实探测 `/health` 的结果）；false 时界面显示「当前为纯结构化检索」
+   */
+  available: boolean;
+}
+
+export interface AiDebugChannelDto {
+  /**
+   * 通道名：sparse 稀疏 BM25 / dense 稠密向量
+   */
+  channel: "sparse" | "dense";
+  /**
+   * 本次是否可用；不可用时显示「缺席」而不是空列表
+   */
+  available: boolean;
+  /**
+   * 缺席原因；可用时为 null
+   */
+  unavailableReason: string | null;
+  /**
+   * 该通道的命中列表（按通道内排名）
+   */
+  hits: AiDebugHitDto[];
+}
+
+export interface AiDebugChannelRanksDto {
+  /**
+   * 稀疏通道内排名；未命中为 null
+   */
+  sparse: number | null;
+  /**
+   * 稠密通道内排名；未命中为 null
+   */
+  dense: number | null;
+}
+
+export interface AiDebugConfigDto {
+  /**
+   * RRF 融合常数 k
+   */
+  rrfK: number;
+  /**
+   * 向量模型名；拿不到查询向量时为 null
+   */
+  embeddingModel: string | null;
+}
+
+export interface AiDebugContributionDto {
+  /**
+   * 通道名
+   */
+  channel: "sparse" | "dense";
+  /**
+   * 该通道内的排名
+   */
+  rank: number;
+  /**
+   * 这一路对融合分的贡献 1 / (k + rank)
+   */
+  term: number;
+}
+
+export interface AiDebugEvalSnapshotDto {
+  /**
+   * 评测日期（YYYY-MM-DD，取自结果文件名）
+   */
+  date: string;
+  /**
+   * 意图口径：rules 规则版 / llm 模型版
+   */
+  intentMode: "rules" | "llm";
+  /**
+   * 样本量（评测集条数）
+   */
+  sampleSize: number;
+  /**
+   * 结果文件名（便于追溯到 evals/results/ 下的原件）
+   */
+  file: string;
+  /**
+   * 各策略指标
+   */
+  strategies: AiDebugEvalStrategyDto[];
+}
+
+export interface AiDebugEvalStrategyDto {
+  /**
+   * 策略名（如 sparse / dense / hybrid-all）
+   */
+  strategy: string;
+  /**
+   * Recall@10 均值
+   */
+  avgRecall: number;
+  /**
+   * MRR 均值
+   */
+  avgMrr: number;
+  /**
+   * NDCG@10 均值
+   */
+  avgNdcg: number;
+  /**
+   * 无解 query 被返回了结果的条数（越低越好）
+   */
+  noMatchFalsePositive: number;
+  /**
+   * 总误召回条数
+   */
+  totalFalsePositives: number;
+}
+
+export interface AiDebugExcludedDto {
+  /**
+   * 活动标识
+   */
+  activityId: string;
+  /**
+   * 活动标题
+   */
+  title: string;
+  /**
+   * 排除原因（至少一条），如「超出预算（人均 128 元 > 50 元）」「已满员」
+   */
+  reasons: string[];
+}
+
+export interface AiDebugFallbackDto {
+  /**
+   * 活动标识
+   */
+  activityId: string;
+  /**
+   * 活动标题
+   */
+  title: string;
+}
+
+export interface AiDebugFusedItemDto {
+  /**
+   * 活动标识
+   */
+  activityId: string;
+  /**
+   * 活动标题
+   */
+  title: string;
+  /**
+   * 库里的类别枚举（大写）
+   */
+  category: string;
+  /**
+   * 区域中文名；活动没填为 null
+   */
+  district: string | null;
+  /**
+   * 人均费用（分）；免费或未填为 null
+   */
+  feeCents: number | null;
+  /**
+   * 开始时刻（ISO 8601）
+   */
+  scheduledAt: string;
+  /**
+   * 招募人数
+   */
+  capacity: number;
+  /**
+   * 已报名人数
+   */
+  enrolledCount: number;
+  /**
+   * 是否官方活动
+   */
+  isOfficial: boolean;
+  /**
+   * 团长有效信用分（人工纠偏在有效期内时是调整值）
+   */
+  hostCreditScore: number;
+  /**
+   * 各路通道内的排名；未命中为 null
+   */
+  channelRanks: AiDebugChannelRanksDto;
+  /**
+   * RRF 融合得分；兜底层的结果没有通道命中，得分为 0
+   */
+  rrfScore: number;
+  /**
+   * 融合分的构成；各项相加等于 rrfScore
+   */
+  contributions: AiDebugContributionDto[];
+  /**
+   * 同分 tie-break 标记
+   */
+  tieBreak: AiDebugTieBreakDto;
+  /**
+   * 匹配度 0–100（融合分归一化）
+   */
+  matchScore: number;
+  /**
+   * 匹配理由（每条结果都有，缺了就用规则文案补）
+   */
+  reason: string;
+  /**
+   * 理由来源：llm = AI 服务返回且该批未降级；rules = 平台侧规则文案；unknown = AI 服务返回但该批已降级、逐条来源不可分
+   */
+  reasonSource: "llm" | "rules" | "unknown";
+  /**
+   * 通过结构过滤但没被任何通道命中、靠兜底层保留
+   */
+  fromFallback: boolean;
+}
+
+export interface AiDebugHitDto {
+  /**
+   * 活动标识
+   */
+  activityId: string;
+  /**
+   * 活动标题
+   */
+  title: string;
+  /**
+   * 该通道内的排名（1 起）
+   */
+  rank: number;
+  /**
+   * 该通道内的原始分数（稀疏是 BM25 分，稠密是余弦相似度）
+   */
+  score: number;
+}
+
+export interface AiDebugIntentDto {
+  /**
+   * 类别（库里的枚举大写，如 SPORTS）
+   */
+  categories: string[];
+  /**
+   * 类别之间的关系：all = 每个都要满足，any = 任一满足
+   */
+  categoryMode: "all" | "any";
+  /**
+   * 城市编码（GB/T 2260）；试跑不带用户上下文，一律是产品默认城市
+   */
+  cityCode: string;
+  /**
+   * 区域中文名；未识别到为 null
+   */
+  district: string | null;
+  /**
+   * 区域编码（GB/T 2260）；未识别到为 null
+   */
+  districtCode: string | null;
+  /**
+   * 预算硬上限（分）；未识别到为 null
+   */
+  budgetCents: number | null;
+  /**
+   * 一天中的最早开始小时（0–23）；未识别到为 null
+   */
+  earliestHour: number | null;
+  /**
+   * 一天中的最晚开始小时（0–23）；未识别到为 null
+   */
+  latestHour: number | null;
+  /**
+   * 意图来自模型（llm）还是规则降级（rules）
+   */
+  source: "llm" | "rules";
+}
+
+export interface AiDebugMatchLogDto {
+  /**
+   * 匹配记录标识
+   */
+  id: string;
+  /**
+   * 用户的自然语言查询词
+   */
+  query: string;
+  /**
+   * 那次匹配是否走了降级路径
+   */
+  degraded: boolean;
+  /**
+   * 那次匹配的耗时（毫秒）
+   */
+  latencyMs: number;
+  /**
+   * 记录时间（ISO 8601）
+   */
+  createdAt: string;
+}
+
+export interface AiDebugMatchLogPageDto {
+  /**
+   * 当前页的记录
+   */
+  items: AiDebugMatchLogDto[];
+  /**
+   * **过滤后**的总条数（不是全表条数）—— 前端据此算总页数
+   */
+  total: number;
+}
+
+export interface AiDebugRecallDto {
+  /**
+   * 参与打分的两路通道（结构过滤不在其中）
+   */
+  channels: AiDebugChannelDto[];
+  /**
+   * 结构过滤后的候选数量
+   */
+  candidateCount: number;
+  /**
+   * 被排除的候选及原因
+   */
+  excluded: AiDebugExcludedDto[];
+  /**
+   * 兜底层保留的活动
+   */
+  fallback: AiDebugFallbackDto[];
+}
+
+export interface AiDebugRunRequestDto {
+  /**
+   * 自然语言描述，如「周末滨江羽毛球，50元以内，新手友好」
+   */
+  query: string;
+  /**
+   * 返回条数上限；缺省 10
+   */
+  limit?: number;
+}
+
+export interface AiDebugRunResponseDto {
+  /**
+   * 本次试跑的查询词
+   */
+  query: string;
+  /**
+   * 识别出的意图
+   */
+  intent: AiDebugIntentDto;
+  /**
+   * 召回明细
+   */
+  recall: AiDebugRecallDto;
+  /**
+   * 最终排序（空数组 = 没有满足条件的活动）
+   */
+  fused: AiDebugFusedItemDto[];
+  /**
+   * 整体是否降级（任一环节降级即 true）
+   */
+  degraded: boolean;
+  /**
+   * 降级原因：intent 意图降级 / embedding 稠密通道缺席 / reason 理由降级
+   */
+  degradeReasons: ("intent" | "embedding" | "reason")[];
+  /**
+   * 是否触发冷启动排序
+   */
+  coldStart: boolean;
+  /**
+   * 本次试跑耗时（毫秒）
+   */
+  latencyMs: number;
+  /**
+   * 本次试跑实际使用的配置
+   */
+  config: AiDebugConfigDto;
+}
+
+export interface AiDebugTieBreakDto {
+  /**
+   * 是否与列表内另一条结果同分（页面只在 true 时标「同分」）
+   */
+  applied: boolean;
+  /**
+   * 报名人数（热度）
+   */
+  enrolledCount: number;
+  /**
+   * 团长有效信用分
+   */
+  hostCreditScore: number;
 }
 
 export interface AuthTokensDto {

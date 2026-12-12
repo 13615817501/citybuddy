@@ -5,8 +5,15 @@ import {
   UnprocessableEntityException,
 } from "@nestjs/common";
 import type { ActivityStatus } from "@prisma/client";
-import type { Activity } from "@citybuddy/shared";
+import type {
+  Activity,
+  AiDebugEvalSnapshot,
+  AiDebugMatchLog,
+  AiDebugRunResponse,
+} from "@citybuddy/shared";
 import { PrismaService } from "../../prisma/prisma.service";
+import { DiscoveryService } from "../discovery/discovery.service";
+import { AiServiceClient } from "../../common/ai/ai-service.client";
 import { EmergencyContactService } from "../emergency-contact/emergency-contact.service";
 import { CreditService } from "../activity-feedback/credit.service";
 import { SensitiveWordLibraryService } from "../moderation/sensitive-word-library.service";
@@ -26,6 +33,7 @@ import {
   type OfficialActivityStatsDto,
   type OfficialHostDto,
 } from "./dto/official-activity.dto";
+import { readLatestEvalSnapshot, resolveEvalResultsDir } from "./eval-snapshot";
 
 @Injectable()
 export class AdminService {
@@ -44,6 +52,16 @@ export class AdminService {
      * 以后改合规规则漏改一处就是「官方局绕过风控」。
      */
     private readonly activities: ActivityService,
+    /**
+     * 调试台试跑**复用** C 端的匹配链路（0010a design D1）——
+     * `debugRun()` 走同一个私有 `match()`，只是不写日志、不占限流、不带用户上下文。
+     * 刻意不在这里另写一份检索逻辑：复制一遍，调试台看到的就会和用户看到的漂移。
+     */
+    private readonly discovery: DiscoveryService,
+    /**
+     * AI 服务客户端 —— 只用来做**健康探测**（调试台的「AI 服务未连接」警告条）。
+     */
+    private readonly ai: AiServiceClient,
   ) {}
 
   // ---------------------------------------------------------- 看板
@@ -157,27 +175,47 @@ export class AdminService {
    * @param status     活动状态筛选（大小写都收）；不合法的值直接 422
    * @param isOfficial 只看官方局 / 只看非官方局；不传 = 全部（0007c）
    */
-  async listActivities(status?: string, isOfficial?: boolean) {
+  /**
+   * 活动列表 —— **强制分页**（`frontend-ui-conventions.md`「列表分页与摘要预览规范」）。
+   *
+   * ⚠️ **此前是 `take: 100` 一次性拉** —— 那不是分页：总数算不出来、
+   * 超过 100 条就静默截断（运营以为看到了全部）。
+   *
+   * ⚠️ **返回结构从裸数组变成 `{ list, total }`** —— 破坏性变更。
+   * 原因：没有 `total` 就渲染不出分页器（「共 N 条」是分页器的必备信息）。
+   */
+  async listActivities(
+    status?: string,
+    isOfficial?: boolean,
+    page = 1,
+    pageSize = 20,
+  ): Promise<{ list: unknown[]; total: number }> {
     const dbStatus = toDbActivityStatus(status);
-    return this.prisma.activity.findMany({
-      where: {
-        ...(dbStatus ? { status: dbStatus } : {}),
-        ...(isOfficial === undefined ? {} : { isOfficial }),
-      },
-      include: {
-        host: {
-          select: {
-            id: true,
-            nickname: true,
-            creditScore: true,
-            avatarUrl: true,
-            isOfficialHost: true,
+    const where = {
+      ...(dbStatus ? { status: dbStatus } : {}),
+      ...(isOfficial === undefined ? {} : { isOfficial }),
+    };
+    const [list, total] = await Promise.all([
+      this.prisma.activity.findMany({
+        where,
+        include: {
+          host: {
+            select: {
+              id: true,
+              nickname: true,
+              creditScore: true,
+              avatarUrl: true,
+              isOfficialHost: true,
+            },
           },
         },
-      },
-      orderBy: { createdAt: "desc" },
-      take: 100,
-    });
+        orderBy: { createdAt: "desc" },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.activity.count({ where }),
+    ]);
+    return { list, total };
   }
 
   async offlineActivity(id: string, reason?: string) {
@@ -191,6 +229,40 @@ export class AdminService {
     return this.prisma.activity.update({
       where: { id },
       data: { status: "OFFLINE", offlineReason: reason ?? "违规内容" },
+    });
+  }
+
+  /**
+   * **恢复上架**（0010a）—— 把被强制下架的活动放回「报名中」。
+   *
+   * ⚠️ **只允许从 OFFLINE 恢复** —— 其它状态（草稿 / 已结束 / 已取消）
+   * 不是「被下架」，不该被这个端点改动（那是别的业务语义）。
+   * 非 OFFLINE 就 422 `VALIDATION_ERROR`，避免运营误操作把已结束的活动复活。
+   *
+   * ⚠️ 恢复时**清掉下架原因** —— 原因属于「已下架」这件事，
+   * 恢复后它就不该还挂在那儿。
+   *
+   * ⚠️ **不复核合规** —— 这是「误下架的纠错」，不是「重新发布」：
+   * 重新发布要走 C 端发局那条完整链路（合规检测、封面归属…）。
+   * 若内容本身违规，运营应走下架而不是恢复。
+   */
+  async restoreActivity(id: string) {
+    const activity = await this.prisma.activity.findUnique({ where: { id } });
+    if (!activity) {
+      throw new NotFoundException({
+        code: "ACTIVITY_NOT_FOUND",
+        message: "活动不存在",
+      });
+    }
+    if (activity.status !== "OFFLINE") {
+      throw new UnprocessableEntityException({
+        code: "VALIDATION_ERROR",
+        message: "只有「已强制下架」的活动可以恢复上架",
+      });
+    }
+    return this.prisma.activity.update({
+      where: { id },
+      data: { status: "OPEN", offlineReason: null },
     });
   }
 
@@ -587,6 +659,95 @@ export class AdminService {
       orderBy: { createdAt: "desc" },
       take: 20,
     });
+  }
+
+  /**
+   * 匹配记录的**分页查询**（0010a 历史抽屉用）。
+   *
+   * ⚠️ **分页在数据库里做**（`skip`/`take`），不是把全量拉回来在内存里切 ——
+   * 匹配记录会一直增长，全量拉会随时间变慢。
+   *
+   * ⚠️ **同一个 query 只留最新的一条**（用户 2026-12-10 指令：
+   * 「过滤掉完全重复的 Query」）。e2e 与 smoke 会把**同一句 query**反复打，
+   * 库里于是堆着几十条一模一样的记录 —— 运营翻历史时满屏重复，没法看。
+   *
+   * 做法：**按 query 分组，每组取最新一条**（`distinct: ["query"]` + 按
+   * `createdAt` 排序）。Prisma 的 `distinct` 是**数据库层**去重（不是内存），
+   * 所以分页依然发生在数据库。
+   *
+   * ⚠️ **不删库里的记录** —— 那是审计记录，删了就丢了「这个 query 被问了几次」。
+   * 只在查询时折叠。
+   */
+  async aiDebugHistory(
+    query: string,
+    page: number,
+    pageSize: number,
+  ): Promise<{ items: AiDebugMatchLog[]; total: number }> {
+    const where = query ? { query: { contains: query } } : undefined;
+    const [items, total] = await Promise.all([
+      this.prisma.matchLog.findMany({
+        where,
+        // ⚠️ `distinct` + `orderBy` 组合下，Prisma 在**数据库层**去重，
+        // 保留的是按 `createdAt desc` 排序后的每组第一条（即最新那条）。
+        distinct: ["query"],
+        orderBy: { createdAt: "desc" },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      // ⚠️ `count` **不支持 `distinct`** —— 总数得自己数。
+      // 用 `groupBy` 按 query 分组，组数就是去重后的总条数。
+      this.prisma.matchLog
+        .groupBy({
+          by: ["query"],
+          where,
+          _count: { _all: true },
+        })
+        .then((groups) => groups.length),
+    ]);
+    return {
+      items: items.map((row) => ({
+        id: row.id,
+        query: row.query,
+        degraded: row.degraded,
+        latencyMs: row.latencyMs,
+        createdAt: row.createdAt.toISOString(),
+      })),
+      total,
+    };
+  }
+
+  /**
+   * AI 微服务**是否连通**（0010a 顶部警告条用）。
+   *
+   * ⚠️ **只做健康探测，不发业务请求** —— 打 `/health` 而不是
+   * `/discovery/intent`：探测不该产生模型调用、不该花钱。
+   *
+   * 连不上就返回 `false`，前端据此显示「当前为纯结构化检索」——
+   * **这是真实状态**，不是猜的。
+   */
+  async aiDebugAiStatus(): Promise<{ available: boolean }> {
+    return { available: await this.ai.isAvailable() };
+  }
+
+  /**
+   * 调试台**试跑**（0010a）—— 输入一句自然语言，跑与用户匹配同一条链路。
+   *
+   * 不写 `match_logs`、不消耗 C 端限流额度、不带运营账号的用户上下文。
+   */
+  async aiDebugRun(query: string, limit = 10): Promise<AiDebugRunResponse> {
+    return this.discovery.debugRun(query, limit);
+  }
+
+  /**
+   * 调试台的检索评测快照 —— 读 `evals/results/` 里最新的一份。
+   *
+   * 读不到返回 `null`（前端整块不显示），**不抛错** —— 部署镜像里没有 `evals/`
+   * 是正常情况，不该让整个调试台不可用。
+   */
+  aiDebugEval(): AiDebugEvalSnapshot | null {
+    const dir = resolveEvalResultsDir();
+    if (!dir) return null;
+    return readLatestEvalSnapshot(dir);
   }
 }
 

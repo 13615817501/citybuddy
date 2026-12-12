@@ -2,11 +2,13 @@ import { AdminService, startOfToday } from "../src/modules/admin/admin.service";
 import { AdminController } from "../src/modules/admin/admin.controller";
 import { ROLES_KEY } from "../src/common/decorators/roles.decorator";
 import type { PrismaService } from "../src/prisma/prisma.service";
+import type { AiServiceClient } from "../src/common/ai/ai-service.client";
 import type { EmergencyContactService } from "../src/modules/emergency-contact/emergency-contact.service";
 import type { CreditService } from "../src/modules/activity-feedback/credit.service";
 import type { SensitiveWordLibraryService } from "../src/modules/moderation/sensitive-word-library.service";
 import type { SecretCryptoService } from "../src/common/crypto/secret-crypto.service";
 import type { ActivityService } from "../src/modules/activity/activity.service";
+import type { DiscoveryService } from "../src/modules/discovery/discovery.service";
 import { OfficialPublishStatusDto } from "../src/modules/admin/dto/official-activity.dto";
 import type { AdminCreateActivityDto } from "../src/modules/admin/dto/official-activity.dto";
 
@@ -100,6 +102,10 @@ function makeContext(
     {} as unknown as SensitiveWordLibraryService,
     {} as unknown as SecretCryptoService,
     activities,
+    // 调试台试跑复用的匹配链路（0010a）—— 官方发布用例不碰它
+    {} as unknown as DiscoveryService,
+    // AI 服务客户端（只用于健康探测，0010a）—— 官方发布用例不碰它
+    {} as unknown as AiServiceClient,
   );
 
   return {
@@ -472,7 +478,7 @@ describe("AdminService —— 官方活动发布（0007c）", () => {
     });
   });
 
-  describe("活动审核列表的筛选", () => {
+  describe("活动审核列表的筛选与分页", () => {
     it("isOfficial 传进来才进 where，不传就是全部", async () => {
       const ctx = makeContext();
 
@@ -498,6 +504,36 @@ describe("AdminService —— 官方活动发布（0007c）", () => {
       await ctx.service.listActivities("draft");
       expect(ctx.activityFindMany).toHaveBeenLastCalledWith(
         expect.objectContaining({ where: { status: "DRAFT" } }),
+      );
+    });
+
+    /**
+     * ⚠️ **强制分页**（规范：`frontend-ui-conventions.md`「列表分页与摘要预览规范」）。
+     * 此前是 `take: 100` 一次性拉 —— 超过 100 条静默截断，且算不出总数。
+     */
+    it("分页在数据库里做（skip / take），并同时返回 total", async () => {
+      const ctx = makeContext();
+
+      const result = await ctx.service.listActivities(
+        undefined,
+        undefined,
+        3,
+        20,
+      );
+
+      expect(ctx.activityFindMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({ skip: 40, take: 20 }),
+      );
+      expect(result).toHaveProperty("list");
+      expect(result).toHaveProperty("total");
+    });
+
+    it("第 1 页的 skip 是 0（别把 skip 算成 1×pageSize）", async () => {
+      const ctx = makeContext();
+
+      await ctx.service.listActivities(undefined, undefined, 1, 20);
+      expect(ctx.activityFindMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({ skip: 0, take: 20 }),
       );
     });
 
@@ -567,21 +603,33 @@ describe("AdminController —— 官方活动端点的权限与形状", () => {
     const service = { listActivities: jest.fn() } as unknown as AdminService;
     const controller = new AdminController(service);
 
-    controller.listActivities(undefined, "true");
-    expect(service.listActivities).toHaveBeenLastCalledWith(undefined, true);
+    controller.listActivities(undefined, "true", 1, 20);
+    expect(service.listActivities).toHaveBeenLastCalledWith(
+      undefined,
+      true,
+      1,
+      20,
+    );
 
-    controller.listActivities(undefined, "false");
-    expect(service.listActivities).toHaveBeenLastCalledWith(undefined, false);
+    controller.listActivities(undefined, "false", 1, 20);
+    expect(service.listActivities).toHaveBeenLastCalledWith(
+      undefined,
+      false,
+      1,
+      20,
+    );
 
-    controller.listActivities(undefined, undefined);
+    controller.listActivities(undefined, undefined, 1, 20);
     expect(service.listActivities).toHaveBeenLastCalledWith(
       undefined,
       undefined,
+      1,
+      20,
     );
 
     const error = (() => {
       try {
-        controller.listActivities(undefined, "1");
+        controller.listActivities(undefined, "1", 1, 20);
         return null;
       } catch (e) {
         return e;
@@ -590,6 +638,50 @@ describe("AdminController —— 官方活动端点的权限与形状", () => {
     expect(errorShape(error)).toEqual({
       status: 422,
       code: "VALIDATION_ERROR",
+    });
+  });
+});
+
+describe("AdminService —— 恢复上架（0010a）", () => {
+  it("被强制下架的活动 → 恢复成「报名中」并清掉下架原因", async () => {
+    const ctx = makeContext({
+      activityRow: { id: "act-1", status: "OFFLINE", offlineReason: "违规" },
+    });
+
+    await ctx.service.restoreActivity("act-1");
+
+    expect(ctx.activityUpdate).toHaveBeenCalledWith({
+      where: { id: "act-1" },
+      data: { status: "OPEN", offlineReason: null },
+    });
+  });
+
+  it("非 OFFLINE 状态 → 422，且**不改**任何数据（别把已结束的活动复活）", async () => {
+    const ctx = makeContext({
+      activityRow: { id: "act-1", status: "COMPLETED" },
+    });
+
+    const error = await ctx.service
+      .restoreActivity("act-1")
+      .catch((e: unknown) => e);
+
+    expect(errorShape(error)).toEqual({
+      status: 422,
+      code: "VALIDATION_ERROR",
+    });
+    expect(ctx.activityUpdate).not.toHaveBeenCalled();
+  });
+
+  it("活动不存在 → 404 ACTIVITY_NOT_FOUND", async () => {
+    const ctx = makeContext({ activityRow: null });
+
+    const error = await ctx.service
+      .restoreActivity("nope")
+      .catch((e: unknown) => e);
+
+    expect(errorShape(error)).toEqual({
+      status: 404,
+      code: "ACTIVITY_NOT_FOUND",
     });
   });
 });

@@ -7,6 +7,7 @@ import { EmergencyContactService } from "../src/modules/emergency-contact/emerge
 import { CreditService } from "../src/modules/activity-feedback/credit.service";
 import type { SensitiveWordLibraryService } from "../src/modules/moderation/sensitive-word-library.service";
 import type { ActivityService } from "../src/modules/activity/activity.service";
+import type { DiscoveryService } from "../src/modules/discovery/discovery.service";
 import { EnrollmentRepository } from "../src/modules/enrollment/enrollment.repository";
 import {
   EnrollmentService,
@@ -14,6 +15,7 @@ import {
 } from "../src/modules/enrollment/enrollment.service";
 import type { StorageService } from "../src/modules/storage/storage.service";
 import type { PrismaService } from "../src/prisma/prisma.service";
+import type { AiServiceClient } from "../src/common/ai/ai-service.client";
 
 /**
  * 紧急联系人的单测（0004b）。
@@ -196,6 +198,10 @@ describe("AdminService —— 平台端点", () => {
       {} as unknown as SecretCryptoService,
       // 官方活动发布复用的发布链路（0007c）—— 紧急联系人用例不碰它
       {} as unknown as ActivityService,
+      // 调试台试跑复用的匹配链路（0010a）—— 紧急联系人用例不碰它
+      {} as unknown as DiscoveryService,
+      // AI 服务客户端（只用于健康探测，0010a）—— 紧急联系人用例不碰它
+      {} as unknown as AiServiceClient,
     );
 
     const result = await admin.emergencyContact(USER_ID);

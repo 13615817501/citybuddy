@@ -1361,6 +1361,78 @@ const adminToken = adminLogin.body?.accessToken;
 check("拿到运营 accessToken", typeof adminToken === "string");
 
 if (adminToken) {
+  // ---- 调试台试跑（0010a）：真链路 + 「不产生副作用」的断言
+  //
+  // 这是本模块最要紧的一条：试跑走的是**与用户匹配同一个 `match()`**，
+  // 所以它既是「调试台真的能跑」的真链路检查，也是「它不写日志」的守卫。
+  const logsBefore = await get("/admin/ai-debug", adminToken);
+  const logsCountBefore = Array.isArray(logsBefore.body)
+    ? logsBefore.body.length
+    : 0;
+
+  const debugRun = await post(
+    "/admin/ai-debug/run",
+    { query: "周末滨江羽毛球，50元以内", limit: 5 },
+    adminToken,
+  );
+  check(
+    "调试台试跑返回 2xx",
+    debugRun.status >= 200 && debugRun.status < 300,
+    `status=${debugRun.status}`,
+  );
+
+  if (debugRun.status >= 200 && debugRun.status < 300) {
+    const run = debugRun.body ?? {};
+    check(
+      "试跑返回意图维度",
+      typeof run.intent === "object" && Array.isArray(run.intent?.categories),
+      `categories=${JSON.stringify(run.intent?.categories)}`,
+    );
+    check(
+      "试跑返回两路召回通道（稀疏 + 稠密）",
+      Array.isArray(run.recall?.channels) && run.recall.channels.length === 2,
+      `channels=${JSON.stringify((run.recall?.channels ?? []).map((c) => c.channel))}`,
+    );
+    check(
+      "每路通道都带命中列表与「可用」标记",
+      (run.recall?.channels ?? []).every(
+        (c) => Array.isArray(c.hits) && typeof c.available === "boolean",
+      ),
+    );
+    check(
+      "试跑返回结构过滤后的候选数量",
+      typeof run.recall?.candidateCount === "number",
+      `candidateCount=${run.recall?.candidateCount}`,
+    );
+    check(
+      "试跑返回融合结果与融合分",
+      Array.isArray(run.fused) &&
+        run.fused.every(
+          (f) => typeof f.rrfScore === "number" && Array.isArray(f.contributions),
+        ),
+      `fused=${run.fused?.length}`,
+    );
+    check(
+      "试跑返回降级标记与实际配置",
+      typeof run.degraded === "boolean" &&
+        typeof run.config?.rrfK === "number" &&
+        Array.isArray(run.degradeReasons),
+      `degraded=${run.degraded} k=${run.config?.rrfK} reasons=${JSON.stringify(run.degradeReasons)}`,
+    );
+
+    // ⚠️ **核心断言：试跑不写匹配日志** —— 调试台不是「用户的一次匹配」，
+    // 写进去会污染看板的 AI 成功率 / 降级率口径。
+    const logsAfter = await get("/admin/ai-debug", adminToken);
+    const logsCountAfter = Array.isArray(logsAfter.body)
+      ? logsAfter.body.length
+      : 0;
+    check(
+      "试跑不写匹配日志（条数不变）",
+      logsCountAfter === logsCountBefore,
+      `before=${logsCountBefore} after=${logsCountAfter}`,
+    );
+  }
+
   const hostsRes = await get("/admin/official-hosts", adminToken);
   check(
     "官方身份列表返回 2xx",
@@ -1466,5 +1538,5 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(
-  "冒烟通过：登录 → AI 找局 → 意图 → 理由 → 鉴权（含坏令牌 401）→ 微信建号 → 偏好与区域落库 → **区划列表（公开接口）+ 回访登录更新偏好与区域（不再静默丢弃）+ 已登录主动更新偏好（非法取值被拒）** → 封面图直传 → 紧急联系人（加密落库 + 仅本人与平台可查）→ 内容合规（违规文案与伪装封面图被拒且未落库）→ AI 帮写 → 报名资格（已开始/已取消/已下架均被拒）+ 真并发名额（只成功一个、不超占）+ 报名人名单（不含紧急联系人）→ 评价与信用分（团长评价 2xx + 信用分真的变了 + 变动留痕 + 重复评价覆盖 + 非团长 403 + 未结束 422）→ **C 端个人中心（hosted-by-me + pending-reviews + 导出权限校验）** → **0007c 官方发布（运营发官方局 → isOfficial 强制标记 → C 端广场可见 → 冷启动检索召回）**，全链路 OK。",
+  "冒烟通过：登录 → AI 找局 → 意图 → 理由 → 鉴权（含坏令牌 401）→ 微信建号 → 偏好与区域落库 → **区划列表（公开接口）+ 回访登录更新偏好与区域（不再静默丢弃）+ 已登录主动更新偏好（非法取值被拒）** → 封面图直传 → 紧急联系人（加密落库 + 仅本人与平台可查）→ 内容合规（违规文案与伪装封面图被拒且未落库）→ AI 帮写 → 报名资格（已开始/已取消/已下架均被拒）+ 真并发名额（只成功一个、不超占）+ 报名人名单（不含紧急联系人）→ 评价与信用分（团长评价 2xx + 信用分真的变了 + 变动留痕 + 重复评价覆盖 + 非团长 403 + 未结束 422）→ **C 端个人中心（hosted-by-me + pending-reviews + 导出权限校验）** → **0007c 官方发布（运营发官方局 → isOfficial 强制标记 → C 端广场可见 → 冷启动检索召回）** → **0010a 调试台试跑（两路召回 + 融合分 + 降级标记 + 不写匹配日志）**，全链路 OK。",
 );

@@ -912,14 +912,11 @@
         ],
         "responses": {
           "200": {
-            "description": "",
+            "description": "活动列表的一页与总条数",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": "object"
-                  }
+                  "$ref": "#/components/schemas/AdminActivityPageDto"
                 }
               }
             }
@@ -930,7 +927,7 @@
             "bearer": []
           }
         ],
-        "summary": "活动审核列表（可按状态与「是否官方局」筛选）",
+        "summary": "活动审核列表（强制分页）—— 返回 { list, total }",
         "tags": ["admin"]
       },
       "post": {
@@ -1157,6 +1154,33 @@
           }
         ],
         "summary": "强制下架违规活动",
+        "tags": ["admin"]
+      }
+    },
+    "/admin/activities/{id}/restore": {
+      "post": {
+        "operationId": "AdminController_restoreActivity",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "恢复上架（仅限被强制下架的活动）",
         "tags": ["admin"]
       }
     },
@@ -1424,7 +1448,120 @@
             "bearer": []
           }
         ],
-        "summary": "AI 调试台：查询意图提取与三路召回打分",
+        "summary": "AI 调试台：最近的匹配日志（最近 20 条）",
+        "tags": ["admin"]
+      }
+    },
+    "/admin/ai-debug/history": {
+      "get": {
+        "operationId": "AdminController_aiDebugHistory",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "匹配记录的一页",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiDebugMatchLogPageDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "AI 调试台：匹配记录（分页 + 搜索）",
+        "tags": ["admin"]
+      }
+    },
+    "/admin/ai-debug/ai-status": {
+      "get": {
+        "operationId": "AdminController_aiDebugAiStatus",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "AI 服务是否可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiDebugAiStatusDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "AI 调试台：AI 微服务连通状态",
+        "tags": ["admin"]
+      }
+    },
+    "/admin/ai-debug/run": {
+      "post": {
+        "operationId": "AdminController_aiDebugRun",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiDebugRunRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "本次试跑的可解释明细",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiDebugRunResponseDto"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "AI 调试台：输入 Query 试跑，返回意图、各路召回、融合分与理由",
+        "tags": ["admin"]
+      }
+    },
+    "/admin/ai-debug/eval": {
+      "get": {
+        "operationId": "AdminController_aiDebugEval",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "评测快照；没有可读快照时为 null",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiDebugEvalSnapshotDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "AI 调试台：最近的检索评测快照（读不到为 null）",
         "tags": ["admin"]
       }
     },
@@ -3134,6 +3271,150 @@
         },
         "required": ["items", "summary", "degraded", "coldStart", "intent"]
       },
+      "AdminActivityDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "活动 ID",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "description": "活动标题"
+          },
+          "coverUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "封面图地址；没上传过就是 null"
+          },
+          "category": {
+            "type": "string",
+            "description": "活动类别（库里的枚举大写）"
+          },
+          "status": {
+            "type": "string",
+            "description": "活动状态",
+            "example": "OPEN"
+          },
+          "scheduledAt": {
+            "type": "string",
+            "description": "开始时刻（ISO 8601）"
+          },
+          "capacity": {
+            "type": "number",
+            "description": "招募人数",
+            "minimum": 0
+          },
+          "enrolledCount": {
+            "type": "number",
+            "description": "已报名人数",
+            "minimum": 0
+          },
+          "feeMode": {
+            "type": "string",
+            "description": "费用模式：FREE / AA / FIXED"
+          },
+          "feeCents": {
+            "type": "number",
+            "nullable": true,
+            "description": "人均费用（分）；免费或未填为 null"
+          },
+          "offlineReason": {
+            "type": "string",
+            "nullable": true,
+            "description": "强制下架原因；没被下架为 null"
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "创建时刻（ISO 8601）"
+          },
+          "city": {
+            "type": "string",
+            "nullable": true,
+            "description": "城市；活动没填为 null"
+          },
+          "district": {
+            "type": "string",
+            "nullable": true,
+            "description": "区域；活动没填为 null"
+          },
+          "address": {
+            "type": "string",
+            "nullable": true,
+            "description": "详细地址；活动没填为 null"
+          },
+          "isOfficial": {
+            "type": "boolean",
+            "description": "是否官方活动（0007c）"
+          },
+          "host": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "nickname": {
+                "type": "string"
+              },
+              "creditScore": {
+                "type": "number"
+              },
+              "avatarUrl": {
+                "type": "string",
+                "nullable": true
+              },
+              "isOfficialHost": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "nickname",
+              "creditScore",
+              "avatarUrl",
+              "isOfficialHost"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "coverUrl",
+          "category",
+          "status",
+          "scheduledAt",
+          "capacity",
+          "enrolledCount",
+          "feeMode",
+          "feeCents",
+          "offlineReason",
+          "createdAt",
+          "city",
+          "district",
+          "address",
+          "isOfficial",
+          "host"
+        ]
+      },
+      "AdminActivityPageDto": {
+        "type": "object",
+        "properties": {
+          "list": {
+            "description": "当前页的活动",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminActivityDto"
+            }
+          },
+          "total": {
+            "type": "number",
+            "description": "**过滤后**的总条数（不是全表条数）",
+            "minimum": 0
+          }
+        },
+        "required": ["list", "total"]
+      },
       "OfficialHostDto": {
         "type": "object",
         "properties": {
@@ -3367,6 +3648,587 @@
           }
         },
         "required": ["score", "reason"]
+      },
+      "AiDebugMatchLogDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "匹配记录标识"
+          },
+          "query": {
+            "type": "string",
+            "description": "用户的自然语言查询词"
+          },
+          "degraded": {
+            "type": "boolean",
+            "description": "那次匹配是否走了降级路径"
+          },
+          "latencyMs": {
+            "type": "number",
+            "description": "那次匹配的耗时（毫秒）",
+            "minimum": 0
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "记录时间（ISO 8601）"
+          }
+        },
+        "required": ["id", "query", "degraded", "latencyMs", "createdAt"]
+      },
+      "AiDebugMatchLogPageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "description": "当前页的记录",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiDebugMatchLogDto"
+            }
+          },
+          "total": {
+            "type": "number",
+            "description": "**过滤后**的总条数（不是全表条数）—— 前端据此算总页数",
+            "minimum": 0
+          }
+        },
+        "required": ["items", "total"]
+      },
+      "AiDebugAiStatusDto": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "AI 微服务是否连通（真实探测 `/health` 的结果）；false 时界面显示「当前为纯结构化检索」"
+          }
+        },
+        "required": ["available"]
+      },
+      "AiDebugRunRequestDto": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "自然语言描述，如「周末滨江羽毛球，50元以内，新手友好」"
+          },
+          "limit": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 50,
+            "description": "返回条数上限；缺省 10",
+            "default": 10
+          }
+        },
+        "required": ["query"]
+      },
+      "AiDebugIntentDto": {
+        "type": "object",
+        "properties": {
+          "categories": {
+            "description": "类别（库里的枚举大写，如 SPORTS）",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "categoryMode": {
+            "type": "string",
+            "description": "类别之间的关系：all = 每个都要满足，any = 任一满足",
+            "enum": ["all", "any"]
+          },
+          "cityCode": {
+            "type": "string",
+            "description": "城市编码（GB/T 2260）；试跑不带用户上下文，一律是产品默认城市"
+          },
+          "district": {
+            "type": "string",
+            "nullable": true,
+            "description": "区域中文名；未识别到为 null"
+          },
+          "districtCode": {
+            "type": "string",
+            "nullable": true,
+            "description": "区域编码（GB/T 2260）；未识别到为 null"
+          },
+          "budgetCents": {
+            "type": "number",
+            "nullable": true,
+            "description": "预算硬上限（分）；未识别到为 null"
+          },
+          "earliestHour": {
+            "type": "number",
+            "nullable": true,
+            "description": "一天中的最早开始小时（0–23）；未识别到为 null"
+          },
+          "latestHour": {
+            "type": "number",
+            "nullable": true,
+            "description": "一天中的最晚开始小时（0–23）；未识别到为 null"
+          },
+          "source": {
+            "type": "string",
+            "description": "意图来自模型（llm）还是规则降级（rules）",
+            "enum": ["llm", "rules"]
+          }
+        },
+        "required": [
+          "categories",
+          "categoryMode",
+          "cityCode",
+          "district",
+          "districtCode",
+          "budgetCents",
+          "earliestHour",
+          "latestHour",
+          "source"
+        ]
+      },
+      "AiDebugHitDto": {
+        "type": "object",
+        "properties": {
+          "activityId": {
+            "type": "string",
+            "description": "活动标识"
+          },
+          "title": {
+            "type": "string",
+            "description": "活动标题"
+          },
+          "rank": {
+            "type": "number",
+            "description": "该通道内的排名（1 起）",
+            "minimum": 1
+          },
+          "score": {
+            "type": "number",
+            "description": "该通道内的原始分数（稀疏是 BM25 分，稠密是余弦相似度）"
+          }
+        },
+        "required": ["activityId", "title", "rank", "score"]
+      },
+      "AiDebugChannelDto": {
+        "type": "object",
+        "properties": {
+          "channel": {
+            "type": "string",
+            "description": "通道名：sparse 稀疏 BM25 / dense 稠密向量",
+            "enum": ["sparse", "dense"]
+          },
+          "available": {
+            "type": "boolean",
+            "description": "本次是否可用；不可用时显示「缺席」而不是空列表"
+          },
+          "unavailableReason": {
+            "type": "string",
+            "nullable": true,
+            "description": "缺席原因；可用时为 null"
+          },
+          "hits": {
+            "description": "该通道的命中列表（按通道内排名）",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiDebugHitDto"
+            }
+          }
+        },
+        "required": ["channel", "available", "unavailableReason", "hits"]
+      },
+      "AiDebugExcludedDto": {
+        "type": "object",
+        "properties": {
+          "activityId": {
+            "type": "string",
+            "description": "活动标识"
+          },
+          "title": {
+            "type": "string",
+            "description": "活动标题"
+          },
+          "reasons": {
+            "description": "排除原因（至少一条），如「超出预算（人均 128 元 > 50 元）」「已满员」",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["activityId", "title", "reasons"]
+      },
+      "AiDebugFallbackDto": {
+        "type": "object",
+        "properties": {
+          "activityId": {
+            "type": "string",
+            "description": "活动标识"
+          },
+          "title": {
+            "type": "string",
+            "description": "活动标题"
+          }
+        },
+        "required": ["activityId", "title"]
+      },
+      "AiDebugRecallDto": {
+        "type": "object",
+        "properties": {
+          "channels": {
+            "description": "参与打分的两路通道（结构过滤不在其中）",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiDebugChannelDto"
+            }
+          },
+          "candidateCount": {
+            "type": "number",
+            "description": "结构过滤后的候选数量",
+            "minimum": 0
+          },
+          "excluded": {
+            "description": "被排除的候选及原因",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiDebugExcludedDto"
+            }
+          },
+          "fallback": {
+            "description": "兜底层保留的活动",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiDebugFallbackDto"
+            }
+          }
+        },
+        "required": ["channels", "candidateCount", "excluded", "fallback"]
+      },
+      "AiDebugChannelRanksDto": {
+        "type": "object",
+        "properties": {
+          "sparse": {
+            "type": "number",
+            "nullable": true,
+            "description": "稀疏通道内排名；未命中为 null"
+          },
+          "dense": {
+            "type": "number",
+            "nullable": true,
+            "description": "稠密通道内排名；未命中为 null"
+          }
+        },
+        "required": ["sparse", "dense"]
+      },
+      "AiDebugContributionDto": {
+        "type": "object",
+        "properties": {
+          "channel": {
+            "type": "string",
+            "description": "通道名",
+            "enum": ["sparse", "dense"]
+          },
+          "rank": {
+            "type": "number",
+            "description": "该通道内的排名",
+            "minimum": 1
+          },
+          "term": {
+            "type": "number",
+            "description": "这一路对融合分的贡献 1 / (k + rank)"
+          }
+        },
+        "required": ["channel", "rank", "term"]
+      },
+      "AiDebugTieBreakDto": {
+        "type": "object",
+        "properties": {
+          "applied": {
+            "type": "boolean",
+            "description": "是否与列表内另一条结果同分（页面只在 true 时标「同分」）"
+          },
+          "enrolledCount": {
+            "type": "number",
+            "description": "报名人数（热度）",
+            "minimum": 0
+          },
+          "hostCreditScore": {
+            "type": "number",
+            "description": "团长有效信用分"
+          }
+        },
+        "required": ["applied", "enrolledCount", "hostCreditScore"]
+      },
+      "AiDebugFusedItemDto": {
+        "type": "object",
+        "properties": {
+          "activityId": {
+            "type": "string",
+            "description": "活动标识"
+          },
+          "title": {
+            "type": "string",
+            "description": "活动标题"
+          },
+          "category": {
+            "type": "string",
+            "description": "库里的类别枚举（大写）"
+          },
+          "district": {
+            "type": "string",
+            "nullable": true,
+            "description": "区域中文名；活动没填为 null"
+          },
+          "feeCents": {
+            "type": "number",
+            "nullable": true,
+            "description": "人均费用（分）；免费或未填为 null"
+          },
+          "scheduledAt": {
+            "type": "string",
+            "description": "开始时刻（ISO 8601）"
+          },
+          "capacity": {
+            "type": "number",
+            "description": "招募人数",
+            "minimum": 0
+          },
+          "enrolledCount": {
+            "type": "number",
+            "description": "已报名人数",
+            "minimum": 0
+          },
+          "isOfficial": {
+            "type": "boolean",
+            "description": "是否官方活动"
+          },
+          "hostCreditScore": {
+            "type": "number",
+            "description": "团长有效信用分（人工纠偏在有效期内时是调整值）"
+          },
+          "channelRanks": {
+            "description": "各路通道内的排名；未命中为 null",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AiDebugChannelRanksDto"
+              }
+            ]
+          },
+          "rrfScore": {
+            "type": "number",
+            "description": "RRF 融合得分；兜底层的结果没有通道命中，得分为 0",
+            "minimum": 0
+          },
+          "contributions": {
+            "description": "融合分的构成；各项相加等于 rrfScore",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiDebugContributionDto"
+            }
+          },
+          "tieBreak": {
+            "description": "同分 tie-break 标记",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AiDebugTieBreakDto"
+              }
+            ]
+          },
+          "matchScore": {
+            "type": "number",
+            "description": "匹配度 0–100（融合分归一化）",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "reason": {
+            "type": "string",
+            "description": "匹配理由（每条结果都有，缺了就用规则文案补）"
+          },
+          "reasonSource": {
+            "type": "string",
+            "description": "理由来源：llm = AI 服务返回且该批未降级；rules = 平台侧规则文案；unknown = AI 服务返回但该批已降级、逐条来源不可分",
+            "enum": ["llm", "rules", "unknown"]
+          },
+          "fromFallback": {
+            "type": "boolean",
+            "description": "通过结构过滤但没被任何通道命中、靠兜底层保留"
+          }
+        },
+        "required": [
+          "activityId",
+          "title",
+          "category",
+          "district",
+          "feeCents",
+          "scheduledAt",
+          "capacity",
+          "enrolledCount",
+          "isOfficial",
+          "hostCreditScore",
+          "channelRanks",
+          "rrfScore",
+          "contributions",
+          "tieBreak",
+          "matchScore",
+          "reason",
+          "reasonSource",
+          "fromFallback"
+        ]
+      },
+      "AiDebugConfigDto": {
+        "type": "object",
+        "properties": {
+          "rrfK": {
+            "type": "number",
+            "description": "RRF 融合常数 k"
+          },
+          "embeddingModel": {
+            "type": "string",
+            "nullable": true,
+            "description": "向量模型名；拿不到查询向量时为 null"
+          }
+        },
+        "required": ["rrfK", "embeddingModel"]
+      },
+      "AiDebugRunResponseDto": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "本次试跑的查询词"
+          },
+          "intent": {
+            "description": "识别出的意图",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AiDebugIntentDto"
+              }
+            ]
+          },
+          "recall": {
+            "description": "召回明细",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AiDebugRecallDto"
+              }
+            ]
+          },
+          "fused": {
+            "description": "最终排序（空数组 = 没有满足条件的活动）",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiDebugFusedItemDto"
+            }
+          },
+          "degraded": {
+            "type": "boolean",
+            "description": "整体是否降级（任一环节降级即 true）"
+          },
+          "degradeReasons": {
+            "type": "array",
+            "description": "降级原因：intent 意图降级 / embedding 稠密通道缺席 / reason 理由降级",
+            "items": {
+              "type": "string",
+              "enum": ["intent", "embedding", "reason"]
+            }
+          },
+          "coldStart": {
+            "type": "boolean",
+            "description": "是否触发冷启动排序"
+          },
+          "latencyMs": {
+            "type": "number",
+            "description": "本次试跑耗时（毫秒）",
+            "minimum": 0
+          },
+          "config": {
+            "description": "本次试跑实际使用的配置",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AiDebugConfigDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "query",
+          "intent",
+          "recall",
+          "fused",
+          "degraded",
+          "degradeReasons",
+          "coldStart",
+          "latencyMs",
+          "config"
+        ]
+      },
+      "AiDebugEvalStrategyDto": {
+        "type": "object",
+        "properties": {
+          "strategy": {
+            "type": "string",
+            "description": "策略名（如 sparse / dense / hybrid-all）"
+          },
+          "avgRecall": {
+            "type": "number",
+            "description": "Recall@10 均值"
+          },
+          "avgMrr": {
+            "type": "number",
+            "description": "MRR 均值"
+          },
+          "avgNdcg": {
+            "type": "number",
+            "description": "NDCG@10 均值"
+          },
+          "noMatchFalsePositive": {
+            "type": "number",
+            "description": "无解 query 被返回了结果的条数（越低越好）",
+            "minimum": 0
+          },
+          "totalFalsePositives": {
+            "type": "number",
+            "description": "总误召回条数",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "strategy",
+          "avgRecall",
+          "avgMrr",
+          "avgNdcg",
+          "noMatchFalsePositive",
+          "totalFalsePositives"
+        ]
+      },
+      "AiDebugEvalSnapshotDto": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "description": "评测日期（YYYY-MM-DD，取自结果文件名）"
+          },
+          "intentMode": {
+            "type": "string",
+            "description": "意图口径：rules 规则版 / llm 模型版",
+            "enum": ["rules", "llm"]
+          },
+          "sampleSize": {
+            "type": "number",
+            "description": "样本量（评测集条数）",
+            "minimum": 0
+          },
+          "file": {
+            "type": "string",
+            "description": "结果文件名（便于追溯到 evals/results/ 下的原件）"
+          },
+          "strategies": {
+            "description": "各策略指标",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiDebugEvalStrategyDto"
+            }
+          }
+        },
+        "required": ["date", "intentMode", "sampleSize", "file", "strategies"]
       },
       "MeProfileDto": {
         "type": "object",

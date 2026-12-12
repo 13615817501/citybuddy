@@ -34,6 +34,14 @@ import {
   OfficialHostDto,
 } from "./dto/official-activity.dto";
 import { AdminService } from "./admin.service";
+import {
+  AiDebugAiStatusDto,
+  AiDebugEvalSnapshotDto,
+  AiDebugMatchLogPageDto,
+  AiDebugRunRequestDto,
+  AiDebugRunResponseDto,
+} from "./dto/ai-debug.dto";
+import { AdminActivityPageDto } from "./dto/admin-activity.dto";
 
 /**
  * 查询串里的布尔值 —— 只认 `true` / `false`，其余一律 422。
@@ -68,14 +76,24 @@ export class AdminController {
   }
 
   @Get("activities")
-  @ApiOperation({ summary: "活动审核列表（可按状态与「是否官方局」筛选）" })
+  @ApiOperation({
+    summary: "活动审核列表（强制分页）—— 返回 { list, total }",
+  })
+  @ApiOkResponse({
+    description: "活动列表的一页与总条数",
+    type: AdminActivityPageDto,
+  })
   listActivities(
     @Query("status") status?: string,
     @Query("isOfficial") isOfficial?: string,
+    @Query("page") page = 1,
+    @Query("pageSize") pageSize = 20,
   ) {
     return this.adminService.listActivities(
       status,
       parseBooleanQuery(isOfficial, "isOfficial"),
+      Math.max(1, Number(page) || 1),
+      Math.min(100, Math.max(1, Number(pageSize) || 20)),
     );
   }
 
@@ -175,6 +193,17 @@ export class AdminController {
     return this.adminService.offlineActivity(id, body?.reason);
   }
 
+  /**
+   * **恢复上架**（0010a）—— 把被强制下架的活动放回「报名中」。
+   *
+   * ⚠️ 非 OFFLINE 状态 → 422 `VALIDATION_ERROR`（别把已结束的活动复活）。
+   */
+  @Post("activities/:id/restore")
+  @ApiOperation({ summary: "恢复上架（仅限被强制下架的活动）" })
+  restoreActivity(@Param("id") id: string) {
+    return this.adminService.restoreActivity(id);
+  }
+
   @Get("users")
   @ApiOperation({ summary: "用户管理列表" })
   listUsers(@Query("keyword") keyword?: string) {
@@ -263,8 +292,77 @@ export class AdminController {
   }
 
   @Get("ai-debug")
-  @ApiOperation({ summary: "AI 调试台：查询意图提取与三路召回打分" })
+  @ApiOperation({ summary: "AI 调试台：最近的匹配日志（最近 20 条）" })
   aiDebug(@Query("query") query = "") {
     return this.adminService.aiDebug(query);
+  }
+
+  /**
+   * 匹配记录的**分页查询**（0010a 历史抽屉用）。
+   *
+   * ⚠️ 分页在数据库里做 —— 匹配记录会一直增长。
+   */
+  @Get("ai-debug/history")
+  @ApiOperation({ summary: "AI 调试台：匹配记录（分页 + 搜索）" })
+  @ApiOkResponse({
+    description: "匹配记录的一页",
+    type: AiDebugMatchLogPageDto,
+  })
+  aiDebugHistory(
+    @Query("query") query = "",
+    @Query("page") page = 1,
+    @Query("pageSize") pageSize = 20,
+  ) {
+    const safePage = Math.max(1, Number(page) || 1);
+    const safePageSize = Math.min(100, Math.max(1, Number(pageSize) || 20));
+    return this.adminService.aiDebugHistory(query, safePage, safePageSize);
+  }
+
+  /**
+   * AI 微服务**是否连通**（0010a 顶部警告条用）。
+   *
+   * ⚠️ 真实探测（打 AI 服务的 `/health`），不是猜的。
+   */
+  @Get("ai-debug/ai-status")
+  @ApiOperation({ summary: "AI 调试台：AI 微服务连通状态" })
+  @ApiOkResponse({
+    description: "AI 服务是否可用",
+    type: AiDebugAiStatusDto,
+  })
+  aiDebugAiStatus() {
+    return this.adminService.aiDebugAiStatus();
+  }
+
+  /**
+   * 调试台**试跑**（0010a）。
+   *
+   * ⚠️ 用 `POST` 只是因为查询词放 body（避免 URL 编码与访问日志里留下查询词）——
+   * **它没有任何副作用**：不写匹配日志、不消耗限流额度、不带用户上下文。
+   */
+  @Post("ai-debug/run")
+  @ApiOperation({
+    summary: "AI 调试台：输入 Query 试跑，返回意图、各路召回、融合分与理由",
+  })
+  @ApiOkResponse({
+    description: "本次试跑的可解释明细",
+    type: AiDebugRunResponseDto,
+  })
+  aiDebugRun(@Body() body: AiDebugRunRequestDto) {
+    return this.adminService.aiDebugRun(body.query, body.limit);
+  }
+
+  /**
+   * 调试台的检索评测快照 —— 读 `evals/results/` 里最新的一份。
+   *
+   * ⚠️ 读不到时返回 `null`（前端整块不显示），不是错误。
+   */
+  @Get("ai-debug/eval")
+  @ApiOperation({ summary: "AI 调试台：最近的检索评测快照（读不到为 null）" })
+  @ApiOkResponse({
+    description: "评测快照；没有可读快照时为 null",
+    type: AiDebugEvalSnapshotDto,
+  })
+  aiDebugEval() {
+    return this.adminService.aiDebugEval();
   }
 }
