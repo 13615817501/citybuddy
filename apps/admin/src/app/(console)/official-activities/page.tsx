@@ -1,6 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import type { AdministrativeDivision, OfficialHost } from "@citybuddy/shared";
+import type {
+  AdministrativeDivision,
+  AdminActivityPage,
+  OfficialHost,
+} from "@citybuddy/shared";
 import { apiFetch, ApiError } from "@/lib/api";
 import { adminPaths } from "@/lib/paths";
 import { ACTIVITY_STATUS_LABELS, labelOf } from "@/lib/labels";
@@ -41,22 +45,12 @@ import { RefreshButton } from "./refresh-button";
  * 不写 `h-screen`、不写嵌套 `overflow-y-auto`；浮层（确认弹窗）z-[60] ≥ z-50。
  */
 
-interface OfficialActivityRow {
-  id: string;
-  title: string;
-  status: string;
-  category: string;
-  coverUrl: string | null;
-  city: string | null;
-  district: string | null;
-  address: string | null;
-  scheduledAt: string;
-  capacity: number;
-  enrolledCount: number;
-  isOfficial: boolean;
-  createdAt: string;
-  host: { nickname: string; isOfficialHost: boolean };
-}
+/**
+ * ⚠️ **类型来自 `packages/shared` 的契约**（0010a）——
+ * 与 `activities/page.tsx` 取同一份形状，改一处两边同时编译失败。
+ * （此前两边各写一份，后端改返回结构时两边都没改，运行时炸在 `.map is not a function`。）
+ */
+type OfficialActivityRow = AdminActivityPage["list"][number];
 
 interface Stats {
   ongoingOfficial: number;
@@ -208,12 +202,14 @@ async function safe<T>(
 export default async function OfficialActivitiesPage() {
   const [hosts, rows, stats, divisions] = await Promise.all([
     safe(() => apiFetch<OfficialHost[]>(adminPaths.officialHosts), []),
+    // ⚠️ **强制分页**（规范：`frontend-ui-conventions.md`「列表分页与摘要预览规范」）
+    // —— 后端返回 `{ list, total }`，不再是裸数组（0010a 的破坏性变更）。
     safe(
       () =>
-        apiFetch<OfficialActivityRow[]>(
-          `${adminPaths.activities}?isOfficial=true`,
+        apiFetch<{ list: OfficialActivityRow[]; total: number }>(
+          `${adminPaths.activities}?isOfficial=true&page=1&pageSize=50`,
         ),
-      [],
+      { list: [], total: 0 },
     ),
     safe(() => apiFetch<Stats>(adminPaths.officialActivityStats), {
       ongoingOfficial: 0,
@@ -438,20 +434,20 @@ export default async function OfficialActivitiesPage() {
                   成局招募实时监控
                 </span>
                 <span className="shrink-0 rounded-full bg-primary-fixed px-2 py-0.5 font-label-sm text-label-sm text-on-primary-fixed">
-                  {rows.failed ? "—" : `${rows.value.length} 场官方活动`}
+                  {rows.failed ? "—" : `${rows.value.total} 场官方活动`}
                 </span>
               </div>
               {/* 稿上右边的「批量管理」没有对应端点 → 不画；刷新是真能刷新的 */}
               <RefreshButton />
             </div>
 
-            {!rows.failed && rows.value.length === 0 ? (
+            {!rows.failed && rows.value.list.length === 0 ? (
               <p className="rounded-DEFAULT bg-surface-container-low px-space-md py-space-lg text-center font-body-sm text-body-sm text-on-surface-variant">
                 暂无官方局 —— 用左侧表单发布第一条。
               </p>
             ) : (
               <div className="flex flex-col gap-space-md">
-                {rows.value.map((row) => {
+                {rows.value.list.map((row) => {
                   const skin = skinOf(row);
                   const isDraft = row.status === "DRAFT";
                   // 草稿还没公开，`enrolledCount` 一律按 0 展示（不会有报名）

@@ -20,6 +20,8 @@ export const adminPaths = {
   activities: "/admin/activities",
   /** 强制下架活动 */
   activityOffline: (id: string) => `/admin/activities/${id}/offline`,
+  /** 恢复上架（0010a）—— 仅限被强制下架的活动 */
+  activityRestore: (id: string) => `/admin/activities/${id}/restore`,
 
   /** 发布官方活动（0007c）—— `isOfficial` 由服务端强制，请求体不接受它 */
   officialActivities: "/admin/activities",
@@ -59,4 +61,15 @@ export const adminPaths = {
   sensitiveWords: "/admin/sensitive-words",
   /** 停用 / 启用敏感词 */
   sensitiveWord: (id: string) => `/admin/sensitive-words/${id}`,
+
+  /** AI 调试台：最近的匹配日志（最近 20 条） */
+  aiDebugLogs: "/admin/ai-debug",
+  /** AI 调试台：匹配记录（分页 + 搜索）—— 历史抽屉用 */
+  aiDebugHistory: "/admin/ai-debug/history",
+  /** AI 调试台：AI 微服务连通状态（真实探测 `/health`） */
+  aiDebugAiStatus: "/admin/ai-debug/ai-status",
+  /** AI 调试台：输入 Query 试跑（只读 —— 不写日志、不占限流、不带用户上下文） */
+  aiDebugRun: "/admin/ai-debug/run",
+  /** AI 调试台：最近的检索评测快照（读不到为 null） */
+  aiDebugEval: "/admin/ai-debug/eval",
 } as const;

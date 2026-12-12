@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { loginAdmin } from "./actions";
 import { controlFocusWithin } from "@/components/ui/control-styles";
+import { FieldError } from "@/components/ui/FieldError";
+import { validateAccount, validatePassword } from "@/lib/login-validation";
 
 /**
  * B 端登录页 —— **1:1 还原设计稿 B01**
@@ -39,10 +41,26 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  /** 字段级错误（绝对定位悬浮在输入框下方） */
+  const [fieldErrors, setFieldErrors] = useState<{
+    account?: string;
+    password?: string;
+  }>({});
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
+
+    // ⚠️ **提交拦截**：先本地校验，有错就不发请求（规范 §2「必填校验在提交时做」）。
+    // 红字挂在对应字段下，并把焦点移到**第一个**错误字段（规范 §2「拦截与聚焦」）。
+    const accountMessage = validateAccount(account);
+    const passwordMessage = validatePassword(password);
+    setFieldErrors({ account: accountMessage, password: passwordMessage });
+    if (accountMessage || passwordMessage) {
+      const firstError = accountMessage ? "admin-account" : "admin-password";
+      document.getElementById(firstError)?.focus();
+      return;
+    }
 
     setBusy(true);
     setError("");
@@ -248,9 +266,27 @@ export default function LoginPage() {
               </p>
             </div>
 
-            <form className="space-y-5" onSubmit={onSubmit}>
+            {/*
+              ⚠️ **`noValidate`** —— 关掉浏览器原生校验气泡（灰色的「请填写此字段」）。
+              校验改由我们自己接管（见 `validateAccount` / `validatePassword`），
+              错误提示走统一的 `FieldError`（绝对定位，不占文档流）。
+
+              ⚠️ **`space-y-8`**（原 `space-y-5`）—— 红字是绝对定位悬浮的（不占高度），
+              但**字段之间要留出安全间距**，否则红字会压到下一个字段的 label 上
+              （规范 §5：空间由父级的 gap 承载）。
+              红字高约 16px + `mt-1` 约 4px = 20px；32px 的间距留足余量，
+              红字与下一个 label 之间还有 12px 的呼吸（实测 24px 时只剩 4px，
+              看着是「挤在一起」）。
+              `items-start` 同样是为了满足规范 §5 的机械守卫
+              （多列字段时红字撑高本列不能顶歪邻居）；这里是单列，视觉无影响。
+            */}
+            <form
+              className="space-y-8 items-start"
+              onSubmit={onSubmit}
+              noValidate
+            >
               {/* 管理员账号 */}
-              <div className="space-y-1.5">
+              <div className="relative space-y-1.5">
                 <label
                   className="block text-xs font-semibold text-slate-700"
                   htmlFor="admin-account"
@@ -260,7 +296,11 @@ export default function LoginPage() {
                 {/* 聚焦配方走全站唯一事实源（control-styles）—— 稿上原来是裸的
                     focus-within:border-[#3525cd]，2026-12-08 用户要求聚焦态全站统一 */}
                 <div
-                  className={`relative rounded-xl border border-slate-200 bg-slate-50/50 transition-all ${controlFocusWithin}`}
+                  className={`relative rounded-xl border bg-slate-50/50 transition-all ${
+                    fieldErrors.account
+                      ? "border-rose-500 focus-within:border-rose-500 focus-within:ring-2 focus-within:ring-rose-500/20"
+                      : `border-slate-200 ${controlFocusWithin}`
+                  }`}
                 >
                   <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400">
                     <span className="material-symbols-outlined text-[20px]">
@@ -271,17 +311,33 @@ export default function LoginPage() {
                     id="admin-account"
                     type="text"
                     autoComplete="username"
-                    required
+                    value={account}
+                    aria-invalid={fieldErrors.account ? true : undefined}
                     className="w-full rounded-xl bg-transparent py-3 pr-4 pl-10 text-sm font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none"
                     placeholder="请输入管理员账号"
-                    value={account}
-                    onChange={(e) => setAccount(e.target.value)}
+                    onChange={(e) => {
+                      setAccount(e.target.value);
+                      // 修复反馈：已经报错的字段，重新输入符合规则就立刻清错
+                      if (fieldErrors.account) {
+                        setFieldErrors((prev) => ({
+                          ...prev,
+                          account: undefined,
+                        }));
+                      }
+                    }}
+                    onBlur={() => {
+                      // 格式校验在**失焦**时做（规范 §2）：不随输入过程报错
+                      const message = validateAccount(account);
+                      setFieldErrors((prev) => ({ ...prev, account: message }));
+                    }}
                   />
                 </div>
+                {/* 红字绝对定位在输入框正下方（规范 §4 / §5：悬浮，不占文档流） */}
+                <FieldError message={fieldErrors.account} field="account" />
               </div>
 
               {/* 登录密码 */}
-              <div className="space-y-1.5">
+              <div className="relative space-y-1.5">
                 <label
                   className="block text-xs font-semibold text-slate-700"
                   htmlFor="admin-password"
@@ -291,7 +347,11 @@ export default function LoginPage() {
                 {/* 聚焦配方走全站唯一事实源（control-styles）—— 稿上原来是裸的
                     focus-within:border-[#3525cd]，2026-12-08 用户要求聚焦态全站统一 */}
                 <div
-                  className={`relative rounded-xl border border-slate-200 bg-slate-50/50 transition-all ${controlFocusWithin}`}
+                  className={`relative rounded-xl border bg-slate-50/50 transition-all ${
+                    fieldErrors.password
+                      ? "border-rose-500 focus-within:border-rose-500 focus-within:ring-2 focus-within:ring-rose-500/20"
+                      : `border-slate-200 ${controlFocusWithin}`
+                  }`}
                 >
                   <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400">
                     <span className="material-symbols-outlined text-[20px]">
@@ -302,11 +362,26 @@ export default function LoginPage() {
                     id="admin-password"
                     type={showPassword ? "text" : "password"}
                     autoComplete="current-password"
-                    required
+                    value={password}
+                    aria-invalid={fieldErrors.password ? true : undefined}
                     className="w-full rounded-xl bg-transparent py-3 pr-10 pl-10 text-sm font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none"
                     placeholder="请输入登录密码"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      if (fieldErrors.password) {
+                        setFieldErrors((prev) => ({
+                          ...prev,
+                          password: undefined,
+                        }));
+                      }
+                    }}
+                    onBlur={() => {
+                      const message = validatePassword(password);
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        password: message,
+                      }));
+                    }}
                   />
                   <button
                     type="button"
@@ -319,6 +394,7 @@ export default function LoginPage() {
                     </span>
                   </button>
                 </div>
+                <FieldError message={fieldErrors.password} field="password" />
               </div>
 
               {/* 记住登录 & 忘记密码 */}

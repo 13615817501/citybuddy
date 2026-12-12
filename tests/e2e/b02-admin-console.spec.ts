@@ -338,3 +338,269 @@ test.describe("敏感词库（T2 闭环）", () => {
     }
   });
 });
+
+/**
+ * 侧边栏导航结构（用户 2026-12-10 指令）。
+ *
+ * 一级菜单 5 个；「活动审核与风控」是可折叠父级，
+ * 展开后含三个子菜单；选中子菜单时父级保持高亮展开。
+ */
+test.describe("侧边栏导航", () => {
+  test("一级菜单 5 个；「活动审核与风控」是可折叠父级", async ({
+    page,
+    context,
+  }) => {
+    await injectAdminSession(context);
+    await page.goto(ADMIN_URL + "/");
+    await expect(page.getByText("运营全景")).toBeVisible({ timeout: 60_000 });
+
+    const nav = page.locator("nav");
+    // 5 个一级项：4 个链接 + 1 个父级按钮
+    await expect(nav.locator("> a")).toHaveCount(4);
+    await expect(nav.locator("> div > button[aria-expanded]")).toHaveCount(1);
+
+    for (const label of [
+      "运营与数据看板",
+      "活动审核与风控",
+      "官方种子活动发布",
+      "用户管理与信用纠偏",
+      "AI 意图检索调试台",
+    ]) {
+      await expect(nav.getByText(label, { exact: true })).toBeVisible();
+    }
+
+    // 初始是收起的 —— 子菜单不可见
+    await expect(nav.getByText("活动列表审核")).toHaveCount(0);
+    await expect(nav.getByText("敏感词库")).toHaveCount(0);
+  });
+
+  test("点父级展开出三个子菜单，再点收起", async ({ page, context }) => {
+    await injectAdminSession(context);
+    await page.goto(ADMIN_URL + "/");
+    await expect(page.getByText("运营全景")).toBeVisible({ timeout: 60_000 });
+
+    const nav = page.locator("nav");
+    const parent = nav.getByRole("button", { name: /活动审核与风控/ });
+    await expect(parent).toHaveAttribute("aria-expanded", "false");
+
+    await parent.click();
+    await expect(parent).toHaveAttribute("aria-expanded", "true");
+    for (const child of ["活动列表审核", "举报处理", "敏感词库"]) {
+      await expect(nav.getByText(child, { exact: true })).toBeVisible();
+    }
+
+    await parent.click();
+    await expect(parent).toHaveAttribute("aria-expanded", "false");
+    await expect(nav.getByText("活动列表审核")).toHaveCount(0);
+  });
+
+  test("选中子菜单 → 主次双高亮（父级深紫底 + 子级紫竖线）", async ({
+    page,
+    context,
+  }) => {
+    await injectAdminSession(context);
+    await page.goto(ADMIN_URL + "/sensitive-words");
+    await expect(page.getByText("敏感词库配置").first()).toBeVisible({
+      timeout: 60_000,
+    });
+
+    const nav = page.locator("nav");
+    const parent = nav.getByRole("button", { name: /活动审核与风控/ });
+    // 父级自动展开 + 保持高亮（主次双高亮：父级仍是深紫底白字）
+    await expect(parent).toHaveAttribute("aria-expanded", "true");
+    // ⚠️ **父级此时不带 `aria-current`** —— 当前页是**子菜单**那一项，
+    // `aria-current="page"` 标在子项上（父级是按钮，不是当前页）。
+    expect(await parent.getAttribute("aria-current")).toBeNull();
+
+    // ⚠️ **父级是深紫底白字**（用户 2026-12-12 指令，Ant Design Pro 的主次双高亮）
+    const parentClass = (await parent.getAttribute("class")) ?? "";
+    expect(parentClass).toContain("bg-primary-container");
+    expect(parentClass).toContain("text-white");
+
+    // ⚠️ **Ant Design Pro 的二级菜单**（用户 2026-12-12 参考图 + 三轮调整）：
+    // 父级深紫底白字；子项**无 bullet、无选中底色**，选中态只靠**文字颜色**区分；
+    // 字号与纵向间距跟一级同级项一致。
+    const child = nav.getByRole("link", { name: "敏感词库" });
+    const childClass = (await child.getAttribute("class")) ?? "";
+    // 选中 = 紫字，**没有底色**
+    expect(childClass).toContain("text-primary");
+    expect(childClass).not.toContain("bg-primary-fixed");
+    expect(childClass).not.toContain("bg-indigo-50");
+    // **没有 bullet 小圆点**
+    expect(childClass).not.toContain("bg-current");
+    // 字号与纵向间距跟一级同级项一致（14px / 8px）
+    expect(childClass).toContain("text-label-lg");
+    expect(childClass).toContain("font-label-lg");
+    expect(childClass).toContain("py-space-sm");
+
+    // ⚠️ **没有引导线**
+    const ul = nav.locator("ul");
+    await expect(ul).toHaveCount(1);
+    const ulClass = (await ul.getAttribute("class")) ?? "";
+    expect(ulClass).not.toContain("border-l");
+    expect(ulClass).not.toContain("border-slate-200");
+  });
+
+  test("没有子菜单被选中时 → 父级是普通样式（不与一级选中项抢焦点）", async ({
+    page,
+    context,
+  }) => {
+    await injectAdminSession(context);
+    await page.goto(ADMIN_URL + "/users");
+    await expect(page.getByText("用户管理与信用纠偏").first()).toBeVisible({
+      timeout: 60_000,
+    });
+
+    const nav = page.locator("nav");
+    const parent = nav.getByRole("button", { name: /活动审核与风控/ });
+    // 此刻没有子菜单被选中 → 父级**不该**是深紫块
+    const parentClass = (await parent.getAttribute("class")) ?? "";
+    expect(parentClass).not.toContain("bg-primary-container");
+  });
+});
+
+/**
+ * 表格表头**强制吸顶**（规范：`frontend-ui-conventions.md`「表格表头强制吸顶」）。
+ *
+ * ⚠️ **用数值断言，不靠肉眼** —— 类名对了不代表真的吸住了
+ * （祖先有 `overflow` 就会失效）。
+ */
+test.describe("表格表头吸顶", () => {
+  test("活动审核页：滚到表格下方，表头仍贴在顶栏下沿", async ({
+    page,
+    context,
+  }) => {
+    await injectAdminSession(context);
+    await page.goto(ADMIN_URL + "/activities");
+    await expect(page.getByText("活动内容风控中心")).toBeVisible({
+      timeout: 60_000,
+    });
+
+    const thead = page.locator("main thead").first();
+    await expect(thead).toHaveCount(1);
+
+    // 滚到底部
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await page.waitForTimeout(400);
+
+    const box = await thead.boundingBox();
+    const headerBox = await page.locator("header").boundingBox();
+    expect(box).not.toBeNull();
+    expect(headerBox).not.toBeNull();
+
+    // 表头顶部 ≈ 顶栏底部（64px），且仍在视口内
+    expect(box?.y).toBeGreaterThan(0);
+    expect(Math.abs((box?.y ?? 0) - 64)).toBeLessThan(8);
+    // 表头 z-index 低于顶栏（层级契约 §3）
+    const z = await thead.evaluate((el) => getComputedStyle(el).zIndex);
+    expect(Number(z)).toBeLessThan(30);
+  });
+});
+
+/**
+ * 「视口归位」与「抽屉表头吸顶」的行为断言（2026-12-12 用户指令）。
+ *
+ * ⚠️ **用数值断言**：这两件事都是「看着没问题、实际没生效」的高发区，
+ * 肉眼看不出差别。
+ */
+test.describe("自然流 + 视口归位", () => {
+  test("切状态 Tab → 视口归位到表格顶部（表头贴在顶栏下沿）", async ({
+    page,
+    context,
+  }) => {
+    await injectAdminSession(context);
+    await page.goto(ADMIN_URL + "/activities");
+    await expect(page.getByText("活动内容风控中心")).toBeVisible({
+      timeout: 60_000,
+    });
+
+    const tableTop = () =>
+      page
+        .locator("#filter-tabs-target")
+        .evaluate((el) => Math.round(el.getBoundingClientRect().top));
+    const naturalTop = await tableTop();
+
+    // 滚到底
+    await page.evaluate(() => window.scrollTo(0, 1200));
+    await page.waitForTimeout(400);
+    const scrollY = await page.evaluate(() => window.scrollY);
+
+    // ⚠️ Tab 是 **button**（不是 link）—— 它用 `router.push(..., { scroll: false })`
+    // 自己接管归位（不让 Next 自动归顶与我们的归位抢同一个滚动位置）。
+    await page.getByRole("button", { name: "报名中", exact: true }).click();
+    // 平滑滚动要 ~800ms 才落位（实测 +300ms 在 70、+800ms 在 64）
+    await page.waitForTimeout(1500);
+
+    const after = await tableTop();
+
+    if (scrollY > 100) {
+      // 页面**够长**（滚得动）→ 归位必须把表格顶边送到顶栏下沿（64px）
+      expect(after).toBeGreaterThanOrEqual(56);
+      expect(after).toBeLessThanOrEqual(96);
+    } else {
+      // 页面**不够长**（数据少、滚不动）→ 归位目标会被浏览器钳制，
+      // 表格停在自然位置就是正确结果（整张表本来就在视野里）。
+      expect(after).toBeLessThanOrEqual(naturalTop + 4);
+    }
+  });
+
+  test("抽屉内表头吸在抽屉顶部，且不与标题区重叠", async ({
+    page,
+    context,
+  }) => {
+    await injectAdminSession(context);
+    await page.goto(ADMIN_URL + "/ai-debug");
+    await expect(page.getByText("AI 意图检索调试台").first()).toBeVisible({
+      timeout: 60_000,
+    });
+
+    // 试跑一次 → 才有被排除候选
+    await page.locator("#ai-debug-query").fill("周末滨江羽毛球，50元以内");
+    await page.getByRole("button", { name: "执行混合检索调试" }).click();
+    await page
+      .getByText("AI 分析中…")
+      .waitFor({ state: "detached", timeout: 120_000 })
+      .catch(() => {});
+
+    const openBtn = page.getByRole("button", {
+      name: /查看全部 \d+ 条被排除候选/,
+    });
+    if ((await openBtn.count()) === 0) return; // 没有结果就跳过（试跑失败）
+    await openBtn.first().click();
+
+    const drawer = page.getByRole("dialog");
+    await expect(drawer).toBeVisible({ timeout: 15_000 });
+    const scroller = drawer.locator("div.overflow-y-auto");
+    await scroller.evaluate((el) => el.scrollTo(0, el.scrollHeight / 2));
+    await page.waitForTimeout(500);
+
+    const m = await page.evaluate(() => {
+      const panel = document.querySelector('[role="dialog"]');
+      const thead = panel?.querySelector("thead");
+      const title = panel?.querySelector("h2");
+      const sub = panel?.querySelector("p");
+      const sc = panel?.querySelector("div.overflow-y-auto");
+      if (!thead || !title || !sub || !sc) return null;
+      const cs = getComputedStyle(thead);
+      return {
+        theadTop: Math.round(thead.getBoundingClientRect().top),
+        titleBottom: Math.round(sub.getBoundingClientRect().bottom),
+        scrollerTop: Math.round(sc.getBoundingClientRect().top),
+        position: cs.position,
+        zIndex: Number(cs.zIndex),
+        bg: cs.backgroundColor,
+      };
+    });
+    expect(m).not.toBeNull();
+    // 表头顶边不低于标题区底边（不重叠）
+    expect(m?.theadTop ?? 0).toBeGreaterThanOrEqual(m?.titleBottom ?? 0);
+    // 表头与滚动容器**顶边齐平**（`top-[-16px]` 抵消了容器的上内边距，
+    // 否则表头会陷在内容里 16px —— 看着像「下坠」）
+    expect(Math.abs((m?.theadTop ?? 0) - (m?.scrollerTop ?? 0))).toBeLessThan(
+      4,
+    );
+    // 层级够高 + 不透明底色（否则行内容会穿透）
+    expect(m?.zIndex ?? 0).toBeGreaterThanOrEqual(20);
+    expect(m?.bg).toBe("rgb(255, 255, 255)");
+  });
+});

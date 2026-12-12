@@ -1,8 +1,9 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { apiFetch, ApiError } from "@/lib/api";
 import { adminPaths } from "@/lib/paths";
 import { SENSITIVE_WORD_CATEGORY_LABELS, labelOf } from "@/lib/labels";
+import { Table, TableCard, TableEmpty, TableHead } from "@citybuddy/ui";
+import { FilterTabs } from "@/components/ui/filter-tabs";
 import { ErrorBanner } from "@/components/error-banner";
 import { AddSensitiveWordButton } from "./add-button";
 import { ToggleSensitiveWordButton } from "./toggle-button";
@@ -94,59 +95,43 @@ export default async function SensitiveWordsPage({
       ) : null}
 
       {/* 分类 Tab（带真实计数） */}
-      <div className="flex items-center gap-space-xs overflow-x-auto border-b border-surface-container-highest pb-1">
-        {FILTERS.map((f) => {
-          const active = category === f.value;
+      {/* 分类 Tab（带真实计数）—— 点击即把视口归位到表格顶部 */}
+      <FilterTabs
+        items={FILTERS.map((f) => {
           const count = f.value
             ? rows.filter((r) => r.category === f.value).length
             : rows.length;
-          return (
-            <Link
-              key={f.value || "all"}
-              href={
-                f.value
-                  ? `/sensitive-words?category=${f.value}`
-                  : "/sensitive-words"
-              }
-              className={
-                active
-                  ? "flex shrink-0 items-center gap-space-xs rounded bg-primary-container px-space-md py-space-sm font-label-lg text-label-lg text-on-primary-container shadow-sm transition-all"
-                  : "flex shrink-0 items-center gap-space-xs rounded px-space-md py-space-sm font-label-lg text-label-lg text-on-surface-variant transition-all hover:bg-surface-container"
-              }
-            >
-              <span>{f.label}</span>
-              {!failed ? (
-                <span
-                  className={
-                    active
-                      ? "rounded-full bg-white/20 px-2 py-0.5 font-label-sm text-label-sm"
-                      : "rounded-full bg-surface-container px-2 py-0.5 font-label-sm text-label-sm"
-                  }
-                >
-                  {count}
-                </span>
-              ) : null}
-            </Link>
-          );
+          return {
+            href: f.value
+              ? `/sensitive-words?category=${f.value}`
+              : "/sensitive-words",
+            label: f.label,
+            active: category === f.value,
+            extra: (
+              <span className="rounded-full bg-surface-container px-2 py-0.5 font-label-sm text-label-sm text-on-surface-variant">
+                {count}
+              </span>
+            ),
+          };
         })}
-      </div>
+      />
 
       {/* 表格卡片 */}
-      <div className="overflow-x-auto rounded bg-surface-container-lowest shadow-sm">
-        <table className="w-full text-left">
-          <thead>
-            <tr className="border-b border-surface-container bg-surface-container-low font-label-sm text-label-sm text-on-surface-variant">
+      <TableCard>
+        <Table>
+          <TableHead>
+            <tr className="font-label-sm text-label-sm text-on-surface-variant">
               <th className="min-w-[160px] py-space-sm px-space-sm">敏感词</th>
               <th className="min-w-[100px] py-space-sm px-space-sm">分类</th>
               <th className="min-w-[90px] py-space-sm px-space-sm">状态</th>
               <th className="min-w-[140px] py-space-sm px-space-sm">
                 添加时间
               </th>
-              <th className="min-w-[100px] py-space-sm px-space-sm text-right">
+              <th className="min-w-[100px] py-space-sm px-space-sm">
                 管理操作
               </th>
             </tr>
-          </thead>
+          </TableHead>
           <tbody className="divide-y divide-surface-container-low font-body-sm text-body-sm text-on-surface">
             {visible.length === 0 ? (
               <tr>
@@ -188,7 +173,7 @@ export default async function SensitiveWordsPage({
                   <td className="py-space-sm px-space-sm text-on-surface-variant">
                     {new Date(row.createdAt).toLocaleString("zh-CN")}
                   </td>
-                  <td className="py-space-sm px-space-sm text-right">
+                  <td className="py-space-sm px-space-sm">
                     <ToggleSensitiveWordButton
                       id={row.id}
                       word={row.word}
@@ -199,8 +184,12 @@ export default async function SensitiveWordsPage({
               ))
             )}
           </tbody>
-        </table>
-      </div>
+        </Table>
+
+        {rows.length === 0 ? (
+          <TableEmpty>{failed ? "加载失败" : "暂无敏感词"}</TableEmpty>
+        ) : null}
+      </TableCard>
     </>
   );
 }
