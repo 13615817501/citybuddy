@@ -8,7 +8,7 @@
 
 > **当前模块**：`0010a-ai-debug-console`（AI 检索调试台）—— ✅ **已实现、已自测、已归档（2026-12-12）**，
 > 规格已并入 `openspec/specs/`，change 目录在 `openspec/changes/archive/2026-12-12-0010a-ai-debug-console/`；
-> 分支 `feat/0010a-ai-debug-console` **PR 待开 / 待合并**。
+> **PR #8 已合并进 `main`**（merge commit `c15346d`，merge 不 squash，CI 全绿含 E2E）。
 > **下一个模块**：`0009a-delivery`（交付基建，roadmap 第 80 行）。
 > ⚠️ `0007c`（官方活动发布）已归档并随 **PR #7 + 基座 PR #6 合并进 main**（2026-12-09）。
 >
