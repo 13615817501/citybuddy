@@ -45,7 +45,10 @@ test("运营账号登录成功 → 进入看板，侧边栏显示昵称", async 
   await fillLogin(page, ADMIN_ACCOUNT, ADMIN_PASSWORD);
 
   // 登录成功后 replace 到 /
-  await page.waitForURL(ADMIN_URL + "/", { timeout: 30_000 });
+  // ⚠️ **60s 而不是 30s**：这一击要付「server action 模块首编 ~8s」+
+  // 「看板路由首编」（globalSetup 已带会话预热，但 action 的首编只能靠真点击触发）。
+  // dev 按需编译的账不该记在产品头上（实测冷缓存时 30s 刚好不够）。
+  await page.waitForURL(ADMIN_URL + "/", { timeout: 60_000 });
   // 落到看板的标志：顶栏面包屑标题（KPI 卡文案会随设计稿改，标题不会）
   await expect(page.getByText("运营全景")).toBeVisible({ timeout: 30_000 });
   // 侧边栏用户卡显示 seed 运营账号的昵称

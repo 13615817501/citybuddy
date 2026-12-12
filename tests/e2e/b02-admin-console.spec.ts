@@ -142,7 +142,13 @@ test.describe("活动审核与风控", () => {
       timeout: 30_000,
     });
 
-    const firstOffline = page.getByRole("button", { name: "强制下架" }).first();
+    // ⚠️ **限定在表格内找**（2026-12-12 实测踩坑）：状态 Tab 改版成 `button` 后，
+    // 「已强制下架」这个 Tab 的可访问名**包含**「强制下架」，且 DOM 顺序在表格之前
+    // → `.first()` 会抓到 Tab（它没有 `tr` 祖先）→ 后面的 xpath 永远等不到。
+    const firstOffline = page
+      .locator("table")
+      .getByRole("button", { name: "强制下架" })
+      .first();
     await expect(firstOffline).toBeVisible();
     const row = firstOffline.locator("xpath=ancestor::tr[1]");
     const title = await row.locator("td").first().innerText();
@@ -528,19 +534,21 @@ test.describe("自然流 + 视口归位", () => {
     // ⚠️ Tab 是 **button**（不是 link）—— 它用 `router.push(..., { scroll: false })`
     // 自己接管归位（不让 Next 自动归顶与我们的归位抢同一个滚动位置）。
     await page.getByRole("button", { name: "报名中", exact: true }).click();
-    // 平滑滚动要 ~800ms 才落位（实测 +300ms 在 70、+800ms 在 64）
-    await page.waitForTimeout(1500);
 
-    const after = await tableTop();
-
+    // ⚠️ **用 `expect.poll` 等归位落定，不要固定 sleep**：
+    // 归位是平滑滚动（~800ms），双 worker + dev 编译抢 CPU 时帧会被饿住，
+    // 固定 1500ms 会量到「滚动还没开始」的中间态（实测量到 257 = 起点）。
+    // poll 断言的仍是**行为**：归位最终把表格顶边送到顶栏下沿。
     if (scrollY > 100) {
       // 页面**够长**（滚得动）→ 归位必须把表格顶边送到顶栏下沿（64px）
-      expect(after).toBeGreaterThanOrEqual(56);
-      expect(after).toBeLessThanOrEqual(96);
+      await expect
+        .poll(() => tableTop(), { timeout: 5_000 })
+        .toBeLessThanOrEqual(96);
+      expect(await tableTop()).toBeGreaterThanOrEqual(56);
     } else {
       // 页面**不够长**（数据少、滚不动）→ 归位目标会被浏览器钳制，
       // 表格停在自然位置就是正确结果（整张表本来就在视野里）。
-      expect(after).toBeLessThanOrEqual(naturalTop + 4);
+      expect(await tableTop()).toBeLessThanOrEqual(naturalTop + 4);
     }
   });
 
