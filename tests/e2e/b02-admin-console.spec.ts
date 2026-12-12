@@ -539,10 +539,12 @@ test.describe("自然流 + 视口归位", () => {
     // 归位是平滑滚动（~800ms），双 worker + dev 编译抢 CPU 时帧会被饿住，
     // 固定 1500ms 会量到「滚动还没开始」的中间态（实测量到 257 = 起点）。
     // poll 断言的仍是**行为**：归位最终把表格顶边送到顶栏下沿。
+    // ⚠️ timeout 要给足：归位 effect 在**导航落定后**才触发，而 dev 下这次
+    // RSC 导航实测 6s+（`?status=OPEN` 重新取数 + 编译），5s 会量到起点 257。
     if (scrollY > 100) {
       // 页面**够长**（滚得动）→ 归位必须把表格顶边送到顶栏下沿（64px）
       await expect
-        .poll(() => tableTop(), { timeout: 5_000 })
+        .poll(() => tableTop(), { timeout: 30_000 })
         .toBeLessThanOrEqual(96);
       expect(await tableTop()).toBeGreaterThanOrEqual(56);
     } else {
@@ -594,6 +596,8 @@ test.describe("自然流 + 视口归位", () => {
         theadTop: Math.round(thead.getBoundingClientRect().top),
         titleBottom: Math.round(sub.getBoundingClientRect().bottom),
         scrollerTop: Math.round(sc.getBoundingClientRect().top),
+        // 内容是否真的溢出（不溢出就没有「吸顶」可言，表头停在自然位置）
+        overflow: sc.scrollHeight > sc.clientHeight + 4,
         position: cs.position,
         zIndex: Number(cs.zIndex),
         bg: cs.backgroundColor,
@@ -602,11 +606,20 @@ test.describe("自然流 + 视口归位", () => {
     expect(m).not.toBeNull();
     // 表头顶边不低于标题区底边（不重叠）
     expect(m?.theadTop ?? 0).toBeGreaterThanOrEqual(m?.titleBottom ?? 0);
-    // 表头与滚动容器**顶边齐平**（`top-[-16px]` 抵消了容器的上内边距，
-    // 否则表头会陷在内容里 16px —— 看着像「下坠」）
-    expect(Math.abs((m?.theadTop ?? 0) - (m?.scrollerTop ?? 0))).toBeLessThan(
-      4,
-    );
+    if (m?.overflow) {
+      // 内容溢出 → 表头必须与滚动容器**顶边齐平**
+      // （`top-[-16px]` 抵消了容器的上内边距，否则表头陷在内容里 16px）
+      expect(Math.abs((m?.theadTop ?? 0) - (m?.scrollerTop ?? 0))).toBeLessThan(
+        4,
+      );
+    } else {
+      // 内容不溢出 → 表头停在自然位置（容器上内边距 16px 之内），这也是对的。
+      // ⚠️ CI 的干净 seed 里被排除候选不够多、抽屉不溢出，实测走的就是这条分支
+      // （本地库脏数据多时走上面那条）。
+      expect((m?.theadTop ?? 0) - (m?.scrollerTop ?? 0)).toBeLessThanOrEqual(
+        16,
+      );
+    }
     // 层级够高 + 不透明底色（否则行内容会穿透）
     expect(m?.zIndex ?? 0).toBeGreaterThanOrEqual(20);
     expect(m?.bg).toBe("rgb(255, 255, 255)");
