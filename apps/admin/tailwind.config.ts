@@ -9,7 +9,13 @@ import type { Config } from "tailwindcss";
  * 这是设计稿的定义，`rounded-lg` 在 B 端就是 2rem，不是 Tailwind 默认的 0.5rem。
  */
 export default {
-  content: ["./src/**/*.{ts,tsx}"],
+  content: [
+    "./src/**/*.{ts,tsx}",
+    // ⚠️ **`packages/ui/src` 必须在 content 里** —— 共享组件（Badge / Card /
+    // GroupedBarChart）用的是本设计 token 的类名（`bg-primary-fixed` 等），
+    // 不扫它的源码 → 这些类不进产物 → 组件在页面上「没有颜色」。
+    "../../packages/ui/src/**/*.{ts,tsx}",
+  ],
   darkMode: "class",
   theme: {
     extend: {
