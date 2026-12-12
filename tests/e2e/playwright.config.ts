@@ -121,12 +121,34 @@ const webServer = USE_LOCAL_SERVERS
 export default defineConfig({
   testDir: ".",
   testMatch: "**/*.spec.ts",
+  /**
+   * 全局预热 —— **先把 `next dev` 的路由编译出来再跑用例**。
+   *
+   * ⚠️ `next dev` 按需编译，首次访问某路由要现场编译（3–5s，并发时更久），
+   * e2e 撞上就表现为随机超时：登录用例等不到跳转、server action 迟迟不返回
+   * （实测 `POST /sensitive-words` 20s+ → 弹窗关不掉）。
+   * 那些**不是产品 bug**，但会让回归结果不可信。
+   */
+  globalSetup: require.resolve("./global-setup.ts"),
   timeout: 30_000,
   expect: { timeout: 5_000 },
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
-  workers: process.env.CI ? 1 : undefined,
+  /**
+   * ⚠️ **本地最多 2 个 worker**（CI 是 1）。
+   *
+   * 原因：Prisma 的默认连接池是 **connection limit = 5**，
+   * 而 e2e 是「浏览器 + API + H5」三层一起打，每个用例都在并发请求。
+   * worker 一多（默认 = CPU/2），连接池就被打满 → API 返 500
+   * `Timed out fetching a new connection from the connection pool` →
+   * 表现为「登录提示服务不可用」「试跑失败」「server action 弹窗关不掉」——
+   * **全是环境问题，却让回归结果不可信**（2026-12-12 实测）。
+   *
+   * ⚠️ 想彻底解决要把池子调大（`DATABASE_URL` 加 `?connection_limit=20`），
+   * 那是部署配置的事，不该由测试的并发度来兜。
+   */
+  workers: process.env.CI ? 1 : 2,
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
   webServer,
   use: {

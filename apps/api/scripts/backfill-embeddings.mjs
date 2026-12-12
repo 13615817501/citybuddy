@@ -70,7 +70,8 @@ if (limit !== null && (!Number.isInteger(limit) || limit <= 0)) {
 // 配置与服务：与主服务同一套逻辑（ConfigService 手动构造，脚本不进 Nest 容器）
 const config = new ConfigService({
   app: {
-    aiServiceUrl: process.env.AI_SERVICE_URL ?? "http://localhost:8000",
+    // ⚠️ 端口 8765 —— 与主服务同一份（`pnpm dev:ai` 起的 uvicorn 就是它）
+    aiServiceUrl: process.env.AI_SERVICE_URL ?? "http://localhost:8765",
     aiServiceApiKey: process.env.AI_SERVICE_API_KEY ?? "",
   },
   EMBEDDING_DIM: process.env.EMBEDDING_DIM ?? "1024",

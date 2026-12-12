@@ -51,7 +51,19 @@ export const envSchema = z.object({
   WECHAT_DEV_CODE: z.string().default(""),
   /// 微信授权接口超时（毫秒）
   WECHAT_API_TIMEOUT_MS: z.coerce.number().int().positive().default(3000),
-  AI_SERVICE_URL: z.string().url().default("http://localhost:8000"),
+  /**
+   * AI 微服务地址 —— **默认 8765**。
+   *
+   * ⚠️ **端口必须是 8765**：`pnpm dev:ai` 起的就是 `uvicorn ... --port 8765`，
+   * 评测脚本（`eval-retrieval.mjs` / `eval-degraded.mjs`）与 `docs/eval/report.md`
+   * 也都用 8765。
+   *
+   * ⚠️ **默认值写错的后果是「静默降级」**：连不上 AI 服务时，
+   * 意图提取回退规则版、稠密通道缺席、理由回退文案 —— 接口照样 200，
+   * 界面看上去「只是没那么准」，**没有任何报错**。
+   * 曾经这里默认 8000，而服务实际跑 8765 → 整条 AI 链路常年降级。
+   */
+  AI_SERVICE_URL: z.string().url().default("http://localhost:8765"),
   AI_SERVICE_API_KEY: z.string().default(""),
   /// 冷启动阈值：匹配候选少于这个数时启用「官方活动与高信用分优先」排序
   DISCOVERY_COLD_START_THRESHOLD: z.coerce.number().int().positive().default(5),
@@ -136,7 +148,8 @@ export const appConfig = registerAs("app", () => ({
   wechatDevCode: process.env.WECHAT_DEV_CODE ?? "",
   /// 微信授权接口超时（毫秒）
   wechatApiTimeoutMs: Number(process.env.WECHAT_API_TIMEOUT_MS ?? 3000),
-  aiServiceUrl: process.env.AI_SERVICE_URL ?? "http://localhost:8000",
+  /// AI 微服务地址 —— 默认 8765（与 `envSchema` 里的默认值同源，见那里的说明）
+  aiServiceUrl: process.env.AI_SERVICE_URL ?? "http://localhost:8765",
   aiServiceApiKey: process.env.AI_SERVICE_API_KEY ?? "",
   /// 结构过滤里城市是必选维度 —— 识别不到时回落到这个代码
   defaultCityCode: process.env.DEFAULT_CITY_CODE ?? "310000",

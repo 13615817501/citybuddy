@@ -108,26 +108,31 @@
 
 ### B 端（operator / admin）
 
-| 方法     | 路径                                         | 说明                                                                                                         |
-| -------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| GET      | `/api/v1/admin/dashboard`                    | 看板：日活、发布量、AI 成功率与降级率                                                                        |
-| GET      | `/api/v1/admin/activities`                   | 活动审核列表                                                                                                 |
-| POST     | `/api/v1/admin/activities/{id}/offline`      | 强制下架                                                                                                     |
-| GET      | `/api/v1/admin/users`                        | 用户列表                                                                                                     |
-| POST     | `/api/v1/admin/users/{id}/ban`               | 封禁用户                                                                                                     |
-| POST     | `/api/v1/admin/users/{id}/credit-score`      | 调整信用分（**绝对值** + 原因 + 有效期；过期后回归自动算分）                                                 |
-| GET      | `/api/v1/admin/users/{id}/emergency-contact` | 按用户查询紧急联系人（平台可见）                                                                             |
-| GET      | `/api/v1/admin/reports`                      | 举报列表                                                                                                     |
-| POST     | `/api/v1/admin/reports/{id}/resolve`         | 处理举报                                                                                                     |
-| GET/POST | `/api/v1/admin/sensitive-words`              | 敏感词库（新增 = upsert，**重复提交即恢复启用**）                                                            |
-| PATCH    | `/api/v1/admin/sensitive-words/{id}`         | 停用 / 启用敏感词（**软禁用** `{ enabled }`；停用后立刻不再触发拦截）                                        |
-| GET      | `/api/v1/admin/ai-debug`                     | AI 调试台：意图提取与三路召回打分                                                                            |
-| GET      | `/api/v1/admin/official-hosts`               | 官方发布身份列表（0007c；**被封禁的不返回**）                                                                |
-| POST     | `/api/v1/admin/activities`                   | **发布官方活动**（0007c；`hostId` 必须是官方身份，否则 422 `HOST_NOT_OFFICIAL`；`status` 收 `draft`/`open`） |
-| POST     | `/api/v1/admin/activities/{id}/publish`      | **草稿发布上线**（0007c；非草稿 422 `ACTIVITY_NOT_DRAFT`，开始时间已过 422 `ACTIVITY_ALREADY_STARTED`）      |
-| POST     | `/api/v1/admin/activities/cover-upload-url`  | 官方活动的封面图直传地址（与 C 端同款，0007c）                                                               |
-| POST     | `/api/v1/admin/activities/copywriting`       | 官方活动的 AI 帮写（转调 C 端同一套，0007c）                                                                 |
-| GET      | `/api/v1/admin/official-activities/stats`    | 官方活动统计（进行中 / 今日新增 / 草稿 / 已满员，0007c）                                                     |
+| 方法     | 路径                                         | 说明                                                                                                              |
+| -------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| GET      | `/api/v1/admin/dashboard`                    | 看板：日活、发布量、AI 成功率与降级率                                                                             |
+| GET      | `/api/v1/admin/activities`                   | 活动审核列表（**强制分页**：收 `page` / `pageSize`，返回 `{ list, total }`，0010a）                               |
+| POST     | `/api/v1/admin/activities/{id}/offline`      | 强制下架                                                                                                          |
+| POST     | `/api/v1/admin/activities/{id}/restore`      | **恢复上架**（0010a；仅限 `OFFLINE` 状态，否则 422 `VALIDATION_ERROR`；恢复时清掉下架原因）                       |
+| GET      | `/api/v1/admin/users`                        | 用户列表                                                                                                          |
+| POST     | `/api/v1/admin/users/{id}/ban`               | 封禁用户                                                                                                          |
+| POST     | `/api/v1/admin/users/{id}/credit-score`      | 调整信用分（**绝对值** + 原因 + 有效期；过期后回归自动算分）                                                      |
+| GET      | `/api/v1/admin/users/{id}/emergency-contact` | 按用户查询紧急联系人（平台可见）                                                                                  |
+| GET      | `/api/v1/admin/reports`                      | 举报列表                                                                                                          |
+| POST     | `/api/v1/admin/reports/{id}/resolve`         | 处理举报                                                                                                          |
+| GET/POST | `/api/v1/admin/sensitive-words`              | 敏感词库（新增 = upsert，**重复提交即恢复启用**）                                                                 |
+| PATCH    | `/api/v1/admin/sensitive-words/{id}`         | 停用 / 启用敏感词（**软禁用** `{ enabled }`；停用后立刻不再触发拦截）                                             |
+| GET      | `/api/v1/admin/ai-debug`                     | AI 调试台：最近的匹配日志（最近 20 条）                                                                           |
+| GET      | `/api/v1/admin/ai-debug/history`             | **匹配记录分页**（0010a）：收 `query` / `page` / `pageSize`，返回 `{ items, total }`（**同 query 只留最新一条**） |
+| GET      | `/api/v1/admin/ai-debug/ai-status`           | **AI 微服务连通状态**（0010a）：真实探测 `/health`，返回 `{ available }`（界面据此显示「纯结构化检索」警告条）    |
+| POST     | `/api/v1/admin/ai-debug/run`                 | **调试台试跑**（0010a）：输入 Query，返回意图 / 各路召回 / 融合分 / 理由（**只读，无副作用**）                    |
+| GET      | `/api/v1/admin/ai-debug/eval`                | **调试台评测快照**（0010a）：最近一份检索评测结果（**读不到返回 `null`**）                                        |
+| GET      | `/api/v1/admin/official-hosts`               | 官方发布身份列表（0007c；**被封禁的不返回**）                                                                     |
+| POST     | `/api/v1/admin/activities`                   | **发布官方活动**（0007c；`hostId` 必须是官方身份，否则 422 `HOST_NOT_OFFICIAL`；`status` 收 `draft`/`open`）      |
+| POST     | `/api/v1/admin/activities/{id}/publish`      | **草稿发布上线**（0007c；非草稿 422 `ACTIVITY_NOT_DRAFT`，开始时间已过 422 `ACTIVITY_ALREADY_STARTED`）           |
+| POST     | `/api/v1/admin/activities/cover-upload-url`  | 官方活动的封面图直传地址（与 C 端同款，0007c）                                                                    |
+| POST     | `/api/v1/admin/activities/copywriting`       | 官方活动的 AI 帮写（转调 C 端同一套，0007c）                                                                      |
+| GET      | `/api/v1/admin/official-activities/stats`    | 官方活动统计（进行中 / 今日新增 / 草稿 / 已满员，0007c）                                                          |
 
 > ⚠️ **0007c：官方内容同样过合规检测，不豁免** —— 官方活动的标题与描述走**与普通活动
 > 完全相同**的敏感词与引流检测，命中即 422 `MODERATION_REJECTED`（发布者身份不影响）。
@@ -163,6 +168,34 @@
 > 3. **`GET /admin/users` 的 `phone` 返回掩码**（`138****8000`）—— 此前返回的是
 >    密文（运营看到乱码）；`keyword` 是**完整手机号**时按 `phone_hash` 摘要精确
 >    匹配（密文随机 IV，`contains` 永远匹配不上），否则按昵称模糊搜。
+
+> ⚠️ **0010a：调试台试跑是**只读**的** —— `POST /admin/ai-debug/run` 走的是**与 C 端
+> `/discovery` 同一个 `match()`**（同一份检索与排序代码，保证「调试台看到的 = 用户
+> 看到的」），但**刻意不产生任何副作用**：
+>
+> | 环节            | C 端 `/discovery` | 调试台试跑           |
+> | --------------- | ----------------- | -------------------- |
+> | 限流闸          | 调                | **不调**             |
+> | 用户上下文      | 常住城市 + 偏好   | **不取**（默认城市） |
+> | 写 `match_logs` | 写                | **不写**             |
+>
+> 不写日志是硬要求：调试台不是「用户的一次匹配」，写进去会污染看板的 AI 成功率 /
+> 降级率口径（需求 T6）。**检索算法本身一行未改** —— 本轮不加通道、不改 RRF、
+> 不改结构过滤语义。
+>
+> 返回的明细里有几处**如实标注**（不编数字）：
+>
+> - **通道只有两路**（稀疏 BM25 / 稠密向量）—— 结构过滤是**候选集约束**，
+>   不参与打分，所以它不是「第三路」，页面单独标注；
+> - **通道缺席**（`available: false` + `unavailableReason`）—— 查询向量化失败时
+>   稠密通道缺席，显示为「缺席」而不是空列表或 0 分；
+> - **理由来源三态**（`llm` / `rules` / `unknown`）—— `unknown` 表示「来自 AI 服务
+>   但该批已降级、逐条来源不可分」，不把规则文案冒充成 AI 解释；
+> - **被排除的候选带原因**（超出预算 / 区域不符 / 类别不符 / 已满员 / 时间已过 …）。
+>
+> `GET /admin/ai-debug/eval` 读 `evals/results/` 下最新的一份检索评测产物，
+> **读不到返回 `null`**（部署镜像里没有 `evals/` 是正常情况）—— 前端整块不显示，
+> 不返回 0、不抛 500。
 
 ### AI 微服务（apps/ai-service，服务间调用）
 
