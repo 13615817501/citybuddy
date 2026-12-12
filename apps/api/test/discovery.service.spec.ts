@@ -594,3 +594,278 @@ describe("DiscoveryService —— 用户常住城市（0004a）", () => {
     expect(result.intent.cityCode).toBe("310100");
   });
 });
+
+describe("DiscoveryService —— 调试台试跑（0010a）", () => {
+  /** 一次「两路都有命中 + 有一条被排除 + 有一条走兜底」的检索结果（带 explain）。 */
+  function explainable(h: Harness) {
+    h.findMany.mockImplementation(
+      async (args: { where?: { id?: { in?: string[] } } }) => {
+        const ids = args?.where?.id?.in ?? [];
+        return ids.map((id) => fullRow(id));
+      },
+    );
+    h.retrieve.mockResolvedValue({
+      channels: {
+        sparse: [
+          { id: "a", rank: 1, score: 3.2 },
+          { id: "b", rank: 2, score: 1.1 },
+        ],
+        dense: [{ id: "b", rank: 1, score: 0.91 }],
+      },
+      fused: [
+        { id: "b", rrfScore: 1 / 62 + 1 / 61 },
+        { id: "a", rrfScore: 1 / 61 },
+      ],
+      activities: [retrievalRow({ id: "b" }), retrievalRow({ id: "a" })],
+      filteredOut: [retrievalRow({ id: "x" })],
+      excluded: [
+        {
+          activity: retrievalRow({
+            id: "x",
+            title: "超预算的局",
+            feeCents: 12800,
+          }),
+          reasons: ["超出预算（人均 128 元 > 50 元）"],
+        },
+      ],
+      fallback: [retrievalRow({ id: "c", title: "兜底的局" })],
+      rrfK: 60,
+      candidateCount: 3,
+    });
+  }
+
+  it("试跑不写匹配日志、不调限流闸、不取用户上下文", async () => {
+    const h = makeService({ limited: true, homeCityCode: "310100" });
+    explainable(h);
+
+    await h.service.debugRun("周末羽毛球", 10);
+
+    expect(h.matchLogCreate).not.toHaveBeenCalled();
+    expect(h.rateLimitCheck).not.toHaveBeenCalled();
+    expect(h.userFindUnique).not.toHaveBeenCalled();
+  });
+
+  it("连续试跑不被限流拦成降级（限流额度是 C 端的，与调试台无关）", async () => {
+    const h = makeService({ limited: true });
+    explainable(h);
+
+    const first = await h.service.debugRun("周末羽毛球", 10);
+    const second = await h.service.debugRun("周末羽毛球", 10);
+
+    expect(first.degradeReasons).not.toContain("intent");
+    expect(second.degradeReasons).not.toContain("intent");
+    expect(h.rateLimitCheck).not.toHaveBeenCalled();
+  });
+
+  it("返回可解释明细：各路命中与排名、融合分分解、被排除项及原因、兜底层、实际配置", async () => {
+    const h = makeService();
+    explainable(h);
+
+    const res = await h.service.debugRun("周末羽毛球", 10);
+
+    expect(res.query).toBe("周末羽毛球");
+    expect(res.recall.candidateCount).toBe(3);
+    expect(res.recall.channels.map((c) => c.channel)).toEqual([
+      "sparse",
+      "dense",
+    ]);
+    expect(res.recall.channels[0].hits[0]).toMatchObject({
+      activityId: "a",
+      rank: 1,
+      score: 3.2,
+    });
+    expect(res.recall.excluded).toEqual([
+      {
+        activityId: "x",
+        title: "超预算的局",
+        reasons: ["超出预算（人均 128 元 > 50 元）"],
+      },
+    ]);
+    expect(res.recall.fallback).toEqual([
+      { activityId: "c", title: "兜底的局" },
+    ]);
+    expect(res.config).toEqual({ rrfK: 60, embeddingModel: "test" });
+
+    // 融合分可由各路排名复算
+    const b = res.fused.find((f) => f.activityId === "b");
+    expect(b?.channelRanks).toEqual({ sparse: 2, dense: 1 });
+    const sum = (b?.contributions ?? []).reduce((acc, c) => acc + c.term, 0);
+    expect(sum).toBeCloseTo(b?.rrfScore ?? 0, 10);
+    expect(res.fused.every((f) => f.fromFallback === false)).toBe(true);
+  });
+
+  it("检索层收到 explain=true（调试台要可解释信息）", async () => {
+    const h = makeService();
+    explainable(h);
+
+    await h.service.debugRun("周末羽毛球", 10);
+
+    expect(h.retrieve.mock.calls[0][2]).toMatchObject({ explain: true });
+  });
+
+  it("理由来源：AI 正常 → llm；AI 批内降级 → unknown；AI 不可用 → rules", async () => {
+    // ① 正常
+    const ok = makeService();
+    explainable(ok);
+    const okRes = await ok.service.debugRun("周末羽毛球", 10);
+    expect(okRes.fused.map((f) => f.reasonSource)).toEqual(["llm", "llm"]);
+    expect(okRes.degradeReasons).toEqual([]);
+
+    // ② AI 服务说这一批降级了（它内部可能已逐条回退，API 层分不出来）
+    const degraded = makeService();
+    explainable(degraded);
+    degraded.fetchMock.mockImplementation(async (url: string) => {
+      if (url.includes("/discovery/reason")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            reasons: [
+              { activity_id: "b", reason: "理由 b" },
+              { activity_id: "a", reason: "理由 a" },
+            ],
+            summary: "",
+            degraded: true,
+          }),
+        };
+      }
+      if (url.includes("/embedding")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ vectors: [[0.1]], dim: 1, model: "test" }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          intent: {
+            categories: [],
+            category_mode: "all",
+            district: null,
+            budget_cents: null,
+            earliest_hour: null,
+            latest_hour: null,
+          },
+          source: "llm",
+          degraded: false,
+        }),
+      };
+    });
+    const degradedRes = await degraded.service.debugRun("周末羽毛球", 10);
+    expect(degradedRes.fused.map((f) => f.reasonSource)).toEqual([
+      "unknown",
+      "unknown",
+    ]);
+    expect(degradedRes.degradeReasons).toContain("reason");
+
+    // ③ 理由端点直接挂 → API 侧规则文案
+    const down = makeService();
+    explainable(down);
+    down.fetchMock.mockImplementation(async (url: string) => {
+      if (url.includes("/discovery/reason")) {
+        return { ok: false, status: 503, json: async () => ({}) };
+      }
+      if (url.includes("/embedding")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ vectors: [[0.1]], dim: 1, model: "test" }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          intent: {
+            categories: [],
+            category_mode: "all",
+            district: null,
+            budget_cents: null,
+            earliest_hour: null,
+            latest_hour: null,
+          },
+          source: "llm",
+          degraded: false,
+        }),
+      };
+    });
+    const downRes = await down.service.debugRun("周末羽毛球", 10);
+    expect(downRes.fused.map((f) => f.reasonSource)).toEqual([
+      "rules",
+      "rules",
+    ]);
+    expect(downRes.degraded).toBe(true);
+    expect(downRes.degradeReasons).toContain("reason");
+  });
+
+  it("向量化失败 → 稠密通道标为缺席并给出原因，整体标降级", async () => {
+    const h = makeService();
+    explainable(h);
+    h.fetchMock.mockImplementation(async (url: string) => {
+      if (url.includes("/embedding")) {
+        return { ok: false, status: 503, json: async () => ({}) };
+      }
+      if (url.includes("/discovery/reason")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            reasons: [
+              { activity_id: "b", reason: "理由 b" },
+              { activity_id: "a", reason: "理由 a" },
+            ],
+            summary: "",
+            degraded: false,
+          }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          intent: {
+            categories: [],
+            category_mode: "all",
+            district: null,
+            budget_cents: null,
+            earliest_hour: null,
+            latest_hour: null,
+          },
+          source: "llm",
+          degraded: false,
+        }),
+      };
+    });
+
+    const res = await h.service.debugRun("周末羽毛球", 10);
+
+    expect(res.degraded).toBe(true);
+    expect(res.degradeReasons).toContain("embedding");
+    const dense = res.recall.channels.find((c) => c.channel === "dense");
+    expect(dense?.available).toBe(false);
+    expect(dense?.unavailableReason).toBeTruthy();
+    expect(res.config.embeddingModel).toBeNull();
+  });
+
+  it("没有满足条件的活动 → 空结果，仍然不写日志", async () => {
+    const h = makeService();
+    h.retrieve.mockResolvedValue({
+      channels: { sparse: [], dense: [] },
+      fused: [],
+      activities: [],
+      filteredOut: [],
+      excluded: [],
+      fallback: [],
+      rrfK: 60,
+      candidateCount: 0,
+    });
+
+    const res = await h.service.debugRun("想找人教我游泳", 10);
+
+    expect(res.fused).toEqual([]);
+    expect(res.recall.candidateCount).toBe(0);
+    expect(h.matchLogCreate).not.toHaveBeenCalled();
+  });
+});

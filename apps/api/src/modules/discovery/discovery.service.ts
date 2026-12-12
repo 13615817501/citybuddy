@@ -2,6 +2,12 @@ import { Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import type { Prisma } from "@prisma/client";
 import type { Activity } from "@citybuddy/shared";
+import type {
+  AiDebugChannel,
+  AiDebugDegradeReason,
+  AiDebugFusedItem,
+  AiDebugRunResponse,
+} from "@citybuddy/shared";
 import { PrismaService } from "../../prisma/prisma.service";
 import { DEFAULT_CITY_CODE } from "../../common/geo/districts";
 import { AiServiceClient } from "../../common/ai/ai-service.client";
@@ -22,7 +28,9 @@ import { RetrievalService } from "./retrieval/retrieval.service";
 import type {
   ActivityRow as RetrievalActivityRow,
   ChannelHit,
+  RetrievalResult,
 } from "./retrieval/retrieval.service";
+import { RRF_K } from "./retrieval/retrieval.service";
 import { DiscoveryRateLimiter } from "./rate-limit.service";
 import { buildMatchReasons, type MatchReason } from "./retrieval/match-reasons";
 
@@ -82,6 +90,28 @@ interface IntentResult {
   degraded: boolean;
 }
 
+/** 理由来源（与 `packages/shared` 的 `AiDebugFusedItem.reasonSource` 同口径）。 */
+type ReasonSource = "llm" | "rules" | "unknown";
+
+/**
+ * 一次匹配的**过程信息** —— 调试台要的就是这些，正常链路不看。
+ *
+ * 抽成独立形状而不是塞进 `DiscoveryResult`：C 端响应契约不能因为调试台要多几个字段而变形。
+ */
+interface MatchDiagnostics {
+  /** 意图来自模型还是规则 */
+  intentSource: "llm" | "rules";
+  /** 向量化模型名；没拿到向量时为 null */
+  embeddingModel: string | null;
+  /** 活动 id → 理由来源 */
+  reasonSources: Record<string, ReasonSource>;
+  /** 降级原因（意图 / 向量化 / 理由） */
+  degradeReasons: AiDebugDegradeReason[];
+  /** 检索层的完整返回（试跑时带 `explain` 信息） */
+  retrieval: RetrievalResult;
+  latencyMs: number;
+}
+
 /**
  * AI 找局。
  *
@@ -128,10 +158,177 @@ export class DiscoveryService {
     // 理由生成每一次调用都是白花钱。
     const rateLimit = this.rateLimiter.check(userId, roles);
     if (rateLimit.limited) {
-      return this.match(userId, dto, { useAi: false, startedAt });
+      return (await this.match(userId, dto, { useAi: false, startedAt }))
+        .result;
     }
 
-    return this.match(userId, dto, { useAi: true, startedAt });
+    return (await this.match(userId, dto, { useAi: true, startedAt })).result;
+  }
+
+  /**
+   * B 端调试台试跑（`0010a`）。
+   *
+   * **与用户匹配跑同一条链路**（同一个私有 `match()`），区别只有三处：
+   *   · 不调限流闸（试跑不该消耗 C 端额度，也不该被限流拦成降级）
+   *   · 不取用户上下文（一律按产品默认城市，理由不引用任何人的偏好）
+   *   · 不写 `match_logs`（试跑不是「用户的一次匹配」，写进去会污染成功率 / 降级率口径）
+   *
+   * 检索层额外开 `explain`，拿到被排除项及原因、兜底层与实际使用的 RRF 常数。
+   */
+  async debugRun(query: string, limit = 10): Promise<AiDebugRunResponse> {
+    const startedAt = Date.now();
+    const { result, diagnostics } = await this.match(
+      undefined,
+      { query, limit },
+      {
+        useAi: true,
+        startedAt,
+        dryRun: true,
+      },
+    );
+    return this.toDebugResponse(query, result, diagnostics);
+  }
+
+  /** `match()` 的过程信息 + 结果 → 调试台响应。 */
+  private toDebugResponse(
+    query: string,
+    result: DiscoveryResult,
+    diagnostics: MatchDiagnostics,
+  ): AiDebugRunResponse {
+    const { retrieval } = diagnostics;
+
+    // 标题查表：命中、兜底、被排除的三类行里都有
+    const rowsById = new Map<string, RetrievalActivityRow>();
+    for (const row of [
+      ...retrieval.activities,
+      ...(retrieval.fallback ?? []),
+      ...(retrieval.excluded ?? []).map((e) => e.activity),
+    ]) {
+      rowsById.set(row.id, row);
+    }
+
+    const rankOf = (channel: "sparse" | "dense", id: string): number | null =>
+      retrieval.channels[channel]?.find((hit) => hit.id === id)?.rank ?? null;
+
+    const channels: AiDebugChannel[] = (["sparse", "dense"] as const).map(
+      (channel) => {
+        const hits = retrieval.channels[channel] ?? [];
+        // 稠密通道拿不到查询向量时是「缺席」，不是「零命中」
+        const unavailable =
+          channel === "dense" && diagnostics.embeddingModel === null;
+        return {
+          channel,
+          available: !unavailable,
+          unavailableReason: unavailable
+            ? "查询向量化失败，稠密通道缺席"
+            : null,
+          hits: hits.map((hit) => ({
+            activityId: hit.id,
+            title: rowsById.get(hit.id)?.title ?? hit.id,
+            rank: hit.rank,
+            score: hit.score,
+          })),
+        };
+      },
+    );
+
+    const rrfById = new Map(retrieval.fused.map((f) => [f.id, f.rrfScore]));
+    const k = retrieval.rrfK ?? RRF_K;
+
+    const fused: AiDebugFusedItem[] = result.items.map((item) => {
+      const id = item.id;
+      const row = rowsById.get(id);
+      const sparseRank = rankOf("sparse", id);
+      const denseRank = rankOf("dense", id);
+      const contributions = [
+        sparseRank !== null
+          ? {
+              channel: "sparse" as const,
+              rank: sparseRank,
+              term: 1 / (k + sparseRank),
+            }
+          : null,
+        denseRank !== null
+          ? {
+              channel: "dense" as const,
+              rank: denseRank,
+              term: 1 / (k + denseRank),
+            }
+          : null,
+      ].filter((c): c is NonNullable<typeof c> => c !== null);
+
+      const rrfScore = rrfById.get(id) ?? 0;
+      // 与列表内**相邻**结果同分（被 topK 截断掉的同分结果不参与检测）
+      const neighbours = result.items.filter((other) => other.id !== id);
+      const tieBreakApplied = neighbours.some(
+        (other) => (rrfById.get(other.id) ?? 0) === rrfScore && rrfScore > 0,
+      );
+
+      return {
+        activityId: id,
+        title: item.title,
+        category: row?.category ?? item.category,
+        district: row?.district ?? item.district,
+        feeCents: row?.feeCents ?? item.feeCents,
+        scheduledAt: (
+          row?.scheduledAt ?? new Date(item.scheduledAt)
+        ).toISOString(),
+        capacity: row?.capacity ?? item.capacity,
+        enrolledCount: row?.enrolledCount ?? item.enrolledCount,
+        isOfficial: row?.isOfficial ?? item.isOfficial,
+        hostCreditScore: row?.hostCreditScore ?? 0,
+        channelRanks: { sparse: sparseRank, dense: denseRank },
+        rrfScore,
+        contributions,
+        tieBreak: {
+          applied: tieBreakApplied,
+          enrolledCount: row?.enrolledCount ?? item.enrolledCount,
+          hostCreditScore: row?.hostCreditScore ?? 0,
+        },
+        matchScore: item.matchScore ?? 0,
+        reason: item.matchReason ?? "",
+        reasonSource: diagnostics.reasonSources[id] ?? "rules",
+        fromFallback: !rrfById.has(id),
+      };
+    });
+
+    const intent = result.intent;
+    return {
+      query,
+      intent: {
+        categories: intent.categories,
+        categoryMode: intent.categoryMode ?? "all",
+        cityCode: intent.cityCode ?? this.defaultCityCode(),
+        district: intent.district ?? null,
+        districtCode: intent.districtCode ?? null,
+        budgetCents: intent.budgetCents ?? null,
+        earliestHour: intent.earliestHour ?? null,
+        latestHour: intent.latestHour ?? null,
+        source: diagnostics.intentSource,
+      },
+      recall: {
+        channels,
+        candidateCount: retrieval.candidateCount ?? retrieval.activities.length,
+        excluded: (retrieval.excluded ?? []).map((e) => ({
+          activityId: e.activity.id,
+          title: e.activity.title,
+          reasons: e.reasons,
+        })),
+        fallback: (retrieval.fallback ?? []).map((a) => ({
+          activityId: a.id,
+          title: a.title,
+        })),
+      },
+      fused,
+      degraded: result.degraded,
+      degradeReasons: diagnostics.degradeReasons,
+      coldStart: result.coldStart,
+      latencyMs: diagnostics.latencyMs,
+      config: {
+        rrfK: k,
+        embeddingModel: diagnostics.embeddingModel,
+      },
+    };
   }
 
   /**
@@ -139,14 +336,19 @@ export class DiscoveryService {
    *
    * `useAi` 为 false 时是**限流降级路径**：
    * 不调 AI，意图走规则版，召回只走结构通道，理由走规则文案，响应标 `degraded=true`。
+   *
+   * `dryRun` 为 true 时是**调试台试跑**：同一套流程，但
+   * 不取用户上下文、不写匹配日志，并让检索层额外返回可解释信息。
    */
   private async match(
     userId: string | undefined,
     dto: DiscoverDto,
-    options: { useAi: boolean; startedAt: number },
-  ): Promise<DiscoveryResult> {
+    options: { useAi: boolean; startedAt: number; dryRun?: boolean },
+  ): Promise<{ result: DiscoveryResult; diagnostics: MatchDiagnostics }> {
     const { useAi, startedAt } = options;
+    const dryRun = options.dryRun ?? false;
     let degraded = !useAi;
+    const degradeReasons: AiDebugDegradeReason[] = [];
 
     // 请求级 AI 预算：三次 AI 调用共享这一份预算。
     // 预算耗尽后不再发起新调用（`callAi` 直接抛错 → 走降级），
@@ -158,10 +360,12 @@ export class DiscoveryService {
     // 城市维度：**用户常住城市 ?? 产品默认城市**
     // （0004a 起 `User.homeCityCode` 落地了 —— 这正是 0003 规格里那句
     //  「用户常住城市缺失时回落为建号时写入的默认城市」）
-    const userCtx = await this.userContext(userId);
+    // 试跑（dryRun）**不取用户上下文** —— 运营账号的常住城市与偏好不该影响调试结果。
+    const userCtx = dryRun ? null : await this.userContext(userId);
     const fallbackCityCode = userCtx?.homeCityCode ?? this.defaultCityCode();
 
     let intent: Intent;
+    let intentSource: "llm" | "rules";
     if (useAi) {
       const intentResult = await this.extractIntent(
         dto.query,
@@ -169,7 +373,9 @@ export class DiscoveryService {
         fallbackCityCode,
       );
       intent = intentResult.intent;
+      intentSource = intentResult.source;
       degraded = degraded || intentResult.degraded;
+      if (intentResult.degraded) degradeReasons.push("intent");
     } else {
       // 限流路径：不调 AI，意图只能用规则版
       intent = extractIntentByRules(
@@ -177,25 +383,40 @@ export class DiscoveryService {
         await this.knownDistricts(),
         fallbackCityCode,
       );
+      intentSource = "rules";
+      degradeReasons.push("intent");
     }
 
     // ---- 2. 召回：结构过滤约束候选集，稀疏 + 稠密做 RRF 融合
-    const queryVector = useAi
+    const embedding = useAi
       ? await this.embedQuery(dto.query, deadline)
-      : null;
+      : { vector: null, model: null };
+    const queryVector = embedding.vector;
     if (useAi && !queryVector) {
       // 一级降级：embedding 不可用 -> 稠密通道缺席，只走稀疏 + 结构
       degraded = true;
+      degradeReasons.push("embedding");
     }
 
     const retrieval = useAi
       ? await this.retrieval.retrieve(dto.query, intent, {
           channels: ["sparse", "dense"],
           queryVector,
+          explain: dryRun,
         })
       : await this.retrieval.retrieve(dto.query, intent, {
           structuredOnly: true,
+          explain: dryRun,
         });
+
+    const diagnostics = (latencyMs: number): MatchDiagnostics => ({
+      intentSource,
+      embeddingModel: embedding.model,
+      reasonSources: {},
+      degradeReasons,
+      retrieval,
+      latencyMs,
+    });
 
     if (retrieval.activities.length === 0) {
       await this.logMatch(
@@ -205,13 +426,17 @@ export class DiscoveryService {
         retrieval,
         degraded,
         Date.now() - startedAt,
+        dryRun,
       );
       return {
-        items: [],
-        summary: "暂时没有满足条件的活动，要不要自己发起一个？",
-        degraded,
-        coldStart: false,
-        intent,
+        result: {
+          items: [],
+          summary: "暂时没有满足条件的活动，要不要自己发起一个？",
+          degraded,
+          coldStart: false,
+          intent,
+        },
+        diagnostics: diagnostics(Date.now() - startedAt),
       };
     }
 
@@ -234,10 +459,14 @@ export class DiscoveryService {
       ? await this.generateReasons(dto.query, topCandidates, deadline)
       : {
           reasons: this.fallbackReasons(topCandidates),
+          sources: Object.fromEntries(
+            topCandidates.map((c) => [c.id, "rules" as const]),
+          ),
           summary: "",
           degraded: true,
         };
     degraded = degraded || reasonResult.degraded;
+    if (reasonResult.degraded) degradeReasons.push("reason");
 
     const maxRrf = retrieval.fused[0]?.rrfScore ?? 0;
     const items = fullRows.map((row, index) => {
@@ -278,18 +507,26 @@ export class DiscoveryService {
       retrieval,
       degraded,
       Date.now() - startedAt,
+      dryRun,
     );
 
+    const latencyMs = Date.now() - startedAt;
     return {
-      items,
-      summary:
-        reasonResult.summary ||
-        (useAi
-          ? "为你找到以下匹配的活动"
-          : "请求太频繁，先按条件给你筛了一波活动"),
-      degraded,
-      coldStart,
-      intent,
+      result: {
+        items,
+        summary:
+          reasonResult.summary ||
+          (useAi
+            ? "为你找到以下匹配的活动"
+            : "请求太频繁，先按条件给你筛了一波活动"),
+        degraded,
+        coldStart,
+        intent,
+      },
+      diagnostics: {
+        ...diagnostics(latencyMs),
+        reasonSources: reasonResult.sources,
+      },
     };
   }
 
@@ -477,6 +714,8 @@ export class DiscoveryService {
     deadline: number,
   ): Promise<{
     reasons: Record<string, string>;
+    /** 活动 id → 理由来源（调试台用） */
+    sources: Record<string, ReasonSource>;
     summary: string;
     degraded: boolean;
   }> {
@@ -519,8 +758,24 @@ export class DiscoveryService {
         Object.assign(reasons, this.fallbackReasons(missing));
       }
 
+      /**
+       * 理由来源。
+       *
+       * AI 服务只给**批级** `degraded`，不给逐条来源 —— 它内部的幻觉守卫
+       * 可能已把其中若干条回退成规则文案。所以这一批降级时，AI 给的那几条
+       * 只能标 `unknown`（不把规则文案呈现为 AI 解释）；API 侧补的一律 `rules`。
+       */
+      const fromAi: ReasonSource = parsed.degraded ? "unknown" : "llm";
+      const sources: Record<string, ReasonSource> = {};
+      for (const candidate of candidates) {
+        sources[candidate.id] = missing.some((m) => m.id === candidate.id)
+          ? "rules"
+          : fromAi;
+      }
+
       return {
         reasons,
+        sources,
         summary: parsed.summary,
         degraded: parsed.degraded || missing.length > 0,
       };
@@ -532,6 +787,7 @@ export class DiscoveryService {
       );
       return {
         reasons: this.fallbackReasons(candidates),
+        sources: Object.fromEntries(candidates.map((c) => [c.id, "rules"])),
         summary: "AI 服务暂时不可用，已按匹配度为你排序。",
         degraded: true,
       };
@@ -562,26 +818,33 @@ export class DiscoveryService {
 
   // -------------------------------------------------------------- 向量化
 
-  /** 查询向量。AI 服务不可用时返回 null（稠密通道缺席，不影响其余链路）。 */
+  /**
+   * 查询向量 + 实际使用的向量模型名。AI 服务不可用时向量为 null（稠密通道缺席，
+   * 不影响其余链路）；模型名如实返回，调试台展示它而不是写死一个。
+   */
   private async embedQuery(
     query: string,
     deadline: number,
-  ): Promise<number[] | null> {
+  ): Promise<{ vector: number[] | null; model: string | null }> {
     try {
       const payload = await this.callAi(
         "/embedding",
         { texts: [query] },
         deadline,
       );
-      const vector = parseAiEmbeddingResponse(payload).vectors[0];
-      return Array.isArray(vector) ? vector : null;
+      const parsed = parseAiEmbeddingResponse(payload);
+      const vector = parsed.vectors[0];
+      return {
+        vector: Array.isArray(vector) ? vector : null,
+        model: parsed.model || null,
+      };
     } catch (error) {
       this.logger.warn(
         `discovery.embed-degraded error=${
           error instanceof Error ? error.message : String(error)
         }`,
       );
-      return null;
+      return { vector: null, model: null };
     }
   }
 
@@ -623,7 +886,10 @@ export class DiscoveryService {
     },
     degraded: boolean,
     latencyMs: number,
+    /** 调试台试跑**不写日志** —— 它不是用户的一次匹配，写进去会污染成功率 / 降级率口径 */
+    dryRun = false,
   ): Promise<void> {
+    if (dryRun) return;
     try {
       await this.prisma.matchLog.create({
         data: {

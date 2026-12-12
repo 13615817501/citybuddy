@@ -43,8 +43,8 @@ pnpm dev:ai       # Python 侧另开一个终端
 | ----------- | -------------------------------------------------------------- |
 | 业务后端    | http://localhost:3000/api/v1                                   |
 | Swagger     | http://localhost:3000/api/docs                                 |
-| AI 微服务   | http://localhost:8000                                          |
-| AI 文档     | http://localhost:8000/docs                                     |
+| AI 微服务   | http://localhost:8765                                          |
+| AI 文档     | http://localhost:8765/docs                                     |
 | C 端 (H5)   | http://localhost:5173                                          |
 | B 端后台    | http://localhost:3001                                          |
 | S3 对象存储 | http://localhost:9000 （凭证 testkey / testsecret，见 `.env`） |
@@ -104,7 +104,14 @@ pnpm db:backfill-phone   # 幂等：已是密文的行会跳过
 检查 `apps/ai-service/.venv` 是否存在：`uv sync --all-extras`。若 `ANTHROPIC_API_KEY` 为空，服务仍能启动，但模型调用会走降级路径。
 
 **端口被占用**
-改根 `.env` 里的 `API_PORT` / `ADMIN_PORT` / `AI_SERVICE_PORT`，前端 Vite 代理目标也要同步改（`apps/app/vite.config.ts`）。
+改根 `.env` 里的 `API_PORT` / `ADMIN_PORT`，前端 Vite 代理目标也要同步改（`apps/app/vite.config.ts`）。
+
+⚠️ **AI 微服务的端口是 8765，且不由 `AI_SERVICE_PORT` 决定** —— 真正起作用的是
+`AI_SERVICE_URL`（api 连哪个地址读它）。`AI_SERVICE_PORT` **没有任何代码读**，
+只当声明用。改端口时两个都要改：`.env` 里的 `AI_SERVICE_URL` 换端口，
+`pnpm dev:ai` 脚本里的 `--port` 也换（`package.json`）。
+端口写错的后果是**静默降级** —— 连不上 AI 服务时意图走规则版、稠密通道缺席、
+理由回退文案，接口照样 200，界面看上去「只是没那么准」。
 
 **改了 `packages/shared` 但前端类型没变**
 跑 `pnpm codegen`。前端的 `@citybuddy/shared` 走 workspace 软链，通常无需重新 install；若仍异常，`rm -rf node_modules && pnpm install`。

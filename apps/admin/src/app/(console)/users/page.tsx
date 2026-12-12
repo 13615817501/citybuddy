@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { apiFetch, ApiError } from "@/lib/api";
 import { adminPaths } from "@/lib/paths";
 import { USER_STATUS_LABELS, labelOf } from "@/lib/labels";
+import { Table, TableCard, TableEmpty, TableHead } from "@citybuddy/ui";
 import { ErrorBanner } from "@/components/error-banner";
 // 顶栏搜索是「工具条密度」异型控件（灰底胶囊 h-9），只统一它的聚焦光环配方
 import { controlFocus } from "@/components/ui/control-styles";
@@ -111,10 +112,10 @@ export default async function UsersPage({
       </form>
 
       {/* 表格卡片 */}
-      <div className="overflow-x-auto rounded bg-surface-container-lowest shadow-sm">
-        <table className="w-full text-left">
-          <thead>
-            <tr className="border-b border-surface-container bg-surface-container-low font-label-sm text-label-sm text-on-surface-variant">
+      <TableCard>
+        <Table>
+          <TableHead>
+            <tr className="font-label-sm text-label-sm text-on-surface-variant">
               <th className="min-w-[160px] py-space-sm px-space-sm">用户</th>
               <th className="min-w-[130px] py-space-sm px-space-sm">手机号</th>
               <th className="min-w-[90px] py-space-sm px-space-sm">信用分</th>
@@ -122,81 +123,76 @@ export default async function UsersPage({
               <th className="min-w-[140px] py-space-sm px-space-sm">
                 注册时间
               </th>
-              <th className="min-w-[180px] py-space-sm px-space-sm text-right">
+              <th className="min-w-[180px] py-space-sm px-space-sm">
                 管理操作
               </th>
             </tr>
-          </thead>
+          </TableHead>
           <tbody className="divide-y divide-surface-container-low font-body-sm text-body-sm text-on-surface">
-            {rows.length === 0 ? (
-              <tr>
-                <td
-                  colSpan={6}
-                  className="px-space-sm py-space-xl text-center text-on-surface-variant"
-                >
-                  {failed ? "加载失败" : "没有匹配的用户"}
-                </td>
-              </tr>
-            ) : (
-              rows.map((row) => (
-                <tr
-                  key={row.id}
-                  className="group transition-colors hover:bg-surface-container-low/50"
-                >
-                  <td className="py-space-sm px-space-sm">
-                    <div className="flex items-center gap-space-sm">
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary-fixed font-label-md text-label-md text-on-primary-fixed-variant">
-                        {row.nickname.slice(0, 1)}
-                      </div>
-                      <span className="font-label-md text-label-md">
-                        {row.nickname}
-                      </span>
-                    </div>
-                  </td>
-                  <td className="py-space-sm px-space-sm font-mono text-on-surface-variant">
-                    {row.phone}
-                  </td>
-                  <td className="py-space-sm px-space-sm">
-                    <span className="font-display-stat text-headline-md text-on-surface">
-                      {row.creditScore}
-                    </span>
-                  </td>
-                  <td className="py-space-sm px-space-sm">
-                    <span
-                      className={
-                        row.status === "BANNED"
-                          ? "rounded-full bg-error-container px-space-xs py-0.5 font-label-sm text-label-sm text-on-error-container"
-                          : "rounded-full bg-tertiary-fixed px-space-xs py-0.5 font-label-sm text-label-sm text-on-tertiary-fixed"
-                      }
-                    >
-                      {labelOf(USER_STATUS_LABELS, row.status)}
-                    </span>
-                  </td>
-                  <td className="py-space-sm px-space-sm text-on-surface-variant">
-                    {new Date(row.createdAt).toLocaleString("zh-CN")}
-                  </td>
-                  <td className="py-space-sm px-space-sm">
-                    <div className="flex justify-end gap-space-xs">
-                      <AdjustCreditScoreButton
-                        id={row.id}
-                        nickname={row.nickname}
-                        current={row.creditScore}
-                      />
-                      {row.status === "BANNED" ? (
-                        <span className="self-center font-label-sm text-label-sm text-on-surface-variant">
-                          已封禁
+            {rows.length === 0
+              ? null
+              : rows.map((row) => (
+                  <tr
+                    key={row.id}
+                    className="group transition-colors hover:bg-surface-container-low/50"
+                  >
+                    <td className="py-space-sm px-space-sm">
+                      <div className="flex items-center gap-space-sm">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary-fixed font-label-md text-label-md text-on-primary-fixed-variant">
+                          {row.nickname.slice(0, 1)}
+                        </div>
+                        <span className="font-label-md text-label-md">
+                          {row.nickname}
                         </span>
-                      ) : (
-                        <BanUserButton id={row.id} nickname={row.nickname} />
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))
-            )}
+                      </div>
+                    </td>
+                    <td className="py-space-sm px-space-sm font-mono text-on-surface-variant">
+                      {row.phone}
+                    </td>
+                    <td className="py-space-sm px-space-sm">
+                      <span className="font-display-stat text-headline-md text-on-surface">
+                        {row.creditScore}
+                      </span>
+                    </td>
+                    <td className="py-space-sm px-space-sm">
+                      <span
+                        className={
+                          row.status === "BANNED"
+                            ? "rounded-full bg-error-container px-space-xs py-0.5 font-label-sm text-label-sm text-on-error-container"
+                            : "rounded-full bg-tertiary-fixed px-space-xs py-0.5 font-label-sm text-label-sm text-on-tertiary-fixed"
+                        }
+                      >
+                        {labelOf(USER_STATUS_LABELS, row.status)}
+                      </span>
+                    </td>
+                    <td className="py-space-sm px-space-sm text-on-surface-variant">
+                      {new Date(row.createdAt).toLocaleString("zh-CN")}
+                    </td>
+                    <td className="py-space-sm px-space-sm">
+                      <div className="flex justify-end gap-space-xs">
+                        <AdjustCreditScoreButton
+                          id={row.id}
+                          nickname={row.nickname}
+                          current={row.creditScore}
+                        />
+                        {row.status === "BANNED" ? (
+                          <span className="self-center font-label-sm text-label-sm text-on-surface-variant">
+                            已封禁
+                          </span>
+                        ) : (
+                          <BanUserButton id={row.id} nickname={row.nickname} />
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
           </tbody>
-        </table>
-      </div>
+        </Table>
+
+        {rows.length === 0 ? (
+          <TableEmpty>{failed ? "加载失败" : "没有匹配的用户"}</TableEmpty>
+        ) : null}
+      </TableCard>
     </>
   );
 }

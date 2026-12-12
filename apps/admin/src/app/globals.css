@@ -56,6 +56,18 @@ body {
   padding: 0;
 }
 
+/*
+ * ⚠️ **`scroll-padding-top` = 顶栏高度（64px）**（2026-12-12 实测踩坑）：
+ * 顶栏是 `sticky top-0`，任何「把元素滚进视口」的行为（锚点跳转、键盘焦点滚动、
+ * Playwright 的 click 自动滚动）默认会把目标顶到**视口最上沿** —— 也就是
+ * **顶栏底下**，目标被盖住、点击落在顶栏上（实测：e2e 点状态 Tab 时导航没发生）。
+ * 给 html 加 scroll-padding 后，浏览器自动滚动时会为目标留出顶栏那 64px。
+ * （我们自己的「切数据归位」已经手动减了 64px，不受这条影响。）
+ */
+html {
+  scroll-padding-top: 64px;
+}
+
 body {
   overscroll-behavior: none;
 }

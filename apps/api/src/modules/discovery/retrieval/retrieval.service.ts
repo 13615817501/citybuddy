@@ -68,9 +68,29 @@ export interface RetrievalResult {
   activities: ActivityRow[];
   /** 因结构过滤被排除的候选（仅用于日志与调试） */
   filteredOut: ActivityRow[];
+
+  // ---- 以下三项**只在 `options.explain === true` 时出现**（0010a 调试台用）。
+  // 缺省不出现 —— C 端与评测脚本拿到的返回形状逐字节不变。
+
+  /** 全部被排除的活动及原因（基础可见性 + 意图约束，两类都算） */
+  excluded?: Array<{ activity: ActivityRow; reasons: string[] }>;
+  /** 通过结构过滤但没被任何通道命中、靠兜底层保留的活动 */
+  fallback?: ActivityRow[];
+  /** 本次实际使用的 RRF 常数 k */
+  rrfK?: number;
+  /** 结构过滤后的候选数量（= 语料总数 − `excluded` 数） */
+  candidateCount?: number;
 }
 
 const TOP_K_PER_CHANNEL = 50;
+
+/**
+ * RRF 融合常数 k。
+ *
+ * 原先它是 `rrfFuse` 的默认参数（`k = 60`），取值不变 —— 提成模块级常量是为了
+ * 让调试台能**如实展示实际配置**，而不是在界面上写死一个数字。
+ */
+export const RRF_K = 60;
 
 /**
  * 每个类别在 tags 里可能出现的关键词。
@@ -121,11 +141,18 @@ export class RetrievalService {
        * 而是「结构通道根本没有排序信号，命中顺序纯属偶然」。
        */
       structuredOnly?: boolean;
+      /**
+       * 额外返回可解释信息（`excluded` / `fallback` / `rrfK`）—— 0010a 调试台用。
+       *
+       * 默认关闭：生产链路与评测脚本不传，**返回形状与开关存在之前完全一致**。
+       */
+      explain?: boolean;
     } = {},
   ): Promise<RetrievalResult> {
     const channels = options.channels ?? ["sparse"];
     const topK = options.topK ?? TOP_K_PER_CHANNEL;
     const applyFilter = options.applyFilter ?? true;
+    const explain = options.explain ?? false;
 
     const corpus = await this.loadCorpus();
 
@@ -135,6 +162,22 @@ export class RetrievalService {
       ? visible.filter((a) => this.satisfiesIntent(a, intent))
       : visible;
     const constrainedIds = new Set(constrained.map((a) => a.id));
+
+    /**
+     * 可解释信息（只在 `explain` 时计算，旁路不动主干判定）。
+     * `applyIntent` 与 `applyFilter` 同义：评测的「纯稀疏 / 纯稠密」对照组
+     * 不施加意图约束，被排除的只可能是基础可见性不满足的那些。
+     */
+    const explainExcluded = explain
+      ? corpus
+          .map((activity) => ({
+            activity,
+            reasons: this.exclusionReasons(activity, intent, {
+              applyIntent: applyFilter,
+            }),
+          }))
+          .filter((item) => item.reasons.length > 0)
+      : undefined;
 
     // ---- 纯结构对照组：只走过滤，按通道内部排序
     if (options.structuredOnly) {
@@ -150,6 +193,14 @@ export class RetrievalService {
         fused: matched.map((a) => ({ id: a.id, rrfScore: 1 })),
         activities: matched,
         filteredOut: visible.filter((a) => !constrainedIds.has(a.id)),
+        ...(explain
+          ? {
+              excluded: explainExcluded,
+              fallback: [],
+              rrfK: RRF_K,
+              candidateCount: constrained.length,
+            }
+          : {}),
       };
     }
 
@@ -219,11 +270,13 @@ export class RetrievalService {
       .map((f) => byId.get(f.id))
       .filter((a): a is ActivityRow => Boolean(a));
 
+    const fallbackRows: ActivityRow[] = [];
     if (keepFallback) {
       // 兜底层：未命中任何通道但通过了结构过滤的活动，按结构通道的排序追加在后面
       const fallback = this.sortStructured(
         constrained.filter((a) => !scored.has(a.id)),
       );
+      fallbackRows.push(...fallback);
       activities.push(...fallback);
     }
 
@@ -232,7 +285,113 @@ export class RetrievalService {
       fused,
       activities,
       filteredOut: visible.filter((a) => !constrainedIds.has(a.id)),
+      ...(explain
+        ? {
+            excluded: explainExcluded,
+            fallback: fallbackRows,
+            rrfK: RRF_K,
+            candidateCount: constrained.length,
+          }
+        : {}),
     };
+  }
+
+  // -------------------------------------------------------------- 排除原因（旁路）
+
+  /**
+   * 一条活动被排除的**原因列表**（空数组 = 未被排除）。
+   *
+   * ⚠️ **这是 `isVisible()` / `satisfiesIntent()` 的旁路，不是它们的重构**
+   * （用户 2026-12-09 裁决）：主干判定保持布尔返回、一行未改，
+   * 这里把同一套判定**再实现一遍**成「返回原因」的形式，只给调试台用。
+   *
+   * 代价是同一套判定存在两份、可能漂移 —— 由一致性单测守住：
+   * `exclusionReasons(...).length === 0` 必须恒等于
+   * `isVisible(a) && satisfiesIntent(a, intent)`（见 `test/retrieval.service.spec.ts`）。
+   *
+   * @param applyIntent 是否施加意图约束。评测的「纯稀疏 / 纯稠密」对照组
+   *                    不施加（与 `retrieve` 的 `applyFilter: false` 同义）。
+   */
+  exclusionReasons(
+    activity: ActivityRow,
+    intent: Intent,
+    options: { applyIntent?: boolean } = {},
+  ): string[] {
+    const applyIntent = options.applyIntent ?? true;
+    const reasons: string[] = [];
+
+    // ---- 基础可见性（与 `isVisible` 一一对应）
+    if (activity.status !== "OPEN") {
+      reasons.push(
+        activity.status === "FULL"
+          ? "已满员"
+          : `不可报名（状态 ${activity.status}）`,
+      );
+    }
+    if (activity.scheduledAt < new Date()) {
+      reasons.push("时间已过");
+    }
+
+    if (!applyIntent) return reasons;
+
+    // ---- 意图约束（与 `satisfiesIntent` 一一对应）
+    if (intent.categories.length > 0) {
+      const satisfied = intent.categories.filter((c) =>
+        this.matchesCategory(activity, c),
+      );
+      const ok =
+        intent.categoryMode === "any"
+          ? satisfied.length > 0
+          : satisfied.length === intent.categories.length;
+      if (!ok) {
+        const mode = intent.categoryMode === "any" ? "任一" : "全部";
+        reasons.push(
+          `类别不符（需要${mode}满足：${intent.categories.join("、")}）`,
+        );
+      }
+    }
+
+    const cityCode = intent.cityCode ?? DEFAULT_CITY_CODE;
+    if (activity.cityCode !== cityCode) {
+      reasons.push(`城市不符（需要 ${cityCode}）`);
+    }
+    if (intent.districtCode && activity.districtCode !== intent.districtCode) {
+      reasons.push(
+        `区域不符（需要 ${intent.district ?? intent.districtCode}）`,
+      );
+    }
+    if (
+      intent.budgetCents !== undefined &&
+      (activity.feeCents ?? 0) > intent.budgetCents
+    ) {
+      reasons.push(
+        `超出预算（人均 ${(activity.feeCents ?? 0) / 100} 元 > ${intent.budgetCents / 100} 元）`,
+      );
+    }
+    if (
+      intent.earliestHour !== undefined &&
+      activity.scheduledAt.getHours() < intent.earliestHour
+    ) {
+      reasons.push(`开始时间早于 ${intent.earliestHour} 点`);
+    }
+    if (
+      intent.latestHour !== undefined &&
+      activity.scheduledAt.getHours() > intent.latestHour
+    ) {
+      reasons.push(`开始时间晚于 ${intent.latestHour} 点`);
+    }
+    if (intent.dateFrom) {
+      if (activity.scheduledAt < new Date(`${intent.dateFrom}T00:00:00`)) {
+        reasons.push(`早于 ${intent.dateFrom}`);
+      }
+    }
+    if (intent.dateTo) {
+      if (activity.scheduledAt > new Date(`${intent.dateTo}T23:59:59`)) {
+        reasons.push(`晚于 ${intent.dateTo}`);
+      }
+    }
+
+    return reasons;
   }
 
   /**
@@ -448,7 +607,7 @@ export class RetrievalService {
     channelHits: ChannelHit[][],
     topK: number,
     byId: Map<string, ActivityRow>,
-    k = 60,
+    k = RRF_K,
   ): Array<{ id: string; rrfScore: number }> {
     const scores = new Map<string, number>();
 

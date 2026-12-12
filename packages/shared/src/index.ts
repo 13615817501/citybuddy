@@ -15,3 +15,5 @@ export * from "./contracts/activity";
 export * from "./contracts/enrollment";
 export * from "./contracts/feedback";
 export * from "./contracts/trust";
+export * from "./contracts/ai-debug";
+export * from "./contracts/admin";

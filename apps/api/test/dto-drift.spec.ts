@@ -19,6 +19,7 @@ import {
   CreateActivitySchema,
   OfficialActivityStatsSchema,
   OfficialHostSchema,
+  AdminActivityPageSchema,
 } from "@citybuddy/shared";
 import {
   AdminLoginDto,
@@ -31,6 +32,38 @@ import {
   OfficialActivityStatsDto,
   OfficialHostDto,
 } from "../src/modules/admin/dto/official-activity.dto";
+import {
+  AdminActivityDto,
+  AdminActivityPageDto,
+} from "../src/modules/admin/dto/admin-activity.dto";
+import {
+  AiDebugChannelDto,
+  AiDebugChannelRanksDto,
+  AiDebugConfigDto,
+  AiDebugContributionDto,
+  AiDebugEvalSnapshotDto,
+  AiDebugEvalStrategyDto,
+  AiDebugExcludedDto,
+  AiDebugFusedItemDto,
+  AiDebugHitDto,
+  AiDebugIntentDto,
+  AiDebugRecallDto,
+  AiDebugRunRequestDto,
+  AiDebugRunResponseDto,
+  AiDebugTieBreakDto,
+} from "../src/modules/admin/dto/ai-debug.dto";
+import {
+  AiDebugChannelSchema,
+  AiDebugContributionSchema,
+  AiDebugEvalSnapshotSchema,
+  AiDebugEvalStrategySchema,
+  AiDebugExcludedSchema,
+  AiDebugFusedItemSchema,
+  AiDebugHitSchema,
+  AiDebugIntentSchema,
+  AiDebugRunRequestSchema,
+  AiDebugRunResponseSchema,
+} from "@citybuddy/shared";
 
 /**
  * 防漂移测试 —— **DTO 声明的字段集合必须等于实际返回对象的字段集合**。
@@ -306,5 +339,96 @@ describe("官方活动发布契约 —— shared 与后端 DTO 不漂移", () =>
     const dtoFields = dtoProperties(OfficialActivityStatsDto).sort();
 
     expect(schemaFields).toEqual(dtoFields);
+  });
+});
+
+describe("AI 调试台契约 —— shared 与后端 DTO 不漂移（0010a）", () => {
+  it("试跑请求：AiDebugRunRequestSchema 的字段与 AiDebugRunRequestDto 声明的一致", () => {
+    expect(Object.keys(AiDebugRunRequestSchema.shape).sort()).toEqual(
+      dtoProperties(AiDebugRunRequestDto).sort(),
+    );
+  });
+
+  it("试跑响应：顶层字段一致", () => {
+    expect(Object.keys(AiDebugRunResponseSchema.shape).sort()).toEqual(
+      dtoProperties(AiDebugRunResponseDto).sort(),
+    );
+  });
+
+  it("响应里的嵌套对象字段也要一致", () => {
+    expect(Object.keys(AiDebugIntentSchema.shape).sort()).toEqual(
+      dtoProperties(AiDebugIntentDto).sort(),
+    );
+    expect(Object.keys(AiDebugChannelSchema.shape).sort()).toEqual(
+      dtoProperties(AiDebugChannelDto).sort(),
+    );
+    expect(Object.keys(AiDebugHitSchema.shape).sort()).toEqual(
+      dtoProperties(AiDebugHitDto).sort(),
+    );
+    expect(Object.keys(AiDebugExcludedSchema.shape).sort()).toEqual(
+      dtoProperties(AiDebugExcludedDto).sort(),
+    );
+    expect(Object.keys(AiDebugFusedItemSchema.shape).sort()).toEqual(
+      dtoProperties(AiDebugFusedItemDto).sort(),
+    );
+    expect(Object.keys(AiDebugContributionSchema.shape).sort()).toEqual(
+      dtoProperties(AiDebugContributionDto).sort(),
+    );
+    expect(
+      Object.keys(AiDebugRunResponseSchema.shape.recall.shape).sort(),
+    ).toEqual(dtoProperties(AiDebugRecallDto).sort());
+    expect(
+      Object.keys(AiDebugRunResponseSchema.shape.config.shape).sort(),
+    ).toEqual(dtoProperties(AiDebugConfigDto).sort());
+    expect(
+      Object.keys(AiDebugFusedItemSchema.shape.channelRanks.shape).sort(),
+    ).toEqual(dtoProperties(AiDebugChannelRanksDto).sort());
+    expect(
+      Object.keys(AiDebugFusedItemSchema.shape.tieBreak.shape).sort(),
+    ).toEqual(dtoProperties(AiDebugTieBreakDto).sort());
+  });
+
+  it("评测快照：字段一致", () => {
+    expect(Object.keys(AiDebugEvalSnapshotSchema.shape).sort()).toEqual(
+      dtoProperties(AiDebugEvalSnapshotDto).sort(),
+    );
+    expect(Object.keys(AiDebugEvalStrategySchema.shape).sort()).toEqual(
+      dtoProperties(AiDebugEvalStrategyDto).sort(),
+    );
+  });
+});
+
+describe("B 端活动分页契约 —— shared 与后端 DTO 不漂移（0010a）", () => {
+  it("分页响应的顶层字段一致", () => {
+    expect(Object.keys(AdminActivityPageSchema.shape).sort()).toEqual(
+      dtoProperties(AdminActivityPageDto).sort(),
+    );
+  });
+
+  it("列表项的字段一致", () => {
+    const itemSchema = AdminActivityPageSchema.shape.list;
+    // ZodArray → 取 element 的形状
+    const element = (
+      itemSchema as unknown as {
+        _def: { type: { shape: Record<string, unknown> } };
+      }
+    )._def.type;
+    expect(Object.keys(element.shape).sort()).toEqual(
+      dtoProperties(AdminActivityDto).sort(),
+    );
+  });
+
+  /**
+   * ⚠️ **这次的教训**（2026-12-12 实测）：
+   * 后端把 `GET /admin/activities` 的返回从裸数组改成 `{ list, total }`，
+   * 两个 B 端页面各自手写了一份类型声明 → TypeScript **不报错**
+   * （调用点的类型是自己写的「谎言」）→ 运行时炸在
+   * `rows.value.map is not a function`。
+   *
+   * 所以：**页面必须从 shared 的契约取类型**，不许手写。
+   */
+  it("B 端页面从 shared 取类型（不手写形状）", () => {
+    expect(AdminActivityPageSchema.shape).toHaveProperty("list");
+    expect(AdminActivityPageSchema.shape).toHaveProperty("total");
   });
 });

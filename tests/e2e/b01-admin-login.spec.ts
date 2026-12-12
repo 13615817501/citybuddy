@@ -45,7 +45,10 @@ test("运营账号登录成功 → 进入看板，侧边栏显示昵称", async 
   await fillLogin(page, ADMIN_ACCOUNT, ADMIN_PASSWORD);
 
   // 登录成功后 replace 到 /
-  await page.waitForURL(ADMIN_URL + "/", { timeout: 30_000 });
+  // ⚠️ **60s 而不是 30s**：这一击要付「server action 模块首编 ~8s」+
+  // 「看板路由首编」（globalSetup 已带会话预热，但 action 的首编只能靠真点击触发）。
+  // dev 按需编译的账不该记在产品头上（实测冷缓存时 30s 刚好不够）。
+  await page.waitForURL(ADMIN_URL + "/", { timeout: 60_000 });
   // 落到看板的标志：顶栏面包屑标题（KPI 卡文案会随设计稿改，标题不会）
   await expect(page.getByText("运营全景")).toBeVisible({ timeout: 30_000 });
   // 侧边栏用户卡显示 seed 运营账号的昵称
@@ -185,4 +188,78 @@ test("登出后回登录页，再访问后台仍被拦", async ({ page }) => {
   // 会话已清 —— 再进后台又被拦回登录页
   await page.goto(ADMIN_URL + "/users");
   await page.waitForURL(/\/login/, { timeout: 30_000 });
+});
+
+/**
+ * 登录页的**自定义表单校验**（`b-end-form-validation.md`）。
+ *
+ * ⚠️ 此前用浏览器原生 `required` → 弹出灰色的「请填写此字段」气泡，
+ * 与全站规范割裂。现在改成自校验（红字 + 红框 + 聚焦）。
+ */
+test.describe("登录页表单校验", () => {
+  test("空提交被拦下：红字 + 红框 + 聚焦第一个错误字段，且无原生气泡", async ({
+    page,
+  }) => {
+    await page.goto(ADMIN_URL + "/login");
+    await expect(page.getByRole("heading", { name: "管理员登录" })).toBeVisible(
+      { timeout: 30_000 },
+    );
+
+    // 原生校验气泡会打这条 console 错误
+    let nativeBubble = false;
+    page.on("console", (m) => {
+      if (/An invalid form control|not focusable/i.test(m.text())) {
+        nativeBubble = true;
+      }
+    });
+
+    await page.click("#submit-btn");
+    await page.waitForTimeout(500);
+
+    // 账号红字（挂在该字段下）
+    await expect(
+      page.locator('[data-field="account"] [role="alert"]'),
+    ).toHaveText("请填写管理员账号");
+    await expect(
+      page.locator('[data-field="password"] [role="alert"]'),
+    ).toHaveText("请填写登录密码");
+
+    // 聚焦落在第一个错误字段
+    const focused = await page.evaluate(() => document.activeElement?.id);
+    expect(focused).toBe("admin-account");
+
+    // 输入框变红
+    const border = await page
+      .locator("#admin-account")
+      .evaluate((el) => getComputedStyle(el.parentElement).borderColor);
+    expect(border).toBe("rgb(244, 63, 94)");
+
+    // 红字**绝对定位**（不占文档流 → 不把登录按钮挤出屏幕）
+    const position = await page
+      .locator('[data-field="account"]')
+      .evaluate((el) => getComputedStyle(el).position);
+    expect(position).toBe("absolute");
+
+    // 没有浏览器原生气泡
+    expect(nativeBubble).toBe(false);
+  });
+
+  test("格式错在失焦时报错；改成合法值后红字立刻消失", async ({ page }) => {
+    await page.goto(ADMIN_URL + "/login");
+    await expect(page.getByRole("heading", { name: "管理员登录" })).toBeVisible(
+      { timeout: 30_000 },
+    );
+
+    await page.fill("#admin-account", "abc");
+    await page.locator("#admin-password").click();
+    await expect(
+      page.locator('[data-field="account"] [role="alert"]'),
+    ).toHaveText("请输入手机号或正确的邮箱");
+
+    // 修复反馈：改成合法值，红字立刻消失
+    await page.fill("#admin-account", "haolin.lin@citybuddy.internal");
+    await expect(
+      page.locator('[data-field="account"] [role="alert"]'),
+    ).toHaveCount(0);
+  });
 });

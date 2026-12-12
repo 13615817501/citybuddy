@@ -1,8 +1,9 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { apiFetch, ApiError } from "@/lib/api";
 import { adminPaths } from "@/lib/paths";
 import { REPORT_STATUS_LABELS, labelOf } from "@/lib/labels";
+import { Table, TableCard, TableEmpty, TableHead } from "@citybuddy/ui";
+import { FilterTabs } from "@/components/ui/filter-tabs";
 import { ErrorBanner } from "@/components/error-banner";
 import { ResolveReportButton } from "./resolve-button";
 
@@ -87,30 +88,20 @@ export default async function ReportsPage({
       ) : null}
 
       {/* 状态 Tab */}
-      <div className="flex items-center gap-space-xs overflow-x-auto border-b border-surface-container-highest pb-1">
-        {FILTERS.map((f) => {
-          const active = status === f.value;
-          return (
-            <Link
-              key={f.value || "all"}
-              href={f.value ? `/reports?status=${f.value}` : "/reports"}
-              className={
-                active
-                  ? "flex shrink-0 items-center gap-space-xs rounded bg-primary-container px-space-md py-space-sm font-label-lg text-label-lg text-on-primary-container shadow-sm transition-all"
-                  : "flex shrink-0 items-center gap-space-xs rounded px-space-md py-space-sm font-label-lg text-label-lg text-on-surface-variant transition-all hover:bg-surface-container"
-              }
-            >
-              <span>{f.label}</span>
-            </Link>
-          );
-        })}
-      </div>
+      {/* 状态 Tab —— 点击即把视口归位到表格顶部 */}
+      <FilterTabs
+        items={FILTERS.map((f) => ({
+          href: f.value ? `/reports?status=${f.value}` : "/reports",
+          label: f.label,
+          active: status === f.value,
+        }))}
+      />
 
       {/* 表格卡片 */}
-      <div className="overflow-x-auto rounded bg-surface-container-lowest shadow-sm">
-        <table className="w-full text-left">
-          <thead>
-            <tr className="border-b border-surface-container bg-surface-container-low font-label-sm text-label-sm text-on-surface-variant">
+      <TableCard>
+        <Table>
+          <TableHead>
+            <tr className="font-label-sm text-label-sm text-on-surface-variant">
               <th className="min-w-[120px] py-space-sm px-space-sm">
                 被举报对象
               </th>
@@ -122,73 +113,68 @@ export default async function ReportsPage({
               <th className="min-w-[140px] py-space-sm px-space-sm">
                 提交时间
               </th>
-              <th className="min-w-[100px] py-space-sm px-space-sm text-right">
+              <th className="min-w-[100px] py-space-sm px-space-sm">
                 管理操作
               </th>
             </tr>
-          </thead>
+          </TableHead>
           <tbody className="divide-y divide-surface-container-low font-body-sm text-body-sm text-on-surface">
-            {rows.length === 0 ? (
-              <tr>
-                <td
-                  colSpan={6}
-                  className="px-space-sm py-space-xl text-center text-on-surface-variant"
-                >
-                  {failed ? "加载失败" : "暂无待处理举报"}
-                </td>
-              </tr>
-            ) : (
-              rows.map((row) => (
-                <tr
-                  key={row.id}
-                  className="group transition-colors hover:bg-surface-container-low/50"
-                >
-                  <td className="py-space-sm px-space-sm">
-                    <span className="rounded-full bg-surface-container px-space-xs py-0.5 font-label-sm text-label-sm text-on-surface-variant">
-                      {labelOf(TARGET_TYPE_LABELS, row.targetType)}
-                    </span>
-                    <span className="ml-1 font-mono text-on-surface-variant">
-                      {row.targetId.slice(0, 8)}
-                    </span>
-                  </td>
-                  <td className="py-space-sm px-space-sm">
-                    {row.reporter.nickname}
-                  </td>
-                  <td className="py-space-sm px-space-sm">{row.reason}</td>
-                  <td className="py-space-sm px-space-sm">
-                    <span
-                      className={
-                        row.status === "PENDING"
-                          ? "rounded-full bg-error-container px-space-xs py-0.5 font-label-sm text-label-sm text-on-error-container"
-                          : "rounded-full bg-tertiary-fixed px-space-xs py-0.5 font-label-sm text-label-sm text-on-tertiary-fixed"
-                      }
-                    >
-                      {labelOf(REPORT_STATUS_LABELS, row.status)}
-                    </span>
-                    {row.resolution ? (
-                      <span className="mt-0.5 block text-on-surface-variant">
-                        {row.resolution}
+            {rows.length === 0
+              ? null
+              : rows.map((row) => (
+                  <tr
+                    key={row.id}
+                    className="group transition-colors hover:bg-surface-container-low/50"
+                  >
+                    <td className="py-space-sm px-space-sm">
+                      <span className="rounded-full bg-surface-container px-space-xs py-0.5 font-label-sm text-label-sm text-on-surface-variant">
+                        {labelOf(TARGET_TYPE_LABELS, row.targetType)}
                       </span>
-                    ) : null}
-                  </td>
-                  <td className="py-space-sm px-space-sm text-on-surface-variant">
-                    {new Date(row.createdAt).toLocaleString("zh-CN")}
-                  </td>
-                  <td className="py-space-sm px-space-sm text-right">
-                    {row.status === "PENDING" ? (
-                      <ResolveReportButton id={row.id} />
-                    ) : (
-                      <span className="font-label-sm text-label-sm text-on-surface-variant">
-                        已结案
+                      <span className="ml-1 font-mono text-on-surface-variant">
+                        {row.targetId.slice(0, 8)}
                       </span>
-                    )}
-                  </td>
-                </tr>
-              ))
-            )}
+                    </td>
+                    <td className="py-space-sm px-space-sm">
+                      {row.reporter.nickname}
+                    </td>
+                    <td className="py-space-sm px-space-sm">{row.reason}</td>
+                    <td className="py-space-sm px-space-sm">
+                      <span
+                        className={
+                          row.status === "PENDING"
+                            ? "rounded-full bg-error-container px-space-xs py-0.5 font-label-sm text-label-sm text-on-error-container"
+                            : "rounded-full bg-tertiary-fixed px-space-xs py-0.5 font-label-sm text-label-sm text-on-tertiary-fixed"
+                        }
+                      >
+                        {labelOf(REPORT_STATUS_LABELS, row.status)}
+                      </span>
+                      {row.resolution ? (
+                        <span className="mt-0.5 block text-on-surface-variant">
+                          {row.resolution}
+                        </span>
+                      ) : null}
+                    </td>
+                    <td className="py-space-sm px-space-sm text-on-surface-variant">
+                      {new Date(row.createdAt).toLocaleString("zh-CN")}
+                    </td>
+                    <td className="py-space-sm px-space-sm">
+                      {row.status === "PENDING" ? (
+                        <ResolveReportButton id={row.id} />
+                      ) : (
+                        <span className="font-label-sm text-label-sm text-on-surface-variant">
+                          已结案
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
           </tbody>
-        </table>
-      </div>
+        </Table>
+
+        {rows.length === 0 ? (
+          <TableEmpty>{failed ? "加载失败" : "暂无待处理举报"}</TableEmpty>
+        ) : null}
+      </TableCard>
     </>
   );
 }

@@ -1,5 +1,6 @@
 import { RetrievalService } from "../src/modules/discovery/retrieval/retrieval.service";
 import type { Intent } from "../src/modules/discovery/retrieval/intent";
+import type { ActivityRow } from "../src/modules/discovery/retrieval/retrieval.service";
 
 /**
  * RetrievalService 的单测。
@@ -700,6 +701,214 @@ describe("RetrievalService —— 宽泛 query（规格「描述过于宽泛」�
     const res = await service.retrieve("想找人一起滑雪", emptyIntent);
 
     expect(res.activities).toHaveLength(0);
+  });
+});
+
+describe("RetrievalService —— 排除原因旁路（0010a）", () => {
+  /** 拿到私有方法做一致性对照（与上面拿 prisma 的手法相同）。必须绑定 `this`。 */
+  function internals(service: RetrievalService) {
+    const self = service as never as {
+      isVisible: (a: unknown) => boolean;
+      satisfiesIntent: (a: unknown, intent: Intent) => boolean;
+    };
+    return {
+      isVisible: (a: unknown) => self.isVisible(a),
+      satisfiesIntent: (a: unknown, intent: Intent) =>
+        self.satisfiesIntent(a, intent),
+    };
+  }
+
+  /** mock 行 → 检索层的行形状（补上 `hostCreditScore` 投影字段）。 */
+  function row(overrides: Partial<MockActivity> & { id: string }): ActivityRow {
+    const mock = activity(overrides);
+    return {
+      ...mock,
+      hostCreditScore: mock.host.creditScore,
+    };
+  }
+
+  /**
+   * ⚠️ **旁路与主干的一致性** —— `exclusionReasons()` 是把主干判定再实现了一遍
+   * （用户裁决：不动主干），所以两份实现可能漂移。这条用一批构造活动把两者逐条对上：
+   * 「旁路说没被排除」必须恒等于「主干说通过」。
+   */
+  it("旁路为空 ≡ 主干判定通过（两份实现不漂移）", () => {
+    const service = makeService([]);
+    const { isVisible, satisfiesIntent } = internals(service);
+
+    const rows = [
+      row({ id: "open", title: "开放的局", feeCents: 3000 }),
+      row({ id: "full", title: "满员的局", status: "FULL" }),
+      row({ id: "done", title: "结束的局", status: "COMPLETED" }),
+      row({
+        id: "past",
+        title: "过去的局",
+        scheduledAt: new Date(Date.now() - 24 * 3600 * 1000),
+      }),
+      row({ id: "pricey", title: "贵的局", feeCents: 12800 }),
+      row({
+        id: "pd",
+        title: "浦东的局",
+        district: "浦东",
+        districtCode: "310115",
+      }),
+      row({ id: "sz", title: "别的城市", cityCode: "320500" }),
+      row({
+        id: "game",
+        title: "静安剧本杀",
+        category: "BOARDGAME",
+        tags: ["桌游"],
+        scheduledAt: NIGHT,
+      }),
+      row({ id: "morning", title: "早场", scheduledAt: MORNING }),
+    ];
+
+    const intents: Intent[] = [
+      { categories: [] },
+      { categories: [], budgetCents: 5000 },
+      { categories: ["SPORTS"], categoryMode: "all" },
+      { categories: ["SPORTS", "BOARDGAME"], categoryMode: "any" },
+      { categories: [], districtCode: "310106", district: "静安" },
+      { categories: [], cityCode: "310000" },
+      { categories: [], earliestHour: 18 },
+      { categories: [], latestHour: 17 },
+      { categories: [], dateFrom: "2000-01-01", dateTo: "2000-01-02" },
+    ];
+
+    for (const intent of intents) {
+      for (const item of rows) {
+        const mainline = isVisible(item) && satisfiesIntent(item, intent);
+        const sideChannel = service.exclusionReasons(item, intent).length === 0;
+        expect({ id: item.id, intent, sideChannel }).toEqual({
+          id: item.id,
+          intent,
+          sideChannel: mainline,
+        });
+      }
+    }
+  });
+
+  it("给出具体原因：满员 / 时间已过 / 超预算 / 区域不符 / 类别不符", () => {
+    const service = makeService([]);
+    const intent: Intent = {
+      categories: ["SPORTS"],
+      categoryMode: "all",
+      districtCode: "310106",
+      district: "静安",
+      budgetCents: 5000,
+    };
+
+    expect(
+      service.exclusionReasons(row({ id: "a", status: "FULL" }), intent),
+    ).toContain("已满员");
+    expect(
+      service.exclusionReasons(
+        row({
+          id: "b",
+          scheduledAt: new Date(Date.now() - 3600 * 1000),
+        }),
+        intent,
+      ),
+    ).toContain("时间已过");
+    expect(
+      service.exclusionReasons(
+        row({ id: "c", feeCents: 12800, districtCode: "310106" }),
+        intent,
+      ),
+    ).toContain("超出预算（人均 128 元 > 50 元）");
+    expect(
+      service.exclusionReasons(
+        row({ id: "d", districtCode: "310115" }),
+        intent,
+      ),
+    ).toContain("区域不符（需要 静安）");
+    expect(
+      service.exclusionReasons(
+        row({ id: "e", category: "FOOD", districtCode: "310106" }),
+        intent,
+      ),
+    ).toContain("类别不符（需要全部满足：SPORTS）");
+  });
+
+  it("不施加意图约束时只给可见性原因（评测对照组口径）", () => {
+    const service = makeService([]);
+    const reasons = service.exclusionReasons(
+      row({ id: "a", feeCents: 12800, status: "FULL" }),
+      { categories: [], budgetCents: 100 },
+      { applyIntent: false },
+    );
+    expect(reasons).toEqual(["已满员"]);
+  });
+});
+
+describe("RetrievalService —— explain 选项（0010a）", () => {
+  it("缺省不返回 explain 字段（返回形状与开关存在之前一致）", async () => {
+    const service = makeService([
+      activity({ id: "a", title: "羽毛球局", category: "SPORTS" }),
+      activity({ id: "b", title: "饭局", category: "FOOD" }),
+    ]);
+
+    const res = await service.retrieve("羽毛球", { categories: ["SPORTS"] });
+
+    expect("excluded" in res).toBe(false);
+    expect("fallback" in res).toBe(false);
+    expect("rrfK" in res).toBe(false);
+    expect(Object.keys(res).sort()).toEqual([
+      "activities",
+      "channels",
+      "filteredOut",
+      "fused",
+    ]);
+  });
+
+  it("explain=true 返回被排除项及原因、兜底层与 rrfK", async () => {
+    const service = makeService([
+      activity({ id: "hit", title: "羽毛球局", category: "SPORTS" }),
+      activity({ id: "miss", title: "篮球局", category: "SPORTS" }),
+      activity({ id: "other", title: "饭局", category: "FOOD" }),
+      activity({ id: "full", title: "满员的羽毛球局", status: "FULL" }),
+    ]);
+
+    const res = await service.retrieve(
+      "羽毛球",
+      { categories: ["SPORTS"], categoryMode: "all" },
+      { explain: true },
+    );
+
+    expect(res.rrfK).toBe(60);
+    expect(res.excluded?.map((e) => e.activity.id).sort()).toEqual([
+      "full",
+      "other",
+    ]);
+    expect(
+      res.excluded?.find((e) => e.activity.id === "full")?.reasons,
+    ).toContain("已满员");
+    expect(
+      res.excluded?.find((e) => e.activity.id === "other")?.reasons,
+    ).toContain("类别不符（需要全部满足：SPORTS）");
+    // 「篮球局」通过了结构过滤但没被任何通道命中 → 兜底层
+    expect(res.fallback?.map((a) => a.id)).toEqual(["miss"]);
+  });
+
+  it("explain 不改变排序与候选集（只多给信息）", async () => {
+    const rows = [
+      activity({ id: "hit", title: "羽毛球局", category: "SPORTS" }),
+      activity({ id: "miss", title: "篮球局", category: "SPORTS" }),
+      activity({ id: "other", title: "饭局", category: "FOOD" }),
+    ];
+    const intent: Intent = { categories: ["SPORTS"], categoryMode: "all" };
+
+    const plain = await makeService(rows).retrieve("羽毛球", intent);
+    const explained = await makeService(rows).retrieve("羽毛球", intent, {
+      explain: true,
+    });
+
+    expect(explained.activities.map((a) => a.id)).toEqual(
+      plain.activities.map((a) => a.id),
+    );
+    expect(explained.fused).toEqual(plain.fused);
+    expect(explained.channels).toEqual(plain.channels);
+    expect(explained.filteredOut).toEqual(plain.filteredOut);
   });
 });
 

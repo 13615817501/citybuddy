@@ -5,11 +5,13 @@ import {
   startOfYesterday,
 } from "../src/modules/admin/admin.service";
 import type { PrismaService } from "../src/prisma/prisma.service";
+import type { AiServiceClient } from "../src/common/ai/ai-service.client";
 import type { EmergencyContactService } from "../src/modules/emergency-contact/emergency-contact.service";
 import type { CreditService } from "../src/modules/activity-feedback/credit.service";
 import type { SensitiveWordLibraryService } from "../src/modules/moderation/sensitive-word-library.service";
 import type { SecretCryptoService } from "../src/common/crypto/secret-crypto.service";
 import type { ActivityService } from "../src/modules/activity/activity.service";
+import type { DiscoveryService } from "../src/modules/discovery/discovery.service";
 
 /**
  * 运营看板的聚合口径（0007 · `trust-safety` 的 T6）。
@@ -72,6 +74,10 @@ function makeService(mocks: Partial<Mocks> = {}) {
     {} as unknown as SecretCryptoService,
     // 官方活动发布复用的发布链路（0007c）—— 看板用例不碰它
     {} as unknown as ActivityService,
+    // 调试台试跑复用的匹配链路（0010a）—— 看板用例不碰它
+    {} as unknown as DiscoveryService,
+    // AI 服务客户端（只用于健康探测，0010a）—— 看板用例不碰它
+    {} as unknown as AiServiceClient,
   );
 
   return {

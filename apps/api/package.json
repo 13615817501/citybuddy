@@ -19,7 +19,8 @@
     "eval:baseline": "tsx scripts/eval-baseline.mjs",
     "eval:check": "tsx scripts/check-eval-queries.mjs",
     "eval:degraded": "tsx scripts/eval-degraded.mjs",
-    "smoke": "node scripts/smoke-discovery.mjs"
+    "smoke": "node scripts/smoke-discovery.mjs",
+    "clean:data": "node scripts/clean-test-data.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1168.0",

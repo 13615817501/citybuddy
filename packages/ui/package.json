@@ -13,7 +13,7 @@
   "scripts": {
     "build": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint \"src/**/*.tsx\"",
+    "lint": "eslint \"src/**/*.tsx\" && node ../../scripts/check-ui-client-boundary.mjs && node ../../scripts/check-b-end-table-sticky.mjs",
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {

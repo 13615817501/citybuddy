@@ -144,8 +144,12 @@ const FIELD_ORDER: (keyof FormErrors)[] = [
   "hostContactPhone",
 ];
 
-/** 规范 §3：中国大陆 11 位手机号（唯一事实源，别处不许再写一份正则）。 */
-const PHONE_RE = /^1[3-9]\d{9}$/;
+/**
+ * 规范 §3：中国大陆 11 位手机号（唯一事实源，别处不许再写一份正则）。
+ * ⚠️ 现在住在 `@/lib/phone` —— 登录页也要用它，
+ * 而守卫（`check-b-end-form-validation.mjs`）不允许 admin 源码里出现**第二份**。
+ */
+import { PHONE_RE } from "@/lib/phone";
 
 /** 规范 §3：金额仅允许正数、最多两位小数。 */
 const MONEY_RE = /^\d+(\.\d{1,2})?$/;

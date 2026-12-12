@@ -2096,3 +2096,126 @@ netstat -ano | grep -E ":(3000|3001|5173|8765).*LISTENING"
 `onBlur` 里若无条件关面板，click 落地前面板已卸载 → **永远选不中**；
 要看 `event.relatedTarget` 是否落在组件内。② 字体连字图标不 `aria-hidden`
 会被读进 accessible name，`getByRole(name, { exact: true })` 直接失配。
+
+---
+
+### 2026-12-10 · `eval:baseline` **不经过 `RetrievalService`** —— 拿它当检索层的回归守卫是空转的
+
+**现象**：0010a 要改检索层（加「被排除原因」的旁路），任务里写的是「跑
+`eval:baseline` 对比改动前后指标」。跑完才发现：**改动前后完全一样，
+但那不能证明检索层没被改坏** —— 因为 `eval-baseline.mjs` 自己实现了一份
+规则版意图 + 关键词检索，**根本不 import `RetrievalService`**。
+
+**真正的检索层守卫**是 `pnpm --filter @citybuddy/api eval`（`eval-retrieval.mjs`）：
+它 `import { RetrievalService }`，直接跑生产那份检索代码，且默认**规则版意图**
+（`--intent=rules`）、**不调 AI**，所以指标可比、可复现。`eval:baseline` 只是在
+它之上又加了一层「纯关键词」的对照。
+
+**教训**：写「用 X 脚本做回归守卫」之前，先确认那个脚本**真的跑了被改的代码**。
+脚本自带一份实现 = 它测的是脚本自己，不是生产路径。
+
+**顺带**：改动前后 `eval` 的五路策略指标与无解用例明细**逐项相同**，
+这才是「主干一行未改」的证据（主干唯一改动是 `k = 60` → `k = RRF_K`，取值不变）。
+
+---
+
+### 2026-12-10 · `next dev` 冷编译会把 e2e 的 30s 超时撑爆 —— 症状像「功能坏了」
+
+**现象**：全量 e2e 里 `b01-admin-login` 的「运营账号登录成功 → 进入看板」超时失败，
+页面快照停在**登录页**（看起来像登录没成功）。但同一文件其余 8 条全绿，
+且**热缓存后复跑 9/9 全过**。
+
+**真因**：`next dev` 按需编译。看 admin 的 dev server 日志：
+
+```
+POST /login 200 in 7960ms
+○ Compiling / ...
+✓ Compiled / in 22.1s (734 modules)
+```
+
+登录 POST 8s + 首页首编 22s = **30.1s > `waitForURL` 的 30s 超时**。
+**不是功能坏了，是冷编译太慢。**
+
+**如何辨认**：看 `next dev` 的日志有没有 `Compiling /` 与 `✓ Compiled / in Xs`；
+再看快照里停在哪个页面。功能真坏的话，页面会停在**出错的那个界面**，
+而不是停在**本来就要跳转出去的那个界面**。
+
+**预防**：跑 e2e 前先手动 `curl` 一下要访问的路由把编译热起来；
+`next dev` 那个孤儿进程（上个会话遗留的）要先查端口占用人再决定杀不杀
+（`netstat -ano | grep :3001` → 看 PID 的创建时间，不是本会话起的才杀）。
+
+---
+
+### 2026-12-10 · e2e 里 `getByText(/正则/)` 匹配的是**元素内完整文本**，不是「包含」
+
+**现象**：调试台用例断言「降级条出现」，页面明明显示着「已降级：意图提取降级为规则版…」，
+`await expect(page.getByText(/本次试跑(未降级|已降级)/)).toBeVisible()` 却超时。
+
+**真因**：`getByText(正则)` 的语义是「**元素的文本匹配该正则**」，不是「页面里有个地方
+包含它」。降级时那条文案是「已降级：…」，压根没有「本次试跑」这四个字 →
+正则不匹配 → 元素找不到。
+
+**另一个坑**：`page.getByText(/\d+(\.\d+)?\s*km/)` 想断言「页面不显示距离」，
+结果命中了种子数据里的**活动标题**「徐汇滨江夜跑 5km」—— 那是标题不是距离。
+改为只查「距」这个字（设计稿的距离文案是「距 2.1km」）。
+
+**预防**：断言「**不出现**某类文案」时，正则要卡在**语义**上（那个词、那个数字
+搭配），不要卡在**排版**上（"xxx" 整句）—— 排版一改就假失败，或假通过。
+
+---
+
+### 2026-12-10 · 「共享契约 ↔ 后端 DTO 不漂移」可以用**编译期断言**代替逐字段比对
+
+**做法**：`apps/api` 只能 `import type` shared 的**类型**（运行时 import 值会炸
+codegen，见 2026-12-09 那条），于是「shared 改了而 DTO 没跟上」这件事
+**编译期就能发现**：
+
+```ts
+type AssertSameKeys<A, B> = [
+  Exclude<keyof A, keyof B>,
+  Exclude<keyof B, keyof A>,
+] extends [never, never]
+  ? true
+  : { missingInDto: ...; extraInDto: ... };
+
+const _runResponseInSync: AssertSameKeys<
+  AiDebugRunResponse,
+  AiDebugRunResponseDto
+> = true;   // 任一侧多/少一个键 → 这行**编译不过**
+```
+
+比「写一条单测逐字段比对」好在：**漏了也不会** —— 新增字段的人忘了加断言时，
+那行赋值会直接红。
+
+**注意**：这条只保证**键集合**一致，字段类型与可空性仍要靠 `dto-drift.spec.ts`
+的运行时断言补（两者都留着）。
+
+---
+
+### 2026-12-12 · Prisma 连接池打满 → API 返 500 → **看起来像产品 bug**
+
+**现象**：e2e 随机红一片，症状各不相同：
+
+| 症状                                              | 真实原因                                               |
+| ------------------------------------------------- | ------------------------------------------------------ |
+| 登录页不提示「账号或密码不正确」                  | API 返 500（池超时），登录 action 拿到的是错误页       |
+| server action 的弹窗关不掉（按钮卡在「处理中…」） | 同上，action 一直没返回                                |
+| 调试台「本次试跑失败：服务暂时不可用」            | 同上                                                   |
+| 切 Tab 后视口没归位                               | **RSC 请求 500 → URL 没变 → 归位的 effect 根本没触发** |
+
+**根因**：`PrismaClientKnownRequestError: Timed out fetching a new connection from
+the connection pool (Current connection pool timeout: 10, connection limit: 5)`。
+Prisma 默认连接池 **只有 5 条**，而 e2e 是「浏览器 + API + H5」三层并发打。
+
+**两个修法（都做了）**：
+
+1. **限制 e2e 并发**（`tests/e2e/playwright.config.ts`）：本地最多 2 个 worker
+   （CI 本来就是 1）。默认是 `CPU/2`，机器核多时远超连接池上限。
+2. **把池子调大**（`.env.example`）：`DATABASE_URL` 加 `?connection_limit=20`。
+
+**教训**：
+
+- ⚠️ **「多个用例随机红、错误信息五花八门」几乎不是产品 bug** —— 先查 api 日志里的
+  `未处理异常`，那行会直接告诉你真相（这里是连接池超时，不是业务逻辑）。
+- ⚠️ **「归位没生效」也可能是上游 500** —— RSC 挂了 URL 就不会变，监听
+  searchParams 的 effect 自然不触发。**别只盯着自己的代码**。
