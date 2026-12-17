@@ -2538,3 +2538,74 @@ compose 给 api 注入 `S3_PRESIGN_ENDPOINT: http://localhost:9000`。
 把服务搬进容器 / 换网络拓扑时，要专门把这类"签给别人用的地址"列一遍。
 另一条：**冒烟脚本的价值就在这里** —— 四个入口全 200、页面全有数据的情况下，
 只有 smoke 走到了"真的拿地址去 PUT"这一步，把这条回归捞了出来。
+
+---
+
+### 2026-12-13 · 「根脚本前置了依赖构建」堵不住**绕过根脚本的入口** —— 本地全绿、CI 的 e2e job 红
+
+**现象**：`packages/shared` 改成产出声明文件、`apps/api` 的 `paths` 改指 `dist` 之后，
+本地 `pnpm typecheck` / `pnpm lint` / `pnpm test`（946 条）/ `pnpm test:e2e`（69 passed）
+/ `smoke` **全绿**，推上去 CI 却红了 —— 八个 job 里七个绿，**只有既有的 e2e job 挂**，
+报 39 处：
+
+```
+##[error][api] src/common/constants/activity-capacity.ts:1:42 - error TS2307:
+  Cannot find module '@citybuddy/shared' or its corresponding type declarations.
+```
+
+（还连带一串 `TS2322: Type 'boolean' is not assignable to type '{ missingInDto… }'` ——
+那是**下游噪音**：模块解析不到 ⇒ 类型退化成 `any`/`unknown` ⇒ 那些编译期断言助手全崩，
+不是独立的问题。）
+
+**原因**：根 `package.json` 里确实前置了依赖构建 ——
+
+```json
+"typecheck": "pnpm --filter @citybuddy/shared build && pnpm -r typecheck",
+"test":       "pnpm --filter @citybuddy/shared build && pnpm -r test"
+```
+
+但 **e2e job 根本不走这两个根脚本**：它跑 `pnpm test:e2e` → Playwright，
+而 `playwright.config.ts` 的 `webServer` 直接起 `pnpm --filter @citybuddy/api dev`
+—— **绕过了根脚本**，于是 `packages/shared/dist` 从来没被构建过。
+
+本地为什么没发现：本地 `dist` **早就存在**（之前跑过 `pnpm typecheck`），
+所以本地 e2e 是在"产物已就位"的前提下过的。CI 是 `actions/checkout` 的干净工作区，
+`dist` 是 gitignore 的，**只有 CI 才具备复现条件**。
+
+**如何定位**：`gh run view --job <id> --log-failed`。判据是「**同一份代码，
+本地全绿而 CI 某一个 job 红**」—— 先问"这个 job 的入口命令和我本地跑的是不是同一条"，
+而不是先怀疑代码。这里 CI 的入口是 `pnpm --filter @citybuddy/api dev`，
+本地的入口是 `pnpm test:e2e`，**中间隔了一层 Playwright**。
+
+**如何修复**：把前置构建**下沉到 `apps/api` 自己的脚本里**，让每个入口都自给自足：
+
+```jsonc
+// apps/api/package.json
+"ensure:shared": "pnpm --filter @citybuddy/shared build",
+"dev":       "pnpm run ensure:shared && nest start --watch",
+"build":     "pnpm run ensure:shared && nest build",
+"typecheck": "pnpm run ensure:shared && tsc --noEmit",
+"test":      "pnpm run ensure:shared && jest --passWithNoTests",
+"codegen":   "pnpm run build && node dist/scripts/generate-openapi.js"
+```
+
+实测（先 `rm -rf packages/shared/dist`）：`pnpm --filter @citybuddy/api dev`
+自己把产物建出来 → `Found 0 errors` → `Nest application successfully started`
+→ `/health` 返回 ok，**TS2307 计数 0**。
+
+⚠️ **没有改 e2e job 去补一行 `pnpm --filter @citybuddy/shared build`** ——
+那只能修好 CI 这一个入口，`pnpm --filter @citybuddy/api test`（`CLAUDE.md` 里就写着这条）、
+`pnpm codegen`（根脚本直接调 api 的 `codegen`，也不前置）、以及**全新检出后第一次
+`pnpm dev`** 全都还是坏的。修在包自己的脚本里，一次性覆盖所有调用方。
+
+⚠️ 也**没有用根 `postinstall`**：那会波及四个 Docker 构建与全部 CI job
+（`--filter` 安装时根生命周期脚本的行为不好预期），拿一个宽风险面去换一个窄修复不划算。
+
+**教训**：⚠️ **「在根脚本里前置依赖构建」只保护走根脚本的人**。
+monorepo 里真正危险的是那些**绕过根脚本的入口**：CI 的某个 job、Playwright 的
+`webServer`、IDE 的运行配置、文档里让人直接跑的 `pnpm --filter <包> <脚本>`。
+构建顺序依赖要修就得修在**被依赖的那个包自己的脚本里**，让每个入口自给自足；
+只在聚合层加前置，等于把地雷留给了所有不经过聚合层的调用方。
+另一条：**本地全绿不能证明 CI 绿** —— 本地工作区带着 `dist` / `node_modules` /
+`.next` 这些 gitignore 的产物，CI 是干净的。凡是"依赖某个构建产物"的改动，
+要专门 `rm -rf` 那个产物再验一遍（本轮就是这么复现的）。

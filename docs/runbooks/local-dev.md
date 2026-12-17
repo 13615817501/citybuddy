@@ -238,14 +238,22 @@ pnpm db:backfill-phone   # 幂等：已是密文的行会跳过
 
 **改了 `packages/shared` 但 `apps/api` 的 typecheck 没报错（或反之，报一堆 TS2307）**
 0009a 起 **api 读的是 shared 的构建产物**（`packages/shared/dist/*.d.ts`），不是源码 ——
-所以改了契约要先 `pnpm --filter @citybuddy/shared build`。根目录的 `pnpm typecheck` / `pnpm test`
-已自动前置这一步，**单独跑 `pnpm --filter @citybuddy/api typecheck` 时不会**。
-症状对号：
+所以改了契约要先 `pnpm --filter @citybuddy/shared build`。
 
-| 症状                                                 | 原因                                  |
-| ---------------------------------------------------- | ------------------------------------- |
-| 改了 shared 的类型，api 侧没报错                     | `dist` 还是旧的，重建 shared          |
-| 39× `TS2307: Cannot find module '@citybuddy/shared'` | `packages/shared/dist` 不存在，重建它 |
+这一步现在**已经自动化**：`apps/api` 的 `dev` / `build` / `typecheck` / `test` /
+`test:cov` / `test:e2e` / `codegen` 都以 `pnpm run ensure:shared` 开头，产物缺失会自己建出来
+（实测：`rm -rf packages/shared/dist` 后直接 `pnpm --filter @citybuddy/api dev`，
+能自愈并起服务）。根脚本 `pnpm typecheck` / `pnpm test` 也前置了同一步。
+
+⚠️ **但"改了契约"仍然要手动重建**：`ensure:shared` 只在**脚本启动那一刻**跑一次，
+`nest start --watch` 起来之后你再去改 shared，api 的 watch **不会**重新构建 shared ——
+症状是「api 侧没报错，用的还是旧类型」，手动跑一次
+`pnpm --filter @citybuddy/shared build` 即可。
+
+| 症状                                                 | 原因                                                                              |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------- |
+| 改了 shared 的类型，api 侧没报错                     | `dist` 还是旧的（watch 不跟着重建），手动 `pnpm --filter @citybuddy/shared build` |
+| 39× `TS2307: Cannot find module '@citybuddy/shared'` | 走了**不经 api 自己脚本**的入口（如某个 CI job 直接调 `tsc`），先构建一次 shared  |
 
 ⚠️ **`admin` 与 `app` 仍读源码**（admin 走 `transpilePackages`、app 走 vite alias），
 只有 api 走产物 —— 这是刻意的（见 `design.md` D4.1），不是漏改。

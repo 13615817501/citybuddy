@@ -234,6 +234,32 @@ shared 的 `src`（`main` 没改，且 jest 有 transform 能加载 `.ts`），�
 会过期的是 ts-jest 做类型检查时读到的**声明**。也就是说「过期」只影响类型结论，
 不影响运行时行为 —— 但它恰恰是类型检查存在的意义，所以仍必须堵。
 
+> ⚠️ **D4.3 原方案不够，被 CI 实测推翻（2026-12-13）**：只在**根脚本**前置构建，
+> 保护的仅仅是"走根脚本的人"。推上去之后八个 job 里七个绿、**既有的 e2e job 红**，
+> 报 39× `TS2307: Cannot find module '@citybuddy/shared'`。
+> 原因是 e2e job 走的是 `pnpm test:e2e` → Playwright → `webServer` 里直接起
+> **`pnpm --filter @citybuddy/api dev`**，**绕过了根脚本**，shared 的 `dist` 从未被构建。
+> **本地全绿是因为本地 `dist` 早就存在**（gitignore 的产物）；只有 `actions/checkout`
+> 的干净工作区才具备复现条件。
+>
+> **最终修法：把前置构建下沉到 `apps/api` 自己的脚本里**，新增
+> `"ensure:shared": "pnpm --filter @citybuddy/shared build"`，并让
+> `dev` / `build` / `typecheck` / `test` / `test:watch` / `test:cov` / `test:e2e` / `codegen`
+> 全部以它开头。实测（先 `rm -rf packages/shared/dist`）：
+> `pnpm --filter @citybuddy/api dev` 自愈 → `Found 0 errors` →
+> `Nest application successfully started` → `/health` ok，**TS2307 计数 0**。
+>
+> **两个被否掉的备选**：① 在 e2e job 里补一行 `--filter shared build` ——
+> 只修好 CI 这一个入口，`pnpm --filter @citybuddy/api test`（`CLAUDE.md` 里就写着）、
+> `pnpm codegen`（根脚本直接调 api 的 `codegen`，同样不前置）、以及**全新检出后第一次
+> `pnpm dev`** 全都还是坏的；② 根 `postinstall` —— 会波及四个 Docker 构建与全部 CI job，
+> 拿宽风险面换窄修复不划算。
+> 根脚本里那两行前置**保留**（对 `packages/*` 里将来可能出现的同类依赖仍是防线）。
+>
+> **教训**：构建顺序依赖要修在**被依赖的包自己的脚本**里，让每个入口自给自足；
+> 只在聚合层加前置，等于把地雷留给所有不经过聚合层的调用方。已记入
+> `docs/notes/pitfalls.md`（「绕过根脚本的入口」那条）。
+
 **D4.4 回滚**
 
 恢复 api 的 `paths`（指回 `packages/shared/src`）与 `rootDir: "../../"`、
