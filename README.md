@@ -35,7 +35,9 @@
 **路径 A · 容器化（一条命令，推荐用来演示）** —— 宿主机只需要 Docker：
 
 ```bash
-cp .env.example .env                      # 至少填 JWT_SECRET 与 PHONE_ENCRYPTION_KEY
+cp .env.example .env                      # 必须填 JWT_SECRET 与 PHONE_ENCRYPTION_KEY
+                                          # （两项在 .env.example 里刻意留空，缺一个就明确报错；
+                                          #   生成命令见 docs/runbooks/local-dev.md）
 docker compose --profile full up -d --build
 ```
 

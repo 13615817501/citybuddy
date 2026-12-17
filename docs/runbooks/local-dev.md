@@ -58,7 +58,10 @@ pnpm dev:ai       # AI 服务(8765) —— 同样另开一个终端
 四个应用全部跑在容器里，**不需要**在宿主机装任何运行时（只要 Docker）。
 
 ```bash
-cp .env.example .env      # 至少填 JWT_SECRET 与 PHONE_ENCRYPTION_KEY，缺一个就明确报错
+cp .env.example .env      # 必须填 JWT_SECRET 与 PHONE_ENCRYPTION_KEY —— 两项在
+                          # .env.example 里**刻意留空**，缺一个 compose 就退出码 1 并指名变量
+node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"  # → JWT_SECRET
+node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"     # → PHONE_ENCRYPTION_KEY
 docker compose --profile full up -d --build
 docker compose ps         # 期望：8 个容器，cb-db-init 是 exited (0)，其余 running (healthy)
 ```

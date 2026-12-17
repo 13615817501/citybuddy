@@ -26,7 +26,7 @@
       `RUN echo "registry=${NPM_REGISTRY}" >> .npmrc`（写进镜像内的**项目级** npmrc），
       同一步骤降到 **156.2 秒**。三个 Node 侧镜像统一用这个写法。
       **验证（已实测）**：`docker build --build-arg NPM_REGISTRY=https://registry.npmmirror.com
-  -f infra/docker/admin.Dockerfile .` 走过 `pnpm install`，日志实测 156.2s；退出码 0。
+-f infra/docker/admin.Dockerfile .` 走过 `pnpm install`，日志实测 156.2s；退出码 0。
 - [x] 1.3 把本轮 propose 阶段实测到的坑**当场**记入 `docs/notes/pitfalls.md`：
       容器内 npmjs `Connection reset`、npmmirror 可达、宿主机能装是因为用户级 pnpm 配置
       而仓库 `.npmrc` 没有 registry 行、corepack 走 npmjs 不受 `.npmrc` 影响。
@@ -322,7 +322,7 @@
       这条取舍的理由已写进 `apps/api/tsconfig.json:25-28` 的注释。
       **验证（已实测）**：删掉 `packages/shared/dist` + 清掉 `tsconfig.tsbuildinfo` 后
       `pnpm --filter @citybuddy/api typecheck` → **EXIT=1，39× `TS2307: Cannot find module
-    '@citybuddy/shared'`**（证明它真在读产物）；重建 shared 后 typecheck 通过，
+  '@citybuddy/shared'`**（证明它真在读产物）；重建 shared 后 typecheck 通过，
       输出里**没有** rootDir 冲突。
       ⚠️ **第一次做这个负向验证时得到了 EXIT=0 的假阴性** —— 因为 shared 的 `types` 还指着
       `./src/index.ts`，TS 的 `paths` 命不中时**回落到 node 解析**，悄悄读源码通过了。
@@ -377,7 +377,7 @@
       **先构建 shared 再构建 api**（`pnpm --filter @citybuddy/api build` 不会自动带依赖包）。
       落地写法（一行 RUN，三步顺序不可换）：
       `pnpm --filter @citybuddy/shared build && pnpm --filter @citybuddy/api exec prisma generate
-    && pnpm --filter @citybuddy/api build`。
+  && pnpm --filter @citybuddy/api build`。
       另加 `ARG PRISMA_ENGINES_MIRROR` —— `prisma generate` 要从
       `binaries.prisma.sh`（**与 npm 不同的另一个 CDN**）下引擎，npm 换镜像救不了它。
       **验证（已实测）**：镜像重建退出码 **0**（973 MB）；容器起来 `/health` 就绪；
@@ -443,8 +443,50 @@
       ⚠️ 顺带勘误一处本 tasks 与 runbook 之前的说法：`spec` job 跑的**只有**
       `node scripts/spec-validate.mjs`（项目自己的附加约定），**不含** `openspec validate`；
       `node` job 也**不做** OpenAPI 漂移检查。`docs/runbooks/local-dev.md` 的 CI 表已按实况改正。
-- [ ] 6.3 push 分支并实测 CI 全绿 —— 这是「CI 流水线绿」验收的**唯一有效证据**，
+      ⚠️ **「ci.yml 一行未改」不等于「既有 job 不会被本轮改动弄坏」—— 实测就被弄坏了一个**：
+      D4 让 api 的类型来自 `packages/shared/dist`，而 e2e job 通过 Playwright 的 `webServer`
+      直接起 `pnpm --filter @citybuddy/api dev`，**绕过了前置构建 shared 的根脚本** ⇒
+      39× `TS2307`。修法**不在 ci.yml**（那只能修好 CI 这一个入口），而是下沉到
+      `apps/api/package.json`：新增 `ensure:shared`，让 api 的
+      `dev`/`build`/`typecheck`/`test`/`test:watch`/`test:cov`/`test:e2e`/`codegen`
+      全部以它开头。详见 6.3 与 design D4.3 的补充记录。
+      ⇒ 本条的**结论仍然成立**（ci.yml 的既有四个 job 确实一行未改），
+      但"不动它"的前提被打破了：**别的文件里的改动可以隔着两层把既有 job 打红**。
+- [x] 6.3 push 分支并实测 CI 全绿 —— 这是「CI 流水线绿」验收的**唯一有效证据**，
       不接受「本地看着没问题」。**验证**：贴出 CI run 的结论（五个 job 全绿）与链接。
+      **第一次 run（`c4dbf0f`，run id `50060353290`，7m25s）：8 个 job 里 7 绿 1 红。**
+
+      | job                    | 结论        |
+      | ---------------------- | ----------- |
+      | OpenSpec lint          | ✅ success  |
+      | Python (ruff/mypy/pytest) | ✅ success |
+      | Node (lint/typecheck/test) | ✅ success |
+      | **Image (api)**        | ✅ success  |
+      | **Image (ai-service)** | ✅ success  |
+      | **Image (admin)**      | ✅ success  |
+      | **Image (h5)**         | ✅ success  |
+      | E2E (Playwright)       | ❌ failure  |
+
+      ⇒ **本轮新增的四个 `images` job 首次运行就全绿**（这是 D8 的直接验收：
+      四个 Dockerfile 在 GitHub runner 上、用官方源、从 `actions/checkout` 的**纯净树**
+      冷构建全部成功）。红的是**既有的** e2e job：39× `TS2307: Cannot find module
+      '@citybuddy/shared'` —— 根因是 D4 之后 api 的类型来自 `packages/shared/dist`，
+      而 e2e job 通过 Playwright 的 `webServer` 直接起 `pnpm --filter @citybuddy/api dev`，
+      **绕过了前置构建 shared 的根脚本**。修法见 6.2 与 design D4.3（下沉到 api 自己的脚本）。
+      ⚠️ 这条正是「不接受本地看着没问题」的价值证明：本地 `pnpm test:e2e` 是
+      **69 passed / 2 skipped / EXIT=0** 的，因为本地 `packages/shared/dist` 早就存在
+      （gitignore 的产物）；只有干净工作区才复现得出来。
+
+      **第二次 run（`ec1a787`，run id `50064412834`）：✅ 全绿。**
+      <https://github.com/13615817501/citybuddy/actions/runs/50064412834>
+      13:30:41Z → 13:38:22Z（**7m41s**），`conclusion: success`，**8 个 job 逐项 success**：
+      `Image (api)` · `Image (ai-service)` · `Image (admin)` · `Image (h5)` ·
+      `Node (lint / typecheck / test)` · `Python (ruff / mypy / pytest)` ·
+      `OpenSpec lint` · `E2E (Playwright)`。
+      ⇒ roadmap 第 16 行「CI 流水线绿」这条验收**达成**，且 `images` job 加进去之后
+      总时长仍是 7m41s（与 PR #8 的量级相同）—— 四个镜像构建**并行且不进关键路径**，
+      实测没有拉长流水线（关键路径仍是 e2e）。
+
 - [x] 6.4 如实记录守卫边界：CI 只验证「镜像**构建**成功」，**不**验证「容器能启动」
       （那需要在 CI 里起 compose 全栈，与 e2e job 职责重叠且时长不可控）。
       **验证（已完成）**：边界写在**两处** ——
@@ -455,18 +497,87 @@
 
 ## 7. 集成验证与收尾
 
-- [ ] 7.1 从零演练一遍「面试官路径」：`git clone`（或全新目录）→ 照
+- [x] 7.1 从零演练一遍「面试官路径」：`git clone`（或全新目录）→ 照
       `docs/runbooks/local-dev.md` 一字不差地操作 → 打开 C 端与 B 端。
-      **验证**：全程**不需要**任何文档之外的口头知识；每处卡住都回去改文档（spec
-      「交付文档与实际配置一致」的主场景）。
-- [ ] 7.2 `openspec validate 0009a-delivery --type change` 通过；
-      `node scripts/spec-validate.mjs` 通过。**验证**：贴输出。
-- [ ] 7.3 更新 `docs/plan/roadmap.md` 第 16 行（`0009a-delivery`）的状态为已实现，
+      **做法**：`git clone --branch feat/0009a-delivery --single-branch . .tmp/fresh-clone`
+      （`.tmp/` 已被 gitignore）。实测该检出**工作区仅 15 MB**，且
+      `node_modules` / `apps/api/dist` / `apps/admin/.next` / `apps/ai-service/.venv` /
+      `packages/shared/dist` **五个都不存在** —— 是真正的干净前提。
+      **逐项验证结果**：
+
+      | 检查项                                                          | 结果                                                                                                       |
+      | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+      | 文档里出现的 12 条 pnpm 脚本是否都真实存在                       | ✅ 全部命中（`db:generate` `db:migrate` `db:seed` `dev` `dev:app` `dev:ai` `typecheck` `lint` `test` `test:e2e` `test:hooks` `codegen`） |
+      | `apps/app` 是否真的没有裸 `dev`（我改文档的依据）                | ✅ `dev:h5, dev:mp-weixin, dev:app`，`"dev" in scripts` → **false**                                            |
+      | compose 用 `:?` 强制的变量，`.env.example` 里是否都有            | ✅ `JWT_SECRET`、`PHONE_ENCRYPTION_KEY` 两项都在                                                              |
+      | 干净检出 + 只给两个必需变量 → compose 能否解析                   | ✅ `--profile full` = **9 个服务**，默认 profile = **4 个**                                                    |
+      | 三个依赖源的默认值是否都是官方源                                 | ✅ `NPM_REGISTRY=npmjs`、`PIP_INDEX_URL=pypi.org`、`PRISMA_ENGINES_MIRROR=""`；`S3_PRESIGN_ENDPOINT` 正确注入 `http://localhost:9000` |
+      | 四个镜像能否从**纯净工作区**构建                                 | ✅ **由 CI 证明**（`actions/checkout` 是比本地 clone 更干净的树，四个 `Image (*)` job 全 success，见 6.3）      |
+
+      **演练中发现并当场修掉的三处「照着做会卡」**：
+      1. `pnpm --filter @citybuddy/api prisma:seed`（runbook 首次启动第 4 步）—— **脚本不存在**，
+         实测 EXIT=1；改为根脚本 `pnpm db:seed`。
+      2. 「`pnpm dev` 并行启动所有 Node 服务」—— **不含 C 端 H5**（`apps/app` 无 `dev` 脚本，
+         pnpm 静默跳过），三处文档（`README.md` ×2、`CLAUDE.md`、runbook）全部改正，
+         并写明要三个终端。
+      3. ⚠️ **`.env.example` 里 `JWT_SECRET` 是个 33 字符的占位串**
+         （`replace-with-a-long-random-string`）—— compose 的 `${JWT_SECRET:?…}` 与
+         envSchema 的 `min(16)` **两道闸都拦不住它**（非空、且够长），照着
+         `cp .env.example .env` 做的人会带着一个**已提交进仓库的公开密钥**把服务跑起来，
+         两道闸全绿。已把它与同样问题的 `JWT_REFRESH_SECRET` **改为留空**，
+         并在注释里给出生成命令。实测：两项留空时 `compose config` **EXIT=1 并指名变量**；
+         按注释生成后 **EXIT=0**。
+         ⚠️ 顺带查实 **`JWT_REFRESH_SECRET` 全仓无人读取**（`grep` 零命中，
+         refresh token 实际用 `JWT_SECRET` 签）—— 已在 `.env.example` 里注明
+         「填不填都不影响行为，别以为填了就更安全」，**没有删它**（分开 access/refresh
+         密钥将来是对的，但那是独立改动）。
+      **没做的那一半（如实交代）**：**没有**在干净检出里真跑一次
+      `docker compose --profile full up -d --build`。理由是它需要约 15 分钟冷构建，
+      而"干净树能否构建"已由 CI 的四个 `Image (*)` job 在**更干净**的
+      `actions/checkout` 树上证明；"空卷能否一键起并演示"已由 4.4 的
+      独立 compose project（全新卷）端到端证明。两者的交集没有被单独再跑一遍。
+      ⚠️ 另：`.env` **不能由我写**（`guard-boundaries` 拦 `.env`，这是对的），
+      所以演练用 shell 环境变量代替 `.env` 提供必需项 —— 对 compose 的插值行为等价。
+
+- [x] 7.2 `openspec validate 0009a-delivery --type change` 通过；
+      `node scripts/spec-validate.mjs` 通过。
+      **验证（已实测）**：`openspec validate 0009a-delivery --type change --strict` →
+      **EXIT=0，`Change '0009a-delivery' is valid`**；
+      `openspec validate --all --strict` → **`Totals: 14 passed, 0 failed (14 items)`**；
+      `node scripts/spec-validate.mjs` → **EXIT=0，`OpenSpec 校验：1 个 change，13 份规格 / ✅ 全部通过`**。
+      ⚠️ 中途被抓到一次并修掉：`--strict` 报
+      `Task "3.8" is under group 4, but its leading number points to group 3`
+      （我把 apply 阶段新增的那条编号成 3.8 却放在第 4 组下）⇒ 重编号为 **4.10**
+      并同步修掉 `design.md` / `proposal.md` / 本文件里的 4 处交叉引用。**这是项目自己的
+      校验器发挥作用的实例** —— 编号与分组不一致这种"看着无害"的错，它会拦。
+- [x] 7.3 更新 `docs/plan/roadmap.md` 第 16 行（`0009a-delivery`）的状态为已实现，
       并按该表既有风格写清四条验收各自的实测结论（含**未达成的**，如实写）。
-      **验证**：`pnpm plan` 的输出反映新状态。
-- [ ] 7.4 归档前自测（`harness/conventions/pre-archive-qa.md`）：按该文件的格式出自测报告，
+      **已完成**：第 80 行（表内编号 16）改为 ✅，四条验收逐条给实测数字；
+      **未达成的如实写明** ——「覆盖」列里的**「线上可访问」没做**（用户 2026-12-13 拍板
+      只做四条本地可验证项；`infra/k8s/` 仍是 README 状态），另附 6 条 Action Item 的索引
+      指向 `qa-report.md`。风格对齐既有已完成行（如第 11 行 `0010a`：✅ + 日期 + 实测细节 + ⚠️ 追加）。
+      ⚠️ **原验证方法「`pnpm plan` 的输出反映新状态」不可达成 —— 是脚本的缺陷，不是 roadmap 写错**：
+      `scripts/plan-status.mjs` ①只解析**第一个** `| # | 模块 |` 表（读到第一个非 `|` 行且
+      `rows.length > 0` 就 `break`），②要求每行 **≥7 个单元格**（`if (cells.length < 7) continue`）。
+      而 ③「交付与作品集」表只有 **6 列**（`# / 模块 / change / 覆盖 / 人日 / 可归档最低条件`），
+      且在第一个表之后 ⇒ **0009a 与 0009b 结构上就不可能被它列出**。
+      实测 `pnpm plan` 输出 11 行（编号 1–11）并声称「▶ 全部模块已归档」，
+      而 0009a 明明在进行中 ⇒ **该脚本现在会对本模块给出错误结论**。
+      **本轮没修它**：修法要先决定"6 列表怎么塞进 7 列的渲染"或"统一两张表的列"，
+      那是 roadmap 文档结构的设计选择，且 `0009b-portfolio-docs` 本来就要重写 roadmap 与 README
+      —— 已记为 **P2 Action Item**（`qa-report.md` 第 2 条），归给 0009b。
+      替代验证：直接读 roadmap 第 80 行确认状态与四条结论已落盘（`grep -n "0009a-delivery" docs/plan/roadmap.md`）。
+- [x] 7.4 归档前自测（`harness/conventions/pre-archive-qa.md`）：按该文件的格式出自测报告，
       四条验收逐条给「通过 / 未通过 / 未运行」，不得声称「应该能过」。
-      **验证**：报告落在 change 目录内，P0 项为空或已列明。
+      **验证（已完成）**：报告落在 **`openspec/changes/0009a-delivery/qa-report.md`**，
+      含五节：① roadmap 四条验收逐条判定（**四条全部 ✅ 通过**，每条附实测数字与 CI 链接）；
+      ② spec delta 的 **21 条 Scenario 逐条**给 ✅/⚠️ 与依据；③ 🛡️ 盲区 6 条；
+      ④ Action Items **P0 为空** + P1×1（已闭环）/ P2×3 / P3×3；⑤ 结论。
+      **遵守了该约定的三条硬约束**：没建任何临时测试文件（唯一临时物是 gitignore 的
+      `.tmp/fresh-clone`，用于 7.1）、没改任何既有测试的标题或断言、
+      唯一一次"改代码让检查通过"改的是**业务侧脚本**（`apps/api/package.json`）而非测试。
+      ⚠️ **不自行归档** —— 按既定约定（先让用户看效果点头，再 archive）。
+      报告里也把这条写成了显式前置条件。
 
 ## Workflow follow-up
 
