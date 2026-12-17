@@ -1,5 +1,39 @@
 # Proposal
 
+> ## ⚠️ apply 阶段修订（2026-12-13）—— 下文四处与最终实现不符，以本框为准
+>
+> 本文件保留**实施前**的推理原文（含当时的实测证据），不逐句改写；
+> 但下面四条在实现时被推翻，最终形态见 `design.md` D4.1 / D4.2 与 `tasks.md` 对应条目：
+>
+> | 原文说法                                                           | 实际落地                                                                                                                                                                                                                                     |
+> | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+> | 「api 修掉 `prisma:generate`，**走根脚本 `pnpm db:generate`**」    | **根脚本在镜像里跑不了**：`db:generate` 定义在根 `package.json`，而镜像是 `--filter @citybuddy/api...` 的**过滤安装**，根的 devDeps（含 `prisma` CLI）没装。改用 `pnpm --filter @citybuddy/api exec prisma generate`。                       |
+> | 「shared 产出 `dist`（**js + `.d.ts`**），`exports` **条件分流**」 | **只发声明，一个 `.js` 都不发**（`emitDeclarationOnly: true`）。`main` / `exports` **一个字节没动**；改的是 **`types`**（`./src/index.ts` → `./dist/index.d.ts`），否则「api 是否真读产物」测不出来（`paths` 命不中会静默回落 node 解析）。  |
+> | 「admin.Dockerfile **补 `packages/ui`**」                          | **不需要单独补**：`output: standalone` + `outputFileTracingRoot` 指向仓库根后，trace 已把 `packages/ui` / `packages/shared` 放进 `.next/standalone/node_modules/`。反倒**删掉**了一行 `COPY …/apps/admin/public`（该目录不存在，构建必挂）。 |
+> | 「shared 的 `exports` 变更影响**四个消费方**」                     | **`exports` 未变更**，四个消费方一个都没被牵动 —— 这正是改判为「只发声明」的主要收益。                                                                                                                                                       |
+>
+> 另：`.env.example` 的实际改动是**新增「镜像构建」段**（`NPM_REGISTRY` /
+> `PRISMA_ENGINES_MIRROR` / `PIP_INDEX_URL` 三个可覆盖的依赖源），不只是服务地址口径。
+>
+> ### 还有一处**原提案完全没有**的代码改动（越界交代）
+>
+> `apps/api/src/modules/storage/` 与 `apps/api/src/config/app.config.ts` 被改了 ——
+> 新增配置 `S3_PRESIGN_ENDPOINT` 与 `StorageService.s3ForPresign()`。
+> **这超出了本提案声明的边界**（Out of Scope 里写着「只管交付形态，不管业务行为」），
+> 所以单独交代：
+>
+> - **为什么非改不可**：compose 把 api 的 `S3_ENDPOINT` 设成 `http://minio:9000`
+>   是**必须的**（否则 api 容器连不上对象存储），但预签名 PUT 地址是**交给宿主机浏览器**
+>   去直传的，host 成了 `minio` ⇒ 发局传封面图当场 `getaddrinfo ENOTFOUND minio`。
+>   也就是说**不改这条，「一键启动 → 启动完成即可演示」是假的**。
+>   这是**本轮 compose 配置自己引入的回归**（改之前 api 在宿主机上，两个受众恰好重合）。
+> - **为什么算交付形态而不是业务行为**：改动是**纯加法且默认关闭** ——
+>   `S3_PRESIGN_ENDPOINT` 留空就退回原来的 client，宿主机开发路径实测**逐字节不变**；
+>   业务规则（谁能传、传多大、什么类型）一行没动。
+> - **发现方式**：`smoke` 脚本。四个入口全 200、C/B 端列表全有数据的情况下，
+>   只有 smoke 真的拿签出的地址去 PUT 了一次。
+> - 完整的取舍（含两条绕不过去的死路）见 `tasks.md` 4.10 与 `design.md` 的 apply 新增风险表。
+
 ## Why
 
 仓库现在的交付层是**纸面上的**：`docker-compose.yml` 只起基础设施（postgres / redis / minio /

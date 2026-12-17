@@ -30,12 +30,132 @@ docker compose ps   # 等 postgres / redis 变成 healthy
 # 4. 数据库
 pnpm db:generate
 pnpm db:migrate
-pnpm --filter @citybuddy/api prisma:seed
+pnpm db:seed          # ⚠️ 不是 `pnpm --filter @citybuddy/api prisma:seed`
+                      #    apps/api 里没有这个脚本，那么写实测 EXIT=1
 
 # 5. 起服务
-pnpm dev          # Node 侧并行
-pnpm dev:ai       # Python 侧另开一个终端
+pnpm dev          # ⚠️ 只起 **api(3000) + admin(3001)**，见下方说明
+pnpm dev:app      # C 端 H5(5173) —— 必须**另开一个终端**单独起
+pnpm dev:ai       # AI 服务(8765) —— 同样另开一个终端
 ```
+
+> ⚠️ **`pnpm dev` 不会起 C 端 H5**（2026-12-13 实测）：它是
+> `pnpm --parallel --filter "./apps/*" --filter "./packages/*" dev`，而 `apps/app` 的
+> `package.json` 里**没有 `dev` 脚本**（只有 `dev:h5` / `dev:mp-weixin` / `dev:app`
+> —— uni-app 要显式选平台）。pnpm 对「没有该脚本的包」是**静默跳过**，不报错，
+> 所以日志里只有 `apps/admin` 与 `apps/api` 两行，5173 上没人监听。
+> `packages/*` 也都没有 `dev` 脚本。
+> **要三个前端服务都在，就得开三个终端**（`pnpm dev` + `pnpm dev:app` + `pnpm dev:ai`）。
+> 嫌麻烦就用下面的容器化路径 —— 那条真的是一个终端一条命令。
+
+> **不想在宿主机装 Node / pnpm / uv？** 上面第 1、2、5 步可以整体换成一条
+> `docker compose --profile full up -d --build`（第 3、4 步由 compose 的 `db-init` 服务代劳）。
+> 见下一节「一键起整套」。两条路径**二选一**，同时跑会抢端口。
+
+## 一键起整套（容器化，演示用）
+
+不想装 Node / pnpm / uv，或者要给面试官现场演示「一条命令跑起来」时用这条路径 ——
+四个应用全部跑在容器里，**不需要**在宿主机装任何运行时（只要 Docker）。
+
+```bash
+cp .env.example .env      # 至少填 JWT_SECRET 与 PHONE_ENCRYPTION_KEY，缺一个就明确报错
+docker compose --profile full up -d --build
+docker compose ps         # 期望：8 个容器，cb-db-init 是 exited (0)，其余 running (healthy)
+```
+
+起来之后的入口（**宿主机地址**）：
+
+| 入口      | 地址                           | 实测                             |
+| --------- | ------------------------------ | -------------------------------- |
+| C 端 H5   | http://localhost:5173          | HTTP 200                         |
+| B 端后台  | http://localhost:3001/login    | HTTP 200，`✓ Ready in 263ms`     |
+| 业务后端  | http://localhost:3000/api/v1   | `/health` 返回 `{"status":"ok"}` |
+| AI 微服务 | http://localhost:8765          | `/health` 就绪                   |
+| Swagger   | http://localhost:3000/api/docs | —                                |
+
+数据库迁移与种子数据由一次性的 **`db-init`** 服务做（`prisma migrate deploy` → `seed.ts`），
+它跑完就退出。**`cb-db-init` 是 `exited (0)` 才算成功**，`api` 与 `admin` 靠
+`depends_on: service_completed_successfully` 等它。重复 `up -d` 不会让数据翻倍
+（seed 全是 `upsert`，实测连跑两次计数不变）。
+
+⚠️ **与日常开发流二选一，不要同时跑** —— 两条路径抢同一批端口
+（3000 / 3001 / 5173 / 8765）：
+
+| 路径                                          | 起什么                                                      | 用什么时候                        |
+| --------------------------------------------- | ----------------------------------------------------------- | --------------------------------- |
+| `docker compose up -d`                        | **只起 4 个基础设施**（postgres / redis / minio / mailhog） | 日常开发，应用在宿主机 `pnpm dev` |
+| `docker compose --profile full up -d --build` | 上述 4 个 **+ 4 个应用 + db-init**（共 9 个服务）           | 演示、验镜像、干净环境复现        |
+
+不带 `--profile full` 时 compose **只认得那 4 个基础设施**，行为与 0009a 之前完全一致
+（四个应用服务都挂在 `profiles: ["full"]` 下）。
+
+停：`docker compose --profile full down`（**保留数据卷**）；
+`down -v` 会**删掉数据库**，下次 up 重新迁移 + 种子。
+
+### 内存与构建时间（8GB 机器实测）
+
+- 整套 8 个容器常驻内存合计约 **404 MB**（h5 7.9 / admin 41 / api 81 / ai-service 65 /
+  postgres 71 / minio 116 / redis 15 / mailhog 5.6 MB），比 `pnpm dev`
+  （4 个 watch 进程 + 按需编译）省得多，Docker Desktop 分到的 3.7 GB 用不到零头。
+- 冷缓存构建：admin 约 5 分钟、api 约 2 分 16 秒、ai-service 依赖安装 **7.9 秒**、h5 最快。
+  详细数字与镜像体积见 [`infra/docker/README.md`](../../infra/docker/README.md#本机构建实测)。
+
+### 容器内的地址 ≠ 宿主机的地址
+
+这是这条路径**唯一**容易踩的认知坑：同一个服务，在容器里和在宿主机上是两个地址。
+
+| 变量                  | 值                                | 受众                                   |
+| --------------------- | --------------------------------- | -------------------------------------- |
+| `DATABASE_URL`        | `postgres://…@postgres:5432/…`    | api 容器 → postgres 容器（**服务名**） |
+| `S3_ENDPOINT`         | `http://minio:9000`               | api 容器 → minio 容器                  |
+| `S3_PRESIGN_ENDPOINT` | `http://localhost:9000`           | **浏览器**（拿预签名 URL 去 PUT 直传） |
+| `S3_PUBLIC_BASE_URL`  | `http://localhost:9000/citybuddy` | **浏览器**（拼封面图 GET 地址）        |
+| `AI_SERVICE_URL`      | `http://ai-service:8765`          | api 容器 → ai-service 容器             |
+| `API_URL`（admin）    | `http://api:3000/api/v1`          | admin 的 **Node 进程**在服务端 fetch   |
+| `NEXT_PUBLIC_API_URL` | `http://localhost:3000/api/v1`    | **浏览器**（构建时被内联进 bundle）    |
+
+⚠️ 三个 `S3_*` **受众各不相同、不能互相顶替**：`S3_ENDPOINT` 写成 `localhost` 的话
+api 容器自己连不上对象存储；`S3_PRESIGN_ENDPOINT` 不设（或跟着写成 `minio`）的话
+封面图直传会报 `getaddrinfo ENOTFOUND minio`（预签名地址是**给浏览器**的）；
+`S3_PUBLIC_BASE_URL` 写成服务名的话页面上一张图都加载不出来。
+⚠️ `NEXT_PUBLIC_*` 是 **build 时内联**的，容器里改环境变量无效 —— admin 的服务端请求
+必须走 `API_URL`（`apps/admin/src/lib/api.ts` 优先读它）。
+⚠️ C 端 H5 **不设** `VITE_API_BASE_URL`：它走相对路径 `/api/...`，由镜像内的 nginx
+反代到 `http://api:3000` —— 同源，不触发 CORS。所以 H5 的接口地址是**运行时**由
+`API_UPSTREAM` 决定的，不是构建时。
+
+### 依赖源不可达时
+
+镜像构建要联网拉依赖，**三个源各自独立**（npm / Prisma 引擎 CDN / PyPI）。
+默认都是官方源；本地网络到官方源不可达时，在 `.env` 里覆盖（`build.args` 会透传）：
+
+```bash
+NPM_REGISTRY=https://registry.npmmirror.com
+PRISMA_ENGINES_MIRROR=https://registry.npmmirror.com/-/binary/prisma
+PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/
+```
+
+不改的后果不是「失败」而是「慢到离谱」：实测同一个 admin 镜像，`pnpm install`
+走 npmmirror **156 秒**、走 npmjs **3131 秒（52 分钟）**。
+原理与更多坑见 [`infra/docker/README.md`](../../infra/docker/README.md#依赖源三个都可外部覆盖)。
+
+## CI 守卫的边界（哪些事 CI 管，哪些不管）
+
+| job      | 管什么                                                                                             |
+| -------- | -------------------------------------------------------------------------------------------------- |
+| `node`   | `db:generate` + `db:deploy`（起测试库）→ `lint` → `typecheck` → `test` → `test:hooks`              |
+| `python` | ai-service 的 `ruff check` / `ruff format --check` / `mypy` / `pytest`                             |
+| `spec`   | `node scripts/spec-validate.mjs`（项目自己的附加约定；**不含** `openspec validate`，那条要本地跑） |
+| `e2e`    | Playwright 端到端（自己 `db:deploy` + `db:seed`，自己起 webServer）                                |
+| `images` | **四个镜像能否构建成功**（`push: false`，`needs: []` → 与其余 job 并行）                           |
+
+⚠️ **`images` job 只验证「构建成功」，不验证「容器能启动」** ——
+后者要在 CI 里起 compose 全栈，与 `e2e` job 职责重叠且时长不可控。
+所以 spec 里「构建出的镜像真能启动」那个场景是**本地实测覆盖、CI 不覆盖**：
+判定「镜像能跑」要照上面「一键起整套」那节在本机跑一遍，不能只看 CI 绿。
+
+⚠️ `openspec validate --all --strict` **不在 CI 里**，归档前要本地跑（见
+`harness/conventions/pre-archive-qa.md`）。
 
 ## 服务地址
 
@@ -116,11 +236,36 @@ pnpm db:backfill-phone   # 幂等：已是密文的行会跳过
 **改了 `packages/shared` 但前端类型没变**
 跑 `pnpm codegen`。前端的 `@citybuddy/shared` 走 workspace 软链，通常无需重新 install；若仍异常，`rm -rf node_modules && pnpm install`。
 
+**改了 `packages/shared` 但 `apps/api` 的 typecheck 没报错（或反之，报一堆 TS2307）**
+0009a 起 **api 读的是 shared 的构建产物**（`packages/shared/dist/*.d.ts`），不是源码 ——
+所以改了契约要先 `pnpm --filter @citybuddy/shared build`。根目录的 `pnpm typecheck` / `pnpm test`
+已自动前置这一步，**单独跑 `pnpm --filter @citybuddy/api typecheck` 时不会**。
+症状对号：
+
+| 症状                                                 | 原因                                  |
+| ---------------------------------------------------- | ------------------------------------- |
+| 改了 shared 的类型，api 侧没报错                     | `dist` 还是旧的，重建 shared          |
+| 39× `TS2307: Cannot find module '@citybuddy/shared'` | `packages/shared/dist` 不存在，重建它 |
+
+⚠️ **`admin` 与 `app` 仍读源码**（admin 走 `transpilePackages`、app 走 vite alias），
+只有 api 走产物 —— 这是刻意的（见 `design.md` D4.1），不是漏改。
+
+**`nest build` 退出码 0 但 `dist/` 是空的**
+删掉 `apps/api/dist/tsconfig.build.tsbuildinfo` 再构建。根因是增量编译的 buildinfo 说
+「已是最新」而产物被 `deleteOutDir` 清掉了 —— 0009a 已把 buildinfo 移进 `dist/` 内，
+正常不会再遇到；若你手工删过 `dist` 里的部分文件，仍可能撞上。
+
 ## 验证
 
 ```bash
-pnpm typecheck
+pnpm typecheck      # 根脚本会先构建 shared，再 -r 到各包
 pnpm lint
 pnpm test
+pnpm test:hooks     # 三个 guard 钩子自身的测试
 node scripts/spec-validate.mjs
+pnpm test:e2e       # ⚠️ 跑之前先停掉手工起的实例（8GB 内存，见交接单 §3）
 ```
+
+⚠️ **判定成败要看命令自己的退出码，不要接管道**：`xxx | tail -40` 的退出码是 `tail` 的。
+要留日志就重定向：`xxx > out.log 2>&1; echo "EXIT=$?"`。这条在 `docker build` 上
+已经咬过两次（构建失败却显示 `exit code 0`）。

@@ -32,13 +32,35 @@
 
 ## 快速开始
 
+**路径 A · 容器化（一条命令，推荐用来演示）** —— 宿主机只需要 Docker：
+
+```bash
+cp .env.example .env                      # 至少填 JWT_SECRET 与 PHONE_ENCRYPTION_KEY
+docker compose --profile full up -d --build
+```
+
+迁移与种子数据由一次性的 `db-init` 服务代劳。起来之后：
+C 端 http://localhost:5173 · B 端 http://localhost:3001/login ·
+API http://localhost:3000/api/v1 · AI http://localhost:8765。
+B 端演示账号见 `apps/api/prisma/seed.ts` 末尾的输出。
+
+**路径 B · 宿主机开发（要改代码时用）**：
+
 ```bash
 pnpm install          # 安装 Node 侧依赖
 cp .env.example .env  # 填写环境变量
-docker compose up -d  # 启动 Postgres / Redis / S3 对象存储
-pnpm db:migrate       # 初始化数据库
-pnpm dev              # 并行启动所有 Node 服务
+docker compose up -d  # 只启动 Postgres / Redis / S3 对象存储 / MailHog
+pnpm db:generate      # 生成 Prisma Client
+pnpm db:migrate       # 建表
+pnpm db:seed          # 灌入演示数据
+pnpm dev              # ⚠️ 只起 api(3000) + admin(3001)
+pnpm dev:app          # C 端 H5(5173) —— 另开终端
 ```
+
+⚠️ **两条路径二选一，别同时跑** —— 会抢 3000 / 3001 / 5173 / 8765。
+⚠️ **`pnpm dev` 不含 C 端 H5**：`apps/app` 没有 `dev` 脚本（uni-app 要显式选平台，
+只有 `dev:h5` / `dev:mp-weixin` / `dev:app`），pnpm 对缺脚本的包**静默跳过**。
+详见 [`docs/runbooks/local-dev.md`](docs/runbooks/local-dev.md)。
 
 Python 侧：
 
@@ -85,7 +107,10 @@ citybuddy/
 ## 命令
 
 ```bash
-pnpm dev            # 并行开发
+pnpm dev            # 并行开发（**只含 api + admin**，C 端另跑 `pnpm dev:app`）
+pnpm dev:app        # C 端 H5(5173)
+pnpm dev:ai         # AI 服务(8765)
+docker compose --profile full up -d --build   # 一键起整套（容器化，演示用）
 pnpm build          # 全量构建
 pnpm lint           # 全量 lint
 pnpm typecheck      # 全量类型检查

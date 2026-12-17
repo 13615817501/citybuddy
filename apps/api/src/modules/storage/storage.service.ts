@@ -52,6 +52,16 @@ export class StorageService {
    */
   private client?: S3Client;
 
+  /**
+   * **签发预签名地址专用**的客户端（惰性创建，可能与 `client` 是同一个实例）。
+   *
+   * 为什么要单独一个：`client` 的 endpoint 是**服务端**可达的地址，容器化部署时
+   * 是 compose 的 service name（`http://minio:9000`）；而预签名 URL 是**交给浏览器**
+   * 去 PUT 的，浏览器在宿主机上解析不了 `minio`。详见 `app.config.ts` 的
+   * `s3PresignEndpoint` 注释（含"为什么不能改写 URL 里的 host"）。
+   */
+  private presignClient?: S3Client;
+
   /** 桶是否已经确认存在（避免每次签地址都 HEAD 一次）。 */
   private bucketEnsured = false;
 
@@ -91,7 +101,11 @@ export class StorageService {
         Key: coverKey,
         ContentType: input.contentType,
       });
-      const uploadUrl = await getSignedUrl(this.s3(), command, { expiresIn });
+      // ⚠️ 用 `s3ForPresign()` 而不是 `s3()`：这个 URL 是**给浏览器**去 PUT 的，
+      // 容器化部署时 `s3()` 的 endpoint 是 compose 内部名（`minio`），宿主机解析不了。
+      const uploadUrl = await getSignedUrl(this.s3ForPresign(), command, {
+        expiresIn,
+      });
       return {
         uploadUrl,
         coverKey,
@@ -258,17 +272,40 @@ export class StorageService {
 
   private s3(): S3Client {
     if (!this.client) {
-      this.client = new S3Client({
-        endpoint: this.config.get<string>("app.s3Endpoint"),
-        region: this.config.get<string>("app.s3Region"),
-        forcePathStyle: this.config.get<boolean>("app.s3ForcePathStyle", true),
-        credentials: {
-          accessKeyId: this.config.get<string>("app.s3AccessKey", ""),
-          secretAccessKey: this.config.get<string>("app.s3SecretKey", ""),
-        },
-      });
+      this.client = this.buildClient(this.config.get<string>("app.s3Endpoint"));
     }
     return this.client;
+  }
+
+  /**
+   * 签发预签名地址时用的客户端 —— endpoint 是**浏览器能直达**的那个。
+   *
+   * `s3PresignEndpoint` **留空则退回 `s3()`**：宿主机开发时两者本来就都是
+   * `localhost:9000`，所以不配它行为与引入之前**完全一致**（零回归）。
+   */
+  private s3ForPresign(): S3Client {
+    const presignEndpoint = this.config.get<string>(
+      "app.s3PresignEndpoint",
+      "",
+    );
+    if (!presignEndpoint) return this.s3();
+    if (!this.presignClient) {
+      this.presignClient = this.buildClient(presignEndpoint);
+    }
+    return this.presignClient;
+  }
+
+  /** 两个客户端只差 endpoint，其余（区域 / 寻址风格 / 凭据）必须一致，否则签名对不上。 */
+  private buildClient(endpoint: string | undefined): S3Client {
+    return new S3Client({
+      endpoint,
+      region: this.config.get<string>("app.s3Region"),
+      forcePathStyle: this.config.get<boolean>("app.s3ForcePathStyle", true),
+      credentials: {
+        accessKeyId: this.config.get<string>("app.s3AccessKey", ""),
+        secretAccessKey: this.config.get<string>("app.s3SecretKey", ""),
+      },
+    });
   }
 
   private bucket(): string {

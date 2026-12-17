@@ -1,5 +1,27 @@
 name: citybuddy
 
+# ============================================================================
+# 两套用法，**二选一，不要同时跑**（会抢 3000 / 3001 / 5173 / 8765 四个端口）：
+#
+#   docker compose up -d                          # 日常开发：只起下面 4 个基础设施
+#                                                 # 然后照常 pnpm dev / pnpm dev:ai
+#
+#   docker compose --profile full up -d --build    # 一键起整套（演示 / 验收用）
+#                                                 # 四个应用跑在容器里，不需要 pnpm dev
+#
+# 为什么用 profile 而不是默认全起：本文件第 3 步（`docker compose up -d`）在
+# `docs/runbooks/local-dev.md` 里是「起基础设施」，第 5 步才是 `pnpm dev`。
+# 如果应用服务默认就起，这两步会抢同样的端口 —— **现有开发流当场坏掉**。
+# 另外这台机器只有 8GB 内存，容器版 + dev 版两套同时跑会被系统随机杀进程。
+#
+# ⚠️ 本地构建镜像需要能拉到依赖：容器内到 registry.npmjs.org / binaries.prisma.sh /
+#    files.pythonhosted.org 都可能不可达。在 `.env` 里把这三个源换成可达的镜像
+#    （见 `.env.example` 的「镜像构建」一节），下面的 build.args 会透传进去。
+# ============================================================================
+
+x-registry-args: &registry-args
+  NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org}
+
 services:
   postgres:
     # 用 pgvector 官方镜像，保证本地与托管环境（Neon）能力一致 —— 混合检索需要 vector 扩展
@@ -55,6 +77,190 @@ services:
     ports:
       - "1025:1025"
       - "8025:8025" # Web UI
+
+  # ==========================================================================
+  # 以下服务属于 `full` profile —— 一键起整套（演示 / 验收）
+  # ==========================================================================
+
+  # 一次性初始化：迁移 + 种子数据，跑完即退出。
+  # api / admin 用 `service_completed_successfully` 等它，所以「应用等基础设施就绪」
+  # 是 compose 语义保证的，不是靠 sleep 碰运气。
+  db-init:
+    profiles: ["full"]
+    image: citybuddy/api:init
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      # ⚠️ **用 builder 阶段而不是最终的 runner 镜像**：`prisma/seed.ts` 会
+      # `import ../src/common/...`，而 runner 镜像只拷了 `dist` 与 `prisma`、**没有 src**。
+      # builder 阶段有完整源码与 devDependencies（prisma CLI、tsx），正好干这活；
+      # 一次性的初始化容器大一点无所谓，换来的是**运行镜像保持干净**。
+      target: builder
+      args:
+        <<: *registry-args
+        PRISMA_ENGINES_MIRROR: ${PRISMA_ENGINES_MIRROR:-}
+    container_name: cb-db-init
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-citybuddy}:${POSTGRES_PASSWORD:-change-me}@postgres:5432/${POSTGRES_DB:-citybuddy}?schema=public
+      DIRECT_URL: postgresql://${POSTGRES_USER:-citybuddy}:${POSTGRES_PASSWORD:-change-me}@postgres:5432/${POSTGRES_DB:-citybuddy}?schema=public
+      # seed 要加密手机号，缺这个密钥会当场失败（而不是塞进一堆明文）
+      PHONE_ENCRYPTION_KEY: ${PHONE_ENCRYPTION_KEY:?PHONE_ENCRYPTION_KEY 未设置 —— 从 .env.example 复制 .env 并填入（生成命令见该文件注释）}
+    # ⚠️ 走 `--filter … exec`，不是根脚本 `pnpm db:deploy` / `db:seed`：
+    # 镜像里的 install 带了 `--filter @citybuddy/api...`，**根项目的 devDeps 没装**，
+    # 根脚本会报 prisma / tsx not found。详见 apps/api/Dockerfile 里的同款注释。
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        pnpm --filter @citybuddy/api exec prisma migrate deploy
+        pnpm --filter @citybuddy/api exec tsx prisma/seed.ts
+
+  api:
+    profiles: ["full"]
+    image: citybuddy/api:local
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      args:
+        <<: *registry-args
+        PRISMA_ENGINES_MIRROR: ${PRISMA_ENGINES_MIRROR:-}
+    container_name: cb-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
+      minio:
+        condition: service_started
+    ports:
+      - "${API_PORT:-3000}:3000"
+    environment:
+      # ⚠️ **刻意用 development 而不是 production**（这是本地演示栈）：
+      #   · `WECHAT_DEV_CODE` 在 **NODE_ENV=production 时被完全忽略** —— 没有真微信
+      #     AppID/Secret 的话，C 端授权登录就彻底走不通，演示当场卡死；
+      #   · 匹配接口的**限流只在 production 生效**，演示时连点几次就会被打成降级。
+      # 真要上生产，必须改成 production 并配真微信凭证 —— 见 docs/runbooks/local-dev.md。
+      NODE_ENV: development
+      DATABASE_URL: postgresql://${POSTGRES_USER:-citybuddy}:${POSTGRES_PASSWORD:-change-me}@postgres:5432/${POSTGRES_DB:-citybuddy}?schema=public&connection_limit=20
+      DIRECT_URL: postgresql://${POSTGRES_USER:-citybuddy}:${POSTGRES_PASSWORD:-change-me}@postgres:5432/${POSTGRES_DB:-citybuddy}?schema=public
+      REDIS_URL: redis://redis:6379
+      API_CORS_ORIGINS: http://localhost:5173,http://localhost:3001
+      # 必填项用 `:?` —— 缺了 compose **当场报错并指名是哪个变量**，
+      # 而不是起一个半残服务让人在运行时才撞上（规格「必需配置缺失时明确报错」）。
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET 未设置 —— 从 .env.example 复制 .env 并填写（至少 16 位）}
+      PHONE_ENCRYPTION_KEY: ${PHONE_ENCRYPTION_KEY:?PHONE_ENCRYPTION_KEY 未设置 —— 从 .env.example 复制 .env 并填入}
+      WECHAT_APP_ID: ${WECHAT_APP_ID:-}
+      WECHAT_APP_SECRET: ${WECHAT_APP_SECRET:-}
+      WECHAT_DEV_CODE: ${WECHAT_DEV_CODE:-dev-wechat-code}
+      WECHAT_API_TIMEOUT_MS: ${WECHAT_API_TIMEOUT_MS:-3000}
+      AI_SERVICE_URL: http://ai-service:8765
+      AI_SERVICE_API_KEY: ${AI_SERVICE_API_KEY:-}
+      DISCOVERY_COLD_START_THRESHOLD: ${DISCOVERY_COLD_START_THRESHOLD:-5}
+      DISCOVERY_RATE_LIMIT_MAX: ${DISCOVERY_RATE_LIMIT_MAX:-10}
+      DISCOVERY_RATE_LIMIT_WINDOW_MS: ${DISCOVERY_RATE_LIMIT_WINDOW_MS:-60000}
+      # ⚠️ **三个 S3 地址的受众各不相同，别写成一样**（2026-12-13 实测：写错的症状
+      #    是「页面上一张图都加载不出来」或「直传报 getaddrinfo ENOTFOUND minio」）：
+      #   · `S3_ENDPOINT` 是**服务端**用的（建桶、合规判定读回对象）
+      #     → compose 网络内的服务名 `minio`；
+      #   · `S3_PRESIGN_ENDPOINT` 是**签发预签名 PUT 地址**用的，那个地址交给
+      #     **宿主机上的浏览器**去 PUT → 必须是 `localhost:9000`。
+      #     ⚠️ 不能靠改写 URL 里的 host 绕过：SigV4 把 Host 算进签名，改了就是 403。
+      #     留空则退回 `S3_ENDPOINT`（宿主机开发时两者本来就一样）。
+      #   · `S3_PUBLIC_BASE_URL` 是**拼给浏览器**的封面图 GET 前缀 → `localhost:9000/citybuddy`。
+      #     它与 `S3_PRESIGN_ENDPOINT` **不能合并**：生产上前者通常指向 CDN，
+      #     而预签名 PUT 必须打到对象存储本体（CDN 一般不接受 PUT）。
+      S3_ENDPOINT: http://minio:9000
+      S3_PRESIGN_ENDPOINT: ${S3_PRESIGN_ENDPOINT:-http://localhost:9000}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-minioadmin}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-minioadmin}
+      S3_BUCKET: ${S3_BUCKET:-citybuddy}
+      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-true}
+      S3_PUBLIC_BASE_URL: ${S3_PUBLIC_BASE_URL:-http://localhost:9000/citybuddy}
+      S3_UPLOAD_URL_TTL_SECONDS: ${S3_UPLOAD_URL_TTL_SECONDS:-900}
+
+  ai-service:
+    profiles: ["full"]
+    image: citybuddy/ai-service:local
+    build:
+      context: .
+      dockerfile: apps/ai-service/Dockerfile
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
+    container_name: cb-ai-service
+    restart: unless-stopped
+    ports:
+      - "8765:8765"
+    environment:
+      NODE_ENV: development
+      REDIS_URL: redis://redis:6379
+      AI_SERVICE_API_KEY: ${AI_SERVICE_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      AI_MAX_TOKENS: ${AI_MAX_TOKENS:-4096}
+      AI_TIMEOUT_SECONDS: ${AI_TIMEOUT_SECONDS:-60}
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-openai}
+      EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-https://dashscope.aliyuncs.com/compatible-mode/v1}
+      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-v3}
+      EMBEDDING_DIM: ${EMBEDDING_DIM:-1024}
+    # ⚠️ 刻意**不**让 api `depends_on` 它：AI 服务缺席时 api 必须照常起、
+    # 匹配接口走降级（规格「AI 能力缺席时整套仍可启动」）。
+    # 一旦写成 depends_on，AI 镜像出问题就会连带整套起不来。
+
+  admin:
+    profiles: ["full"]
+    image: citybuddy/admin:local
+    build:
+      context: .
+      dockerfile: infra/docker/admin.Dockerfile
+      args: *registry-args
+    container_name: cb-admin
+    restart: unless-stopped
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+      api:
+        condition: service_healthy
+    ports:
+      - "${ADMIN_PORT:-3001}:3001"
+    environment:
+      # ⚠️ **两个变量、两个受众**（见 apps/admin/src/lib/api.ts 的注释）：
+      #   · `API_URL` 给服务端（Server Component / Server Action）→ 容器网络内的服务名；
+      #   · `NEXT_PUBLIC_API_URL` 给浏览器 → 宿主机地址，且它在**构建期就被内联**了，
+      #     运行时改无效（默认值 http://localhost:3000/api/v1 正好是浏览器要的）。
+      API_URL: http://api:3000/api/v1
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3000/api/v1}
+      NEXT_PUBLIC_APP_NAME: ${NEXT_PUBLIC_APP_NAME:-CityBuddy Admin}
+
+  h5:
+    profiles: ["full"]
+    image: citybuddy/h5:local
+    build:
+      context: .
+      dockerfile: apps/app/Dockerfile
+      args: *registry-args
+    container_name: cb-h5
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      # C 端 H5 沿用开发期的 5173，文档与 e2e 里的地址都不用改
+      - "5173:8080"
+    environment:
+      # nginx 把 /api 反代到这里（容器网络内的服务名）。
+      # 前端刻意不配 VITE_API_BASE_URL → 走相对路径 → 同源 → 不触发 CORS。
+      API_UPSTREAM: api:3000
 
 volumes:
   pgdata:

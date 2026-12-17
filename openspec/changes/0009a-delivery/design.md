@@ -5,18 +5,19 @@
 动机见 `proposal.md` — Why；可观察行为见 `specs/delivery-infrastructure/spec.md`。这里只记
 **当前状态里决定方案的几个事实**（全部本轮实测或读码确认）：
 
-| #   | 事实                                                                                                                                                                            | 出处                                                                                     |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| 1   | 容器内 `registry.npmjs.org` **不可达**（`Connection reset by peer`），`registry.npmmirror.com` 可达                                                                             | `docker run --rm node:22-alpine wget …` 实测                                             |
-| 2   | 宿主机能装依赖，是因为**用户级** pnpm 配置指向 npmmirror；仓库 `.npmrc` 里**没有 `registry` 行**，不会进容器                                                                    | `pnpm config get registry` / `.npmrc`                                                    |
-| 3   | `corepack enable` 后第一次跑 pnpm 会**联网下载 pnpm 自身**，走的是 npmjs，不受 `.npmrc` 的 registry 影响                                                                        | admin 镜像实测失败栈：`corepack … ECONNRESET host: registry.npmjs.org`                   |
-| 4   | `docker compose up -d` 现在是本地开发手册的**第 3 步**，第 5 步才是 `pnpm dev` —— 两者抢同样的端口（3000 / 3001 / 5173 / 8765）                                                 | `docs/runbooks/local-dev.md:26-38`                                                       |
-| 5   | api 与 admin 的 tsconfig `paths`、app 的 vite `alias` **都直接指向 `packages/shared/src`**，三者都不读 shared 的 `package.json` 出口                                            | `apps/api/tsconfig.json:29`、`apps/admin/tsconfig.json:18`、`apps/app/vite.config.ts:25` |
-| 6   | api 的 **jest 没有 shared 的 `moduleNameMapper`** → 它走 node 解析，吃的正是 `package.json` 的 `main`（今天是 `src/index.ts`）                                                  | `apps/api/jest.config.js`                                                                |
-| 7   | `apps/api/prisma/*.ts`（seed 等）与所有 `scripts/*.mjs` **都不引用 shared** → 构建顺序依赖只落在 api 的 build / typecheck / jest 三处                                           | grep 实测                                                                                |
-| 8   | api 的 tsconfig `include` 含 `scripts/**/*`，其中 `generate-openapi.ts`、`load-env.ts` 是 TS，**必须编译后跑**（tsx 的 esbuild 不支持 `emitDecoratorMetadata`，Nest DI 会失效） | `apps/api/tsconfig.build.json` 的注释                                                    |
-| 9   | `prisma/seed.ts` **部分幂等**：7 处 `upsert` / 6 处 `create` —— 重复执行会产生重复数据                                                                                          | grep 计数                                                                                |
-| 10  | 这台机器 **8GB 内存**；api + admin + ai + H5 + 2 个 Chromium 曾把内存吃干导致进程被系统杀                                                                                       | 交接单 §3                                                                                |
+| #   | 事实                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | 出处                                                                                     |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| 1   | 容器内 `registry.npmjs.org` **不可达**（`Connection reset by peer`），`registry.npmmirror.com` 可达                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | `docker run --rm node:22-alpine wget …` 实测                                             |
+| 2   | 宿主机能装依赖，是因为**用户级** pnpm 配置指向 npmmirror；仓库 `.npmrc` 里**没有 `registry` 行**，不会进容器                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `pnpm config get registry` / `.npmrc`                                                    |
+| 3   | `corepack enable` 后第一次跑 pnpm 会**联网下载 pnpm 自身**，走的是 npmjs，不受 `.npmrc` 的 registry 影响                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | admin 镜像实测失败栈：`corepack … ECONNRESET host: registry.npmjs.org`                   |
+| 4   | `docker compose up -d` 现在是本地开发手册的**第 3 步**，第 5 步才是 `pnpm dev` —— 两者抢同样的端口（3000 / 3001 / 5173 / 8765）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | `docs/runbooks/local-dev.md:26-38`                                                       |
+| 5   | api 与 admin 的 tsconfig `paths`、app 的 vite `alias` **都直接指向 `packages/shared/src`**，三者都不读 shared 的 `package.json` 出口                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | `apps/api/tsconfig.json:29`、`apps/admin/tsconfig.json:18`、`apps/app/vite.config.ts:25` |
+| 6   | api 的 **jest 没有 shared 的 `moduleNameMapper`** → 它走 node 解析，吃的正是 `package.json` 的 `main`（今天是 `src/index.ts`）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | `apps/api/jest.config.js`                                                                |
+| 7   | `apps/api/prisma/*.ts`（seed 等）与所有 `scripts/*.mjs` **都不引用 shared** → 构建顺序依赖只落在 api 的 build / typecheck / jest 三处                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | grep 实测                                                                                |
+| 8   | api 的 tsconfig `include` 含 `scripts/**/*`，其中 `generate-openapi.ts`、`load-env.ts` 是 TS，**必须编译后跑**（tsx 的 esbuild 不支持 `emitDecoratorMetadata`，Nest DI 会失效）                                                                                                                                                                                                                                                                                                                                                                                                                                              | `apps/api/tsconfig.build.json` 的注释                                                    |
+| 9   | `prisma/seed.ts` **已经是幂等的**：全部写操作都是 `upsert`（`user`×4、`activity`×1、`sensitiveWord`×1），**零处**裸 `create`/`createMany`。<br>⚠️ 本行原写「7 处 upsert / 6 处 create → 重复执行会产生重复数据」，那是 `grep -c "create\b"` 把 upsert 里的 `create:` **键**也数进去了的假象，apply 阶段已实测推翻。<br>⚠️ **另需注意「计数一致」不等于「计数正确」**：开发库上连跑两次是 `users=454 activities=21 words=2` 不变，而**全新空卷**上 seed 出来的是 `users=6 activities=19 words=1` —— 差额是历史 seed 版本与测试残留（`upsert` 只增不删，老库永远不会自己回到干净态）。**判断"一键起能不能演示"要看空卷的数字** | grep 计数 + 连跑两次 seed + 空卷 project 实测                                            |
+| 10  | 这台机器 **8GB 内存**；api + admin + ai + H5 + 2 个 Chromium 曾把内存吃干导致进程被系统杀                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | 交接单 §3                                                                                |
+| 11  | 仓库**没有 `.dockerignore`**（apply 阶段发现）—— `COPY apps/admin ./apps/admin` 在 `pnpm install` **之后**执行，会把宿主机的 `apps/admin/node_modules`（pnpm 符号链接指向宿主 store，进容器即失效）与 `.next` 拷进镜像**覆盖**容器内装好的那份；构建上下文还含 `node_modules` / `.venv` / `.git`（GB 级）                                                                                                                                                                                                                                                                                                                    | `ls -a` 无 `.dockerignore` + Dockerfile 的 COPY 顺序                                     |
 
 ## Goals / Non-Goals
 
@@ -91,10 +92,11 @@ docker compose --profile full up -d --build   # 一键起整套（验收用的�
 api / admin `depends_on: db-init(condition: service_completed_successfully)`。
 这样「应用等初始化完成再起」是 compose 语义保证的，不是靠 `sleep` 碰运气。
 
-⚠️ **seed 必须先改成幂等**（事实 9：6 处 `create`）。否则第二次 `up` 就造出重复活动，
-而 spec 的「启动完成即可演示」会变成「启动两次就数据翻倍」。做法：把 `create` 换成
-按自然键的 `upsert`，或在 seed 入口做「已有数据则跳过」的判定 —— **二选一在实现时定**，
-但必须有一条断言：连跑两次 seed，活动条数不变。
+✅ **seed 已经是幂等的，不需要改**（apply 阶段实测更正）：全部写操作都是 `upsert`，
+连跑两次 `users` / `activities` / `sensitive_words` 三个计数一字不变。
+原本担心的「第二次 up 数据翻倍」不存在。
+仍然保留一条断言任务（连跑两次计数不变）—— 它是 compose 重复启动场景的守卫，
+将来谁往 seed 里加了裸 `create`，这条会当场发现。
 
 **备选与取舍**：
 
@@ -104,59 +106,120 @@ api / admin `depends_on: db-init(condition: service_completed_successfully)`。
 | init 容器只 migrate、seed 留手工                                 | 违反用户拍板的「up 完即可用」；演示前还得记一条命令                         |
 | 靠 `healthcheck` + `depends_on` 等 postgres，seed 用固定 `sleep` | 时序靠猜，慢机器上随机失败 —— 正是本项目反复踩的那类「症状伪装成产品 bug」  |
 
-### D4 shared 发**双格式产物**；api 全链路统一吃产物；只动 api 一侧
+### D4 shared **只发类型声明**；api 全链路统一吃产物；只动 api 一侧
+
+> ⚠️ 标题与 D4.1 都在 apply 阶段被实测改写过：原方案是「CJS + ESM **双格式**产物」，
+> 最终落地是 **`emitDeclarationOnly`，一个 `.js` 都不发**。理由见 D4.1。
 
 **问题**：事实 5–8。这是本轮风险半径最大的一处，拆成四个子决定。
 
-**D4.1 产物形态 —— CJS + ESM 双发，零新依赖**
+**D4.1 产物形态 —— 只发声明，不发 JS；`main`/`exports` 不动，但 `types` 必须改**
 
-`packages/shared` 跑两遍 `tsc`（不引入 tsup / rollup，遵守「新增依赖前先问能否用现有依赖解决」）：
+> ⚠️ **本节在 apply 阶段被实测推翻并重写**（2026-12-13）。原方案是「CJS + ESM 双格式产物 +
+> `exports` 条件分流 + api 删 `paths` 走 node 解析」，前提是**api 运行时要 require shared 的实现**。
+> 实测这个前提不成立：
+>
+> - `pnpm --filter @citybuddy/api build` 后 `node dist/apps/api/src/main.js` **能正常启动**
+>   （Nest 逐个模块初始化完成）；
+> - 产物里 `grep "@citybuddy/shared"` **只命中 `.d.ts`**，没有任何运行时 `require`；
+> - 原因是一条**有意为之的既有约定**：api 全仓用 `import type`（类型-only 导入），tsc 会擦除它们。
+>   `apps/api/src/common/constants/*.ts` 里多处注释写明「`@citybuddy/shared` 是只发源码的包，
+>   而 `apps/api` 是 CommonJS」，为此把常量**复制**了一份到 api 内 —— 交接单「别改回去的十条」
+>   第一条「api 不运行时 import shared 的值」说的就是它。
+> - 唯一的**值**导入出现在测试里（`apps/api/test/activity.service.spec.ts:27` 等），
+>   而 jest 有 transform，能直接加载 `.ts` —— 所以测试也一直是绿的。
+>
+> 结论：**`docs/notes/pitfalls.md:167` 的 `emitDeclarationOnly` 思路是对的**，
+> 本设计原先说它「单独不成立」判断有误（错在假设了 api 有运行时依赖）。
 
-```
-dist/cjs/index.js   + dist/cjs/package.json  {"type":"commonjs"}
-dist/esm/index.js   + dist/esm/package.json  {"type":"module"}
-dist/types/index.d.ts
-```
+**方案（最终落地版）**：`packages/shared` 增加一份 `tsconfig.build.json`，一遍 `tsc`
+产出 `dist/` —— **`emitDeclarationOnly: true`**，所以只有 `dist/index.d.ts`（718 B）+
+`.d.ts.map` + `dist/contracts/*.d.ts`，**没有任何 `.js`**（`rootDir: src`，排除 `test/`）。
 
-`exports` 用条件分流，`types` **必须在最前**（TS 的解析顺序要求）：
+**为什么不发 JS**（apply 阶段补的理由，原来打算发的）：shared 是 `moduleResolution: "bundler"`，
+源码里是**不带扩展名**的相对导入（`./contracts/common`）。照发 ESM 的话，产物在**裸 Node**
+下必然 `Cannot find module '.../contracts/common'` —— 要发就得同时补扩展名或做双格式打包，
+而那会牵动 admin 的 webpack、app 的 vite alias、api 的 jest 三条**已经绿着**的解析路径。
+既然实测证明**没有一个消费方需要 shared 的运行时 JS**（api 是 `import type`、
+admin 走 `transpilePackages`、app 走 vite alias），发 JS 就是纯成本零收益。
 
-```json
-"exports": {
-  ".": {
-    "types": "./dist/types/index.d.ts",
-    "require": "./dist/cjs/index.js",
-    "import": "./dist/esm/index.js"
-  }
+`package.json` 的 `main` / `exports` **不动**（仍指向 `src/index.ts`），
+只把 `build` 从 `tsc --noEmit` 换成真产出。
+
+⚠️ **但 `types` 必须改**（`./src/index.ts` → `./dist/index.d.ts`）—— 这是 apply 阶段
+被一次**假阴性**逼出来的：不改 `types`，「api 是否真在读产物」这条断言**测不出来**。
+删掉 `packages/shared/dist` 再跑 api 的 typecheck，结果是 **EXIT=0** ——
+因为 TS 的 `paths` 命不中时会**回落到 node 解析**，而 node 解析读的正是 `types` 指的源码，
+于是悄悄用源码通过了。改指 `dist` 之后重测（并清掉 `tsconfig.tsbuildinfo`），
+才是真失败：**EXIT=1，39× `TS2307: Cannot find module '@citybuddy/shared'`**。
+
+改由 **api 侧的 `paths`** 指向 `dist`：
+
+```jsonc
+// apps/api/tsconfig.json
+"paths": {
+  "@citybuddy/shared": ["../../packages/shared/dist"],
+  "@citybuddy/shared/*": ["../../packages/shared/dist/*"]
 }
 ```
 
-为什么必须双发：shared 是 `"type": "module"`，而 api 编译成 **commonjs**（事实 5 的 tsconfig）。
-只发 ESM 就要依赖 Node 22.12+ 的 `require(esm)`；只发 CJS 则任何未来 ESM 运行时消费方都要返工。
-两遍 tsc 的成本是构建时几秒，换掉这两个不确定性是划算的。
+这样 api 的 tsc program 里 shared 的输入**只剩 `.d.ts`** —— 声明文件不参与 `rootDir` 推断，
+于是 `rootDir` 能收回 `./src`，产物回到 `dist/main.js`（正是 roadmap 第 310 行要的那个复位）。
+
+**为什么不动 `main`/`exports`**：那三条解析路径会同时被牵动 ——
+admin 的 webpack（`transpilePackages` + tsconfig paths）、app 的 vite `alias`、
+api 的 jest（无 `moduleNameMapper`，走 node 解析吃 `main`）。
+今天的形态它们全都能工作，改 `main` 是拿三条已绿的路径去换一个并不需要的收益。
+**只动 api 一侧**正是用户 2026-12-13 拍板的范围。
 
 顺带：`"./contracts/*": "./src/contracts/*.ts"` 这条子路径出口**全仓无人使用**（grep 实测 0 命中）——
-本轮删掉，避免留一个指向源码的旁门。
+本轮**不删**。它指向源码，与「main 仍指向 src」的现状一致；删它属于契约出口的破坏性变更，
+收益为零、风险非零。
 
-**D4.2 api 侧改动 —— 删 `paths`、收 `rootDir`、拆 scripts 的编译**
+**遗留机会（本轮不做，另开 change）**：shared 一旦有了可被 Node 直接加载的产物，
+api 里那批**复制出来的常量**（`common/constants/*.ts`）就可以删掉、改回真导入 ——
+那能消掉一处 `AGENTS.md` 明令禁止的「把 packages/ 的代码复制到 app 里」。
+但它会推翻「api 不运行时 import shared 的值」这条既有约定，牵动面大，不在 0009a 范围内。
 
-- `apps/api/tsconfig.json`：删掉 `@citybuddy/shared` 的两条 `paths`（让它走 node 解析 →
-  shared 的 `types` → `dist/types`），`rootDir` 从 `"../../"` 收回 `"./src"`。
+**D4.2 api 侧改动 —— `paths` 指向 `dist`、收 `rootDir`、拆 scripts 的编译**
+
+- `apps/api/tsconfig.json`：`@citybuddy/shared` 的两条 `paths` 从 `../../packages/shared/src`
+  改指 `../../packages/shared/dist`（**不是删掉** —— api 的 `moduleResolution` 是 node10，
+  不认 `exports`；保留 `paths` 才能确定性地命中声明文件），`rootDir` 从 `"../../"` 收回 `"./src"`。
 - `nest-cli.json` 的 `entryFile`：`"apps/api/src/main"` → `"main"`。
 - `package.json`：`start` → `node dist/main.js`；`codegen` → 见下。
 - **事实 8 的冲突**：`rootDir: src` 与 `include: ["scripts/**/*"]` 不能共存
   （TS 会报 file is not under rootDir）。两条路：
 
-| 备选                                                                                                                                  | 取舍                                                                                                                                                          |
-| ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **(推荐)** 新增 `tsconfig.scripts.json`（rootDir `scripts`，outDir `dist-scripts`），`tsconfig.build.json` 的 include 只剩 `src/**/*` | `src/` 保持纯运行时，生产镜像不再打进 codegen 工具；代价是 `codegen` 脚本多一步 `tsc -p tsconfig.scripts.json`，产物路径变 `dist-scripts/generate-openapi.js` |
-| 把 `generate-openapi.ts` / `load-env.ts` 移进 `src/scripts/`                                                                          | 只需一份 tsconfig，最省事；代价是构建工具混进运行时目录、继续被打进镜像                                                                                       |
+| 备选                                                                        | 取舍                                                                                                                                                 |
+| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 新增 `tsconfig.scripts.json`（rootDir `scripts`，outDir `dist-scripts`）    | `src/` 保持纯运行时，生产镜像不再打进 codegen 工具；代价是 `codegen` 多一步编译，产物路径变 `dist-scripts/generate-openapi.js`。**设计阶段标为推荐** |
+| **(实际采用)** 把 `generate-openapi.ts` / `load-env.ts` 移进 `src/scripts/` | 只需一份 tsconfig，最省事；代价是构建工具混进运行时目录、继续被打进镜像                                                                              |
+
+> ⚠️ **最终走了第二条（原标为"非推荐"的那条），因为第一条在实现时被发现根本做不到**：
+> `generate-openapi.ts` 要 `import { AppModule } from '../src/app.module'`，而 `AppModule`
+> 带着 `emitDecoratorMetadata` 的装饰器 —— 它和 `src/` **本来就属于同一个编译单元**。
+> 给它单开一个 `rootDir: scripts` 的配置，就必须把 `src/**` 一起纳进来，
+> 那等于把 D4.2 刚收回来的 `rootDir` **再顶破一次**，回到 `dist/apps/api/src/...`。
+> 「推荐」那条的前提（scripts 与 src 可分离编译）是错的。
+> 落地：`git mv apps/api/scripts/{generate-openapi,load-env}.ts apps/api/src/scripts/`，
+> import 改 `../src/app.module` → `../app.module`；三处 `../scripts/load-env` 引用
+> （`prisma/seed.ts`、`backfill-phone.ts`、`backfill-emergency-contact.ts`）同步改；
+> `codegen` 的产物路径是 **`dist/scripts/generate-openapi.js`**（不是 `dist-scripts/`）。
+> 「tsx 不支持 emitDecoratorMetadata，所以 scripts 必须用编译产物跑」那段注释**已搬进**
+> `apps/api/tsconfig.build.json`，没丢。
+
+⚠️ 另：`rootDir` 只写在 `tsconfig.build.json` 里，**base 的 `include` 保留 `prisma/**/*`**
+（原打算一起移除）。base 还要给 `tsc --noEmit` 与 ts-jest 用，seed / backfill 脚本是它们
+要检查的输入；base 里不钉 `rootDir`，所以留着不会触发 TS6059。理由已写进
+`apps/api/tsconfig.json:25-28` 的注释。
 
 **D4.3 构建顺序 —— 根脚本显式先建 shared，不留「忘了重建」的口子**
 
 `pnpm -r build` 本身按 workspace 拓扑序，没问题。但 `pnpm typecheck` / `pnpm test` /
-`pnpm lint` **不是 build**，不会先建 shared；而事实 6 说明 api 的 jest 会直接吃到 shared 的
-`package.json` 出口 → 产物缺失就报错，产物**过期**则更糟：改了契约、忘了重建，621 个单测
-照样全绿（测的是旧类型）。所以根脚本改成：
+`pnpm lint` **不是 build**，不会先建 shared；而 D4.2 之后 api 的**类型**来自 `dist`。
+产物缺失会明确报错（这正是规格要的行为），但产物**过期**更糟：改了契约、忘了重建，
+`pnpm typecheck` 与 621 个单测会**照样全绿**（对着旧类型检查）。所以根脚本改成：
 
 ```json
 "typecheck": "pnpm --filter @citybuddy/shared build && pnpm -r typecheck",
@@ -166,14 +229,18 @@ dist/types/index.d.ts
 多花几秒，换掉一个**静默错误结论**的可能 —— 这正是本项目反复吃亏的那类问题
 （「两端各自绿，拼起来不绿」）。
 
-**备选**：给 jest 加 `moduleNameMapper` 把 shared 指回 `src`，测试吃源码、生产吃产物。
-**不选** —— 那等于「测过的解析路径」与「发出去的解析路径」不是同一条，
-divergence 本身就是要防的缺陷；而且它会掩盖产物缺失/过期的问题。
+⚠️ 注意此处的失效面与原先设想的不同：api 的 jest 在**运行时**仍通过 node 解析吃到
+shared 的 `src`（`main` 没改，且 jest 有 transform 能加载 `.ts`），所以测试跑的**值**永远是新鲜的；
+会过期的是 ts-jest 做类型检查时读到的**声明**。也就是说「过期」只影响类型结论，
+不影响运行时行为 —— 但它恰恰是类型检查存在的意义，所以仍必须堵。
 
 **D4.4 回滚**
 
-恢复 api 的 `paths` 与 `rootDir: "../../"`、`entryFile: "apps/api/src/main"`、
-`start`/`codegen` 的路径，shared 的 `build` 改回 `tsc --noEmit`、`main`/`types` 改回 `src/index.ts`。
+恢复 api 的 `paths`（指回 `packages/shared/src`）与 `rootDir: "../../"`、
+`entryFile: "apps/api/src/main"`、`start`/`codegen` 的路径、把 `src/scripts/` 移回 `scripts/`；
+shared 的 `build` 改回 `tsc --noEmit`、`types` 改回 `./src/index.ts`
+（⚠️ **`main` 与 `exports` 本轮从未改动**，不需要回滚）。
+另外 `tsconfig.build.json` 里的 `tsBuildInfoFile` 可以留着 —— 它本身是修 bug 的。
 **没有数据迁移**，回滚是纯文件级的。
 
 ### D5 admin 镜像改 `output: "standalone"`
@@ -260,6 +327,12 @@ images:
 不编造任何数据（遵守「设计稿与契约冲突一律不显示」的红线）。
 切到 `output: standalone`（D5）后需**重新确认**这条仍然不复现。
 
+> ✅ **已重新确认（apply 阶段）**：镜像里的 `next build`（`NEXT_OUTPUT_STANDALONE=1`）
+> 与宿主的 `next build` **都不再出现**该警告，`/_not-found` 以 **127 B** 正常进路由表
+> （内置默认页是 993 B）。⇒ 用户报的欠账 ③ 性质是**产品改进**，不是镜像阻塞项，
+> 不需要为本条回来补设计决定。镜像内预渲染的 `_not-found.html` 里能 grep 到
+> `页面不存在` / `回到看板` / `重新登录` / `explore_off`，证明换掉的是真产物。
+
 ## Risks / Trade-offs
 
 | 风险                                                                                  | 缓解                                                                                                                    |
@@ -273,6 +346,32 @@ images:
 | **npmmirror 与 npmjs 的包内容/可用版本差异** → 本地构建过了 CI 挂（或反之）           | `pnpm install --frozen-lockfile` 以 lockfile 为准，两边解析到同一版本；差异只可能出现在源不可达时                       |
 | **CI 时长增加**（四个镜像构建）                                                       | matrix 并行 + gha 缓存；且不进关键路径（`needs: []`）                                                                   |
 | **D1 的 ARG 若被误设成不可达源** → 构建失败信息是网络错误，看不出是配置问题           | Dockerfile 里对 ARG 加注释说明；runbook 常见问题补一条「构建卡在 pnpm install → 先看 NPM_REGISTRY」                     |
+
+### 上表的实测结果（2026-12-13，全部跑完后回填）
+
+| 风险                       | 实测结论                                                                                                                                                                                                                         |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| shared 产物过期            | **守卫有效**。改 `MinActivityCapacity` 3→4 并重建 shared 后，api typecheck **EXIT=1**，错误精确到那一条编译期绑定：`activity-capacity.ts(21,14): TS2322: Type '3' is not assignable to type '4'`（**只此一条**，无连带噪音）。   |
+| 构建顺序依赖               | **兑现且可控**。缺产物时是 39× `TS2307`（明确报错，非静默）；根脚本前置已让 `pnpm typecheck` / `pnpm test` 自行恢复。⚠️ 但**单独**跑 `--filter api typecheck` 仍会撞，已在 runbook 常见问题里给了对号表。                        |
+| 端口冲突                   | **未发生**。默认 profile 实测只解析出 4 个服务，`--profile full` 是 9 个；两条路径从未同时跑过。                                                                                                                                 |
+| **8GB 内存**               | **峰值远低于预期**：整套 8 个容器常驻合计约 **404 MB**（h5 7.9 / admin 41 / api 81 / ai-service 65 / postgres 71 / minio 116 / redis 15 / mailhog 5.6 MB），Docker VM 上限 3.745 GiB。⇒ 容器化跑整套**比 `pnpm dev` 省内存**。   |
+| seed 非幂等                | **前提不成立**：seed 本来就全是 `upsert`，零处裸 `create`。在**空卷**上连做两次 `up -d`，`users=7 activities=19 words=1 migrations=14` 逐项一致。                                                                                |
+| standalone 的 trace 漏包   | **未发生**，但**代价是必须先设 `outputFileTracingRoot`**。真启动验证过：`cb-admin` 内 `which next` 为空却能 `node apps/admin/server.js` 起来、`/login` 返回 200、`✓ Ready in 263ms`；容器内 `wget http://api:3000/health` 也通。 |
+| npmmirror / npmjs 版本差异 | **未发生**。`--frozen-lockfile` 两边解析同版本；差别只在速度 —— 同一镜像 `pnpm install` 走 npmmirror **156 s**、走 npmjs **3131 s**。                                                                                            |
+| CI 时长                    | **不进关键路径**（无 `needs:`，与其余四个 job 并行），且 `fail-fast: false` 让四个镜像互不牵连。实际时长待 6.3 的真实 run 给出。                                                                                                 |
+| ARG 被误设成不可达源       | **踩过，且比预想更阴**：不是「失败」而是「慢到像成功」。`npm_config_registry` 环境变量 pnpm **根本不认**，构建退出码 0、耗时 52 分钟。已改成写 `.npmrc`，并把这条记进 pitfalls 与 `infra/docker/README.md`。                     |
+
+### apply 阶段新增的风险（原表未列）
+
+| 风险                                                                                  | 缓解与实测结论                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **`.dockerignore` 缺失** → 宿主机 `node_modules`（pnpm 符号链接）覆盖容器内装好的那份 | 新增 `.dockerignore`。实测构建上下文从 GB 级降到 **2.38 kB**。`.gitignore` 兜不住：两者管的不是同一件事（`apps/api/prisma/` 要进上下文，`docs/design/screens/` 不该进）。                                                                                                                                                                                                                                                                  |
+| **`uv.lock` 记的是绝对 URL** → 配了 `PIP_INDEX_URL` 也照样去 pythonhosted             | 改用 `uv export --frozen --no-dev --no-emit-project` + `uv pip install --system -r`：版本仍由 lock 钉死，文件从配置的 index 取。实测装 33 个包 **7.9 s**。                                                                                                                                                                                                                                                                                 |
+| **Prisma 引擎走的是另一个 CDN**（`binaries.prisma.sh`），npm 换源救不了它             | 加 `ARG PRISMA_ENGINES_MIRROR`（实测 npmmirror 的 prisma 二进制镜像可达）。⚠️ 这是「换了镜像源还是挂」的典型：**依赖源不止一个，且彼此独立**。                                                                                                                                                                                                                                                                                             |
+| **`tsBuildInfoFile` 在 `dist/` 之外** + `deleteOutDir: true` → 退出码 0 的空构建      | buildinfo 移进 `dist/`。实测：删 `dist` 重建即恢复；原先的症状是 `nest build` 一个字不产出、退出码 0，要到 `pnpm codegen` 才报 `Cannot find module`。                                                                                                                                                                                                                                                                                      |
+| **`next build` 的 ESLint 警告**：B 端 lint 闸门缺 Next 规则集                         | 本轮**不修**（Owner 2026-12-13 拍板：专注交付主线，记进 pitfalls）。已记 `docs/notes/pitfalls.md`，含两个备选方案与「选方案 1 会冒出新报错、应独立成 change」的提醒。                                                                                                                                                                                                                                                                      |
+| **`pnpm dev` 静默不起 C 端 H5**（`apps/app` 无 `dev` 脚本）                           | 只改文档、不改包配置（补 `dev` 脚本会改变 C 端开发行为，该由 0011 决定）。实测三处错误说法已纠正：`README.md` ×2、`CLAUDE.md`、`docs/runbooks/local-dev.md`。                                                                                                                                                                                                                                                                              |
+| **预签名 PUT 地址被 compose 内部名污染** → 封面图直传静默坏掉（tasks 4.10）           | 新增 `S3_PRESIGN_ENDPOINT`，`StorageService.s3ForPresign()` 只在 `getSignedUrl` 处用它，**留空退回原 client**（宿主开发路径实测逐字节不变）。由 `smoke` 捞出：四个入口全 200、页面全有数据，只有 smoke 真的拿地址去 PUT 了。⚠️ 两条死路：改写 URL 的 host（SigV4 把 Host 算进签名 → 403）、把 `S3_ENDPOINT` 改成 localhost（api 容器自己连不上）。⚠️ 不与 `S3_PUBLIC_BASE_URL` 合并（那是 GET 前缀、生产指 CDN，PUT 必须打对象存储本体）。 |
 
 ## Migration Plan
 
