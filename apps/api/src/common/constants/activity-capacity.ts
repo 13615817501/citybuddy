@@ -8,10 +8,11 @@ import type { MinActivityCapacity } from "@citybuddy/shared";
  * 所以创建活动的入参（C 端发局 + B 端官方发布，后者 `extends` 前者）一律按下限拦。
  *
  * **为什么不在运行时 import `@citybuddy/shared` 的值**：
- * shared 是**只发源码**的包（`main: ./src/index.ts`），而 `apps/api` 是 CommonJS
- * 且 Nest 依赖 `emitDecoratorMetadata` —— 运行时 `require()` 一个 `.ts` 会直接炸
+ * shared **只产出类型声明、不产出运行时 JS**（0009a 起是 `emitDeclarationOnly`；
+ * `main`/`exports` 仍指 `./src/index.ts` 给 admin/app 的打包器用），而 `apps/api` 是 CommonJS
+ * 且 Nest 依赖 `emitDecoratorMetadata` —— 运行时 `require()` shared 的值**没有实现可 require**
  * （与 `cover-content-types.ts`、`common/geo/districts.ts` 同一段论证；
- * 实测症状是 `nest build` 产物跑 codegen 时 `ERR_MODULE_NOT_FOUND`）。
+ * 0009a 之前的实测症状是 `nest build` 产物跑 codegen 时 `ERR_MODULE_NOT_FOUND`）。
  *
  * **解法**：`import type` 编译期擦除、运行时零依赖，取值正确性交给编译期断言 ——
  * `typeof MinActivityCapacity` 是字面量类型 `3`，shared 改了门槛而这里没跟上，

@@ -2,8 +2,31 @@
   // 构建用的 tsconfig —— 只编译运行时代码，不把测试打进产物。
   // （测试由 jest + ts-jest 自己编译，不需要进 dist。）
   //
-  // 注意：**scripts 要编译进产物** —— OpenAPI 生成脚本必须用编译产物跑，
-  // 因为 tsx（esbuild）不支持 emitDecoratorMetadata，Nest 的 DI 会失效。
+  // ⚠️ **`rootDir` 只在这里设**（base `tsconfig.json` 不设，理由见那里的注释）：
+  // 只有真要 emit 的构建才需要 rootDir，而 typecheck / ts-jest 的输入含 `test/**`
+  // 与 `prisma/**`，钉死 rootDir 会让它们报 TS6059。
+  //
+  // `rootDir: "./src"` + 下面 include 只留 `src/**/*` 的组合，才让产物回到
+  // **`dist/main.js`**（而不是 0009a 之前的 `dist/apps/api/src/main.js`）。
+  // 能这么做的前提是 `@citybuddy/shared` 已产出声明文件（paths 指向 dist），
+  // 声明文件不参与 rootDir 推断 —— 见 base tsconfig 的 paths 注释。
+  //
+  // 注意：**codegen 脚本也在 `src/` 里**（`src/scripts/generate-openapi.ts`），
+  // 它必须用编译产物跑 —— tsx（esbuild）不支持 `emitDecoratorMetadata`，
+  // Nest 的 DI 会失效（详见该文件头部注释）。所以它随本配置一起编译到
+  // `dist/scripts/generate-openapi.js`。
   "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "./src",
+    // ⚠️ **增量信息必须放进 `dist/`**（2026-12-13 实测踩到）。
+    // 默认位置是 `apps/api/tsconfig.build.tsbuildinfo`（与 tsconfig 同级，在 dist 之外），
+    // 而 `nest-cli.json` 的 `deleteOutDir: true` 只删 `dist/` —— 于是会出现：
+    //   删掉产物 → tsc 读到「一切最新」的旧 buildinfo → **一个文件都不 emit，退出码还是 0**。
+    // 症状是 `pnpm codegen` 报 `Cannot find module …/dist/scripts/generate-openapi.js`，
+    // 看着像路径写错，其实是**构建静默空转**。
+    // 放进 dist 后，删产物与删增量信息是同一次删除，两者不可能不一致。
+    "tsBuildInfoFile": "./dist/tsconfig.build.tsbuildinfo"
+  },
+  "include": ["src/**/*"],
   "exclude": ["node_modules", "dist", "test", "prisma", "**/*spec.ts"]
 }

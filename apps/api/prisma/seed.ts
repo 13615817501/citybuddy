@@ -2,7 +2,7 @@ import { PrismaClient } from "@prisma/client";
 import { SHANGHAI, districtCodeOf } from "../src/common/geo/districts";
 import { encryptPhone, hashPhone } from "../src/common/crypto/phone-crypto";
 import { hashPassword } from "../src/common/crypto/password-hash";
-import { loadRootEnv } from "../scripts/load-env";
+import { loadRootEnv } from "../src/scripts/load-env";
 
 loadRootEnv();
 

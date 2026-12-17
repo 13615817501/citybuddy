@@ -166,6 +166,35 @@
 
 **根本修法（留给 0009）**：让 `@citybuddy/shared` 产出 `.d.ts`（`emitDeclarationOnly`）。声明文件不参与 rootDir 推断，产物就会回到 `dist/main.js`。**但这会引入构建顺序依赖**（API 的 typecheck 依赖 shared 先构建），所以没在这次动。
 
+**0009a 实测结论（2026-12-13）**：上面那条**判断是对的** —— 只加 `emitDeclarationOnly` 就足以让产物回到 `dist/main.js`（实测 `apps/api/dist/main.js` 2266 B，`dist/apps/` 消失）。但「加一个编译选项」远远不够，配套四件事缺一不可：
+
+1. **`packages/shared/package.json` 的 `types` 必须改指 `./dist/index.d.ts`**（原来是 `./src/index.ts`）。
+   不改的话，「api 是不是真在读产物」这个断言**测不出来**：删掉 `packages/shared/dist`
+   再跑 api 的 typecheck，结果是 **EXIT=0** —— TS 的 `paths` 命不中时会**回落到 node 解析**，
+   而 node 解析读的是 shared 的 `types` 字段，那里写着源码，于是悄悄用源码通过了。
+   改成指向 `dist` 之后再测，才是真失败：**EXIT=1，39× `TS2307: Cannot find module '@citybuddy/shared'`**。
+2. **api 的 `paths` 要改指 `dist`，但不能删** —— api 的 `moduleResolution` 是 node10，
+   **不认 `exports`**，保留 `paths` 才能确定性命中声明文件，而不是靠回落。
+3. **`main` / `exports` 一律不动**（仍指 `./src/index.ts`）。api 全仓对 shared 是
+   `import type`（这是刻意维持的不变量），tsc 会擦除，实测 `dist/**/*.js` 里
+   `require("@citybuddy/shared")` **零命中** —— 也就是说没有任何消费方需要 shared 的运行时 JS。
+   改出口只会白白牵动 admin 的 webpack、app 的 vite alias、api 的 jest 三条已绿的解析路径。
+   ⚠️ 也正因为不发 JS，`tsconfig.build.json` 里的注释要说清「为什么不发」：
+   shared 是 `moduleResolution: bundler`，源码里是不带扩展名的相对导入，
+   照发 ESM 在裸 Node 下必挂（`Cannot find module '.../contracts/common'`）。
+4. **构建顺序依赖的代价确实兑现了，但很小**：根 `package.json` 的 `typecheck` / `test`
+   前置 `pnpm --filter @citybuddy/shared build &&`；Dockerfile 的 builder 阶段显式先 build shared
+   （`pnpm --filter @citybuddy/api build` **不会**自动构建依赖包，症状正是上面那 39× TS2307）。
+
+**顺带挖出的第二个坑（同源、更阴）**：`tsBuildInfoFile` 必须落在 **`dist/` 里面**。
+原来它默认在 `apps/api/tsconfig.build.tsbuildinfo`（`dist/` 之外），而 `nest-cli.json` 开了
+`deleteOutDir: true` —— 于是删掉 `dist` 重建时，产物被清掉、陈旧的 buildinfo 却说「已是最新」，
+`nest build` **退出码 0 但一个字都没产出**，接着 `pnpm codegen` 才报
+`Cannot find module .../dist/scripts/generate-openapi.js`。改成
+`"tsBuildInfoFile": "./dist/tsconfig.build.tsbuildinfo"` 后，删 `dist` 重建即恢复正常。
+**教训**：增量编译的状态文件必须和它描述的产物同生共死，否则「删产物」这个最常见的排障动作
+会制造出一个退出码为 0 的空构建。
+
 **教训**：**构建产物路径是「接口」，不是细节。** 它同时决定了 dev 命令、`start` 脚本、Docker 镜像、CI 四处。改路径要一次性把这四处都对齐，并且**真跑一次 `nest start` 验证**，不能只看 `nest build` 成功。
 
 ---
@@ -2077,6 +2106,15 @@ netstat -ano | grep -E ":(3000|3001|5173|8765).*LISTENING"
 
 **预防**：`apps/api/src` 里出现 `import { 某个值 } from "@citybuddy/shared"`
 （不是 `import type`）就是错的 —— lint 未必拦得住，codegen 会拦。
+
+> **0009a 之后（2026-12-13）**：这条不变量从「绕开一个坑的写法」变成了**结构上的唯一可能**。
+> `packages/shared` 现在用 `tsconfig.build.json` 的 `emitDeclarationOnly: true` 构建 ——
+> **只产出 `.d.ts`，一个 `.js` 都不产**（因为它是 `moduleResolution: bundler`，
+> 源码里是不带扩展名的相对导入，照发 ESM 在裸 Node 下必挂）。
+> 所以运行时 require shared 的值**根本没有实现可 require**。
+> ⚠️ 但别把这条读成「shared 现在是只发声明的包，所以 api 的 `paths` 指哪儿都无所谓」——
+> api 的 `paths` 指 `dist`、shared 的 `types` 指 `dist/index.d.ts`，两者共同保证
+> **产物缺失时明确报 TS2307 而不是静默回落源码**。详见 2026-11-09 那条的「0009a 实测结论」。
 
 ---
 
