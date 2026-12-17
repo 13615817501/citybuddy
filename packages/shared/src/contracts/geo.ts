@@ -9,7 +9,7 @@ import { z } from "zod";
  * - 展示名用于界面 —— 人看的理由里出现「310115」是荒谬的。
  *
  * **为什么只有一份**：字典的唯一事实源在 `apps/api/src/common/geo/districts.ts`
- * （后端是 CommonJS + Nest，运行期 import 不了只发源码的 shared，
+ * （后端是 CommonJS + Nest，而 shared **只产出类型声明、不产出运行时 JS**，
  * 见那个文件里的同一段论证）。C 端**不复制**这份字典，
  * 而是通过 `GET /geo/districts` 取 —— 前端硬编码一份就会漂移。
  *

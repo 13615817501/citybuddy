@@ -57,7 +57,9 @@
 **前端 UI 规范**另见 [`harness/conventions/frontend-ui-conventions.md`](harness/conventions/frontend-ui-conventions.md) ——
 **① 静态资源**：图标必须**优先从设计稿提取**、其次生成干净 SVG，**严禁用 div + 伪元素拼图标**；
 **② 交互反馈**：普通提示一律用**无遮罩、自动消失的轻量 Toast**，
-**只有不可逆或影响他人的操作才配确认弹窗**（退出登录属常规操作，直接执行）。
+**只有不可逆或影响他人的操作才配确认弹窗**（退出登录属常规操作，直接执行）；
+**③ 路由级空态**（`not-found.tsx`）：必须给至少两个出口，且**每个出口都是真实可达的路由**，
+**严禁编造内容或建议**（与「设计稿与契约冲突一律不显示」同根）。
 **B 端表单校验规范**另见 [`harness/conventions/b-end-form-validation.md`](harness/conventions/b-end-form-validation.md) ——
 **① 必填项**：Label 前置红色星号（`text-rose-500`），**严禁**在 Label 旁写「选填」；
 **② 触发时机**：格式校验（手机号、金额）只在 **onBlur**；空值校验只在 **onSubmit** 全局扫描；

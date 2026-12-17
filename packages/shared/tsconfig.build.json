@@ -1,0 +1,32 @@
+{
+  // 构建用的 tsconfig —— **只产出类型声明**（`.d.ts`），不产出 js。
+  //
+  // ⚠️ 为什么不发 js（2026-12-13 实测）：本包的 `moduleResolution` 是 `bundler`，
+  // 源码里的相对导入是**无扩展名**的（`export * from "./contracts/common"`）。
+  // tsc **不会重写模块名**，所以发出来的 ESM js 里仍是 `./contracts/common` ——
+  // 裸 Node 加载它会直接报
+  // `Cannot find module '.../contracts/common' imported from .../index.ts`
+  // （这条错误在本轮排查 shared 的运行时解析时实测到过）。
+  // 要让 js 真能跑，得改成带扩展名的导入或引入打包器 —— 而**没有任何消费方需要它**：
+  //   · `apps/api`：全仓 `import type`，运行时不 require 本包（交接单「别改回去」第一条）；
+  //   · `apps/admin`：Next 的 `transpilePackages` + tsconfig paths 直接编译**源码**；
+  //   · `apps/app`：vite `alias` 直接打包**源码**。
+  // 发一份跑不起来的 js 比不发更糟（它会让人以为可以直接 import）。所以只发声明。
+  //
+  // **这份声明的用途**：让 `apps/api` 的 tsconfig `paths` 指向 `dist` 而不是 `src` ——
+  // 声明文件不参与 tsc 的 `rootDir` 推断，于是 api 的 `rootDir` 能从 `../../`
+  // 收回 `./src`，构建产物从 `dist/apps/api/src/main.js` 复位到 `dist/main.js`
+  // （`docs/plan/roadmap.md` 第 310 行那条待办、`docs/notes/pitfalls.md` 的「根本修法」）。
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "emitDeclarationOnly": true,
+    "declaration": true,
+    "declarationMap": true,
+    "outDir": "./dist",
+    "rootDir": "./src"
+  },
+  // 只编译 src —— test 不该进发布产物
+  "include": ["src/**/*.ts"],
+  "exclude": ["node_modules", "dist", "test"]
+}

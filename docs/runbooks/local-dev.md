@@ -30,12 +30,171 @@ docker compose ps   # 等 postgres / redis 变成 healthy
 # 4. 数据库
 pnpm db:generate
 pnpm db:migrate
-pnpm --filter @citybuddy/api prisma:seed
+pnpm db:seed          # ⚠️ 不是 `pnpm --filter @citybuddy/api prisma:seed`
+                      #    apps/api 里没有这个脚本，那么写实测 EXIT=1
 
 # 5. 起服务
-pnpm dev          # Node 侧并行
-pnpm dev:ai       # Python 侧另开一个终端
+pnpm dev          # ⚠️ 只起 **api(3000) + admin(3001)**，见下方说明
+pnpm dev:app      # C 端 H5(5173) —— 必须**另开一个终端**单独起
+pnpm dev:ai       # AI 服务(8765) —— 同样另开一个终端
 ```
+
+> ⚠️ **`pnpm dev` 不会起 C 端 H5**（2026-12-13 实测）：它是
+> `pnpm --parallel --filter "./apps/*" --filter "./packages/*" dev`，而 `apps/app` 的
+> `package.json` 里**没有 `dev` 脚本**（只有 `dev:h5` / `dev:mp-weixin` / `dev:app`
+> —— uni-app 要显式选平台）。pnpm 对「没有该脚本的包」是**静默跳过**，不报错，
+> 所以日志里只有 `apps/admin` 与 `apps/api` 两行，5173 上没人监听。
+> `packages/*` 也都没有 `dev` 脚本。
+> **要三个前端服务都在，就得开三个终端**（`pnpm dev` + `pnpm dev:app` + `pnpm dev:ai`）。
+> 嫌麻烦就用下面的容器化路径 —— 那条真的是一个终端一条命令。
+
+> **不想在宿主机装 Node / pnpm / uv？** 上面第 1、2、5 步可以整体换成一条
+> `docker compose --profile full up -d --build`（第 3、4 步由 compose 的 `db-init` 服务代劳）。
+> 见下一节「一键起整套」。两条路径**二选一**，同时跑会抢端口。
+
+## 一键起整套（容器化，演示用）
+
+不想装 Node / pnpm / uv，或者要给面试官现场演示「一条命令跑起来」时用这条路径 ——
+四个应用全部跑在容器里，**不需要**在宿主机装任何运行时（只要 Docker）。
+
+```bash
+cp .env.example .env      # 必须填 JWT_SECRET 与 PHONE_ENCRYPTION_KEY —— 两项在
+                          # .env.example 里**刻意留空**，缺一个 compose 就退出码 1 并指名变量
+node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"  # → JWT_SECRET
+node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"     # → PHONE_ENCRYPTION_KEY
+docker compose --profile full up -d --build
+docker compose ps         # 期望：8 个容器，cb-db-init 是 exited (0)，其余 running (healthy)
+```
+
+起来之后的入口（**宿主机地址**）：
+
+| 入口      | 地址                           | 实测                             |
+| --------- | ------------------------------ | -------------------------------- |
+| C 端 H5   | http://localhost:5173          | HTTP 200                         |
+| B 端后台  | http://localhost:3001/login    | HTTP 200，`✓ Ready in 263ms`     |
+| 业务后端  | http://localhost:3000/api/v1   | `/health` 返回 `{"status":"ok"}` |
+| AI 微服务 | http://localhost:8765          | `/health` 就绪                   |
+| Swagger   | http://localhost:3000/api/docs | —                                |
+
+数据库迁移与种子数据由一次性的 **`db-init`** 服务做（`prisma migrate deploy` → `seed.ts`），
+它跑完就退出。**`cb-db-init` 是 `exited (0)` 才算成功**，`api` 与 `admin` 靠
+`depends_on: service_completed_successfully` 等它。重复 `up -d` 不会让数据翻倍
+（seed 全是 `upsert`，实测连跑两次计数不变）。
+
+⚠️ **与日常开发流二选一，不要同时跑** —— 两条路径抢同一批端口
+（3000 / 3001 / 5173 / 8765）：
+
+| 路径                                          | 起什么                                                      | 用什么时候                        |
+| --------------------------------------------- | ----------------------------------------------------------- | --------------------------------- |
+| `docker compose up -d`                        | **只起 4 个基础设施**（postgres / redis / minio / mailhog） | 日常开发，应用在宿主机 `pnpm dev` |
+| `docker compose --profile full up -d --build` | 上述 4 个 **+ 4 个应用 + db-init**（共 9 个服务）           | 演示、验镜像、干净环境复现        |
+
+不带 `--profile full` 时 compose **只认得那 4 个基础设施**，行为与 0009a 之前完全一致
+（四个应用服务都挂在 `profiles: ["full"]` 下）。
+
+停：`docker compose --profile full down`（**保留数据卷**）；
+`down -v` 会**删掉数据库**，下次 up 重新迁移 + 种子。
+
+### 内存与构建时间（8GB 机器实测）
+
+- 整套 8 个容器常驻内存合计约 **404 MB**（h5 7.9 / admin 41 / api 81 / ai-service 65 /
+  postgres 71 / minio 116 / redis 15 / mailhog 5.6 MB），比 `pnpm dev`
+  （4 个 watch 进程 + 按需编译）省得多，Docker Desktop 分到的 3.7 GB 用不到零头。
+- 冷缓存构建：admin 约 5 分钟、api 约 2 分 16 秒、ai-service 依赖安装 **7.9 秒**、h5 最快。
+  详细数字与镜像体积见 [`infra/docker/README.md`](../../infra/docker/README.md#本机构建实测)。
+
+### 容器内的地址 ≠ 宿主机的地址
+
+这是这条路径**唯一**容易踩的认知坑：同一个服务，在容器里和在宿主机上是两个地址。
+
+| 变量                  | 值                                | 受众                                   |
+| --------------------- | --------------------------------- | -------------------------------------- |
+| `DATABASE_URL`        | `postgres://…@postgres:5432/…`    | api 容器 → postgres 容器（**服务名**） |
+| `S3_ENDPOINT`         | `http://minio:9000`               | api 容器 → minio 容器                  |
+| `S3_PRESIGN_ENDPOINT` | `http://localhost:9000`           | **浏览器**（拿预签名 URL 去 PUT 直传） |
+| `S3_PUBLIC_BASE_URL`  | `http://localhost:9000/citybuddy` | **浏览器**（拼封面图 GET 地址）        |
+| `AI_SERVICE_URL`      | `http://ai-service:8765`          | api 容器 → ai-service 容器             |
+| `API_URL`（admin）    | `http://api:3000/api/v1`          | admin 的 **Node 进程**在服务端 fetch   |
+| `NEXT_PUBLIC_API_URL` | `http://localhost:3000/api/v1`    | **浏览器**（构建时被内联进 bundle）    |
+
+⚠️ 三个 `S3_*` **受众各不相同、不能互相顶替**：`S3_ENDPOINT` 写成 `localhost` 的话
+api 容器自己连不上对象存储；`S3_PRESIGN_ENDPOINT` 不设（或跟着写成 `minio`）的话
+封面图直传会报 `getaddrinfo ENOTFOUND minio`（预签名地址是**给浏览器**的）；
+`S3_PUBLIC_BASE_URL` 写成服务名的话页面上一张图都加载不出来。
+⚠️ `NEXT_PUBLIC_*` 是 **build 时内联**的，容器里改环境变量无效 —— admin 的服务端请求
+必须走 `API_URL`（`apps/admin/src/lib/api.ts` 优先读它）。
+⚠️ C 端 H5 **不设** `VITE_API_BASE_URL`：它走相对路径 `/api/...`，由镜像内的 nginx
+反代到 `http://api:3000` —— 同源，不触发 CORS。所以 H5 的接口地址是**运行时**由
+`API_UPSTREAM` 决定的，不是构建时。
+
+### ⚠️ `localhost` 只对同一台机器上的浏览器有效（手机演示必看）
+
+上表里所有 `localhost` 的地址，**只有跑在这台宿主机上的浏览器能用**。
+拿手机连同一个 WiFi 扫码看演示、或让同事从另一台机器访问时，它们拿到的
+`http://localhost:9000/...` 指向的是**它们自己** —— 症状是：
+
+| 现象                             | 坏在哪个变量                                       |
+| -------------------------------- | -------------------------------------------------- |
+| 发局时选完封面图，上传转圈后失败 | `S3_PRESIGN_ENDPOINT`（预签名 PUT 地址不可达）     |
+| 页面能打开，但**封面图全是裂图** | `S3_PUBLIC_BASE_URL`（GET 前缀不可达）             |
+| B 端页面能打开但登录后接口全挂   | `NEXT_PUBLIC_API_URL`（**build 时内联**进 bundle） |
+| C 端 H5 正常                     | 它走相对路径 + nginx 反代，**不受影响**            |
+
+要给别的设备访问，三个变量都换成**宿主机的局域网 IP 或域名**：
+
+```bash
+S3_PRESIGN_ENDPOINT=http://192.168.1.20:9000
+S3_PUBLIC_BASE_URL=http://192.168.1.20:9000/citybuddy
+NEXT_PUBLIC_API_URL=http://192.168.1.20:3000/api/v1
+```
+
+⚠️ 三个坑：
+
+1. **`NEXT_PUBLIC_API_URL` 改完必须重新构建 admin 镜像** —— 它是 build 时内联的，
+   容器里改环境变量无效（`docker compose --profile full up -d --build admin`）。
+2. **预签名地址的 host 参与 SigV4 签名**，所以换了 IP 就得**重新签发**，
+   旧地址会 403 `SignatureDoesNotMatch`；不能签发完再改 host。
+3. **`API_CORS_ORIGINS` 也要带上新的源**（`.env` 里现在只有三个 localhost 源），
+   否则浏览器会拦跨源请求。
+
+查本机局域网 IP：Windows `ipconfig`（看「无线局域网适配器」的 IPv4）·
+macOS `ipconfig getifaddr en0` · Linux `hostname -I`。
+
+> **C 端 H5 是唯一不需要改的** —— 它的所有请求都是同源的相对路径 `/api/...`，
+> 由镜像内的 nginx 反代到 `api:3000`。这也是当初刻意**不设** `VITE_API_BASE_URL` 的收益。
+
+### 依赖源不可达时
+
+镜像构建要联网拉依赖，**三个源各自独立**（npm / Prisma 引擎 CDN / PyPI）。
+默认都是官方源；本地网络到官方源不可达时，在 `.env` 里覆盖（`build.args` 会透传）：
+
+```bash
+NPM_REGISTRY=https://registry.npmmirror.com
+PRISMA_ENGINES_MIRROR=https://registry.npmmirror.com/-/binary/prisma
+PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/
+```
+
+不改的后果不是「失败」而是「慢到离谱」：实测同一个 admin 镜像，`pnpm install`
+走 npmmirror **156 秒**、走 npmjs **3131 秒（52 分钟）**。
+原理与更多坑见 [`infra/docker/README.md`](../../infra/docker/README.md#依赖源三个都可外部覆盖)。
+
+## CI 守卫的边界（哪些事 CI 管，哪些不管）
+
+| job      | 管什么                                                                                             |
+| -------- | -------------------------------------------------------------------------------------------------- |
+| `node`   | `db:generate` + `db:deploy`（起测试库）→ `lint` → `typecheck` → `test` → `test:hooks`              |
+| `python` | ai-service 的 `ruff check` / `ruff format --check` / `mypy` / `pytest`                             |
+| `spec`   | `node scripts/spec-validate.mjs`（项目自己的附加约定；**不含** `openspec validate`，那条要本地跑） |
+| `e2e`    | Playwright 端到端（自己 `db:deploy` + `db:seed`，自己起 webServer）                                |
+| `images` | **四个镜像能否构建成功**（`push: false`，`needs: []` → 与其余 job 并行）                           |
+
+⚠️ **`images` job 只验证「构建成功」，不验证「容器能启动」** ——
+后者要在 CI 里起 compose 全栈，与 `e2e` job 职责重叠且时长不可控。
+所以 spec 里「构建出的镜像真能启动」那个场景是**本地实测覆盖、CI 不覆盖**：
+判定「镜像能跑」要照上面「一键起整套」那节在本机跑一遍，不能只看 CI 绿。
+
+⚠️ `openspec validate --all --strict` **不在 CI 里**，归档前要本地跑（见
+`harness/conventions/pre-archive-qa.md`）。
 
 ## 服务地址
 
@@ -61,6 +220,39 @@ pnpm dev:ai       # Python 侧另开一个终端
 **限流在开发环境不生效**（`NODE_ENV !== production` 时豁免），运营号（`operator` / `admin`）也不受限 ——
 否则本地演示与 B 端调试台每换一个种子活动就要等窗口滚动。要在本地验证限流行为，
 把 `NODE_ENV` 设成 `production` 再打接口。
+
+### `degraded: true` **不等于** AI 服务挂了（演示前必读）
+
+响应里的 `degraded` 标记有**两个完全不同的来源**，很容易误判成"AI 服务没起来"：
+
+| 来源                                   | 怎么区分                                                                                                                                                  | 是不是故障                   |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| **AI 服务真的不可达**（没起 / 端口错） | `curl http://localhost:8765/health` 打不通；api 日志里是连接错误                                                                                          | 是 —— 去查 `AI_SERVICE_URL`  |
+| **AI 在线，但这一次没给出可用结果**    | `/health` 通、ai-service 日志里有 `POST …/chat/completions "HTTP/1.1 200 OK"`，但同时有 `ai.intent.degraded error='模型未返回 extract_intent 结构化结果'` | **不是** —— 是既有的降级设计 |
+
+第二种是 2026-12-13 实测到的真实现场，链路是这样的：
+
+1. 模型**返回了 200**，但正文里没有 `extract_intent` 要求的结构化结果 ⇒
+   ai-service 记 `ai.intent.degraded`，意图退回**规则版**（`ai.intent.rules categories=[]`）；
+2. 那一轮模型往返花了约 **14 秒**，而 api 侧的**单请求时间预算是 5 秒** ⇒
+   api 记 `aborted due to timeout`；
+3. 预算耗尽后，`ai-service.client.ts:72-76` 会**短路掉后面的 embedding 调用**
+   （日志：`预算已用尽`）⇒ 稠密通道缺席；
+4. 于是 `degraded: true`、`reasons` 里同时出现 `intent` / `embedding` / `reason`。
+
+⚠️ **那个 5 秒是"单次请求的时间预算"，不是配置错误、也不是 Redis 连不上** ——
+它是刻意设的：找局是同步交互，等 14 秒不如先给条件筛选的结果。
+空结果时那句「暂时没有满足条件的活动，要不要自己发起一个？」是**规格要求的引导文案**，
+不是"数据没返回"。
+
+**演示前建议预热**：冷启动后的第一次匹配最容易超预算（模型侧要建连、可能还要加载）。
+提前用 B 端 `/ai-debug` 调试台或 C 端找局页**跑一两次**，把链路焐热，
+再开始演示 —— 否则第一次点下去看到 `degraded` 会误判成"AI 没接通"。
+要判断 AI 到底通不通，**看 `/health` 与 ai-service 的日志**，不要只看 `degraded` 标记。
+
+⚠️ 这条是**既有行为，不是 0009a 引入的**，本轮未修（修它属于检索/AI 行为，
+归 `ai-prompt-change`：要么让 `extract_intent` 的结构化输出更稳，要么调整预算与
+通道的降级顺序）。
 
 ## 登录与账号相关配置
 
@@ -116,11 +308,44 @@ pnpm db:backfill-phone   # 幂等：已是密文的行会跳过
 **改了 `packages/shared` 但前端类型没变**
 跑 `pnpm codegen`。前端的 `@citybuddy/shared` 走 workspace 软链，通常无需重新 install；若仍异常，`rm -rf node_modules && pnpm install`。
 
+**改了 `packages/shared` 但 `apps/api` 的 typecheck 没报错（或反之，报一堆 TS2307）**
+0009a 起 **api 读的是 shared 的构建产物**（`packages/shared/dist/*.d.ts`），不是源码 ——
+所以改了契约要先 `pnpm --filter @citybuddy/shared build`。
+
+这一步现在**已经自动化**：`apps/api` 的 `dev` / `build` / `typecheck` / `test` /
+`test:cov` / `test:e2e` / `codegen` 都以 `pnpm run ensure:shared` 开头，产物缺失会自己建出来
+（实测：`rm -rf packages/shared/dist` 后直接 `pnpm --filter @citybuddy/api dev`，
+能自愈并起服务）。根脚本 `pnpm typecheck` / `pnpm test` 也前置了同一步。
+
+⚠️ **但"改了契约"仍然要手动重建**：`ensure:shared` 只在**脚本启动那一刻**跑一次，
+`nest start --watch` 起来之后你再去改 shared，api 的 watch **不会**重新构建 shared ——
+症状是「api 侧没报错，用的还是旧类型」，手动跑一次
+`pnpm --filter @citybuddy/shared build` 即可。
+
+| 症状                                                 | 原因                                                                              |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------- |
+| 改了 shared 的类型，api 侧没报错                     | `dist` 还是旧的（watch 不跟着重建），手动 `pnpm --filter @citybuddy/shared build` |
+| 39× `TS2307: Cannot find module '@citybuddy/shared'` | 走了**不经 api 自己脚本**的入口（如某个 CI job 直接调 `tsc`），先构建一次 shared  |
+
+⚠️ **`admin` 与 `app` 仍读源码**（admin 走 `transpilePackages`、app 走 vite alias），
+只有 api 走产物 —— 这是刻意的（见 `design.md` D4.1），不是漏改。
+
+**`nest build` 退出码 0 但 `dist/` 是空的**
+删掉 `apps/api/dist/tsconfig.build.tsbuildinfo` 再构建。根因是增量编译的 buildinfo 说
+「已是最新」而产物被 `deleteOutDir` 清掉了 —— 0009a 已把 buildinfo 移进 `dist/` 内，
+正常不会再遇到；若你手工删过 `dist` 里的部分文件，仍可能撞上。
+
 ## 验证
 
 ```bash
-pnpm typecheck
+pnpm typecheck      # 根脚本会先构建 shared，再 -r 到各包
 pnpm lint
 pnpm test
+pnpm test:hooks     # 三个 guard 钩子自身的测试
 node scripts/spec-validate.mjs
+pnpm test:e2e       # ⚠️ 跑之前先停掉手工起的实例（8GB 内存，见交接单 §3）
 ```
+
+⚠️ **判定成败要看命令自己的退出码，不要接管道**：`xxx | tail -40` 的退出码是 `tail` 的。
+要留日志就重定向：`xxx > out.log 2>&1; echo "EXIT=$?"`。这条在 `docker build` 上
+已经咬过两次（构建失败却显示 `exit code 0`）。

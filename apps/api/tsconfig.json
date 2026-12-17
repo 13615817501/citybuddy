@@ -10,11 +10,22 @@
     "target": "ES2023",
     "sourceMap": true,
     "outDir": "./dist",
-    // 构建产物会镜像 monorepo 目录结构（入口在 dist/apps/api/src/main.js）。
-    // 原因：`@citybuddy/shared` 指向的是**源码**（packages/shared/src），
-    // 它不在 apps/api/src 之下，TS 只能取所有输入文件的公共父目录作为 rootDir。
-    // 根本修法是让 shared 产出 .d.ts（见 openspec/changes/0009 的待办）。
-    "rootDir": "../../",
+    // ⚠️ **`rootDir` 不在这里设，只在 `tsconfig.build.json` 里设成 `./src`**。
+    //
+    // 历史（0009a 之前）：这里写的是 `"rootDir": "../../"`，因为 `paths` 把
+    // `@citybuddy/shared` 指向了**源码** `packages/shared/src`，那些 .ts 成了本 program
+    // 的输入文件，TS 只能取所有输入的公共父目录当 rootDir → 构建产物被迫镜像整个
+    // monorepo 结构，入口变成 `dist/apps/api/src/main.js`（`pnpm start`、Dockerfile 的
+    // CMD、`codegen`、`nest-cli.json` 的 entryFile 全都在迁就它）。
+    //
+    // 现在 shared 会产出**声明文件**（`pnpm --filter @citybuddy/shared build` →
+    // `packages/shared/dist/*.d.ts`），下面的 `paths` 指向那份产物。
+    // **声明文件不参与 rootDir 推断**，所以 rootDir 能收回 `./src`，产物回到 `dist/main.js`。
+    //
+    // 而 `rootDir` 之所以**只放在 build 配置里**：本文件还要给 `tsc --noEmit`（typecheck）
+    // 和 ts-jest 用，它们的输入含 `test/**` 与 `prisma/**`，都在 `src` 之外 ——
+    // 在 base 配置里钉死 rootDir 会让这些文件报 TS6059「not under rootDir」。
+    // 只有真要 emit 的构建才需要 rootDir。
     "baseUrl": "./",
     "incremental": true,
     "skipLibCheck": true,
@@ -27,10 +38,19 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "paths": {
-      "@citybuddy/shared": ["../../packages/shared/src"],
-      "@citybuddy/shared/*": ["../../packages/shared/src/*"]
+      // ⚠️ 指向 shared 的**声明产物**而不是源码。
+      // 前提是 shared 已经构建过（根 `package.json` 的 `typecheck` / `test` 脚本
+      // 会先跑 `pnpm --filter @citybuddy/shared build`，CI 与 Dockerfile 同理）。
+      // 产物缺失时这里会**明确报「找不到模块」**，不会悄悄回落到源码 ——
+      // 那正是我们想要的失败方式（回落到源码就会把 rootDir 推断重新带歪，
+      // 而且症状是「产物路径又变长了」，很难联想到是 shared 没构建）。
+      "@citybuddy/shared": ["../../packages/shared/dist"],
+      "@citybuddy/shared/*": ["../../packages/shared/dist/*"]
     }
   },
-  "include": ["src/**/*", "test/**/*", "scripts/**/*", "prisma/**/*"],
+  // `scripts/` 下的 TS 已移到 `src/scripts/`（generate-openapi.ts 要 import
+  // `src/app.module`，本来就和 src 同属一个编译单元；留在外面会顶破 rootDir）。
+  // 现在 `scripts/` 只剩直接用 node/tsx 跑的 `.mjs`，不需要进 program。
+  "include": ["src/**/*", "test/**/*", "prisma/**/*"],
   "exclude": ["node_modules", "dist"]
 }
