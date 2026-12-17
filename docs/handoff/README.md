@@ -7,9 +7,14 @@
 ## 索引
 
 > **当前模块**：`0009a-delivery`（交付基建与一键启动）—— ✅ **已实现、已自测、已归档（2026-12-17）**，
-> 规格已并入 `openspec/specs/delivery-infrastructure/`（主 specs 14 → **15**），
+> 规格已并入 `openspec/specs/delivery-infrastructure/`（主 specs 13 → **14**），
 > change 目录在 `openspec/changes/archive/2026-12-17-0009a-delivery/`；
-> 分支 `feat/0009a-delivery` 已推送，CI **8/8 job 全绿**。
+> 分支 `feat/0009a-delivery` 已推送，CI **8/8 job 全绿**，
+> **PR #9 已合并进 `main`**（merge commit `e900792`，merge 不 squash）。
+> ⚠️ **勘误**：归档提交 `f581e32` 的提交信息里写的是「主 specs 14 → 15」——
+> 那是**把 `ls openspec/specs/` 的条目数当成了规格数**（那个计数含 `README.md`）。
+> 已核实：`git ls-tree -d f581e32^ openspec/specs/` = **13**，`f581e32` = **14**。
+> 该提交已随 PR #9 合并进 `main`，**不改写已合并的历史**，以本行的 **13 → 14** 为准。
 > **下一个模块**：`0011-b-end-ui-completion`（B 端 UI 补全，已建档在本地分支
 > `feat/0011-b-end-ui-completion`）。
 >
