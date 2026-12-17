@@ -127,6 +127,42 @@ api 容器自己连不上对象存储；`S3_PRESIGN_ENDPOINT` 不设（或跟着
 反代到 `http://api:3000` —— 同源，不触发 CORS。所以 H5 的接口地址是**运行时**由
 `API_UPSTREAM` 决定的，不是构建时。
 
+### ⚠️ `localhost` 只对同一台机器上的浏览器有效（手机演示必看）
+
+上表里所有 `localhost` 的地址，**只有跑在这台宿主机上的浏览器能用**。
+拿手机连同一个 WiFi 扫码看演示、或让同事从另一台机器访问时，它们拿到的
+`http://localhost:9000/...` 指向的是**它们自己** —— 症状是：
+
+| 现象                             | 坏在哪个变量                                       |
+| -------------------------------- | -------------------------------------------------- |
+| 发局时选完封面图，上传转圈后失败 | `S3_PRESIGN_ENDPOINT`（预签名 PUT 地址不可达）     |
+| 页面能打开，但**封面图全是裂图** | `S3_PUBLIC_BASE_URL`（GET 前缀不可达）             |
+| B 端页面能打开但登录后接口全挂   | `NEXT_PUBLIC_API_URL`（**build 时内联**进 bundle） |
+| C 端 H5 正常                     | 它走相对路径 + nginx 反代，**不受影响**            |
+
+要给别的设备访问，三个变量都换成**宿主机的局域网 IP 或域名**：
+
+```bash
+S3_PRESIGN_ENDPOINT=http://192.168.1.20:9000
+S3_PUBLIC_BASE_URL=http://192.168.1.20:9000/citybuddy
+NEXT_PUBLIC_API_URL=http://192.168.1.20:3000/api/v1
+```
+
+⚠️ 三个坑：
+
+1. **`NEXT_PUBLIC_API_URL` 改完必须重新构建 admin 镜像** —— 它是 build 时内联的，
+   容器里改环境变量无效（`docker compose --profile full up -d --build admin`）。
+2. **预签名地址的 host 参与 SigV4 签名**，所以换了 IP 就得**重新签发**，
+   旧地址会 403 `SignatureDoesNotMatch`；不能签发完再改 host。
+3. **`API_CORS_ORIGINS` 也要带上新的源**（`.env` 里现在只有三个 localhost 源），
+   否则浏览器会拦跨源请求。
+
+查本机局域网 IP：Windows `ipconfig`（看「无线局域网适配器」的 IPv4）·
+macOS `ipconfig getifaddr en0` · Linux `hostname -I`。
+
+> **C 端 H5 是唯一不需要改的** —— 它的所有请求都是同源的相对路径 `/api/...`，
+> 由镜像内的 nginx 反代到 `api:3000`。这也是当初刻意**不设** `VITE_API_BASE_URL` 的收益。
+
 ### 依赖源不可达时
 
 镜像构建要联网拉依赖，**三个源各自独立**（npm / Prisma 引擎 CDN / PyPI）。
@@ -184,6 +220,39 @@ PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/
 **限流在开发环境不生效**（`NODE_ENV !== production` 时豁免），运营号（`operator` / `admin`）也不受限 ——
 否则本地演示与 B 端调试台每换一个种子活动就要等窗口滚动。要在本地验证限流行为，
 把 `NODE_ENV` 设成 `production` 再打接口。
+
+### `degraded: true` **不等于** AI 服务挂了（演示前必读）
+
+响应里的 `degraded` 标记有**两个完全不同的来源**，很容易误判成"AI 服务没起来"：
+
+| 来源                                   | 怎么区分                                                                                                                                                  | 是不是故障                   |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| **AI 服务真的不可达**（没起 / 端口错） | `curl http://localhost:8765/health` 打不通；api 日志里是连接错误                                                                                          | 是 —— 去查 `AI_SERVICE_URL`  |
+| **AI 在线，但这一次没给出可用结果**    | `/health` 通、ai-service 日志里有 `POST …/chat/completions "HTTP/1.1 200 OK"`，但同时有 `ai.intent.degraded error='模型未返回 extract_intent 结构化结果'` | **不是** —— 是既有的降级设计 |
+
+第二种是 2026-12-13 实测到的真实现场，链路是这样的：
+
+1. 模型**返回了 200**，但正文里没有 `extract_intent` 要求的结构化结果 ⇒
+   ai-service 记 `ai.intent.degraded`，意图退回**规则版**（`ai.intent.rules categories=[]`）；
+2. 那一轮模型往返花了约 **14 秒**，而 api 侧的**单请求时间预算是 5 秒** ⇒
+   api 记 `aborted due to timeout`；
+3. 预算耗尽后，`ai-service.client.ts:72-76` 会**短路掉后面的 embedding 调用**
+   （日志：`预算已用尽`）⇒ 稠密通道缺席；
+4. 于是 `degraded: true`、`reasons` 里同时出现 `intent` / `embedding` / `reason`。
+
+⚠️ **那个 5 秒是"单次请求的时间预算"，不是配置错误、也不是 Redis 连不上** ——
+它是刻意设的：找局是同步交互，等 14 秒不如先给条件筛选的结果。
+空结果时那句「暂时没有满足条件的活动，要不要自己发起一个？」是**规格要求的引导文案**，
+不是"数据没返回"。
+
+**演示前建议预热**：冷启动后的第一次匹配最容易超预算（模型侧要建连、可能还要加载）。
+提前用 B 端 `/ai-debug` 调试台或 C 端找局页**跑一两次**，把链路焐热，
+再开始演示 —— 否则第一次点下去看到 `degraded` 会误判成"AI 没接通"。
+要判断 AI 到底通不通，**看 `/health` 与 ai-service 的日志**，不要只看 `degraded` 标记。
+
+⚠️ 这条是**既有行为，不是 0009a 引入的**，本轮未修（修它属于检索/AI 行为，
+归 `ai-prompt-change`：要么让 `extract_intent` 的结构化输出更稳，要么调整预算与
+通道的降级顺序）。
 
 ## 登录与账号相关配置
 

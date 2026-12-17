@@ -124,6 +124,13 @@ MinIO 官方镜像仓库（`minio/minio`）目前**授权受限**：匿名拉取
   生产上通常指 CDN，而预签名 PUT 必须打对象存储本体。
   详见 `docs/notes/pitfalls.md` 2026-12-13「预签名地址是给浏览器的」那条。
 
+- ⚠️ **表里所有 `localhost` 只对宿主机自己的浏览器有效**：手机连局域网 WiFi 看演示时，
+  `S3_PRESIGN_ENDPOINT` 与 `S3_PUBLIC_BASE_URL` 都要换成宿主机的局域网 IP
+  （症状分别是"封面图上传失败"与"封面图全裂"），且 `NEXT_PUBLIC_API_URL`
+  是 **build 时内联**的、改完要重建 admin 镜像。**C 端 H5 不用改** ——
+  它走同源相对路径 + nginx 反代。完整对照表见
+  [`docs/runbooks/local-dev.md`](../../docs/runbooks/local-dev.md) 的「手机演示必看」一节。
+
 > ⚠️ 这是**第三方镜像源**，不是官方仓库。若后续有 Docker Hub 账号并 `docker login` 成功，
 > 可直接改回 `minio/minio:<RELEASE 版本号>`，其余配置不变。
 
