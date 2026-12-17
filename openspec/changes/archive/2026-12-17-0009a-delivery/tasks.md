@@ -322,7 +322,7 @@
       这条取舍的理由已写进 `apps/api/tsconfig.json:25-28` 的注释。
       **验证（已实测）**：删掉 `packages/shared/dist` + 清掉 `tsconfig.tsbuildinfo` 后
       `pnpm --filter @citybuddy/api typecheck` → **EXIT=1，39× `TS2307: Cannot find module
-  '@citybuddy/shared'`**（证明它真在读产物）；重建 shared 后 typecheck 通过，
+'@citybuddy/shared'`**（证明它真在读产物）；重建 shared 后 typecheck 通过，
       输出里**没有** rootDir 冲突。
       ⚠️ **第一次做这个负向验证时得到了 EXIT=0 的假阴性** —— 因为 shared 的 `types` 还指着
       `./src/index.ts`，TS 的 `paths` 命不中时**回落到 node 解析**，悄悄读源码通过了。
@@ -377,7 +377,7 @@
       **先构建 shared 再构建 api**（`pnpm --filter @citybuddy/api build` 不会自动带依赖包）。
       落地写法（一行 RUN，三步顺序不可换）：
       `pnpm --filter @citybuddy/shared build && pnpm --filter @citybuddy/api exec prisma generate
-  && pnpm --filter @citybuddy/api build`。
+&& pnpm --filter @citybuddy/api build`。
       另加 `ARG PRISMA_ENGINES_MIRROR` —— `prisma generate` 要从
       `binaries.prisma.sh`（**与 npm 不同的另一个 CDN**）下引擎，npm 换镜像救不了它。
       **验证（已实测）**：镜像重建退出码 **0**（973 MB）；容器起来 `/health` 就绪；
