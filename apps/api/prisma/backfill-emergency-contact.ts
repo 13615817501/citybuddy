@@ -25,7 +25,7 @@ import {
   encryptEmergencyContact,
   isEncryptedSecret,
 } from "../src/common/crypto/phone-crypto";
-import { loadRootEnv } from "../scripts/load-env";
+import { loadRootEnv } from "../src/scripts/load-env";
 
 loadRootEnv();
 

@@ -9,8 +9,9 @@ import type {
  * C01 细分标签 → 活动类目（**运行时副本**）。
  *
  * **为什么要在后端也有一份**：
- * `@citybuddy/shared` 是**只发源码**的包，而 `apps/api` 是 CommonJS
- * 且 Nest 依赖 `emitDecoratorMetadata` —— 运行期 `require()` 一个 `.ts` 会直接炸
+ * `@citybuddy/shared` **只产出类型声明、不产出运行时 JS**（0009a 起是 `emitDeclarationOnly`），
+ * 而 `apps/api` 是 CommonJS 且 Nest 依赖 `emitDecoratorMetadata` ——
+ * 运行期 `require()` shared 的值**没有实现可 require**
  * （见 `common/geo/districts.ts` 里的同一段论证）。
  * 所以后端要有自己的运行时副本 —— 但**不许漂**，靠下面两道**编译期**断言守住。
  *

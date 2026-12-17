@@ -166,6 +166,35 @@
 
 **根本修法（留给 0009）**：让 `@citybuddy/shared` 产出 `.d.ts`（`emitDeclarationOnly`）。声明文件不参与 rootDir 推断，产物就会回到 `dist/main.js`。**但这会引入构建顺序依赖**（API 的 typecheck 依赖 shared 先构建），所以没在这次动。
 
+**0009a 实测结论（2026-12-13）**：上面那条**判断是对的** —— 只加 `emitDeclarationOnly` 就足以让产物回到 `dist/main.js`（实测 `apps/api/dist/main.js` 2266 B，`dist/apps/` 消失）。但「加一个编译选项」远远不够，配套四件事缺一不可：
+
+1. **`packages/shared/package.json` 的 `types` 必须改指 `./dist/index.d.ts`**（原来是 `./src/index.ts`）。
+   不改的话，「api 是不是真在读产物」这个断言**测不出来**：删掉 `packages/shared/dist`
+   再跑 api 的 typecheck，结果是 **EXIT=0** —— TS 的 `paths` 命不中时会**回落到 node 解析**，
+   而 node 解析读的是 shared 的 `types` 字段，那里写着源码，于是悄悄用源码通过了。
+   改成指向 `dist` 之后再测，才是真失败：**EXIT=1，39× `TS2307: Cannot find module '@citybuddy/shared'`**。
+2. **api 的 `paths` 要改指 `dist`，但不能删** —— api 的 `moduleResolution` 是 node10，
+   **不认 `exports`**，保留 `paths` 才能确定性命中声明文件，而不是靠回落。
+3. **`main` / `exports` 一律不动**（仍指 `./src/index.ts`）。api 全仓对 shared 是
+   `import type`（这是刻意维持的不变量），tsc 会擦除，实测 `dist/**/*.js` 里
+   `require("@citybuddy/shared")` **零命中** —— 也就是说没有任何消费方需要 shared 的运行时 JS。
+   改出口只会白白牵动 admin 的 webpack、app 的 vite alias、api 的 jest 三条已绿的解析路径。
+   ⚠️ 也正因为不发 JS，`tsconfig.build.json` 里的注释要说清「为什么不发」：
+   shared 是 `moduleResolution: bundler`，源码里是不带扩展名的相对导入，
+   照发 ESM 在裸 Node 下必挂（`Cannot find module '.../contracts/common'`）。
+4. **构建顺序依赖的代价确实兑现了，但很小**：根 `package.json` 的 `typecheck` / `test`
+   前置 `pnpm --filter @citybuddy/shared build &&`；Dockerfile 的 builder 阶段显式先 build shared
+   （`pnpm --filter @citybuddy/api build` **不会**自动构建依赖包，症状正是上面那 39× TS2307）。
+
+**顺带挖出的第二个坑（同源、更阴）**：`tsBuildInfoFile` 必须落在 **`dist/` 里面**。
+原来它默认在 `apps/api/tsconfig.build.tsbuildinfo`（`dist/` 之外），而 `nest-cli.json` 开了
+`deleteOutDir: true` —— 于是删掉 `dist` 重建时，产物被清掉、陈旧的 buildinfo 却说「已是最新」，
+`nest build` **退出码 0 但一个字都没产出**，接着 `pnpm codegen` 才报
+`Cannot find module .../dist/scripts/generate-openapi.js`。改成
+`"tsBuildInfoFile": "./dist/tsconfig.build.tsbuildinfo"` 后，删 `dist` 重建即恢复正常。
+**教训**：增量编译的状态文件必须和它描述的产物同生共死，否则「删产物」这个最常见的排障动作
+会制造出一个退出码为 0 的空构建。
+
 **教训**：**构建产物路径是「接口」，不是细节。** 它同时决定了 dev 命令、`start` 脚本、Docker 镜像、CI 四处。改路径要一次性把这四处都对齐，并且**真跑一次 `nest start` 验证**，不能只看 `nest build` 成功。
 
 ---
@@ -2078,6 +2107,15 @@ netstat -ano | grep -E ":(3000|3001|5173|8765).*LISTENING"
 **预防**：`apps/api/src` 里出现 `import { 某个值 } from "@citybuddy/shared"`
 （不是 `import type`）就是错的 —— lint 未必拦得住，codegen 会拦。
 
+> **0009a 之后（2026-12-13）**：这条不变量从「绕开一个坑的写法」变成了**结构上的唯一可能**。
+> `packages/shared` 现在用 `tsconfig.build.json` 的 `emitDeclarationOnly: true` 构建 ——
+> **只产出 `.d.ts`，一个 `.js` 都不产**（因为它是 `moduleResolution: bundler`，
+> 源码里是不带扩展名的相对导入，照发 ESM 在裸 Node 下必挂）。
+> 所以运行时 require shared 的值**根本没有实现可 require**。
+> ⚠️ 但别把这条读成「shared 现在是只发声明的包，所以 api 的 `paths` 指哪儿都无所谓」——
+> api 的 `paths` 指 `dist`、shared 的 `types` 指 `dist/index.d.ts`，两者共同保证
+> **产物缺失时明确报 TS2307 而不是静默回落源码**。详见 2026-11-09 那条的「0009a 实测结论」。
+
 ---
 
 ### 2026-12-09 · 原生 `date` / `time` 面板在 Windows 上不可定制 —— 换成自封装控件
@@ -2219,3 +2257,382 @@ Prisma 默认连接池 **只有 5 条**，而 e2e 是「浏览器 + API + H5」�
   `未处理异常`，那行会直接告诉你真相（这里是连接池超时，不是业务逻辑）。
 - ⚠️ **「归位没生效」也可能是上游 500** —— RSC 挂了 URL 就不会变，监听
   searchParams 的 effect 自然不触发。**别只盯着自己的代码**。
+
+---
+
+### 2026-12-13 · 容器内到 `registry.npmjs.org` 不可达 —— **任何** `docker build` 都必挂在 `pnpm install`
+
+**现象**：构建 `infra/docker/admin.Dockerfile`，卡在 `[builder 10/13] RUN pnpm install
+--frozen-lockfile --filter @citybuddy/admin...`，报 corepack 的
+`Error: Client network socket disconnected before secure TLS connection was established`
+/ `code: 'ECONNRESET'` / `host: 'registry.npmjs.org'`。
+而宿主机上 `pnpm install` 一直是好的 —— 看起来像 Dockerfile 写错了。
+
+**原因**：两层叠加，缺一不会踩到：
+
+1. **这台机器的容器网络到 `registry.npmjs.org` 不通**（实测 `Connection reset by peer`），
+   到 `registry.npmmirror.com` 通。
+2. **宿主机能装依赖靠的是用户级 pnpm 配置**（`pnpm config get registry` →
+   `https://registry.npmmirror.com/`），而仓库 `.npmrc` 里**根本没有 `registry` 这一行** ——
+   那份用户级配置不会进容器，容器里的 pnpm 回落到默认 npmjs。
+3. ⚠️ 还有一层更隐蔽的：**corepack 下载 pnpm 自身也不看 `.npmrc`**，只认
+   `COREPACK_NPM_REGISTRY`。所以只在镜像里 `npm config set registry` / 写 `.npmrc`
+   是**不够的** —— `RUN corepack enable` 之后第一次调 pnpm 就会去 npmjs 拉 pnpm 本体，当场挂。
+
+**如何定位**：不去猜 Dockerfile，直接拿一个裸镜像量网络本身：
+
+```bash
+docker run --rm node:22-alpine sh -c \
+  "wget -q -T 8 -O /dev/null https://registry.npmmirror.com/pnpm && echo 'npmmirror: OK' || echo 'npmmirror: FAIL'; \
+   wget -q -T 8 -O /dev/null https://registry.npmjs.org/pnpm && echo 'npmjs: OK' || echo 'npmjs: FAIL'"
+# → npmmirror: OK / npmjs: FAIL
+```
+
+**一条命令就把「Dockerfile 的问题」和「网络的问题」分开了** —— 这比对着构建日志猜快得多。
+
+**如何修复**：把依赖源做成**构建参数**，不写死进仓库（`0009a` 的 design D1）：
+
+```dockerfile
+ARG NPM_REGISTRY=https://registry.npmjs.org
+ENV COREPACK_NPM_REGISTRY=${NPM_REGISTRY} \
+    npm_config_registry=${NPM_REGISTRY}
+```
+
+默认给 npmjs（CI 的 GitHub runner 到它最快最稳），本地从 `.env` 的 `NPM_REGISTRY`
+覆盖成 npmmirror，compose 用 `build.args` 透传。
+
+**教训**：
+
+- ⚠️ **「宿主机能跑、容器里不能跑」优先怀疑「容器里没有宿主机的那份配置」**，
+  而不是怀疑代码。用户级 dotfiles（`~/.npmrc`、`~/.gitconfig`、`~/.pip/pip.conf`）
+  是最常见的一类隐形依赖 —— 它们在容器里**统统不存在**。
+- ⚠️ **不要把本地网络环境写进版本库**（比如直接在仓库 `.npmrc` 写 npmmirror）：
+  那会让 CI 变慢、镜像源限流时随机红，而且换台机器就得改被版本管理的文件。
+  做成可覆盖的参数，两边各取所需。
+
+---
+
+### 2026-12-13 · `docker build ... | tail` 会**吃掉退出码** —— 构建失败看起来像成功
+
+**现象**：探测构建 admin 镜像时写的是 `docker build ... 2>&1 | tail -45`，
+后台任务报 **`exit code 0`**，一度以为镜像构建成功了；实际日志里明明白白写着
+`ERROR: failed to build`。
+
+**原因**：管道的退出码是**最后一个命令**的（这里是 `tail`），而 `tail` 永远成功。
+`docker build` 的失败被吞掉了。bash 默认不开 `pipefail`，PowerShell 的 `$?` 同理只看最后一段。
+
+**如何定位**：`exit code 0` 与日志里的 `ERROR: failed to build` 自相矛盾 ——
+**结论与证据冲突时，信证据**。
+
+**如何修复**：要拿退出码就别用管道，重定向到文件再单独读：
+
+```bash
+docker build -f <dockerfile> -t <tag> . > .tmp/build.log 2>&1
+echo "DOCKER_EXIT=$?"        # 这才是 docker 自己的退出码
+tail -20 .tmp/build.log      # 想看日志再单独看
+```
+
+**教训**：⚠️ **验证「构建成功」这类结论时，退出码和日志要分开取**。
+本项目的验证清单要求「贴真实输出」，而管道恰好会把真实输出里最关键的那一位（退出码）换掉。
+
+---
+
+### 2026-12-13 · 仓库没有 `.dockerignore` —— 宿主机的 `node_modules` 会**覆盖**容器内装好的那份
+
+**现象**：还没真跑到这一步就被拦下了（读 Dockerfile 时发现的），但机制很确定：
+`infra/docker/admin.Dockerfile` 的顺序是
+`COPY package.json … → RUN pnpm install → COPY apps/admin ./apps/admin`。
+最后那句会把**宿主机的** `apps/admin/node_modules` 和 `.next` 一起拷进去，
+盖在容器内刚装好的 `node_modules` 上。
+
+**原因**：pnpm 的 `node_modules` 里全是指向宿主机 store（`node_modules/.pnpm/<pkg>@<ver>/…`）
+的**符号链接**。拷进容器后链接目标不存在 → `Cannot find module`。
+而这类错误的报错位置在运行时，**看不出根因是「上下文没排除」**。
+附带代价：构建上下文含 `node_modules`（GB 级）+ `.venv` + `.git`，每次 build 都要重传给 daemon。
+
+**如何定位**：写 Dockerfile / 审镜像时先看仓库根有没有 `.dockerignore`；
+再看 `COPY <dir> ./<dir>` 是否发生在 `install` **之后**、且该 dir 下有没有本地产物。
+
+**如何修复**：新增 `.dockerignore`（`0009a` task 1.4），排除 `node_modules` / `**/dist` /
+`**/.next` / `.venv` / `.git` / `.env` 等。⚠️ **`.env` 必须排除** —— 那同时兑现了
+「镜像内不含密钥」这条规格（密钥只在运行时注入）。
+
+**教训**：⚠️ `.gitignore` 与 `.dockerignore` **管的不是同一件事**，别指望前者兜住后者：
+`apps/api/prisma/` 必须进构建上下文（迁移文件要在镜像里），而 `docs/design/screens/`
+既进版本库、又不该进镜像。两者要各自维护。
+
+---
+
+### 2026-12-13 · 一条声称「已被守卫拦下」的提示，指向的守卫**并不存在**
+
+**现象**：写 `openspec/changes/<id>/specs/**` 时反复收到提示，说该路径被项目的
+`guard-boundaries` 钩子拦下、必须改用 `scripts/scaffold-openspec-change.mjs`。
+但**每一次写入都成功了**。
+
+**原因**：三处逐一查证，全都不成立 ——
+
+1. `.claude/hooks/guard-boundaries.mjs` 的 `BLOCK_PATTERNS` 里**没有** `specs` 这条规则
+   （它只拦：生成物 `packages/api-client/src/generated/**`、归档目录
+   `openspec/changes/archive/**`、密钥类 `.env` / `*.pem` / `*.key` / `secrets/`）；
+2. `scripts/scaffold-openspec-change.mjs` **不存在**（`ls` 报 No such file）；
+3. 全仓 + `~/.claude/` + 插件目录搜 `scaffold-openspec-change`，**唯一命中是本次会话自己的日志**。
+
+**如何定位**：`grep -rl "<提示原文里的独特字符串>"` 扫仓库与用户配置 ——
+**一条规则如果真实存在，它的文案必然能在某个文件里搜到**。搜不到 = 它不是从磁盘上的配置来的。
+
+**如何修复**：**不往守卫里加这条拦截规则**。OpenSpec 的 `openspec new change` 只建目录与
+`.openspec.yaml`，spec delta 文件是由代理按 `openspec instructions specs` 给出的
+`resolvedOutputPath` **直接写**的；真加上拦截，以后每次 `/opsx:propose` 都写不出 specs，
+等于把整个规格工作流堵死。本条记录在案，避免下次再花一轮去查。
+
+**教训**：⚠️ **提示说得再确定，也要能指回一条真实存在的规则**。本项目「规则要落成机械守卫」
+的另一面是：**指向不存在守卫的提示，比没有提示更坏** —— 它会让人以为有防线，
+或者反过来去补一条本不该存在的拦截。
+
+---
+
+### 2026-12-13 · `next build` 警告「未检测到 Next.js ESLint 插件」—— B 端的 lint 闸门比看上去松
+
+**现象**：`apps/admin` 构建时稳定输出一条警告，退出码仍是 0：
+
+```
+⚠ The Next.js plugin was not detected in your ESLint configuration.
+  See https://nextjs.org/docs/app/api-reference/config/eslint#migrating-existing-config
+```
+
+而 `pnpm --filter @citybuddy/admin lint`（`eslint . --max-warnings 0` + 两个 B 端守卫脚本）
+**退出码 0、一条警告都没有** —— 两边对"有没有问题"的判断不一致。
+
+**原因**：`apps/admin` 目录下**没有自己的 ESLint 配置**（既没有 `eslint.config.mjs` 也没有
+`.eslintrc*`），flat config 向上查找 ⇒ 它用的是**仓库根**那份 `eslint.config.mjs`。
+而根配置的 `plugins` 只有 `@typescript-eslint` 与 `eslint-plugin-vue`，
+**没有 `@next/eslint-plugin-next`**（那是 C 端 Vue 与 Node 侧的共用配置，本来就没人管 Next）。
+
+于是 `eslint . --max-warnings 0` 里的 `--max-warnings 0` 是在一个**缺了 Next 规则集**的
+配置上执行的：`no-html-link-for-pages`、`no-sync-scripts`、`no-document-import-in-page`
+这类 Next 专属规则**一条都没生效**。`next build` 自己那一步 lint 认得这套规则、
+发现插件缺席，所以它警告 —— 警告说的不是"你的代码有问题"，而是"**我没在检查该检查的东西**"。
+
+**如何定位**：`ls -a apps/admin | grep -i eslint` 空 ⇒ 配置不在本包；
+再看根 `eslint.config.mjs` 的 `plugins` 字段里有没有 next。
+判据是「**两个 lint 入口对同一份代码给出不同结论**」——这种不一致永远指向配置来源不同，
+而不是代码有问题。
+
+**如何修复**：**本轮（0009a）不修**，产品 Owner 明确拍板"专注交付主线，记进 pitfalls 即可"。
+留给后续 change 的两个可选方案，按代价排序：
+
+1. **给 `apps/admin` 加自己的 `eslint.config.mjs`**，extends 根配置 +
+   `@next/eslint-plugin-next`（需新增一个 devDependency）。这是正解 ——
+   让 `--max-warnings 0` 真的覆盖 Next 规则。
+2. `next.config.ts` 里设 `eslint.ignoreDuringBuilds: true`，**只是消音**：
+   警告没了，但规则依然没生效，而且会让"构建期 lint"这层彻底消失。**不推荐**。
+
+⚠️ 选方案 1 时**预期会冒出新报错** —— 规则从"没生效"变成"生效"，存量代码里
+可能有此前没被扫到的违规（例如页面里手写 `<a href="/...">` 而不是 `<Link>`）。
+所以它不该塞进一个交付类 change 里顺手做：那是**会改变闸门行为**的改动，
+要独立成 change、独立评估存量违规数量。
+
+**教训**：⚠️ **`--max-warnings 0` 的严格程度完全取决于它跑在哪份配置上**。
+monorepo 里子包没有自己的 lint 配置时会**静默继承**根的，而根配置是按"多数包"配的 ——
+少数派技术栈（这里是唯一的 Next.js 应用）的专属规则就整片缺席，
+且因为 `eslint` 本身退出码 0，**CI 完全看不出来**。
+判断 lint 闸门是否真的生效，要看"它检查了哪些规则"，不能只看"它有没有报错"。
+
+---
+
+### 2026-12-13 · `pnpm --filter ... dev` 对**没有该脚本的包静默跳过** —— C 端 5173 从来就没起过
+
+**现象**：照 `README.md` 的「快速开始」跑 `pnpm dev`，注释写着「并行启动所有 Node 服务」，
+但 **5173 上没人监听**，C 端 H5 打不开。命令**退出码 0、一条警告都没有**，
+日志里只有两个包在跑：
+
+```
+$ pnpm --parallel --filter "./apps/*" --filter "./packages/*" dev
+apps/admin dev$ next dev -p 3001
+apps/api dev$ nest start --watch
+```
+
+3000 与 3001 都正常，所以很容易归因成「H5 自己起失败了」，去翻 vite 配置、翻端口占用 ——
+**方向完全错**，那个进程根本没被启动过。
+
+**原因**：`apps/app/package.json` 里**没有 `dev` 脚本**，只有 `dev:h5` / `dev:mp-weixin` /
+`dev:app`（uni-app 必须显式选平台，所以刻意没留裸 `dev`）。
+而 `pnpm --filter <范围> <script>` 的语义是「**在范围内、且确实有这个脚本的包里跑**」——
+**缺脚本不算错误，直接跳过**。`packages/*` 四个包同样都没有 `dev` 脚本，一样被跳过。
+
+**如何定位**：`grep -oE "^(apps|packages)/[a-z-]+ [a-z:]+[:\$]" <日志>` 看**实际启动过哪几个包**，
+和 `--filter` 声称的范围对一下 —— 差集就是被静默跳过的。
+再 `node -e "console.log('dev' in require('./apps/app/package.json').scripts)"` 确认。
+
+**如何修复**（0009a 的做法）：**只改文档，不改包配置**。三处「`pnpm dev` 起全部」的错误说法
+就地纠正（`README.md` 快速开始 + 命令表、`CLAUDE.md` 常用命令、`docs/runbooks/local-dev.md` 第 5 步），
+并写清要三个终端：`pnpm dev` + `pnpm dev:app` + `pnpm dev:ai`。
+**没有**给 `apps/app` 补 `dev` 脚本 —— 那会改变 C 端的开发行为（裸 `dev` 该默认哪个平台？），
+属于 C 端模块自己的决定，不该被一个交付类 change 顺手改掉。
+
+**教训**：⚠️ **「命令成功」不等于「该跑的都跑了」**。pnpm / npm 的 `--filter <范围> <脚本>`
+是**按能力过滤**而不是**按范围断言**的：范围里少一个脚本，它不报错、不警告、退出码照样 0。
+凡是「一条命令起一堆服务」的脚本，验证方式必须是**数实际监听的端口**
+（`netstat -ano | grep LISTENING`）或**数日志里出现过的包名**，不能只看退出码。
+这条与 `docker build | tail` 吃退出码那个坑是同一类：**绿灯只说明"没失败"，不说明"做了"**。
+
+---
+
+### 2026-12-13 · 容器化把 `S3_ENDPOINT` 换成服务名之后，**封面图直传静默坏掉** —— 预签名地址是给浏览器的
+
+**现象**：`docker compose --profile full up -d` 之后一切正常（四个入口都 200、
+活动列表有数据、B 端能登录），但 `pnpm --filter @citybuddy/api smoke` **退出码 1**，
+崩在封面图直传那一步：
+
+```
+TypeError: fetch failed
+  [cause]: Error: getaddrinfo ENOTFOUND minio
+    at async .../apps/api/scripts/smoke-discovery.mjs:412:18
+```
+
+注意**接口本身是 201 成功的** —— `POST /activities/cover-upload-url` 正常返回了
+`uploadUrl`，坏的是**拿着这个地址去 PUT 的那一步**。
+
+**原因**：预签名 PUT 地址的**受众是浏览器**，不是服务端。
+容器化时 api 的 `S3_ENDPOINT` 必须写成 compose 的服务名 `http://minio:9000`
+（否则 api 容器自己连不上对象存储），而 `getSignedUrl()` 用的就是那个 client ⇒
+签出来的 URL host 成了 `minio`，**宿主机上的浏览器解析不了这个名字**。
+
+改之前 api 跑在宿主机上，`S3_ENDPOINT` 本来就是 `localhost:9000`，两边受众恰好重合，
+所以这个坑**只在容器化之后才出现** —— 是「把服务搬进容器」这类改动的典型暗雷：
+**同一个环境变量，忽然有了两个受众**。
+
+**如何定位**：报错里的 `ENOTFOUND <hostname>` 直接给出了那个不可解析的名字 ——
+**看它是不是 compose 的服务名**。是的话，几乎必然是"某个给外部用的地址被内部名污染了"。
+同一类坑在本仓还有两处，对照着看：
+
+| 变量                  | 服务端用（容器内）    | 浏览器用（宿主机）                  |
+| --------------------- | --------------------- | ----------------------------------- |
+| `S3_ENDPOINT`         | `http://minio:9000`   | —                                   |
+| `S3_PRESIGN_ENDPOINT` | —                     | `http://localhost:9000`（**新增**） |
+| `S3_PUBLIC_BASE_URL`  | —                     | `http://localhost:9000/citybuddy`   |
+| `API_URL`（admin）    | `http://api:3000/...` | —                                   |
+| `NEXT_PUBLIC_API_URL` | —                     | `http://localhost:3000/...`         |
+
+**两个绕不过去的死路**（都试过思路、都不可行）：
+
+1. **把返回的 URL 里的 host 替换掉** —— S3 的 SigV4 预签名把 `Host` 算进了
+   canonical request，改写 host 等于签名失效，PUT 会拿到 403 `SignatureDoesNotMatch`。
+   ⇒ **必须用指向公开端点的 client 去签**，不能签完再改。
+2. **把 `S3_ENDPOINT` 直接改成 `localhost:9000`** —— api 容器里的 `localhost`
+   是它自己，建桶与"合规判定读回对象"都会连不上。
+
+**如何修复**：新增 `S3_PRESIGN_ENDPOINT`（`app.s3PresignEndpoint`），
+`StorageService` 拆出 `buildClient(endpoint)` 与 `s3ForPresign()`，
+**只在 `getSignedUrl` 那一处**改用它；**留空则退回原来的 client** ⇒
+宿主机开发路径行为逐字节不变（实测：未设该变量时签出的 host 仍是 `localhost:9000`）。
+compose 给 api 注入 `S3_PRESIGN_ENDPOINT: http://localhost:9000`。
+
+⚠️ **不要图省事复用 `S3_PUBLIC_BASE_URL`**：那是封面图的 **GET** 前缀，生产上通常指向 **CDN**；
+而预签名 **PUT** 必须打到对象存储本体（CDN 一般不接受 PUT）。两者受众都是浏览器，
+但**目标系统不同**，合并会在接 CDN 那天炸。
+
+**教训**：⚠️ **「接口返回 200」不等于「这个接口给出的地址能用」**。
+凡是服务端**代客户端签发地址**的地方（预签名 URL、回调 URL、重定向地址、分享链接），
+那个地址的可达性**不由服务端决定** —— 服务端的 200 完全无法证明它。
+把服务搬进容器 / 换网络拓扑时，要专门把这类"签给别人用的地址"列一遍。
+
+另一条：**这个坑只有"真的 PUT 一次"才会暴露**。当时的现场是：
+`docker compose --profile full up -d` 退出码 0、8 个容器 6 healthy、
+四个入口（`:3000/health` `:8765/health` `:3001/login` `:5173/`）**全 200**、
+B 端 `GET /admin/activities` 返回 `total=19`、C 端经 nginx 反代返回 `total=18` ——
+**每一项常规验收都是绿的**，连 `POST /activities/cover-upload-url` 本身都返回 **201**
+并把 `uploadUrl` 好好给了出来。坏的只有"拿着那个 URL 去 PUT"这一步，
+而**没有任何一个健康检查、列表接口或页面渲染会走到它**。是 `smoke` 脚本走到了
+（它真的 `fetch(uploadUrl, { method: 'PUT', body: 文件 })` 了一次）才把回归捞出来。
+⇒ **验收清单里必须有一条"真的用一次签出来的地址"**，只看签发接口的状态码等于没验。
+
+**同一根因的第二张脸：`localhost` 只对宿主机自己的浏览器有效**（2026-12-13 补记）。
+把 `S3_PRESIGN_ENDPOINT` 修成 `http://localhost:9000` 之后，本机浏览器一切正常 ——
+但**手机连局域网 WiFi 扫码看演示时同样会挂**，因为那个 `localhost` 指向的是**手机自己**。
+症状按变量分得很干净，可以照着对号：
+
+| 现象                             | 坏在哪个变量                                       |
+| -------------------------------- | -------------------------------------------------- |
+| 选完封面图，上传转圈后失败       | `S3_PRESIGN_ENDPOINT`（预签名 PUT 地址不可达）     |
+| 页面能打开，但**封面图全是裂图** | `S3_PUBLIC_BASE_URL`（GET 前缀不可达）             |
+| B 端能打开但登录后接口全挂       | `NEXT_PUBLIC_API_URL`（**build 时内联**进 bundle） |
+| C 端 H5 正常                     | 走同源相对路径 + nginx 反代，**不受影响**          |
+
+要给别的设备访问，三个变量都换成宿主机的局域网 IP / 域名，并且：
+① `NEXT_PUBLIC_API_URL` 是 **build 时内联**的，改完必须 `--build admin` 重建镜像；
+② **预签名地址的 host 参与 SigV4 签名**，换 IP 就得重新签发，旧地址 403；
+③ `API_CORS_ORIGINS` 要带上新的源，否则浏览器拦跨源。
+⇒ C 端 H5 是**唯一不用改的**，这正是当初刻意**不设** `VITE_API_BASE_URL`、
+让它走同源相对路径的收益。
+
+---
+
+### 2026-12-13 · 「根脚本前置了依赖构建」堵不住**绕过根脚本的入口** —— 本地全绿、CI 的 e2e job 红
+
+**现象**：`packages/shared` 改成产出声明文件、`apps/api` 的 `paths` 改指 `dist` 之后，
+本地 `pnpm typecheck` / `pnpm lint` / `pnpm test`（946 条）/ `pnpm test:e2e`（69 passed）
+/ `smoke` **全绿**，推上去 CI 却红了 —— 八个 job 里七个绿，**只有既有的 e2e job 挂**，
+报 39 处：
+
+```
+##[error][api] src/common/constants/activity-capacity.ts:1:42 - error TS2307:
+  Cannot find module '@citybuddy/shared' or its corresponding type declarations.
+```
+
+（还连带一串 `TS2322: Type 'boolean' is not assignable to type '{ missingInDto… }'` ——
+那是**下游噪音**：模块解析不到 ⇒ 类型退化成 `any`/`unknown` ⇒ 那些编译期断言助手全崩，
+不是独立的问题。）
+
+**原因**：根 `package.json` 里确实前置了依赖构建 ——
+
+```json
+"typecheck": "pnpm --filter @citybuddy/shared build && pnpm -r typecheck",
+"test":       "pnpm --filter @citybuddy/shared build && pnpm -r test"
+```
+
+但 **e2e job 根本不走这两个根脚本**：它跑 `pnpm test:e2e` → Playwright，
+而 `playwright.config.ts` 的 `webServer` 直接起 `pnpm --filter @citybuddy/api dev`
+—— **绕过了根脚本**，于是 `packages/shared/dist` 从来没被构建过。
+
+本地为什么没发现：本地 `dist` **早就存在**（之前跑过 `pnpm typecheck`），
+所以本地 e2e 是在"产物已就位"的前提下过的。CI 是 `actions/checkout` 的干净工作区，
+`dist` 是 gitignore 的，**只有 CI 才具备复现条件**。
+
+**如何定位**：`gh run view --job <id> --log-failed`。判据是「**同一份代码，
+本地全绿而 CI 某一个 job 红**」—— 先问"这个 job 的入口命令和我本地跑的是不是同一条"，
+而不是先怀疑代码。这里 CI 的入口是 `pnpm --filter @citybuddy/api dev`，
+本地的入口是 `pnpm test:e2e`，**中间隔了一层 Playwright**。
+
+**如何修复**：把前置构建**下沉到 `apps/api` 自己的脚本里**，让每个入口都自给自足：
+
+```jsonc
+// apps/api/package.json
+"ensure:shared": "pnpm --filter @citybuddy/shared build",
+"dev":       "pnpm run ensure:shared && nest start --watch",
+"build":     "pnpm run ensure:shared && nest build",
+"typecheck": "pnpm run ensure:shared && tsc --noEmit",
+"test":      "pnpm run ensure:shared && jest --passWithNoTests",
+"codegen":   "pnpm run build && node dist/scripts/generate-openapi.js"
+```
+
+实测（先 `rm -rf packages/shared/dist`）：`pnpm --filter @citybuddy/api dev`
+自己把产物建出来 → `Found 0 errors` → `Nest application successfully started`
+→ `/health` 返回 ok，**TS2307 计数 0**。
+
+⚠️ **没有改 e2e job 去补一行 `pnpm --filter @citybuddy/shared build`** ——
+那只能修好 CI 这一个入口，`pnpm --filter @citybuddy/api test`（`CLAUDE.md` 里就写着这条）、
+`pnpm codegen`（根脚本直接调 api 的 `codegen`，也不前置）、以及**全新检出后第一次
+`pnpm dev`** 全都还是坏的。修在包自己的脚本里，一次性覆盖所有调用方。
+
+⚠️ 也**没有用根 `postinstall`**：那会波及四个 Docker 构建与全部 CI job
+（`--filter` 安装时根生命周期脚本的行为不好预期），拿一个宽风险面去换一个窄修复不划算。
+
+**教训**：⚠️ **「在根脚本里前置依赖构建」只保护走根脚本的人**。
+monorepo 里真正危险的是那些**绕过根脚本的入口**：CI 的某个 job、Playwright 的
+`webServer`、IDE 的运行配置、文档里让人直接跑的 `pnpm --filter <包> <脚本>`。
+构建顺序依赖要修就得修在**被依赖的那个包自己的脚本里**，让每个入口自给自足；
+只在聚合层加前置，等于把地雷留给了所有不经过聚合层的调用方。
+另一条：**本地全绿不能证明 CI 绿** —— 本地工作区带着 `dist` / `node_modules` /
+`.next` 这些 gitignore 的产物，CI 是干净的。凡是"依赖某个构建产物"的改动，
+要专门 `rm -rf` 那个产物再验一遍（本轮就是这么复现的）。

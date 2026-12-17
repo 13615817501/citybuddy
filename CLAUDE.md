@@ -37,7 +37,11 @@
 ## 常用命令
 
 ```bash
-pnpm dev                 # 并行启动
+pnpm dev                 # 并行启动 —— ⚠️ **只含 api + admin**：`apps/app` 没有 `dev`
+                         # 脚本（uni-app 要显式选平台），pnpm 静默跳过它，C 端 5173 不会起
+pnpm dev:app             # C 端 H5(5173)，另开终端
+pnpm dev:ai              # AI 服务(8765)，另开终端
+docker compose --profile full up -d --build   # 一键起整套（容器化，四个应用全在）
 pnpm --filter @citybuddy/api test
 cd apps/ai-service && uv run pytest
 pnpm codegen             # OpenAPI -> packages/api-client

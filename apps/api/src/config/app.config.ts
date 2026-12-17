@@ -171,6 +171,25 @@ export const appConfig = registerAs("app", () => ({
   s3ForcePathStyle: process.env.S3_FORCE_PATH_STYLE === "true",
   /// 公开访问地址前缀（含桶名）—— 封面图地址由它派生
   s3PublicBaseUrl: process.env.S3_PUBLIC_BASE_URL ?? "",
+  /**
+   * **签发预签名 PUT 地址时用的端点**（浏览器要能直达）。
+   *
+   * 为什么需要它：`s3Endpoint` 是**服务端**用的。容器化部署时它必须是 compose 的
+   * service name（`http://minio:9000`），否则 api 容器连不上对象存储；但预签名 URL 是
+   * **交给浏览器**去 PUT 的，浏览器在宿主机上，解析不了 `minio` ⇒ 直传必然
+   * `getaddrinfo ENOTFOUND`（2026-12-13 实测：smoke 在容器化的栈上就挂在这一步）。
+   *
+   * ⚠️ **不能靠"把 URL 里的 host 换掉"绕过去** —— S3 的 SigV4 预签名把 `Host`
+   * 算进了 canonical request，改写 host 等于签名失效（403 SignatureDoesNotMatch）。
+   * 正确做法是**用指向公开端点的 client 去签**，本项就是那个端点。
+   *
+   * **留空 = 沿用 `s3Endpoint`**（宿主机开发时两者本来就都是 `localhost:9000`，
+   * 行为与引入本项之前完全一致）。
+   *
+   * ⚠️ 与 `s3PublicBaseUrl` **不是同一件事**、也不能合并：后者是 GET 前缀，
+   * 生产上通常指向 **CDN**；而预签名 PUT 必须打到**对象存储本体**（CDN 一般不接受 PUT）。
+   */
+  s3PresignEndpoint: process.env.S3_PRESIGN_ENDPOINT ?? "",
   s3UploadUrlTtlSeconds: Number(process.env.S3_UPLOAD_URL_TTL_SECONDS ?? 900),
   nodeEnv: process.env.NODE_ENV ?? "development",
   validationSchema: envSchema,

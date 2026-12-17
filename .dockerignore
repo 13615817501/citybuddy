@@ -1,0 +1,87 @@
+# ============================================
+# Docker 构建上下文排除清单
+#
+# ⚠️ **这个文件不是可选的**。少了它，两类问题会同时发生：
+#
+# 1. **宿主机产物污染镜像**：Dockerfile 里的 `COPY apps/admin ./apps/admin` 是在
+#    `pnpm install` **之后**执行的 —— 它会把宿主机的 `apps/admin/node_modules`
+#    一并拷进去，覆盖容器内刚装好的那份。而 pnpm 的 node_modules 里全是指向
+#    宿主机 store（`node_modules/.pnpm/...`）的**符号链接**，进容器即失效，
+#    表现为 `Cannot find module` 这类看不出根因的错误。`.next` / `dist` 同理。
+#
+# 2. **上下文体积爆炸**：不排除的话，`node_modules`（GB 级）、`apps/ai-service/.venv`、
+#    `.git` 全要打包发给 Docker daemon，每次 build 都重来一遍。
+#
+# 与 `.gitignore` 有意保持**不同**：`.gitignore` 管「什么不进版本库」，
+# 本文件管「什么不进构建上下文」。两者重叠但不等价 ——
+# 例如 `apps/api/prisma/` 必须进上下文（迁移文件要在镜像里），
+# 而 `docs/design/screens/`（设计稿 HTML）既进版本库、又不该进镜像。
+# ============================================
+
+# ---- 版本控制 / CI / 钩子（镜像里不需要）----
+.git
+.gitignore
+.gitattributes
+.github
+.husky
+
+# ---- 依赖与构建产物：一律排除，全部在容器内重新生成 ----
+node_modules
+**/node_modules
+.pnpm-store
+dist
+**/dist
+build
+**/build
+.next
+**/.next
+out
+**/out
+.turbo
+coverage
+*.tsbuildinfo
+**/*.tsbuildinfo
+
+# ---- Python ----
+**/__pycache__
+*.py[cod]
+.venv
+**/.venv
+venv
+.pytest_cache
+.ruff_cache
+.mypy_cache
+*.egg-info
+
+# ---- 环境变量与密钥 ----
+# ⚠️ 必须排除：镜像内不得含任何密钥（`delivery-infrastructure` 规格的安全场景）。
+# 密钥只在 `docker run` / compose 启动时从外部注入。
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# ---- 测试与临时产物 ----
+test-results
+playwright-report
+.tmp
+.local
+backups
+logs
+*.log
+.uploads
+.design-preview
+.harness
+
+# ---- 构建用不到的大体积资产 ----
+# 设计稿原图与渲染预览（docs/design/screens 下是 HTML 设计稿，构建不需要）
+docs/design/screens
+evals
+openspec/changes/archive
+
+# ---- 编辑器 / 操作系统 ----
+.idea
+.vscode
+.DS_Store
+Thumbs.db

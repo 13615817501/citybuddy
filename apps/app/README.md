@@ -100,7 +100,7 @@ pnpm --filter @citybuddy/app test              # vitest
 
 ```bash
 # ① 起 API（3000）
-cd apps/api && node dist/apps/api/src/main.js
+cd apps/api && node dist/main.js
 
 # ② 起 H5（5173）
 pnpm --filter @citybuddy/app dev:h5
@@ -167,7 +167,7 @@ pnpm --filter @citybuddy/app dev:h5
 
 ```bash
 pnpm --filter @citybuddy/app dev:h5   # 另开一个终端
-pnpm --filter @citybuddy/api dev      # 或 node dist/apps/api/src/main.js
+pnpm --filter @citybuddy/api dev      # 或 node dist/main.js
 pnpm test:e2e                         # tests/e2e/{c01-auth,c02-discovery,c03-plaza-detail}.spec.ts
 ```
 

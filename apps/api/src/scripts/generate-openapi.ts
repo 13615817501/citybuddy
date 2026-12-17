@@ -13,7 +13,7 @@ import { NestFactory } from "@nestjs/core";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { AppModule } from "../src/app.module";
+import { AppModule } from "../app.module";
 
 /**
  * 从当前文件向上找到 monorepo 根（含 `pnpm-workspace.yaml` 的那一层）。

@@ -9,10 +9,18 @@
  * —— 人看的理由里出现「310115」是荒谬的。
  *
  * **为什么放在 apps/api 而不是 packages/shared**：
- * `@citybuddy/shared` 是**只发源码**的包（`main: ./src/index.ts`），
+ * `@citybuddy/shared` **只产出类型声明、不产出运行时 JS**，
  * 而 `apps/api` 是 CommonJS 且 Nest 依赖 `emitDecoratorMetadata`（不能用 tsx 跑）——
- * 运行时 `require()` 一个 `.ts` 会直接炸。所以 API 侧**不能**在运行时 import 它的值。
- * 等 `0009a` 让 shared 产出 `.d.ts` + JS 之后，再把它移过去。
+ * 运行时 `require()` shared 的值**没有实现可 require**。所以 API 侧**不能**在运行时 import 它。
+ *
+ * ⚠️ 这里原来写着「等 `0009a` 让 shared 产出 `.d.ts` + JS 之后，再把它移过去」——
+ * **那个前提不会兑现，别再等了**。0009a 实测后的决定是 `emitDeclarationOnly: true`，
+ * **只发 `.d.ts`、一个 `.js` 都不发**：shared 是 `moduleResolution: bundler`，源码里是
+ * 不带扩展名的相对导入，照发 ESM 在裸 Node 下必挂（`Cannot find module '.../contracts/common'`）；
+ * 而三个消费方**没有一个**需要它的运行时 JS（api 全仓 `import type`、admin 走
+ * `transpilePackages`、app 走 vite alias）。要让这份字典移进 shared，
+ * 前置条件是**先把 shared 的模块格式改成能在裸 Node 下跑**（双格式产物或补扩展名），
+ * 那是独立的一次改造，不属于 0009a 的范围（见 `openspec/changes/0009a-delivery/design.md` D4.1）。
  *
  * 前端不需要这份字典：C 端拿到的活动对象里已有中文名与编码；
  * 「选常住区」的区列表由 API 的 `GET /geo/districts` 提供。
