@@ -4,6 +4,7 @@
   "private": true,
   "description": "CityBuddy C 端（uni-app + Vue 3）",
   "scripts": {
+    "dev": "uni",
     "dev:h5": "uni",
     "dev:mp-weixin": "uni -p mp-weixin",
     "dev:app": "uni -p app",

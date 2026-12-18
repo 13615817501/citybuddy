@@ -9,13 +9,13 @@
     "pnpm": ">=10.0.0"
   },
   "scripts": {
-    "dev": "pnpm --parallel --filter \"./apps/*\" --filter \"./packages/*\" dev",
+    "dev": "pnpm --parallel --filter @citybuddy/api --filter @citybuddy/admin --filter @citybuddy/app dev",
     "dev:api": "pnpm --filter @citybuddy/api dev",
     "dev:admin": "pnpm --filter @citybuddy/admin dev",
     "dev:app": "pnpm --filter @citybuddy/app dev:h5",
     "dev:ai": "cd apps/ai-service && uv run uvicorn app.main:app --reload --port 8765",
     "build": "pnpm -r build",
-    "lint": "pnpm -r lint",
+    "lint": "pnpm -r lint && node scripts/check-dev-scripts.mjs",
     "typecheck": "pnpm --filter @citybuddy/shared build && pnpm -r typecheck",
     "test": "pnpm --filter @citybuddy/shared build && pnpm -r test",
     "test:e2e": "playwright test -c tests/e2e/playwright.config.ts",

@@ -90,7 +90,7 @@
 >
 > 🟢 **四个服务已预热**（2026-11-21 23:2x 实测）：API 3000 · admin 3001 · H5 5173 · AI 8765，
 > Docker 容器在跑，库里已是合并后的 seed（`GET /activities` 返回 18 条，官方活动落在 2026-11-28）。
-> ⚠️ **`pnpm dev` 只起 api + admin** —— H5 要 `pnpm dev:app`、AI 服务要 `pnpm dev:ai`（Python 项目）。
+> ⚠️ **`pnpm dev` 现在起 api + admin + C 端 H5**（2026-12-18，0011 修）—— AI 服务要另开终端 `pnpm dev:ai`（Python 项目）。此前 `pnpm dev` 静默跳过 C 端（`apps/app` 缺裸 `dev` 脚本），已补脚本 + 根 `dev` 显式列三个服务 + 机械守卫 `scripts/check-dev-scripts.mjs`。
 > ⚠️ **AI 端口必须 8765**（API 读 `AI_SERVICE_URL`；`.env` 里那个 `AI_SERVICE_PORT=8000` 没人读）。
 > ⚠️ 找局页仍是降级态，但**原因从「服务没起」变成了「上游 ~5.4s 超过 5 秒 AI 预算」** ——
 > 这是已知取舍（用户拍板不改），不是故障。
