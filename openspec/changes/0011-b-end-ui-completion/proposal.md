@@ -11,9 +11,14 @@ B 端「运营与数据看板」（稿 B02）与「用户管理与信用纠偏�
 ## What Changes
 
 - `GET /admin/dashboard` **新增字段（additive，非破坏）**：
-  - `trend`：近 30 天按日聚合的时间序列（每日匹配用户数、每日发布活动数、每日 AI 匹配数与降级数），
+  - `trend`：近 30 天按日聚合的时间序列（**恰 30 项**：每日匹配用户数、每日发布活动数），
     供趋势大图渲染；
   - `categoryDistribution`：按活动品类聚合的数量分布，供环图渲染。
+  - ⚠️ **口径以 tasks.md / design.md D2 为准**：`trend` 的形状钉死为
+    `{ date(YYYY-MM-DD, 东八区), matchUsers, publishedActivities }` —— **两条序列**。
+    （初稿这里写的是「每日 AI 匹配数与降级数」，实现时按 spec delta「至少包含匹配
+    用户数与新发布活动数」收窄为两条：AI 成功率 / 降级率在看板上已是**当日标量**
+    （`aiMatchSuccessRate` / `aiDegradeRate`），再按日铺一套只会多两倍口径要维护。）
 - `GET /admin/users` 页面新增聚合来源：**注册用户总数**与**平均信用分**
   （随用户页响应或看板响应返回，归属见 design.md）。
 - B 端看板页渲染 30 天趋势图与品类分布环图（数据全部来自上述真实聚合；无数据的日期/品类如实为空或 0）。

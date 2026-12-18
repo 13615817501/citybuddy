@@ -2470,6 +2470,14 @@ apps/api dev$ nest start --watch
 **没有**给 `apps/app` 补 `dev` 脚本 —— 那会改变 C 端的开发行为（裸 `dev` 该默认哪个平台？），
 属于 C 端模块自己的决定，不该被一个交付类 change 顺手改掉。
 
+**⚠️ 2026-12-18 更新（0011 补完，文档只是「说清了」，坑本身还在）**：
+0011 定了案并**改了包配置** —— ① `apps/app` 补裸 `dev`（`= uni`，与 `dev:h5` 同命令，
+平台默认定案为 **H5**）；② 根 `dev` 从通配 `--filter "./apps/*"` 改成**显式列三个服务**
+（通配会让**任何**缺 `dev` 的新包静默混进来）；③ 加**机械守卫**
+`scripts/check-dev-scripts.mjs`（接入根 `pnpm lint`）：根 `dev` 列出的每个包都必须有
+`dev` 脚本、三个服务一个不能少、`apps/app` 的裸 `dev` 必须与 `dev:h5` 同命令。
+**实测把 `apps/app` 的 `dev` 删掉，守卫当场红** —— 文档不生效，守卫才生效。
+
 **教训**：⚠️ **「命令成功」不等于「该跑的都跑了」**。pnpm / npm 的 `--filter <范围> <脚本>`
 是**按能力过滤**而不是**按范围断言**的：范围里少一个脚本，它不报错、不警告、退出码照样 0。
 凡是「一条命令起一堆服务」的脚本，验证方式必须是**数实际监听的端口**
@@ -2636,3 +2644,83 @@ monorepo 里真正危险的是那些**绕过根脚本的入口**：CI 的某个 
 另一条：**本地全绿不能证明 CI 绿** —— 本地工作区带着 `dist` / `node_modules` /
 `.next` 这些 gitignore 的产物，CI 是干净的。凡是"依赖某个构建产物"的改动，
 要专门 `rm -rf` 那个产物再验一遍（本轮就是这么复现的）。
+
+---
+
+### 2026-12-18 · `pnpm codegen` **要数据库在跑** —— OpenAPI 生成器会启动整个 Nest 应用
+
+**现象**：`pnpm codegen` 跑到「生成 OpenAPI」那一步就挂：
+
+```
+OpenAPI 生成失败 PrismaClientInitializationError:
+  Can't reach database server at `localhost:5432`
+```
+
+**原因**：`apps/api/src/scripts/generate-openapi.ts` 是**把 Nest 应用整个起一遍**
+（`NestFactory.create`）再 dump 路由的 —— 于是 `PrismaService.onModuleInit` 会
+**真的去连库**。所以 codegen 不是「纯静态生成」，它**依赖一个活着的数据库**。
+
+**如何处理**：先起基础设施（`docker compose up -d postgres`），再跑 codegen。
+⚠️ 顺带一个信号：**「OpenAPI 已写入」之前的所有报错都值得看** —— 它把
+「库没起」包装成「codegen 失败」，容易让人以为是 codegen 工具坏了。
+
+**教训**：凡是「生成/导出」类脚本，先看它**是不是真的只做静态分析** ——
+本例它顺手起了一个完整应用（含连库、跑 onModuleInit 的副作用）。
+
+---
+
+### 2026-12-18 · 看板聚合一加字段，**十个用例集体 `TypeError`** —— 因为 mock 少了一个方法
+
+**现象**：给 `admin.service.dashboard()` 加了三个新的 Prisma 调用
+（`matchLog.findMany` / `activity.findMany` / `activity.groupBy`）之后，
+`admin-dashboard.spec.ts` 里**所有**用例一起红：
+`TypeError: this.prisma.matchLog.findMany is not a function`。
+
+**原因**：那个测试的 mock 是 `as unknown as PrismaService` —— **typecheck 抓不到**
+「service 新调了一个 mock 里没有的方法」。这正是该文件顶部注释里写着的那件事
+（2026-11-24 实际发生过一次），这次又发生了一次。
+
+**如何处理**：加聚合字段时**先补 mock**，再改 service；
+新加的 mock 默认值要选「空数据」那一档（`mockResolvedValue([])`），
+这样「没造数据」的用例仍然走同一条路径。
+
+**教训**：⚠️ **mock 少方法与「数据不对」的症状完全不同**：
+少方法是**集体崩**（一眼就知道），数据不对是**安静地算错**（最难查）。
+所以「加字段」这类改动，先数一遍新增的 DB 调用有几个、mock 里补齐了几个。
+
+---
+
+### 2026-12-18 · 按「东八区日历日」归并时，**`toISOString()` 会差一天**
+
+**现象**：趋势图的第一天/最后一天差一天，点数对得上但日期错位。
+
+**原因**：`new Date(...).toISOString().slice(0, 10)` 取的是 **UTC 日期**。
+东八区 08:00 之前，同一时刻的 UTC 日期还是**前一天** ——
+于是「今天的匹配」会被归到昨天，「今天」那一格永远是 0，
+而昨天那一格多算了一次（**看起来还挺合理，所以更难发现**）。
+
+**如何处理**：日界一律走 `startOfToday()` 那套 **+8 小时偏移**的算法；
+要一个「日历日键」时也用同一套偏移（`dayKey()`），**不要另写一份**。
+
+**教训**：⚠️ **同一份代码里出现两种时区口径 = 迟早对不上**。
+本仓的日界（看板「今日」/「本周」）已经钉死在东八区且**可注入**，
+新增的聚合就该复用它，而不是用「看起来也差不多」的 `toISOString()`。
+
+---
+
+### 2026-12-18 · 契约里**内联**的嵌套 schema，双写防漂移测试**引用不到**
+
+**现象**：给 dto-drift 测试加断言时写
+`import { AdminCategoryDistributionItemSchema } from "@citybuddy/shared"` →
+`TS2305: Module '"@citybuddy/shared"' has no exported member ...`。
+
+**原因**：`AdminDashboardSchema` 里那个品类分布项是**内联**的 `z.object({...})`，
+没有单独的常量、也就没有导出名 —— 而双写防漂移测试要**逐层**比对字段集合，
+内联对象根本没法单独引用。
+
+**如何处理**：嵌套对象也导出成命名常量
+（`export const AdminCategoryDistributionItemSchema = z.object({...})`），
+父 schema 再引用它。这样「契约 ↔ DTO」的比对能一层层做。
+
+**教训**：⚠️ **契约里每个嵌套对象都该有自己的名字** ——
+不只为「复用」，也为「能被测试单独指着看」。

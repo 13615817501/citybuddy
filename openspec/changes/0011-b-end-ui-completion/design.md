@@ -103,6 +103,35 @@ admin 前端删除本地 `DashboardStats`，改为 `z.infer` 导入；跑 `pnpm 
 - **回滚**：契约 additive —— 回滚即还原代码，新字段消失、旧字段不动，前后端可独立回退；
   无数据库回滚需求。
 
+### D7 顺带修掉「`pnpm dev` 静默不起 C 端 H5」（roadmap 归属 0011）
+
+**背景**：roadmap「跨模块的待办」表把这条明确归给 `0011` ——
+`apps/app` 只有 `dev:h5` / `dev:mp-weixin` / `dev:app`，而根 `dev` 用
+`--filter "./apps/*"` 的通配写法 ⇒ pnpm **静默跳过、退出码 0**，5173 从来没人监听。
+0009a **只改了三处文档**，刻意没补脚本（裸 `dev` 该默认哪个平台是 C 端的决定）。
+
+**选择**：三件事一起做。
+
+1. **`apps/app` 补裸 `dev`**（`= uni`，与 `dev:h5` 同命令）——
+   裸 `dev` 的默认平台**定案为 H5**（H5 是兜底交付形态，PRD 的主形态是微信小程序，
+   但小程序要真机 + 预览版号，本地开发流是 H5）。同一条命令、不引第二份配置。
+2. **根 `dev` 从通配改成显式列三个服务**：
+   `pnpm --parallel --filter @citybuddy/api --filter @citybuddy/admin --filter @citybuddy/app dev`。
+   通配写法会让**任何**缺 `dev` 的新包静默混进来；显式列 = 少一个服务是**看得见的改动**。
+3. **加机械守卫** `scripts/check-dev-scripts.mjs`（接入根 `pnpm lint`）：
+   ① 根 `dev` `--filter` 列出的每个包都必须有 `dev` 脚本；
+   ② 三个服务一个都不能少；
+   ③ `apps/app` 的裸 `dev` 必须与 `dev:h5` 同命令。
+   —— **pnpm 对缺脚本的包是静默跳过、退出码 0，只有守卫能抓住这种「少起一个服务」**。
+   实测：把 `apps/app` 的 `dev` 删掉，守卫当场红（EXIT=1）。
+
+**为什么不用「根 dev 显式列 + 不给 apps/app 补 dev」**：那样根 dev 会显式引用一个
+**没有 `dev` 脚本**的包 —— 同样静默跳过，且这次是「自己写的命令引用自己没写的脚本」，
+比通配更让人以为它跑起来了。
+
+**边界**：`pnpm dev:app`（单独起 H5）保留 —— 有人只想起 C 端时还用得上；
+AI 服务是 Python 项目、不在 workspace，`pnpm dev` 起不了它，`pnpm dev:ai` 不变。
+
 ## Risks / Trade-offs
 
 - **手写两个图表组件的成本**（各 0.5–1 天）：换来零依赖与风格统一；grouped-bar-chart 已验证

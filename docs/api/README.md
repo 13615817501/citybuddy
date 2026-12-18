@@ -110,11 +110,12 @@
 
 | 方法     | 路径                                         | 说明                                                                                                              |
 | -------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| GET      | `/api/v1/admin/dashboard`                    | 看板：日活、发布量、AI 成功率与降级率                                                                             |
+| GET      | `/api/v1/admin/dashboard`                    | 看板：日活、发布量、AI 成功率与降级率 **+ 近 30 天趋势 + 品类分布**（0011）                                       |
 | GET      | `/api/v1/admin/activities`                   | 活动审核列表（**强制分页**：收 `page` / `pageSize`，返回 `{ list, total }`，0010a）                               |
 | POST     | `/api/v1/admin/activities/{id}/offline`      | 强制下架                                                                                                          |
 | POST     | `/api/v1/admin/activities/{id}/restore`      | **恢复上架**（0010a；仅限 `OFFLINE` 状态，否则 422 `VALIDATION_ERROR`；恢复时清掉下架原因）                       |
 | GET      | `/api/v1/admin/users`                        | 用户列表                                                                                                          |
+| GET      | `/api/v1/admin/users/stats`                  | **用户统计**（0011）：注册用户总数 + 平均信用分（空库平均分为 `null`，**不是 0**）                                |
 | POST     | `/api/v1/admin/users/{id}/ban`               | 封禁用户                                                                                                          |
 | POST     | `/api/v1/admin/users/{id}/credit-score`      | 调整信用分（**绝对值** + 原因 + 有效期；过期后回归自动算分）                                                      |
 | GET      | `/api/v1/admin/users/{id}/emergency-contact` | 按用户查询紧急联系人（平台可见）                                                                                  |
@@ -196,6 +197,55 @@
 > `GET /admin/ai-debug/eval` 读 `evals/results/` 下最新的一份检索评测产物，
 > **读不到返回 `null`**（部署镜像里没有 `evals/` 是正常情况）—— 前端整块不显示，
 > 不返回 0、不抛 500。
+
+> ⚠️ **0011：看板的聚合字段（`GET /admin/dashboard`）**
+>
+> 响应**新增**两个字段（**additive**：既有 11 个标量一个没改、不改名、不删，
+> 旧消费方不受影响）：
+>
+> | 字段                   | 形状                                          | 口径                                                                                                        |
+> | ---------------------- | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+> | `trend`                | `{ date, matchUsers, publishedActivities }[]` | **恒 30 项**（近 30 天，含当日，按日升序）；`date` 是**东八区日历日**（`YYYY-MM-DD`）；无数据的日期计 **0** |
+> | `categoryDistribution` | `{ category, count }[]`                       | **全量活动**按品类分组；各品类 `count` 之和 = 活动总数                                                      |
+>
+> ```jsonc
+> {
+>   // …既有 11 个标量不变…
+>   "trend": [
+>     { "date": "2026-11-19", "matchUsers": 4, "publishedActivities": 1 },
+>     // …共 30 项，按日升序…
+>     { "date": "2026-12-18", "matchUsers": 7, "publishedActivities": 3 },
+>   ],
+>   "categoryDistribution": [
+>     { "category": "SPORTS", "count": 12 },
+>     { "category": "FOOD", "count": 6 },
+>   ],
+> }
+> ```
+>
+> ⚠️ **日界是东八区**（与看板既有「今日」同一套日界）—— CI 在 UTC、本地在 UTC+8，
+> 同一个「近 30 天」在两个环境里必须是同一个意思。
+>
+> ⚠️ **补零在后端**：契约保证 `trend` 恒 30 项，**前端只管渲染** ——
+> 两端各补一遍迟早不一致（前端按本地时区补、后端按 UTC 补 → 差一天）。
+>
+> ⚠️ **`trend.matchUsers` 与 DAU 同口径**：匿名匹配（`userId = null`）**不算一个人**；
+> 同一用户当天匹配多次**只算 1 个**。
+>
+> **`GET /admin/users/stats`（0011）**：
+>
+> ```json
+> { "totalUsers": 128, "averageCreditScore": 72.5 }
+> ```
+>
+> - `averageCreditScore` 是 `users.credit_score` 列的均值 —— 那是**系统自动算分**的值，
+>   **不含人工纠偏**（纠偏是「绝对值 + 有效期」的逐条覆盖，落在另一张表里）；
+> - **空库时是 `null`，不是 `0`** —— `null` = 「还没有用户、算不出平均分」，
+>   `0` = 「平均分真的是 0」。前端据此显示无数据占位，不显示「平均 0 分」。
+>
+> ⚠️ **独立端点，不并进 `GET /admin/users`** —— 把裸数组改成 `{ list, total }` 是
+> 破坏性变更，而用户列表迟早要分页（主规格「B 端列表强制分页」的既有欠账），
+> 那时响应形状反正要改；现在把 stats 塞进去等于提前撞车。
 
 ### AI 微服务（apps/ai-service，服务间调用）
 
