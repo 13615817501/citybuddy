@@ -109,14 +109,14 @@ test.describe("运营看板", () => {
       "平台活跃",
       "本周活动发布量",
       "AI 检索召回与降级",
-      "风控与争议工单",
+      "待审核举报",
     ]) {
       await expect(page.getByText(caption)).toBeVisible({ timeout: 30_000 });
     }
 
     // 卡内子项：环比 / 成局率 / 种子局 / 延迟 / 降级 / 纠偏单数
     for (const sub of [
-      "环比昨日",
+      "较昨日",
       "成局率 (≥3人)",
       "官方种子局",
       "平均延迟:",

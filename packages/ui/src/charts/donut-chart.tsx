@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 /**
- * 环图（SVG）—— B 端共享组件（0011）。
+ * 环图（SVG）—— B 端共享组件（0011 · UI 收口 2026-12-18 重做配色与比例）。
  *
  * ## 空数据不画环
  *
@@ -11,8 +11,14 @@ import type { ReactNode } from "react";
  *
  * ## 颜色由调用方决定
  *
- * 组件收 `fillByGroup` 映射（键是 segment 的 `key`），**不内置业务语义色** ——
+ * 组件收 `colorByGroup` 映射（键是 segment 的 `key`），**不内置业务语义色** ——
  * ui 包不该知道「运动」该是紫色。调用方（admin）按自己的色板传进来。
+ *
+ * ⚠️ **必须传 `text-*`（文字色）类名，不是 `fill-*`**：
+ * 环是**描边**出来的（`fill="none"` + `stroke="currentColor"`）。
+ * 之前这版传的是 `fill-primary` —— CSS 类**盖过** `fill="none"` 这个呈现属性，
+ * 圆环被填成了实心大饼（刺眼的荧光绿大圆就是这么来的）。
+ * 传 `text-*` 才能让 `currentColor` 同时喂给描边和中心之外的元素。
  *
  * ## 悬浮提示
  *
@@ -27,19 +33,19 @@ export interface DonutSegment {
   label: string;
   /** 数量 */
   value: number;
-  /** 兜底填充色（Tailwind 类名）；`fillByGroup` 里没有这个 key 时用它 */
-  fillClass?: string;
+  /** 兜底颜色（Tailwind 文字色类名）；`colorByGroup` 里没有这个 key 时用它 */
+  colorClass?: string;
 }
 
 export interface DonutChartProps {
   segments: DonutSegment[];
   /**
-   * **按段指定颜色**（可选）—— 键是 segment 的 `key`，值是 Tailwind 填充类名。
+   * **按段指定颜色**（可选）—— 键是 segment 的 `key`，值是 Tailwind **文字色**类名。
    *
    * ⚠️ 与 `grouped-bar-chart` 的 `fillByGroup` 同一约定：
    * 传类名而不是 hex，颜色跟 B 端 token 走。
    */
-  fillByGroup?: Record<string, string>;
+  colorByGroup?: Record<string, string>;
   /** 中心显示的总数；不给则用各段之和 */
   total?: number;
   /** 中心总数下方的说明文字 */
@@ -52,20 +58,20 @@ export interface DonutChartProps {
 }
 
 // ---- 几何常量 -------------------------------------------------------
-const W = 180;
-const H = 180;
+const W = 200;
+const H = 200;
 const CX = W / 2;
 const CY = H / 2;
-/** 环的外半径 */
-const R = 70;
-/** 环的宽度 */
-const STROKE_W = 26;
+/** 环的中半径（外半径 85 / 内半径 60 —— 设计稿比例） */
+const R = 72.5;
+/** 环的宽度 = 外半径 − 内半径 */
+const STROKE_W = 25;
 /** 段与段之间的缝隙（占周长的比例） */
-const GAP_RATIO = 0.012;
+const GAP_RATIO = 0.014;
 
 export function DonutChart({
   segments,
-  fillByGroup,
+  colorByGroup,
   total,
   centerCaption,
   ariaLabel,
@@ -108,15 +114,16 @@ export function DonutChart({
                 cy={CY}
                 r={R}
                 fill="none"
+                stroke="currentColor"
                 strokeWidth={STROKE_W}
                 strokeDasharray={`${dash} ${circumference - dash}`}
                 strokeDashoffset={-currentOffset}
                 // 从 12 点方向开始画
                 transform={`rotate(-90 ${CX} ${CY})`}
                 className={
-                  fillByGroup?.[segment.key] ??
-                  segment.fillClass ??
-                  "fill-primary"
+                  colorByGroup?.[segment.key] ??
+                  segment.colorClass ??
+                  "text-primary"
                 }
               />
             </g>
@@ -128,16 +135,16 @@ export function DonutChart({
           x={CX}
           y={CY - 2}
           textAnchor="middle"
-          className="fill-on-surface text-[22px] font-semibold tabular-nums"
+          className="fill-on-surface text-[24px] font-semibold tabular-nums"
         >
           {total ?? sum}
         </text>
         {centerCaption ? (
           <text
             x={CX}
-            y={CY + 16}
+            y={CY + 17}
             textAnchor="middle"
-            className="fill-on-surface-variant text-[11px]"
+            className="fill-on-surface-variant text-[12px]"
           >
             {centerCaption}
           </text>

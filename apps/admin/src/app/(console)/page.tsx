@@ -66,12 +66,18 @@ export default async function AdminHomePage() {
         <ErrorBanner message="看板数据加载失败 —— 下方数字是占位值，不代表真实情况。" />
       ) : null}
       <DashboardCards stats={stats} />
-      <div className="mt-space-lg grid grid-cols-1 gap-space-lg xl:grid-cols-2">
-        <DashboardTrendCard trend={stats.trend} failed={failed} />
-        <DashboardCategoryCard
-          distribution={stats.categoryDistribution}
-          failed={failed}
-        />
+      {/* ⚠️ **12 栏栅格（8 + 4）** —— 设计稿 B02 的中部比例；
+          两栏**底部对齐**（grid 行拉满 + 卡片 `h-full`）。 */}
+      <div className="mt-space-lg grid grid-cols-1 gap-space-lg lg:grid-cols-12">
+        <div className="lg:col-span-8">
+          <DashboardTrendCard trend={stats.trend} failed={failed} />
+        </div>
+        <div className="lg:col-span-4">
+          <DashboardCategoryCard
+            distribution={stats.categoryDistribution}
+            failed={failed}
+          />
+        </div>
       </div>
     </>
   );

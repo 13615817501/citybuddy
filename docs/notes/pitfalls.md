@@ -2724,3 +2724,42 @@ OpenAPI 生成失败 PrismaClientInitializationError:
 
 **教训**：⚠️ **契约里每个嵌套对象都该有自己的名字** ——
 不只为「复用」，也为「能被测试单独指着看」。
+
+---
+
+### 2026-12-18 · 服务端组件**不能把函数当 props 传给客户端组件**
+
+**现象**：给 `packages/ui` 的折线图加悬浮提示（要 `useState` → 加 `"use client"`）后，
+看板页整页 500：
+「Functions cannot be passed directly to Client Components unless you explicitly expose it by marking it with "use server"」。
+
+**原因**：Server Component → Client Component 的边界上**只有可序列化的数据能过**。
+折线图组件有个 `format?: (value: number) => string` 的 prop，
+服务端组件里写 `format={(v) => String(Math.round(v))}` → **函数过不去** → 整个渲染抛错。
+（`tsc` 与 vitest 全绿 —— 单测是 `renderToStaticMarkup`，没有 RSC 边界。）
+
+**如何处理**：拆两层 —— 服务端组件只把**纯数据**传下去，
+需要函数的那层单独做成 `"use client"` 组件（本次是
+`apps/admin/src/components/dashboard-trend-chart.tsx`）。
+
+**教训**：⚠️ **给共享组件加 `"use client"` 之前，先看它的 props 里有没有函数**。
+有函数就意味着「它只能被客户端组件调用」—— 这条约束要写进组件的注释里，
+否则下一个从服务端组件里用它的人会撞上同一个 500。
+
+---
+
+### 2026-12-18 · SVG 的 `fill="none"` 会被 Tailwind 的 `fill-*` 类**盖掉**
+
+**现象**：环图渲染成一大坨**实心荧光绿圆饼**（用户 2026-12-18 报「太刺眼」）。
+
+**原因**：环是**描边**出来的（`fill="none"` + `stroke` + `stroke-dasharray`），
+但组件同时给了 `className="fill-tertiary-fixed-dim"` ——
+**CSS 类优先级高于 SVG 呈现属性**，`fill="none"` 被覆盖 → 圆环被填成实心。
+
+**如何处理**：颜色改走**文字色**类名 + `stroke="currentColor"`
+（`text-chart-1` 这类），描边、圆点、渐变面积共用一个 `currentColor`，
+并保证类名里**不含** `fill-*` / `stroke-*`。
+
+**教训**：⚠️ **SVG 呈现属性（`fill` / `stroke`）不是「兜底」，是「最弱的一层」** ——
+只要同一元素上还有对应的 Tailwind 类，属性就失效。
+用类名上色时，先想清楚这个类改的到底是 `fill` 还是 `color`。
