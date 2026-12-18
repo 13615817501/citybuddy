@@ -21,7 +21,7 @@
       与其它 admin 端点同一运营角色守卫，未登录 401、非运营 403
 - [x] 2.3 DTO 对齐契约：新增/修改 `@ApiProperty` 元数据与 Zod shape 一致（dto-drift 测试过）；
       admin 前端侧沿用 `AssertSameKeys` 编译期绑定（design.md D2）
-- [ ] 2.4 api 单测：固定时刻注入断言 30 天窗口边界（沿 `admin-dashboard.spec.ts` 先例）；
+- [x] 2.4 api 单测：固定时刻注入断言 30 天窗口边界（沿 `admin-dashboard.spec.ts` 先例）；
       无数据日期补 0；品类各项之和 = 活动总数；空库 `averageCreditScore` 为 null；
       `/users/stats` 未登录 401；`pnpm --filter @citybuddy/api test` 绿
 
@@ -48,9 +48,9 @@
 
 - [x] 5.1 admin vitest（沿 `ai-debug-view.test.tsx` 先例）：看板趋势渲染 30 个刻度、环图空态、
       失败占位；用户页统计卡 null 占位、数值非 NaN
-- [ ] 5.2 e2e b02 追加**数值断言**（不靠肉眼）：趋势图刻度数 = 30；环图各扇区 `data-value`
+- [x] 5.2 e2e b02 追加**数值断言**（不靠肉眼）：趋势图刻度数 = 30；环图各扇区 `data-value`
       之和 = 页面展示的活动总数；用户页统计卡数值与 `/admin/users/stats` 真实返回一致
-- [ ] 5.3 全量验证：`pnpm test`（shared/api/admin/app 全部包）+ `pnpm test:e2e` +
+- [x] 5.3 全量验证：`pnpm test`（shared/api/admin/app 全部包）+ `pnpm test:e2e` +
       `openspec validate 0011-b-end-ui-completion --strict` 全绿，贴真实输出；smoke 受影响则重跑
 
 ## 6. 文档
@@ -59,4 +59,4 @@
       （config-docs-sync 约定：与接口改动**同一提交**）
 - [x] 6.2 `docs/plan/roadmap.md`：稿 B02/B05 的缺口行标注关闭（趋势/环图/统计卡），
       「争议工单/申诉流」标注**永久砍掉**（Owner 2026-12-13 拍板）；用户列表分页欠账单列待办
-- [ ] 6.3 踩坑当场记 `docs/notes/pitfalls.md`；收尾时更新 `docs/handoff/`（交接单 + 索引）
+- [x] 6.3 踩坑当场记 `docs/notes/pitfalls.md`；收尾时更新 `docs/handoff/`（交接单 + 索引）
