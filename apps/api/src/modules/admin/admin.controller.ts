@@ -42,6 +42,10 @@ import {
   AiDebugRunResponseDto,
 } from "./dto/ai-debug.dto";
 import { AdminActivityPageDto } from "./dto/admin-activity.dto";
+import {
+  AdminDashboardDto,
+  AdminUserStatsDto,
+} from "./dto/admin-dashboard.dto";
 
 /**
  * 查询串里的布尔值 —— 只认 `true` / `false`，其余一律 422。
@@ -70,7 +74,14 @@ export class AdminController {
   constructor(private readonly adminService: AdminService) {}
 
   @Get("dashboard")
-  @ApiOperation({ summary: "数据看板：日活、发布量、AI 匹配成功率与降级率" })
+  @ApiOperation({
+    summary:
+      "数据看板：日活、发布量、AI 匹配成功率与降级率 + 近 30 天趋势 + 品类分布",
+  })
+  @ApiOkResponse({
+    description: "看板聚合（含近 30 天趋势与品类分布）",
+    type: AdminDashboardDto,
+  })
   dashboard() {
     return this.adminService.dashboard();
   }
@@ -208,6 +219,29 @@ export class AdminController {
   @ApiOperation({ summary: "用户管理列表" })
   listUsers(@Query("keyword") keyword?: string) {
     return this.adminService.listUsers(keyword);
+  }
+
+  /**
+   * 用户统计（0011）—— 用户页顶部那两张卡的数据源。
+   *
+   * ⚠️ **独立端点，不并进 `GET /admin/users`** ——
+   * 把裸数组改成 `{ list, total }` 是**破坏性**变更，
+   * 而用户列表迟早要分页（主规格「B 端列表强制分页」的既有欠账），
+   * 那时响应形状反正要改；现在把 stats 塞进去等于提前撞车。
+   *
+   * ⚠️ **同一个运营角色守卫**（类上的 `@Roles("operator", "admin")`）——
+   * 未登录 401、非运营 403，与其它 admin 端点一致。
+   */
+  @Get("users/stats")
+  @ApiOperation({
+    summary: "用户统计：注册用户总数 + 平均信用分（空库平均分为 null）",
+  })
+  @ApiOkResponse({
+    description: "用户总数与平均信用分",
+    type: AdminUserStatsDto,
+  })
+  userStats() {
+    return this.adminService.userStats();
   }
 
   @Post("users/:id/ban")

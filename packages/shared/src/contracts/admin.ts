@@ -68,3 +68,85 @@ export const AdminMatchLogPageSchema = z.object({
   total: z.number().int().min(0),
 });
 export type AdminMatchLogPage = z.infer<typeof AdminMatchLogPageSchema>;
+
+/**
+ * B 端看板的**一天**（趋势图的一格）。
+ *
+ * ⚠️ **`date` 是东八区的日历日**（`YYYY-MM-DD`）—— 不是 ISO 时间戳。
+ * 后端按东八区日界归并（与看板既有「今日」口径同一套日界），
+ * 前端直接当横轴刻度用；带时刻会让两端各算一遍、差 8 小时。
+ */
+export const AdminTrendPointSchema = z.object({
+  /** 东八区日历日，`YYYY-MM-DD` */
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  /** 当天有匹配行为的**用户数**（匿名匹配不算一个人，与 DAU 同口径） */
+  matchUsers: z.number().int().min(0),
+  /** 当天新发布的活动数 */
+  publishedActivities: z.number().int().min(0),
+});
+export type AdminTrendPoint = z.infer<typeof AdminTrendPointSchema>;
+
+/** 品类分布里的一项（0011）。 */
+export const AdminCategoryDistributionItemSchema = z.object({
+  /** 活动品类（枚举名，如 `SPORTS`） */
+  category: z.string().min(1),
+  /** 该品类的活动数量（各项之和 = 活动总数） */
+  count: z.number().int().min(0),
+});
+export type AdminCategoryDistributionItem = z.infer<
+  typeof AdminCategoryDistributionItemSchema
+>;
+
+/**
+ * B 端运营看板的完整响应（设计稿 B02）。
+ *
+ * ⚠️ **既有 11 个标量一个没改**（只加不改）—— 旧消费方不受影响。
+ *
+ * ⚠️ **`trend` 恒为 30 项**（近 30 天，含当日，按日升序）：
+ * 无数据的日期**由后端补 0**，前端只管渲染 —— 日期口径只在一处实现，
+ * 两端各补一遍迟早不一致。
+ */
+export const AdminDashboardSchema = z.object({
+  /** 当日有匹配行为的用户数 */
+  dau: z.number().int().min(0),
+  /** 昨日同期（环比用） */
+  dauYesterday: z.number().int().min(0),
+  /** 今日发布活动数 */
+  publishedToday: z.number().int().min(0),
+  /** 本周发布活动数 */
+  publishedThisWeek: z.number().int().min(0),
+  /** 成局率（%） */
+  formedRate: z.number().min(0).max(100),
+  /** 官方种子局数（本周） */
+  officialSeedCount: z.number().int().min(0),
+  /** AI 匹配成功率（%） */
+  aiMatchSuccessRate: z.number().min(0).max(100),
+  /** AI 降级率（%） */
+  aiDegradeRate: z.number().min(0).max(100),
+  /** 平均延迟（毫秒） */
+  avgLatencyMs: z.number().int().min(0),
+  /** 待处理举报数 */
+  pendingReports: z.number().int().min(0),
+  /** 今日信用纠偏单数 */
+  creditAdjustments: z.number().int().min(0),
+  /** 近 30 天按日趋势 —— **恒 30 项**，无数据的日期为 0 */
+  trend: z.array(AdminTrendPointSchema).length(30),
+  /** 活动按品类的数量分布 —— 各品类数量之和 = 活动总数 */
+  categoryDistribution: z.array(AdminCategoryDistributionItemSchema),
+});
+export type AdminDashboard = z.infer<typeof AdminDashboardSchema>;
+
+/**
+ * B 端用户页顶部的统计（设计稿 B05 的前两张卡）。
+ *
+ * ⚠️ **`averageCreditScore` 允许 `null`，且 `null` ≠ 0** ——
+ * `null` 表示「库里还没有用户，算不出平均分」；`0` 表示「平均分真的是 0」。
+ * 把它定成数字（0 兜底）的话，前端就会把空态画成「平均 0 分」—— 编数字。
+ */
+export const AdminUserStatsSchema = z.object({
+  /** 注册用户总数 */
+  totalUsers: z.number().int().min(0),
+  /** 平均信用分；空库为 null（**不是 0**） */
+  averageCreditScore: z.number().nullable(),
+});
+export type AdminUserStats = z.infer<typeof AdminUserStatsSchema>;

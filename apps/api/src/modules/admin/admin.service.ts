@@ -7,6 +7,7 @@ import {
 import type { ActivityStatus } from "@prisma/client";
 import type {
   Activity,
+  AdminTrendPoint,
   AiDebugEvalSnapshot,
   AiDebugMatchLog,
   AiDebugRunResponse,
@@ -67,7 +68,7 @@ export class AdminService {
   // ---------------------------------------------------------- 看板
 
   /**
-   * 运营看板 —— 当日指标（设计稿 B02 的 KPI 卡）。
+   * 运营看板 —— 当日指标（设计稿 B02 的 KPI 卡）+ 近 30 天趋势 + 品类分布（0011）。
    *
    * ⚠️ **AI 成功率与降级率不重复计数**：`matchLog.engine` 只有 `AI` / `FALLBACK`
    * 两个取值，而 `logMatch()` 里 `engine: degraded ? "FALLBACK" : "AI"` 与
@@ -78,11 +79,14 @@ export class AdminService {
    * ⚠️ **设计稿里的「敏感拦截 N 次」没有落库**（被拦的活动压根不建行，
    * 也就没有可数的记录）→ **不返回该字段**，界面上那一项不显示。
    * 不编数字是硬规矩；真要这个数得先加一张拦截计数表。
+   *
+   * @param now 注入的时刻 —— 趋势的 30 天窗口要能对固定时刻断言
+   *            （与 `startOfToday()` 的可注入理由同源）。
    */
-  async dashboard() {
-    const since = startOfToday();
-    const yesterday = startOfYesterday();
-    const weekStart = startOfWeek();
+  async dashboard(now: Date = new Date()) {
+    const since = startOfToday(now);
+    const yesterday = startOfYesterday(now);
+    const weekStart = startOfWeek(now);
     const [
       dau,
       dauYesterday,
@@ -95,6 +99,8 @@ export class AdminService {
       latencyAgg,
       creditAdjustments,
       pendingReports,
+      trend,
+      categoryDistribution,
     ] = await Promise.all([
       // ⚠️ **匿名匹配不算一个人** —— `groupBy(by: ["userId"])` 会把
       // `userId = null`（未登录用户）算成**一个**人。
@@ -144,6 +150,20 @@ export class AdminService {
         where: { createdAt: { gte: since }, revokedAt: null },
       }),
       this.prisma.report.count({ where: { status: "PENDING" } }),
+      // 近 30 天趋势（0011）—— **恒 30 项**，无数据的日期由后端补 0
+      this.buildTrend(now),
+      // 品类分布（0011）—— **全量活动**按品类分组，各项之和 = 活动总数
+      this.prisma.activity
+        .groupBy({
+          by: ["category"],
+          _count: { _all: true },
+        })
+        .then((rows) =>
+          rows.map((row) => ({
+            category: row.category,
+            count: row._count._all,
+          })),
+        ),
     ]);
 
     const total = aiSuccess + aiDegraded;
@@ -164,7 +184,65 @@ export class AdminService {
         total === 0 ? 0 : Math.round((aiSuccess / total) * 100),
       aiDegradeRate: total === 0 ? 0 : Math.round((aiDegraded / total) * 100),
       pendingReports,
+      trend,
+      categoryDistribution,
     };
+  }
+
+  /**
+   * 近 30 天按日趋势（0011）—— **恒 30 项**，缺的日子补 0。
+   *
+   * ⚠️ **日界是东八区**（与看板既有「今日」同一套日界，`startOfToday()`）——
+   * CI 在 UTC、本地在 UTC+8，同一份代码在两个环境里「30 天」必须是同一个意思。
+   *
+   * ⚠️ **补零在后端**：契约保证恒 30 项，前端只管渲染。
+   * 两端各补一遍迟早不一致（前端按本地时区补，后端按 UTC 补 → 差一天）。
+   *
+   * ⚠️ **匿名匹配不算一个人** —— 与 DAU 同一口径（`userId = null` 排除）。
+   *
+   * ⚠️ **内存归并**（design.md D5）：MVP 量级下 matchLog 只有千行级，
+   * 一次 `findMany` 拉 30 天窗口再按日归并最简单也最好测；
+   * 行数上万后要退化成 30 次 `groupBy` 或 SQL `date_trunc`（见 D5 备选）。
+   */
+  private async buildTrend(now: Date): Promise<AdminTrendPoint[]> {
+    const today = startOfToday(now);
+    const windowStart = new Date(today.getTime() - (TREND_DAYS - 1) * DAY_MS);
+    const [matchLogs, activities] = await Promise.all([
+      this.prisma.matchLog.findMany({
+        where: { createdAt: { gte: windowStart } },
+        select: { createdAt: true, userId: true },
+      }),
+      this.prisma.activity.findMany({
+        where: { createdAt: { gte: windowStart } },
+        select: { createdAt: true },
+      }),
+    ]);
+
+    // 每天一个「当天匹配过的用户集合」（去重）
+    const usersByDay = new Map<string, Set<string>>();
+    for (const row of matchLogs) {
+      if (!row.userId) continue;
+      const key = dayKey(row.createdAt);
+      const bucket = usersByDay.get(key);
+      if (bucket) bucket.add(row.userId);
+      else usersByDay.set(key, new Set([row.userId]));
+    }
+    // 每天一个「当天发布的活动数」
+    const publishedByDay = new Map<string, number>();
+    for (const row of activities) {
+      const key = dayKey(row.createdAt);
+      publishedByDay.set(key, (publishedByDay.get(key) ?? 0) + 1);
+    }
+
+    return Array.from({ length: TREND_DAYS }, (_, i) => {
+      const date = new Date(windowStart.getTime() + i * DAY_MS);
+      const key = dayKey(date);
+      return {
+        date: key,
+        matchUsers: usersByDay.get(key)?.size ?? 0,
+        publishedActivities: publishedByDay.get(key) ?? 0,
+      };
+    });
   }
 
   // ---------------------------------------------------------- 活动审核与风控
@@ -451,6 +529,32 @@ export class AdminService {
   }
 
   // ---------------------------------------------------------- 用户管理
+
+  /**
+   * 用户统计（0011）—— 用户页顶部那两张卡的数据源。
+   *
+   * ⚠️ **`averageCreditScore` 是 `users.credit_score` 列的均值**
+   * —— 那是**自动算分**的值。人工纠偏（`credit_adjustments`）是
+   * 「绝对值 + 有效期」的逐条覆盖，不参与聚合：它落在另一张表里，
+   * 要算进均值就得把每个用户的有效分拉出来逐条算（MVP 量级下没必要）。
+   * → 这里的口径是「**系统自动算出的信用分**均值」，不是「运营看到的有效分均值」。
+   *
+   * ⚠️ **空库返回 `null` 而不是 0** —— `null` 表示「还没有用户、算不出平均分」，
+   * `0` 表示「平均分真的是 0」。前端据此显示无数据占位（契约里 null ≠ 0）。
+   */
+  async userStats(): Promise<{
+    totalUsers: number;
+    averageCreditScore: number | null;
+  }> {
+    const [totalUsers, credit] = await Promise.all([
+      this.prisma.user.count(),
+      this.prisma.user.aggregate({ _avg: { creditScore: true } }),
+    ]);
+    return {
+      totalUsers,
+      averageCreditScore: credit._avg.creditScore ?? null,
+    };
+  }
 
   /**
    * 用户列表 —— **手机号是掩码**（`138****8000`）。
@@ -785,8 +889,34 @@ export function toDbActivityStatus(value?: string): ActivityStatus | undefined {
 }
 
 /**
- * 今日的起点（**东八区**日界）。
+ * 趋势图的窗口长度（0011）—— 近 30 天，**含当日**。
  *
+ * ⚠️ 与契约里 `trend` 的长度（`z.array(...).length(30)`）是同一个数 ——
+ * 契约钉死了 30，这里照着做；改一处就要改两处（单测会挡住）。
+ */
+export const TREND_DAYS = 30;
+
+/** 一天的毫秒数（东八区无夏令时，全年恒定 24 小时）。 */
+export const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * 某个时刻落在**东八区的哪个日历日**（`YYYY-MM-DD`）。
+ *
+ * ⚠️ **不用 `toISOString().slice(0, 10)`** —— 那是 **UTC** 日期，
+ * 东八区 08:00 之前会算成「前一天」。趋势图的横轴刻度必须与看板的
+ * 「今日」同一天界（`startOfToday()` 用的就是 +8 偏移）。
+ */
+export function dayKey(date: Date): string {
+  const offsetMs = 8 * 60 * 60 * 1000;
+  const shifted = new Date(date.getTime() + offsetMs);
+  const y = shifted.getUTCFullYear();
+  const m = String(shifted.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(shifted.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * 今日的起点（**东八区**日界）。
  * ⚠️ **为什么不用服务器本地时区**：`new Date(y, m, d)` 取的是**服务器本地时区**的日界 ——
  * CI（UTC）与本地（UTC+8）差 8 小时 → 同一个「今日」在两个环境里不是一个意思，
  * 看板的数字会随部署环境漂。

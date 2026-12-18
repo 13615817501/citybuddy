@@ -295,6 +295,17 @@ export interface AdminActivityPageDto {
   total: number;
 }
 
+export interface AdminCategoryDistributionItemDto {
+  /**
+   * 活动品类（枚举名）
+   */
+  category: string;
+  /**
+   * 该品类的活动数量（各项之和 = 活动总数）
+   */
+  count: number;
+}
+
 export interface AdminCreateActivityDto {
   /**
    * 活动主题（1–60 字）；只含空白字符视为未填
@@ -383,6 +394,61 @@ export interface AdminCreateActivityDto {
   status?: "draft" | "open";
 }
 
+export interface AdminDashboardDto {
+  /**
+   * 当日有匹配行为的用户数
+   */
+  dau: number;
+  /**
+   * 昨日同期用户数（环比用）
+   */
+  dauYesterday: number;
+  /**
+   * 今日发布活动数
+   */
+  publishedToday: number;
+  /**
+   * 本周发布活动数
+   */
+  publishedThisWeek: number;
+  /**
+   * 成局率（报名 ≥3 人的活动占比，%）
+   */
+  formedRate: number;
+  /**
+   * 官方种子局数（本周）
+   */
+  officialSeedCount: number;
+  /**
+   * AI 匹配成功率（%）
+   */
+  aiMatchSuccessRate: number;
+  /**
+   * AI 降级率（%）
+   */
+  aiDegradeRate: number;
+  /**
+   * 平均延迟（毫秒）
+   */
+  avgLatencyMs: number;
+  /**
+   * 待处理举报数
+   */
+  pendingReports: number;
+  /**
+   * 今日信用纠偏单数
+   */
+  creditAdjustments: number;
+  /**
+   * 近 30 天按日趋势（**恒 30 项**，含当日；无数据的日期计 0，不缺项）
+   */
+  trend: AdminTrendPointDto[];
+  /**
+   * 活动按品类的数量分布（各品类数量之和 = 活动总数）
+   */
+  categoryDistribution: AdminCategoryDistributionItemDto[];
+}
+
 export interface AdminLoginDto {
   /**
    * 运营账号（email 形态）
@@ -413,6 +479,21 @@ export interface AdminLoginResponseDto {
   user: AdminUserDto;
 }
 
+export interface AdminTrendPointDto {
+  /**
+   * 东八区日历日（YYYY-MM-DD）
+   */
+  date: string;
+  /**
+   * 当天有匹配行为的用户数（匿名匹配不算一个人，与 DAU 同口径）
+   */
+  matchUsers: number;
+  /**
+   * 当天新发布的活动数
+   */
+  publishedActivities: number;
+}
+
 export interface AdminUserDto {
   /**
    * 用户 id
@@ -426,6 +507,17 @@ export interface AdminUserDto {
    * 角色列表 —— B 端据此判断是否具备运营角色
    */
   roles: ("member" | "host" | "operator" | "admin")[];
+}
+
+export interface AdminUserStatsDto {
+  /**
+   * 注册用户总数
+   */
+  totalUsers: number;
+  /**
+   * 平均信用分（系统自动算分的均值，不含人工纠偏）；空库为 null（不是 0）
+   */
+  averageCreditScore: number | null;
 }
 
 export interface AdministrativeDivisionDto {

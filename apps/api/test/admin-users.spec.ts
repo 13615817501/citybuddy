@@ -24,6 +24,10 @@ function makeService(
     effectiveScores?: jest.Mock;
     decryptPhone?: jest.Mock;
     hashPhone?: jest.Mock;
+    /** 用户总数（0011 的统计卡用） */
+    count?: jest.Mock;
+    /** 信用分均值（0011 的统计卡用） */
+    aggregate?: jest.Mock;
   } = {},
 ) {
   const findMany =
@@ -44,7 +48,15 @@ function makeService(
     options.decryptPhone ?? jest.fn().mockReturnValue("13800138000");
   const hashPhone = options.hashPhone ?? jest.fn().mockReturnValue("hash-abc");
 
-  const prisma = { user: { findMany } } as unknown as PrismaService;
+  const prisma = {
+    user: {
+      findMany,
+      count: options.count ?? jest.fn().mockResolvedValue(0),
+      aggregate:
+        options.aggregate ??
+        jest.fn().mockResolvedValue({ _avg: { creditScore: null } }),
+    },
+  } as unknown as PrismaService;
   const credit = {
     effectiveScores,
   } as unknown as CreditService;
@@ -162,5 +174,48 @@ describe("AdminService —— 用户列表：搜索", () => {
     await service.listUsers();
 
     expect(findMany.mock.calls[0][0].where).toEqual({});
+  });
+});
+
+/**
+ * 用户统计（0011）—— 用户页顶部那两张卡。
+ *
+ * ⚠️ **空库时平均分是 `null` 而不是 0** —— `null` = 「算不出平均分」，
+ * `0` = 「平均分真的是 0」。定成 0 的话前端会把空态画成「平均 0 分」。
+ */
+describe("AdminService —— 用户统计", () => {
+  it("总数与平均信用分都来自真实聚合", async () => {
+    const { service } = makeService({
+      count: jest.fn().mockResolvedValue(128),
+      aggregate: jest.fn().mockResolvedValue({ _avg: { creditScore: 72.5 } }),
+    });
+
+    const stats = await service.userStats();
+
+    expect(stats.totalUsers).toBe(128);
+    expect(stats.averageCreditScore).toBe(72.5);
+  });
+
+  it("**空库 → 平均分是 null**（不是 0）", async () => {
+    const { service } = makeService({
+      count: jest.fn().mockResolvedValue(0),
+      aggregate: jest.fn().mockResolvedValue({ _avg: { creditScore: null } }),
+    });
+
+    const stats = await service.userStats();
+
+    expect(stats.totalUsers).toBe(0);
+    expect(stats.averageCreditScore).toBeNull();
+  });
+
+  it("均值取的是 `users.credit_score` 列（**系统自动算分**）", async () => {
+    const aggregate = jest
+      .fn()
+      .mockResolvedValue({ _avg: { creditScore: 60 } });
+    const { service } = makeService({ aggregate });
+
+    await service.userStats();
+
+    expect(aggregate).toHaveBeenCalledWith({ _avg: { creditScore: true } });
   });
 });
