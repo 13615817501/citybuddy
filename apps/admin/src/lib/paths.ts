@@ -47,6 +47,8 @@ export const adminPaths = {
 
   /** 用户列表 */
   users: "/admin/users",
+  /** 用户统计：注册用户总数 + 平均信用分（空库平均分为 null） */
+  userStats: "/admin/users/stats",
   /** 封禁用户 */
   userBan: (id: string) => `/admin/users/${id}/ban`,
   /** 调整信用分（绝对值 + 原因 + 有效期） */

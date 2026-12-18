@@ -132,6 +132,108 @@ test.describe("运营看板", () => {
     // 聚合漏字段时 React 会渲出 "NaN" —— 这是「显示了编不出来的数」的兜底断言
     await expect(page.getByText("NaN")).toHaveCount(0);
   });
+
+  /**
+   * 看板的两张聚合图（0011）—— **数值断言，不靠肉眼**。
+   *
+   * ⚠️ **环图扇区之和 = 活动总数**：直接打接口拿活动总数，
+   * 与页面上每个扇区的 `data-value` 相加比对 ——
+   * 「少画一个品类 / 数量画错」这类问题肉眼是看不出来的。
+   */
+  test("趋势 30 个刻度；环图扇区之和 = 活动总数", async ({ page, context }) => {
+    const token = await injectAdminSession(context);
+    await page.goto(ADMIN_URL + "/");
+
+    // ① 趋势：30 个日刻度（一个不少）
+    await expect(page.locator('[data-chart="trend"]').first()).toBeVisible({
+      timeout: 60_000,
+    });
+    await expect(page.locator('[data-chart="trend"] [data-tick]')).toHaveCount(
+      30,
+    );
+
+    // ② 环图：各扇区 `data-value` 之和 = 接口返回的活动总数
+    const segments = await page
+      .locator('[data-chart="category"] [data-segment]')
+      .evaluateAll((els) =>
+        els.map((el) => Number(el.getAttribute("data-value"))),
+      );
+    const donutSum = segments.reduce((acc, value) => acc + value, 0);
+
+    const apiContext = await playwrightRequest.newContext();
+    try {
+      const res = await apiContext.get(
+        `${API_URL}/admin/activities?page=1&pageSize=1`,
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+      expect(res.ok()).toBeTruthy();
+      const body = (await res.json()) as { total: number };
+      expect(donutSum).toBe(body.total);
+    } finally {
+      await apiContext.dispose();
+    }
+  });
+
+  /**
+   * 用户页的统计卡（0011）—— 与 `/admin/users/stats` 的真实返回一致。
+   *
+   * ⚠️ **平均分为 null（空库）时显示无数据占位**，不显示 0 分。
+   */
+  test("用户统计卡与接口一致；平均分为空时给占位", async ({
+    page,
+    context,
+  }) => {
+    const token = await injectAdminSession(context);
+
+    const apiContext = await playwrightRequest.newContext();
+    let stats: { totalUsers: number; averageCreditScore: number | null };
+    try {
+      const res = await apiContext.get(`${API_URL}/admin/users/stats`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      expect(res.ok()).toBeTruthy();
+      stats = (await res.json()) as typeof stats;
+    } finally {
+      await apiContext.dispose();
+    }
+
+    await page.goto(ADMIN_URL + "/users");
+    await expect(page.locator('[data-stat="total-users"]')).toBeVisible({
+      timeout: 60_000,
+    });
+
+    const totalText = (
+      await page.locator('[data-stat="total-users"]').innerText()
+    ).trim();
+    expect(totalText).toContain(stats.totalUsers.toLocaleString("en-US"));
+
+    const averageText = (
+      await page.locator('[data-stat="average-credit-score"]').innerText()
+    ).trim();
+    if (stats.averageCreditScore === null) {
+      expect(averageText).toContain("暂无数据");
+      expect(averageText).not.toContain("0.0");
+    } else {
+      expect(averageText).toContain(stats.averageCreditScore.toFixed(1));
+    }
+    // 数值非 NaN
+    expect(averageText).not.toContain("NaN");
+  });
+
+  /**
+   * 未登录访问看板聚合与用户统计 → **401**（不返回任何聚合数值）。
+   */
+  test("未登录请求看板与用户统计 → 401", async () => {
+    const apiContext = await playwrightRequest.newContext();
+    try {
+      for (const path of ["/admin/dashboard", "/admin/users/stats"]) {
+        const res = await apiContext.get(`${API_URL}${path}`);
+        expect(res.status(), `${path} 未登录应当 401`).toBe(401);
+      }
+    } finally {
+      await apiContext.dispose();
+    }
+  });
 });
 
 test.describe("活动审核与风控", () => {

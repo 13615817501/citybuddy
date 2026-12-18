@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import type { AdminUserStats } from "@citybuddy/shared";
 import { apiFetch, ApiError } from "@/lib/api";
 import { adminPaths } from "@/lib/paths";
 import { USER_STATUS_LABELS, labelOf } from "@/lib/labels";
 import { Table, TableCard, TableEmpty, TableHead } from "@citybuddy/ui";
 import { ErrorBanner } from "@/components/error-banner";
+import { UserStatsCards } from "@/components/user-stats-cards";
 // 顶栏搜索是「工具条密度」异型控件（灰底胶囊 h-9），只统一它的聚焦光环配方
 import { controlFocus } from "@/components/ui/control-styles";
 import { BanUserButton } from "./ban-button";
@@ -13,8 +15,12 @@ import { AdjustCreditScoreButton } from "./adjust-credit-button";
 /**
  * 用户管理与信用纠偏（设计稿 B05 的设计语言）。
  *
- * ⚠️ **稿 05 顶部的统计卡（注册用户总数 / 平均信用分 / 争议申诉）不显示** ——
- * 契约里没有这些聚合字段，画出来就得编数字。
+ * ⚠️ **稿 05 顶部的「争议申诉待处理」卡永久不显示** ——
+ * Owner 2026-12-13 拍板砍掉争议工单 / 申诉流（产品域模型里没有「申诉」实体）。
+ *
+ * ⚠️ **「注册用户总数 / 平均信用分」两张卡接真实聚合**（0011，`GET /admin/users/stats`）：
+ * 平均信用分为 `null`（空库）时显示**无数据占位**，不显示 0 分。
+ *
  * 表格列全部来自 `GET /admin/users` 的真实返回。
  */
 
@@ -38,6 +44,8 @@ export default async function UsersPage({
 
   let rows: UserRow[] = [];
   let failed = false;
+  let stats: AdminUserStats | null = null;
+  let statsFailed = false;
 
   try {
     rows = await apiFetch<UserRow[]>(
@@ -47,6 +55,15 @@ export default async function UsersPage({
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) redirect("/login");
     failed = true;
+  }
+
+  // ⚠️ **统计单独取**（0011）—— 统计失败**不影响**下面的用户列表
+  // （运营照样能查人、封禁、纠偏）。
+  try {
+    stats = await apiFetch<AdminUserStats>(adminPaths.userStats);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) redirect("/login");
+    statsFailed = true;
   }
 
   return (
@@ -77,6 +94,9 @@ export default async function UsersPage({
       {failed ? (
         <ErrorBanner message="用户列表加载失败 —— 下面是空列表，不是「没有用户」。" />
       ) : null}
+
+      {/* 顶部统计卡（0011）—— 注册用户总数 / 平均信用分 */}
+      <UserStatsCards stats={stats} failed={statsFailed} />
 
       {/* 搜索（昵称模糊 / 完整手机号精确） */}
       <form

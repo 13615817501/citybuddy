@@ -4,37 +4,17 @@
  * ⚠️ **只显示契约里有的数据**：
  * - 设计稿 KPI 4 右下角的「敏感拦截 N 次」**没有落库**（被拦的活动压根不建行）
  *   → 那一项**不显示**，不编数字；
- * - 设计稿的趋势大图 / 品类环图需要 30 天聚合与分布查询，
- *   契约里没有 → 本轮不画（`0010a` / `0007c` 的范围）。
+ * - 设计稿的「通道健康度」需要每通道的独立聚合，契约里没有 → 不显示。
  *
  * 其余子项全部接真实聚合（`GET /admin/dashboard`）：
  * 环比昨日 / 本周发布量 / 成局率 / 官方种子局 / 平均延迟 / 静默降级率 / 信用纠偏单数。
+ *
+ * ⚠️ **类型来自 `packages/shared`**（0011）—— 此前这个接口在本地手写了一份
+ * （`DashboardStats`），是「跨端字段只在 shared 定义」这条约定的破口。
+ * 手写的那份只声明了 11 个标量，后端加字段时**编译不报错** ——
+ * 页面照旧按旧字段渲染，看起来正常，实际是漏了新的聚合。
  */
-
-export interface DashboardStats {
-  /** 当日有匹配行为的用户数 */
-  dau: number;
-  /** 昨日同期（环比用） */
-  dauYesterday: number;
-  /** 今日发布活动数 */
-  publishedToday: number;
-  /** 本周发布活动数（设计稿 KPI 2 口径） */
-  publishedThisWeek: number;
-  /** 成局率（报名 ≥3 人的活动占比，%） */
-  formedRate: number;
-  /** 官方种子局数（本周） */
-  officialSeedCount: number;
-  /** AI 匹配成功率（%） */
-  aiMatchSuccessRate: number;
-  /** AI 降级率（%） */
-  aiDegradeRate: number;
-  /** 平均延迟（毫秒） */
-  avgLatencyMs: number;
-  /** 待处理举报数 */
-  pendingReports: number;
-  /** 今日信用纠偏单数 */
-  creditAdjustments: number;
-}
+import type { AdminDashboard } from "@citybuddy/shared";
 
 function KpiCard({
   caption,
@@ -115,7 +95,7 @@ function SubStat({
   );
 }
 
-export function DashboardCards({ stats }: { stats: DashboardStats }) {
+export function DashboardCards({ stats }: { stats: AdminDashboard }) {
   // 环比昨日：昨日为 0 时不显示百分比（除零没意义）
   const dauDelta = stats.dau - stats.dauYesterday;
   const dauDeltaPct =
