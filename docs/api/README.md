@@ -114,9 +114,10 @@
 | GET      | `/api/v1/admin/activities`                   | 活动审核列表（**强制分页**：收 `page` / `pageSize`，返回 `{ list, total }`，0010a）                               |
 | POST     | `/api/v1/admin/activities/{id}/offline`      | 强制下架                                                                                                          |
 | POST     | `/api/v1/admin/activities/{id}/restore`      | **恢复上架**（0010a；仅限 `OFFLINE` 状态，否则 422 `VALIDATION_ERROR`；恢复时清掉下架原因）                       |
-| GET      | `/api/v1/admin/users`                        | 用户列表                                                                                                          |
+| GET      | `/api/v1/admin/users`                        | 用户列表（**分页**：`page` / `pageSize` / `keyword` → `{ list, total }`）                                         |
 | GET      | `/api/v1/admin/users/stats`                  | **用户统计**（0011）：注册用户总数 + 平均信用分（空库平均分为 `null`，**不是 0**）                                |
-| POST     | `/api/v1/admin/users/{id}/ban`               | 封禁用户                                                                                                          |
+| POST     | `/api/v1/admin/users/{id}/ban`               | 封禁用户（`until` 可选 = 临时封禁到期时间，ISO）                                                                  |
+| POST     | `/api/v1/admin/users/{id}/unban`             | **解封用户**（2026-12-19）：`BANNED` → `ACTIVE`，同时清空 `bannedUntil`；解封后登录/报名/发局自动恢复             |
 | POST     | `/api/v1/admin/users/{id}/credit-score`      | 调整信用分（**绝对值** + 原因 + 有效期；过期后回归自动算分）                                                      |
 | GET      | `/api/v1/admin/users/{id}/emergency-contact` | 按用户查询紧急联系人（平台可见）                                                                                  |
 | GET      | `/api/v1/admin/reports`                      | 举报列表                                                                                                          |
@@ -169,6 +170,20 @@
 > 3. **`GET /admin/users` 的 `phone` 返回掩码**（`138****8000`）—— 此前返回的是
 >    密文（运营看到乱码）；`keyword` 是**完整手机号**时按 `phone_hash` 摘要精确
 >    匹配（密文随机 IV，`contains` 永远匹配不上），否则按昵称模糊搜。
+>    ⚠️ **手机号只有两种形态**（2026-12-19）：有号必掩码、其余一律 `-`
+>    （没有手机号的微信登录 / 解密失败）。此前混着 `****` 与 `—`，
+>    运营会以为「有的号打了码、有的没打」。
+> 4. **`GET /admin/users` 已分页**（2026-12-19）—— 响应是 **`{ list, total }`**，
+>    `total` 是**过滤后**的总数；`page` 从 1 起、`pageSize` 默认 20（上限 100），
+>    越界值夹回合法区间（脏查询串不让接口 500）。
+>    ⚠️ **这是破坏性变更**（此前是裸数组）—— 外部消费方需同步改。
+> 5. **`POST /admin/users/{id}/unban`**（2026-12-19）—— 解封。
+>    此前**只有封禁没有解封**，运营封错一个人就永远回不来（只能改库）。
+>    解封会**同时**把 `status` 改回 `ACTIVE` 并**清空 `bannedUntil`** ——
+>    留着到期时间的话，令牌校验仍会按「封禁中」处理这个账号。
+>    ⚠️ **临时封禁会自己到期**：登录与令牌校验用**同一份**判定
+>    （`status === BANNED` 且 `bannedUntil` 在未来）；两处口径不一致时
+>    会出现「令牌能用了、登录还进不去」的半封禁状态。
 
 > ⚠️ **0010a：调试台试跑是**只读**的** —— `POST /admin/ai-debug/run` 走的是**与 C 端
 > `/discovery` 同一个 `match()`**（同一份检索与排序代码，保证「调试台看到的 = 用户

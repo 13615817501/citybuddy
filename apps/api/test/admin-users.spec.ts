@@ -82,11 +82,11 @@ describe("AdminService —— 用户列表：手机号掩码", () => {
   it("返回的是**掩码**，不是密文也不是明文", async () => {
     const { service } = makeService();
 
-    const rows = await service.listUsers();
+    const { list } = await service.listUsers();
 
-    expect(rows[0].phone).toBe("138****8000");
-    expect(rows[0].phone).not.toContain("13800138000");
-    expect(rows[0].phone).not.toBe("v1.iv.cipher.tag");
+    expect(list[0].phone).toBe("138****8000");
+    expect(list[0].phone).not.toContain("13800138000");
+    expect(list[0].phone).not.toBe("v1.iv.cipher.tag");
   });
 
   it("解密失败时退化成 `****`，**不让整个列表挂掉**", async () => {
@@ -96,9 +96,11 @@ describe("AdminService —— 用户列表：手机号掩码", () => {
       }),
     });
 
-    const rows = await service.listUsers();
+    const { list } = await service.listUsers();
 
-    expect(rows[0].phone).toBe("****");
+    // ⚠️ **形态统一**：解不开也是 `-`（不是 `****`）——
+    // 「有的 ****、有的 -」的混用会让运营以为有的号没打码
+    expect(list[0].phone).toBe("-");
   });
 
   it("没有手机号时显示 `—`", async () => {
@@ -115,9 +117,10 @@ describe("AdminService —— 用户列表：手机号掩码", () => {
       ]),
     });
 
-    const rows = await service.listUsers();
+    const { list } = await service.listUsers();
 
-    expect(rows[0].phone).toBe("—");
+    // ⚠️ **无手机号是 `-`**（统一形态，不是 `—`）
+    expect(list[0].phone).toBe("-");
   });
 
   it("信用分用**有效值**（人工纠偏有效期内是调整值）", async () => {
@@ -125,9 +128,9 @@ describe("AdminService —— 用户列表：手机号掩码", () => {
       effectiveScores: jest.fn().mockResolvedValue(new Map([[USER_ID, 85]])),
     });
 
-    const rows = await service.listUsers();
+    const { list } = await service.listUsers();
 
-    expect(rows[0].creditScore).toBe(85);
+    expect(list[0].creditScore).toBe(85);
   });
 });
 
@@ -217,5 +220,132 @@ describe("AdminService —— 用户统计", () => {
     await service.userStats();
 
     expect(aggregate).toHaveBeenCalledWith({ _avg: { creditScore: true } });
+  });
+});
+
+/**
+ * 用户列表**分页**（0011 合并前验收修复）。
+ *
+ * ⚠️ **列表页必须分页** —— 此前 `take: 100` 截断，
+ * 运营看不到第 101 条以后的人，也拿不到「总共有多少人」。
+ */
+describe("AdminService —— 用户列表：分页", () => {
+  it("返回的是 `{ list, total }`，**不是裸数组**", async () => {
+    const { service } = makeService({
+      count: jest.fn().mockResolvedValue(128),
+    });
+
+    const result = await service.listUsers();
+
+    expect(Array.isArray(result)).toBe(false);
+    expect(result.total).toBe(128);
+    expect(result.list).toHaveLength(1);
+  });
+
+  it("**total 用同一份过滤条件**（过滤后的总数，不是全表条数）", async () => {
+    const count = jest.fn().mockResolvedValue(3);
+    const { service } = makeService({ count });
+
+    await service.listUsers("小林");
+
+    expect(count).toHaveBeenCalledWith({
+      where: { OR: [{ nickname: { contains: "小林" } }] },
+    });
+  });
+
+  it("默认第 1 页、每页 20 条", async () => {
+    const { service, findMany } = makeService();
+
+    await service.listUsers();
+
+    expect(findMany.mock.calls[0][0]).toMatchObject({
+      skip: 0,
+      take: 20,
+    });
+  });
+
+  it("第 3 页每页 50 条 → `skip = 100`", async () => {
+    const { service, findMany } = makeService();
+
+    await service.listUsers(undefined, 3, 50);
+
+    expect(findMany.mock.calls[0][0]).toMatchObject({
+      skip: 100,
+      take: 50,
+    });
+  });
+
+  it("**越界参数被夹回合法区间**（脏查询串不能让接口 500）", async () => {
+    const { service, findMany } = makeService();
+
+    await service.listUsers(undefined, -3, 9999);
+
+    expect(findMany.mock.calls[0][0]).toMatchObject({
+      skip: 0,
+      take: 100,
+    });
+  });
+});
+
+/**
+ * 解封 —— `BANNED` → `ACTIVE`（0011 合并前验收修复）。
+ *
+ * ⚠️ 此前**只有封禁没有解封**：运营封错一个人就永远回不来（只能改库）。
+ */
+describe("AdminService —— 解封", () => {
+  it("解封后状态回到 `ACTIVE`，并且**清空 `bannedUntil`**", async () => {
+    const update = jest.fn().mockResolvedValue({
+      id: USER_ID,
+      nickname: "想运动的小林",
+      status: "ACTIVE",
+      bannedUntil: null,
+    });
+    const prisma = {
+      user: {
+        findUnique: jest.fn().mockResolvedValue({ id: USER_ID }),
+        update,
+      },
+    } as unknown as PrismaService;
+    const service = new AdminService(
+      prisma,
+      {} as unknown as EmergencyContactService,
+      {} as unknown as CreditService,
+      {} as unknown as SensitiveWordLibraryService,
+      {} as unknown as SecretCryptoService,
+      {} as unknown as ActivityService,
+      {} as unknown as DiscoveryService,
+      {} as unknown as AiServiceClient,
+    );
+
+    const result = await service.unbanUser(USER_ID);
+
+    expect(update).toHaveBeenCalledWith({
+      where: { id: USER_ID },
+      data: { status: "ACTIVE", bannedUntil: null },
+      // ⚠️ **不回整行** —— 整行里有 `passwordHash` / `phoneHash`
+      select: { id: true, nickname: true, status: true, bannedUntil: true },
+    });
+    expect(result.status).toBe("ACTIVE");
+  });
+
+  it("用户不存在 → 404 `USER_NOT_FOUND`", async () => {
+    const prisma = {
+      user: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        update: jest.fn(),
+      },
+    } as unknown as PrismaService;
+    const service = new AdminService(
+      prisma,
+      {} as unknown as EmergencyContactService,
+      {} as unknown as CreditService,
+      {} as unknown as SensitiveWordLibraryService,
+      {} as unknown as SecretCryptoService,
+      {} as unknown as ActivityService,
+      {} as unknown as DiscoveryService,
+      {} as unknown as AiServiceClient,
+    );
+
+    await expect(service.unbanUser(USER_ID)).rejects.toThrow(/用户不存在/);
   });
 });

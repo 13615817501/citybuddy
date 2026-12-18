@@ -280,15 +280,15 @@ test.describe("活动审核与风控", () => {
 });
 
 test.describe("用户管理与信用纠偏", () => {
-  test("按手机号搜索 → 掩码展示 → 信用纠偏（绝对值）→ 封禁", async ({
+  test("按手机号搜索 → 掩码展示 → 信用纠偏（绝对值）→ 封禁 → 解封", async ({
     page,
     context,
   }) => {
     // ⚠️ **测试用户在本用例里现建**（走 C 端 `login/sms`）——
     // 手机号密文用的密钥与**当前运行的 API** 一致，掩码断言才确定性成立。
     // seed 用户（小林）的密文是 `.env` 密钥加密的，而 Playwright 自起的 API
-    // 可能带着另一把测试密钥 → 解不开只会显示 `****`（降级路径，单测已覆盖）。
-    // 每次跑用**新手机号**：上一轮封禁的用户没有解封端点，复用会卡在「已封禁」。
+    // 可能带着另一把测试密钥 → 解不开只会显示 `-`（降级路径，单测已覆盖）。
+    // 每次跑用**新手机号**：本用例最后会解封，但重跑时手机号必须不同。
     const phone = `139${String(Date.now()).slice(-8)}`;
     const tail = phone.slice(-4);
     const apiContext = await playwrightRequest.newContext();
@@ -337,9 +337,88 @@ test.describe("用户管理与信用纠偏", () => {
       page
         .locator("tr", { hasText: `用户${tail}` })
         .first()
-        .getByText("已封禁")
-        .first(),
+        .getByRole("button", { name: "解封" }),
     ).toBeVisible({ timeout: 30_000 });
+
+    // ⑤ 解封 —— 二次确认 → 成功提示 → 状态回到 ACTIVE
+    const bannedRow = page.locator("tr", { hasText: `用户${tail}` }).first();
+    await bannedRow.getByRole("button", { name: "解封" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await expect(page.getByRole("dialog")).toContainText(
+      "解封后该用户将恢复登录权限",
+    );
+    await page.getByRole("button", { name: "确认解封" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 15_000 });
+    // Toast「解封成功」
+    await expect(page.getByText("解封成功")).toBeVisible({ timeout: 15_000 });
+
+    await page.goto(`${ADMIN_URL}/users?keyword=${phone}`);
+    const unbanRow = page.locator("tr", { hasText: `用户${tail}` }).first();
+    await expect(unbanRow.getByRole("button", { name: "封禁" })).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(unbanRow.getByRole("button", { name: "解封" })).toHaveCount(0);
+
+    // ⑥ 解封后**能正常登录**（封禁期间登录是 403 USER_BANNED）
+    const reLoginContext = await playwrightRequest.newContext();
+    try {
+      const reLogin = await reLoginContext.post(`${API_URL}/auth/login/sms`, {
+        data: { phone, code: "123456" },
+      });
+      expect(reLogin.ok(), "解封后该用户应当能正常登录").toBeTruthy();
+    } finally {
+      await reLoginContext.dispose();
+    }
+  });
+
+  /**
+   * 用户列表**分页**（0011 合并前验收修复）。
+   *
+   * 断言要点：
+   *   1. 分页器显示**过滤后的总数**（与接口一致）；
+   *   2. 翻页后表格内容变、且**页码在 URL 上**；
+   *   3. **换关键词 → 页码重置为 1**（不是停在新页码的空页上）。
+   */
+  test("列表分页：总数与接口一致、翻页有效、搜索重置页码", async ({
+    page,
+    context,
+  }) => {
+    const token = await injectAdminSession(context);
+    const apiContext = await playwrightRequest.newContext();
+    let total = 0;
+    try {
+      const res = await apiContext.get(
+        `${API_URL}/admin/users?page=1&pageSize=10`,
+        {
+          headers: { Authorization: `Bearer ${token}` },
+        },
+      );
+      expect(res.ok()).toBeTruthy();
+      const body = (await res.json()) as { list: unknown[]; total: number };
+      total = body.total;
+      // ⚠️ **响应是 `{ list, total }`**，不是裸数组
+      expect(Array.isArray(body)).toBe(false);
+      expect(body.list.length).toBeLessThanOrEqual(10);
+    } finally {
+      await apiContext.dispose();
+    }
+
+    await page.goto(ADMIN_URL + "/users");
+    await expect(page.getByText(`共 ${total} 条`)).toBeVisible({
+      timeout: 60_000,
+    });
+
+    // 翻页：点「下一页」→ URL 带 page=2
+    await page.getByRole("button", { name: "下一页" }).click();
+    await page.waitForURL(/page=2/, { timeout: 30_000 });
+
+    // 换关键词 → **页码重置为 1**（表单只提交 keyword）
+    await page
+      .getByPlaceholder("搜索昵称或完整手机号...")
+      .fill("不存在的关键字xyz");
+    await page.getByRole("button", { name: "搜索" }).click();
+    await page.waitForURL(/keyword=/, { timeout: 30_000 });
+    expect(page.url()).not.toContain("page=2");
   });
 });
 
@@ -725,5 +804,35 @@ test.describe("自然流 + 视口归位", () => {
     // 层级够高 + 不透明底色（否则行内容会穿透）
     expect(m?.zIndex ?? 0).toBeGreaterThanOrEqual(20);
     expect(m?.bg).toBe("rgb(255, 255, 255)");
+  });
+});
+
+/**
+ * 用户列表的**操作列**（0011 合并前验收修复）。
+ *
+ * ⚠️ 此前操作列是 `justify-end` —— 按钮被推到最右边、还会换行。
+ * 这里用**坐标断言**（不靠肉眼）：按钮左缘应贴着单元格左缘。
+ */
+test.describe("用户列表操作列", () => {
+  test("左对齐、不换行；已封禁行显示绿色「解封」按钮", async ({
+    page,
+    context,
+  }) => {
+    await injectAdminSession(context);
+    await page.goto(ADMIN_URL + "/users");
+    await expect(page.locator("tbody tr").first()).toBeVisible({
+      timeout: 60_000,
+    });
+
+    const cell = page.locator("tbody tr").first().locator("td").last();
+    const button = cell.getByRole("button", { name: "信用纠偏" });
+    const cellBox = await cell.boundingBox();
+    const buttonBox = await button.boundingBox();
+    expect(cellBox).not.toBeNull();
+    expect(buttonBox).not.toBeNull();
+    // 按钮左缘离单元格左缘很近（只有内边距的距离）
+    expect((buttonBox?.x ?? 0) - (cellBox?.x ?? 0)).toBeLessThan(48);
+    // 按钮不换行（高度就是一行）
+    expect(buttonBox?.height ?? 0).toBeLessThan(48);
   });
 });

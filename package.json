@@ -27,6 +27,7 @@
     "db:seed": "tsx apps/api/prisma/seed.ts",
     "db:backfill-phone": "tsx apps/api/prisma/backfill-phone.ts",
     "db:backfill-emergency-contact": "tsx apps/api/prisma/backfill-emergency-contact.ts",
+    "db:cleanup-test-users": "tsx apps/api/prisma/cleanup-test-users.ts",
     "spec:validate": "node scripts/spec-validate.mjs",
     "icons:extract": "node scripts/extract-design-icons.mjs",
     "icons:generate": "node scripts/generate-design-icons.mjs",

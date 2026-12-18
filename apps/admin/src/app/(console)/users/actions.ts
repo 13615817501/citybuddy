@@ -29,6 +29,23 @@ export async function banUser(
 }
 
 /**
+ * 解封 —— `BANNED` → `ACTIVE`。
+ *
+ * ⚠️ **必须有这一步**：此前只有封禁没有解封，运营封错一个人
+ * 就永远回不来（只能改库）。
+ */
+export async function unbanUser(id: string): Promise<ActionResult> {
+  try {
+    await requireToken();
+    await apiFetch(adminPaths.userUnban(id), { method: "POST" });
+    revalidatePath("/users");
+    return { ok: true };
+  } catch (error) {
+    return toActionResult(error);
+  }
+}
+
+/**
  * 调整信用分 —— **绝对值**（不是增量）+ 原因 + 有效期。
  *
  * ⚠️ 值域 0–100 —— 前端先拦一道，后端 DTO 也校验（两道都要有：

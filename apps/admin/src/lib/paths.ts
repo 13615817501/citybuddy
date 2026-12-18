@@ -51,6 +51,8 @@ export const adminPaths = {
   userStats: "/admin/users/stats",
   /** 封禁用户 */
   userBan: (id: string) => `/admin/users/${id}/ban`,
+  /** 解封用户（BANNED → ACTIVE；封禁之后必须有的另一半） */
+  userUnban: (id: string) => `/admin/users/${id}/unban`,
   /** 调整信用分（绝对值 + 原因 + 有效期） */
   userCreditScore: (id: string) => `/admin/users/${id}/credit-score`,
 

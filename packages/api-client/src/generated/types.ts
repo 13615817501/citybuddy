@@ -509,6 +509,44 @@ export interface AdminUserDto {
   roles: ("member" | "host" | "operator" | "admin")[];
 }
 
+export interface AdminUserPageDto {
+  /**
+   * 当前页的用户
+   */
+  list: AdminUserRowDto[];
+  /**
+   * **过滤后**的总条数（不是全表条数）
+   */
+  total: number;
+}
+
+export interface AdminUserRowDto {
+  /**
+   * 用户 ID
+   */
+  id: string;
+  /**
+   * 昵称
+   */
+  nickname: string;
+  /**
+   * **掩码后**的手机号（138****8000）；没有手机号（微信登录）是 `-`
+   */
+  phone: string;
+  /**
+   * 有效信用分（人工纠偏有效期内是调整值）
+   */
+  creditScore: number;
+  /**
+   * 账号状态（ACTIVE / BANNED）
+   */
+  status: string;
+  /**
+   * 注册时间（ISO 8601）
+   */
+  createdAt: string;
+}
+
 export interface AdminUserStatsDto {
   /**
    * 注册用户总数

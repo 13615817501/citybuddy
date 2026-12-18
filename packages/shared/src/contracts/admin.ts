@@ -150,3 +150,36 @@ export const AdminUserStatsSchema = z.object({
   averageCreditScore: z.number().nullable(),
 });
 export type AdminUserStats = z.infer<typeof AdminUserStatsSchema>;
+
+/**
+ * B 端用户列表的**一行**（分页契约）。
+ *
+ * ⚠️ **`phone` 一定是掩码**（`138****8000`）；没有手机号（微信登录）是 `-`。
+ * 两种形态各有一种、**不混用**（混用会让运营以为有的号被打了码、有的没打）。
+ */
+export const AdminUserSchema = z.object({
+  id: z.string(),
+  nickname: z.string(),
+  /** 掩码后的手机号；无手机号时是 `-` */
+  phone: z.string(),
+  /** **有效**信用分（人工纠偏有效期内是调整值） */
+  creditScore: z.number().int(),
+  /** `ACTIVE` / `BANNED` */
+  status: z.string(),
+  createdAt: z.string(),
+});
+export type AdminUser = z.infer<typeof AdminUserSchema>;
+
+/**
+ * B 端用户列表的**分页响应**。
+ *
+ * ⚠️ **不是裸数组** —— 裸数组没法分页（前端只能自己切，那不是分页）。
+ * 形状与 `AdminActivityPageSchema`（0010a）同款：`{ list, total }`。
+ */
+export const AdminUserPageSchema = z.object({
+  /** 当前页的用户 */
+  list: z.array(AdminUserSchema),
+  /** **过滤后**的总条数（不是全表条数） */
+  total: z.number().int().min(0),
+});
+export type AdminUserPage = z.infer<typeof AdminUserPageSchema>;

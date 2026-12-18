@@ -24,6 +24,8 @@ import {
   AdminDashboardSchema,
   AdminTrendPointSchema,
   AdminUserStatsSchema,
+  AdminUserSchema,
+  AdminUserPageSchema,
 } from "@citybuddy/shared";
 import {
   AdminLoginDto,
@@ -46,6 +48,10 @@ import {
   AdminTrendPointDto,
   AdminUserStatsDto,
 } from "../src/modules/admin/dto/admin-dashboard.dto";
+import {
+  AdminUserPageDto,
+  AdminUserRowDto,
+} from "../src/modules/admin/dto/admin-user.dto";
 import {
   AiDebugChannelDto,
   AiDebugChannelRanksDto,
@@ -491,6 +497,26 @@ describe("B 端看板聚合契约 —— shared 与后端 DTO 不漂移（0011�
   it("用户统计：字段一致（**两个都要**）", () => {
     expect(Object.keys(AdminUserStatsSchema.shape).sort()).toEqual(
       dtoProperties(AdminUserStatsDto).sort(),
+    );
+  });
+});
+
+/**
+ * B 端用户列表分页契约的**双写防漂移**（0011 合并前验收修复）。
+ *
+ * 与看板聚合同理：用户列表的响应形状有手写两份 ——
+ * shared 的 Zod schema 与后端的 NestJS DTO。
+ */
+describe("B 端用户列表分页契约 —— shared 与后端 DTO 不漂移", () => {
+  it("用户行：字段一致", () => {
+    expect(Object.keys(AdminUserSchema.shape).sort()).toEqual(
+      dtoProperties(AdminUserRowDto).sort(),
+    );
+  });
+
+  it("分页响应：顶层字段一致（`list` + `total`）", () => {
+    expect(Object.keys(AdminUserPageSchema.shape).sort()).toEqual(
+      dtoProperties(AdminUserPageDto).sort(),
     );
   });
 });

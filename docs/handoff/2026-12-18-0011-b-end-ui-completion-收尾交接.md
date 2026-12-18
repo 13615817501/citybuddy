@@ -116,13 +116,43 @@ B 端「运营与数据看板」（稿 B02）与「用户管理」（稿 B05）�
    要做 demo 截图/录屏得先重建镜像。
 ```
 
-## 8. 留给后续的 Action Item（无 P0）
+## 8. 0011 合并前验收修复（2026-12-18 / 12-19，PR #10 未合并前补的）
+
+PR #10 开着的时候做了一轮**验收修复**，分两笔提交（都在本分支，
+**不 squash**、不重新归档 0011）：
+
+### 8.1 `fix(admin-users)` —— 用户列表分页 · 操作列对齐 · 解封闭环 · 脏数据清理
+
+- **分页**：`GET /admin/users?page=&pageSize=&keyword=` → **`{ list, total }`**
+  （此前是裸数组 + `take: 100` 截断，第 101 条以后的人**根本列不出来**）。
+  契约进 `packages/shared`（`AdminUserSchema` / `AdminUserPageSchema`），
+  DTO 与 Zod 双写防漂移已补测；`pnpm codegen` 已同步 `openapi.json` 与 api-client。
+  前端用共享的 `TablePager`（翻页后视口回到表格顶部）；**搜索/清空 → 页码重置为 1**
+  （表单只提交 keyword，URL 里不带 page）。
+- **操作列**：左对齐 + 固定宽度 + 不换行；「信用纠偏 / 封禁 / 解封」三个按钮
+  同高同圆角（`h-8 rounded-full`）。
+- **解封闭环**：新增 `POST /admin/users/:id/unban`（`BANNED → ACTIVE`，
+  **同时清空 `bannedUntil`**）；已封禁行显示**柔和绿色**「解封」按钮 +
+  二次确认 + Toast「解封成功」。
+  ⚠️ **此前只有封禁没有解封** —— 运营封错一个人就永远回不来（只能改库）。
+- **封禁到期时间**：从「手输 ISO 字符串的文本框」改成
+  **日期 + 时间选择器**（复用 `CustomDatePicker` / `CustomTimePicker`，精确到分钟）
+  - 「永久封禁」勾选框 + 1 天/7 天/30 天快捷项；本地时区展示、提交转 ISO/UTC，
+    过去时间被拦住（纯函数在 `apps/admin/src/lib/ban-expiry.ts`，有单测）。
+- **手机号形态统一**：有号 `138****8000`、其余一律 `-`（此前混着 `****` / `—` / `-`）。
+- **脏数据清理**：新增 `pnpm db:cleanup-test-users`（**默认只打印不删**，
+  `--yes` 才删）—— 按昵称标记清掉 e2e/冒烟账号（本次本地库 487 → 476）。
+  ⚠️ **不是 migration**（迁移会在生产库上跑）。
+
+## 9. 留给后续的 Action Item（无 P0）
 
 1. **[P2]** 补「人工纠偏不参与平均信用分」的单测（`credit_adjustments` 有记录时均值不变）。
 2. **[P2]** 把 `GET /admin/users/stats` 加进 `admin-auth.spec.ts` 的 `RolesGuard` 用例（非运营 → 403）。
 3. **[P2]** 趋势的逐日数值断言下沉到 e2e（需构造固定时间的 `match_logs`）。
-4. **[P2]** **用户列表分页**（`GET /admin/users` 仍返回裸数组）—— 主规格「B 端列表强制分页」的
-   既有欠账，0011 明确不混进，由 Owner 决定排期（已单列进 roadmap 台账）。
+4. **[已做 · 2026-12-19]** **用户列表分页** —— PR #10 合并前补上了
+   （`GET /admin/users` 返回 `{ list, total }`，见 §8.1）。
+   ⚠️ **`GET /admin/users` 的响应形状变了**（裸数组 → `{ list, total }`）——
+   外部消费方若有，请同步改。
 5. **[已拍板]** **争议工单 / 申诉流永久砍掉**（Owner 2026-12-13）—— 任何后续 change 不得再立项。
 6. **[技术债]** `apps/admin` 缺自己的 `eslint.config.mjs` → Next 规则一条没生效；
    补它会冒存量违规，**必须独立成 change**（仍在 roadmap 台账）。

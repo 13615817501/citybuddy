@@ -35,7 +35,7 @@ export function UserStatsCards({
 
   return (
     <div className="grid grid-cols-1 gap-space-lg md:grid-cols-2">
-      <div className="flex flex-col justify-between rounded bg-surface-container-lowest p-space-lg shadow-sm">
+      <div className="flex flex-col justify-between rounded border border-outline-variant/50 bg-surface-container-lowest p-space-lg shadow-sm">
         <span className="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">
           注册用户总数 · Registered Users
         </span>
@@ -50,9 +50,14 @@ export function UserStatsCards({
             人
           </span>
         </div>
+        {/* ⚠️ **口径说明**：这两张卡是**全站聚合**，不随下面的搜索变 ——
+            不写清楚，运营搜完会以为「只剩搜出来的这么多人」。 */}
+        <span className="mt-space-xs font-label-sm text-label-sm text-on-surface-variant">
+          全站口径，不随搜索与分页变化
+        </span>
       </div>
 
-      <div className="flex flex-col justify-between rounded bg-surface-container-lowest p-space-lg shadow-sm">
+      <div className="flex flex-col justify-between rounded border border-outline-variant/50 bg-surface-container-lowest p-space-lg shadow-sm">
         <span className="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">
           平均信用分 · Average Credit Score
         </span>
@@ -75,6 +80,9 @@ export function UserStatsCards({
             </>
           )}
         </div>
+        <span className="mt-space-xs font-label-sm text-label-sm text-on-surface-variant">
+          全站口径，不随搜索与分页变化
+        </span>
       </div>
     </div>
   );

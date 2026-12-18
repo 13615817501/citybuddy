@@ -557,37 +557,53 @@ export class AdminService {
   }
 
   /**
-   * 用户列表 —— **手机号是掩码**（`138****8000`）。
+   * 用户列表 —— **分页** + **手机号是掩码**（`138****8000`）。
    *
    * ⚠️ **不能返回密文**：运营看到的是一串 base64 乱码，认不出人。
    * ⚠️ **也不返回明文**：掩码够用来认人（前三位 + 后四位），不必给全。
+   *
+   * ⚠️ **返回的是 `{ list, total }`，不是裸数组** —— 列表页必须分页
+   * （全量拉 500 条再前端切，既慢又拿不到「总数」）。
    */
-  async listUsers(keyword?: string) {
+  async listUsers(keyword?: string, page = 1, pageSize = 20) {
     const trimmed = keyword?.trim();
-    const users = await this.prisma.user.findMany({
-      where: trimmed ? this.userSearchFilter(trimmed) : {},
-      select: {
-        id: true,
-        nickname: true,
-        phone: true,
-        creditScore: true,
-        status: true,
-        createdAt: true,
-      },
-      orderBy: { createdAt: "desc" },
-      take: 100,
-    });
+    const where = trimmed ? this.userSearchFilter(trimmed) : {};
+    // ⚠️ 参数兜底 —— 查询串是用户可控的，脏值不能让接口 500。
+    const safePage = Math.max(1, Math.floor(page) || 1);
+    const safePageSize = Math.min(100, Math.max(1, Math.floor(pageSize) || 20));
+
+    const [total, users] = await Promise.all([
+      // ⚠️ **total 用同一份 where** —— 过滤后的总数，不是全表条数
+      this.prisma.user.count({ where }),
+      this.prisma.user.findMany({
+        where,
+        select: {
+          id: true,
+          nickname: true,
+          phone: true,
+          creditScore: true,
+          status: true,
+          createdAt: true,
+        },
+        orderBy: { createdAt: "desc" },
+        skip: (safePage - 1) * safePageSize,
+        take: safePageSize,
+      }),
+    ]);
     // 展示**有效信用分** —— 人工纠偏有效期内是调整值
     // （与活动详情、个人中心、检索排序同一口径）
     const credits = await this.credit.effectiveScores(
       users.map((user) => user.id),
     );
-    return users.map((user) => ({
-      ...user,
-      // ⚠️ **掩码后返回** —— 别把密文透出去
-      phone: this.maskedPhone(user.phone),
-      creditScore: credits.get(user.id) ?? user.creditScore,
-    }));
+    return {
+      list: users.map((user) => ({
+        ...user,
+        // ⚠️ **掩码后返回** —— 别把密文透出去
+        phone: this.maskedPhone(user.phone),
+        creditScore: credits.get(user.id) ?? user.creditScore,
+      })),
+      total,
+    };
   }
 
   /**
@@ -609,16 +625,27 @@ export class AdminService {
     };
   }
 
-  /** 手机号掩码 —— 解不开时（密钥轮换）退化成 `****`，**不让整个列表挂掉**。 */
+  /**
+   * 手机号掩码 —— 解不开时（密钥轮换）退化成 `-`，**不让整个列表挂掉**。
+   *
+   * ⚠️ **形态只有两种**（用户 2026-12-18 指出过「有的 `****`、有的 `-` 的无规则混用」）：
+   * - 有手机号 → `138****8000`（掩码）
+   * - 没有手机号（微信登录）/ 解不开（密钥轮换）→ `-`
+   *
+   * 掩码器对异常输入会退化成 `****` / `—`，那两种形态跟「无手机号 = `-`」
+   * 混在一起，运营会以为「有的号打了码、有的没打」—— 这里统一收口成 `-`，
+   * 解密失败另有服务端告警日志兜底（那是运维事件，不是用户事件）。
+   */
   private maskedPhone(cipher: string | null): string {
-    if (!cipher) return "—";
+    if (!cipher) return "-";
     try {
-      return maskPhone(this.crypto.decryptPhone(cipher));
+      const masked = maskPhone(this.crypto.decryptPhone(cipher));
+      return /^\d{3}\*{4}\d{4}$/.test(masked) ? masked : "-";
     } catch {
       // 解不开是**运维事件**（要轮换密钥），不是用户事件 →
-      // 降级成掩码，不让接口 500
+      // 降级成「-」，不让接口 500
       this.logger.warn("admin.phone-mask-failed");
-      return "****";
+      return "-";
     }
   }
 
@@ -633,6 +660,34 @@ export class AdminService {
     return this.prisma.user.update({
       where: { id },
       data: { status: "BANNED", bannedUntil: until ?? null },
+      // ⚠️ **只回这几个字段** —— 整个 user 行里还有 `passwordHash` / `phoneHash`，
+      // 那两个不该出现在任何响应里。
+      select: { id: true, nickname: true, status: true, bannedUntil: true },
+    });
+  }
+
+  /**
+   * 解封 —— `BANNED` → `ACTIVE`。
+   *
+   * ⚠️ **必须把 `bannedUntil` 清空**：留着它的话，
+   * 令牌校验（`jwt.strategy.ts`）会继续按「封禁中」处理这个账号。
+   *
+   * ⚠️ **解封后鉴权、登录、报名、发局自动恢复** ——
+   * 那几条链路都靠「每次请求重读用户状态」判定（`jwt.strategy.ts`），
+   * 状态一改就恢复，不需要额外的「解除封禁」动作。
+   */
+  async unbanUser(id: string) {
+    const user = await this.prisma.user.findUnique({ where: { id } });
+    if (!user) {
+      throw new NotFoundException({
+        code: "USER_NOT_FOUND",
+        message: "用户不存在",
+      });
+    }
+    return this.prisma.user.update({
+      where: { id },
+      data: { status: "ACTIVE", bannedUntil: null },
+      select: { id: true, nickname: true, status: true, bannedUntil: true },
     });
   }
 

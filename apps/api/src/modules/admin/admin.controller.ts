@@ -42,6 +42,7 @@ import {
   AiDebugRunResponseDto,
 } from "./dto/ai-debug.dto";
 import { AdminActivityPageDto } from "./dto/admin-activity.dto";
+import { AdminUserPageDto } from "./dto/admin-user.dto";
 import {
   AdminDashboardDto,
   AdminUserStatsDto,
@@ -64,6 +65,28 @@ function parseBooleanQuery(
     code: "VALIDATION_ERROR",
     message: `${field} 只接受 true 或 false`,
   });
+}
+
+/**
+ * 分页参数 —— **查询串是用户可控的**，脏值不能让接口 500。
+ *
+ * ⚠️ 越界值**夹回**合法区间，而不是报错：
+ * `?page=-1` / `?pageSize=9999` 是手滑，不是攻击 —— 报错会让运营以为页面坏了。
+ * 区间与契约 `PaginationQuerySchema` 一致（页码 ≥ 1、每页 1–100 条）。
+ */
+function parsePageQuery(
+  page: string | undefined,
+  pageSize: string | undefined,
+): { page: number; pageSize: number } {
+  const parsedPage = Number.parseInt(page ?? "", 10);
+  const parsedSize = Number.parseInt(pageSize ?? "", 10);
+  return {
+    page: Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1,
+    pageSize:
+      Number.isFinite(parsedSize) && parsedSize >= 1
+        ? Math.min(parsedSize, 100)
+        : 20,
+  };
 }
 
 @ApiTags("admin")
@@ -216,9 +239,20 @@ export class AdminController {
   }
 
   @Get("users")
-  @ApiOperation({ summary: "用户管理列表" })
-  listUsers(@Query("keyword") keyword?: string) {
-    return this.adminService.listUsers(keyword);
+  @ApiOperation({
+    summary: "用户管理列表（分页：page / pageSize / keyword）",
+  })
+  @ApiOkResponse({
+    description: "当前页用户与过滤后的总数",
+    type: AdminUserPageDto,
+  })
+  listUsers(
+    @Query("keyword") keyword?: string,
+    @Query("page") page?: string,
+    @Query("pageSize") pageSize?: string,
+  ) {
+    const parsed = parsePageQuery(page, pageSize);
+    return this.adminService.listUsers(keyword, parsed.page, parsed.pageSize);
   }
 
   /**
@@ -251,6 +285,18 @@ export class AdminController {
       id,
       body?.until ? new Date(body.until) : undefined,
     );
+  }
+
+  /**
+   * 解封 —— `BANNED` → `ACTIVE`。
+   *
+   * ⚠️ **必须有这个端点**：此前只有「封禁」没有「解封」，
+   * 运营封错一个人就**永远回不来**（只能改库）—— 那不是闭环。
+   */
+  @Post("users/:id/unban")
+  @ApiOperation({ summary: "解封用户（恢复登录、报名与发局权限）" })
+  unbanUser(@Param("id") id: string) {
+    return this.adminService.unbanUser(id);
   }
 
   /**

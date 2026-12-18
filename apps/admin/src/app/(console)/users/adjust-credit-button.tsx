@@ -62,7 +62,7 @@ export function AdjustCreditScoreButton({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="flex items-center gap-space-xs rounded-full bg-secondary-fixed px-space-md py-space-sm font-label-md text-label-md text-on-secondary-fixed-variant transition-all hover:opacity-80 active:scale-95"
+        className="flex h-8 items-center gap-space-xs whitespace-nowrap rounded-full bg-secondary-fixed px-space-md font-label-md text-label-md text-on-secondary-fixed-variant transition-all hover:opacity-80 active:scale-95"
       >
         <span className="material-symbols-outlined text-[16px]">
           workspace_premium

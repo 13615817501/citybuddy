@@ -1,15 +1,23 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import type { AdminUserStats } from "@citybuddy/shared";
+import type { AdminUser, AdminUserStats } from "@citybuddy/shared";
 import { apiFetch, ApiError } from "@/lib/api";
 import { adminPaths } from "@/lib/paths";
 import { USER_STATUS_LABELS, labelOf } from "@/lib/labels";
-import { Table, TableCard, TableEmpty, TableHead } from "@citybuddy/ui";
+import {
+  Table,
+  TableCard,
+  TableEmpty,
+  TableFooter,
+  TableHead,
+} from "@citybuddy/ui";
 import { ErrorBanner } from "@/components/error-banner";
 import { UserStatsCards } from "@/components/user-stats-cards";
+import { TablePager } from "@/components/ui/table-pager";
 // 顶栏搜索是「工具条密度」异型控件（灰底胶囊 h-9），只统一它的聚焦光环配方
 import { controlFocus } from "@/components/ui/control-styles";
 import { BanUserButton } from "./ban-button";
+import { UnbanUserButton } from "./unban-button";
 import { AdjustCreditScoreButton } from "./adjust-credit-button";
 
 /**
@@ -20,38 +28,55 @@ import { AdjustCreditScoreButton } from "./adjust-credit-button";
  *
  * ⚠️ **「注册用户总数 / 平均信用分」两张卡接真实聚合**（0011，`GET /admin/users/stats`）：
  * 平均信用分为 `null`（空库）时显示**无数据占位**，不显示 0 分。
+ * ⚠️ **这两张卡是全站口径，不随下面的搜索变** —— 文案里写清楚，
+ * 免得运营以为搜完就只剩搜出来的那些人了。
  *
- * 表格列全部来自 `GET /admin/users` 的真实返回。
+ * ## 列表是**分页**的（0011 合并前验收修复）
+ *
+ * ⚠️ 此前后端 `take: 100` 截断，前端拿不到「总共有多少人」，
+ * 超过 100 条的人**根本列不出来**。现在：
+ * - 后端 `GET /admin/users?page=&pageSize=&keyword=` → `{ list, total }`；
+ * - 页面用 `TablePager`（改 URL 查询串 → 服务端重新取数），
+ *   **翻页后视口回到表格顶部**（`TablePager` 内部做）；
+ * - 搜索 / 清空关键词**页码重置为 1**（表单只提交 keyword，
+ *   URL 里不带 page → 后端按第 1 页处理）。
+ *
+ * ⚠️ **表格不套固定高度、不做内部滚动** —— 页面级自然滚动（布局规范 §2.1）。
  */
 
-interface UserRow {
-  id: string;
-  nickname: string;
-  /** **掩码**后的手机号（`138****8000`），后端已处理 */
-  phone: string;
-  creditScore: number;
-  status: string;
-  createdAt: string;
+/** 把查询串里的页码读成整数（脏值兜底成 1 / 20）。 */
+function readNumber(value: string | undefined, fallback: number): number {
+  const parsed = Number.parseInt(value ?? "", 10);
+  return Number.isFinite(parsed) && parsed >= 1 ? parsed : fallback;
 }
 
 export default async function UsersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ keyword?: string }>;
+  searchParams: Promise<{ keyword?: string; page?: string; pageSize?: string }>;
 }) {
   const params = await searchParams;
   const keyword = params.keyword ?? "";
+  const page = readNumber(params.page, 1);
+  const pageSize = readNumber(params.pageSize, 20);
 
-  let rows: UserRow[] = [];
+  let rows: AdminUser[] = [];
+  let total = 0;
   let failed = false;
   let stats: AdminUserStats | null = null;
   let statsFailed = false;
 
   try {
-    rows = await apiFetch<UserRow[]>(
-      adminPaths.users +
-        (keyword ? `?keyword=${encodeURIComponent(keyword)}` : ""),
+    const query = new URLSearchParams({
+      page: String(page),
+      pageSize: String(pageSize),
+    });
+    if (keyword) query.set("keyword", keyword);
+    const result = await apiFetch<{ list: AdminUser[]; total: number }>(
+      `${adminPaths.users}?${query.toString()}`,
     );
+    rows = result.list;
+    total = result.total;
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) redirect("/login");
     failed = true;
@@ -95,10 +120,12 @@ export default async function UsersPage({
         <ErrorBanner message="用户列表加载失败 —— 下面是空列表，不是「没有用户」。" />
       ) : null}
 
-      {/* 顶部统计卡（0011）—— 注册用户总数 / 平均信用分 */}
+      {/* 顶部统计卡（0011）—— 注册用户总数 / 平均信用分（全站口径） */}
       <UserStatsCards stats={stats} failed={statsFailed} />
 
-      {/* 搜索（昵称模糊 / 完整手机号精确） */}
+      {/* 搜索（昵称模糊 / 完整手机号精确）
+          ⚠️ **表单只提交 keyword** —— 页码不跟着走，
+          所以「换关键词 = 回到第 1 页」是天然的（不用额外写逻辑）。 */}
       <form
         className="flex items-center gap-space-sm"
         action="/users"
@@ -132,7 +159,7 @@ export default async function UsersPage({
       </form>
 
       {/* 表格卡片 */}
-      <TableCard>
+      <TableCard id="users-table">
         <Table>
           <TableHead>
             <tr className="font-label-sm text-label-sm text-on-surface-variant">
@@ -143,7 +170,9 @@ export default async function UsersPage({
               <th className="min-w-[140px] py-space-sm px-space-sm">
                 注册时间
               </th>
-              <th className="min-w-[180px] py-space-sm px-space-sm">
+              {/* ⚠️ **操作列左对齐 + 固定宽度 + 不换行** ——
+                  此前是 `justify-end`，按钮被推到最右边、还会换行。 */}
+              <th className="w-[220px] whitespace-nowrap py-space-sm px-space-sm text-left">
                 管理操作
               </th>
             </tr>
@@ -189,16 +218,22 @@ export default async function UsersPage({
                       {new Date(row.createdAt).toLocaleString("zh-CN")}
                     </td>
                     <td className="py-space-sm px-space-sm">
-                      <div className="flex justify-end gap-space-xs">
+                      {/* ⚠️ **左对齐**；按钮同高同圆角（`h-8 rounded-full`）。
+                          ⚠️ **nowrap 挂在按钮上、不是挂在这一格上** ——
+                          `white-space` 会**继承**给子元素，而这一格里还挂着
+                          封禁/纠偏的**弹窗**（fixed 定位但仍是 DOM 子节点）：
+                          整格 nowrap 会让弹窗的正文也 nowrap，文字顶出弹窗边界。 */}
+                      <div className="flex items-center gap-space-xs">
                         <AdjustCreditScoreButton
                           id={row.id}
                           nickname={row.nickname}
                           current={row.creditScore}
                         />
                         {row.status === "BANNED" ? (
-                          <span className="self-center font-label-sm text-label-sm text-on-surface-variant">
-                            已封禁
-                          </span>
+                          <UnbanUserButton
+                            id={row.id}
+                            nickname={row.nickname}
+                          />
                         ) : (
                           <BanUserButton id={row.id} nickname={row.nickname} />
                         )}
@@ -210,8 +245,20 @@ export default async function UsersPage({
         </Table>
 
         {rows.length === 0 ? (
-          <TableEmpty>{failed ? "加载失败" : "没有匹配的用户"}</TableEmpty>
-        ) : null}
+          <TableEmpty>
+            {failed ? "加载失败" : keyword ? "没有匹配的用户" : "还没有用户"}
+          </TableEmpty>
+        ) : (
+          /* 分页器贴卡片底部（mt-auto）—— **总数为 0 时不显示**（没有可翻的页） */
+          <TableFooter>
+            <TablePager
+              page={page}
+              pageSize={pageSize}
+              total={total}
+              targetSelector="#users-table"
+            />
+          </TableFooter>
+        )}
       </TableCard>
     </>
   );

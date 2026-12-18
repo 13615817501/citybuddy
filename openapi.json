@@ -1202,11 +1202,34 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "page",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "当前页用户与过滤后的总数",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserPageDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1214,7 +1237,7 @@
             "bearer": []
           }
         ],
-        "summary": "用户管理列表",
+        "summary": "用户管理列表（分页：page / pageSize / keyword）",
         "tags": ["admin"]
       }
     },
@@ -1267,6 +1290,33 @@
           }
         ],
         "summary": "封禁用户",
+        "tags": ["admin"]
+      }
+    },
+    "/admin/users/{id}/unban": {
+      "post": {
+        "operationId": "AdminController_unbanUser",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "解封用户（恢复登录、报名与发局权限）",
         "tags": ["admin"]
       }
     },
@@ -3779,6 +3829,67 @@
           "capacity",
           "hostId"
         ]
+      },
+      "AdminUserRowDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "用户 ID",
+            "example": "3f1a2b4c-5d6e-4f70-8192-a3b4c5d6e7f8"
+          },
+          "nickname": {
+            "type": "string",
+            "description": "昵称",
+            "example": "想运动的小林"
+          },
+          "phone": {
+            "type": "string",
+            "description": "**掩码后**的手机号（138****8000）；没有手机号（微信登录）是 `-`",
+            "example": "138****8000"
+          },
+          "creditScore": {
+            "type": "number",
+            "description": "有效信用分（人工纠偏有效期内是调整值）",
+            "example": 65
+          },
+          "status": {
+            "type": "string",
+            "description": "账号状态（ACTIVE / BANNED）",
+            "example": "ACTIVE"
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "注册时间（ISO 8601）",
+            "example": "2026-11-01T09:00:00.000Z"
+          }
+        },
+        "required": [
+          "id",
+          "nickname",
+          "phone",
+          "creditScore",
+          "status",
+          "createdAt"
+        ]
+      },
+      "AdminUserPageDto": {
+        "type": "object",
+        "properties": {
+          "list": {
+            "description": "当前页的用户",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminUserRowDto"
+            }
+          },
+          "total": {
+            "type": "number",
+            "description": "**过滤后**的总条数（不是全表条数）",
+            "example": 128
+          }
+        },
+        "required": ["list", "total"]
       },
       "AdminUserStatsDto": {
         "type": "object",
