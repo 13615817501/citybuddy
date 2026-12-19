@@ -42,6 +42,11 @@ import {
   AiDebugRunResponseDto,
 } from "./dto/ai-debug.dto";
 import { AdminActivityPageDto } from "./dto/admin-activity.dto";
+import { AdminUserPageDto, AdminUserDetailDto } from "./dto/admin-user.dto";
+import {
+  AdminDashboardDto,
+  AdminUserStatsDto,
+} from "./dto/admin-dashboard.dto";
 
 /**
  * 查询串里的布尔值 —— 只认 `true` / `false`，其余一律 422。
@@ -62,6 +67,28 @@ function parseBooleanQuery(
   });
 }
 
+/**
+ * 分页参数 —— **查询串是用户可控的**，脏值不能让接口 500。
+ *
+ * ⚠️ 越界值**夹回**合法区间，而不是报错：
+ * `?page=-1` / `?pageSize=9999` 是手滑，不是攻击 —— 报错会让运营以为页面坏了。
+ * 区间与契约 `PaginationQuerySchema` 一致（页码 ≥ 1、每页 1–100 条）。
+ */
+function parsePageQuery(
+  page: string | undefined,
+  pageSize: string | undefined,
+): { page: number; pageSize: number } {
+  const parsedPage = Number.parseInt(page ?? "", 10);
+  const parsedSize = Number.parseInt(pageSize ?? "", 10);
+  return {
+    page: Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1,
+    pageSize:
+      Number.isFinite(parsedSize) && parsedSize >= 1
+        ? Math.min(parsedSize, 100)
+        : 20,
+  };
+}
+
 @ApiTags("admin")
 @ApiBearerAuth()
 @Roles("operator", "admin")
@@ -70,7 +97,14 @@ export class AdminController {
   constructor(private readonly adminService: AdminService) {}
 
   @Get("dashboard")
-  @ApiOperation({ summary: "数据看板：日活、发布量、AI 匹配成功率与降级率" })
+  @ApiOperation({
+    summary:
+      "数据看板：日活、发布量、AI 匹配成功率与降级率 + 近 30 天趋势 + 品类分布",
+  })
+  @ApiOkResponse({
+    description: "看板聚合（含近 30 天趋势与品类分布）",
+    type: AdminDashboardDto,
+  })
   dashboard() {
     return this.adminService.dashboard();
   }
@@ -205,9 +239,64 @@ export class AdminController {
   }
 
   @Get("users")
-  @ApiOperation({ summary: "用户管理列表" })
-  listUsers(@Query("keyword") keyword?: string) {
-    return this.adminService.listUsers(keyword);
+  @ApiOperation({
+    summary: "用户管理列表（分页：page / pageSize / keyword）",
+  })
+  @ApiOkResponse({
+    description: "当前页用户与过滤后的总数",
+    type: AdminUserPageDto,
+  })
+  listUsers(
+    @Query("keyword") keyword?: string,
+    @Query("page") page?: string,
+    @Query("pageSize") pageSize?: string,
+  ) {
+    const parsed = parsePageQuery(page, pageSize);
+    return this.adminService.listUsers(keyword, parsed.page, parsed.pageSize);
+  }
+
+  /**
+   * 用户统计（0011）—— 用户页顶部那两张卡的数据源。
+   *
+   * ⚠️ **独立端点，不并进 `GET /admin/users`** ——
+   * 把裸数组改成 `{ list, total }` 是**破坏性**变更，
+   * 而用户列表迟早要分页（主规格「B 端列表强制分页」的既有欠账），
+   * 那时响应形状反正要改；现在把 stats 塞进去等于提前撞车。
+   *
+   * ⚠️ **同一个运营角色守卫**（类上的 `@Roles("operator", "admin")`）——
+   * 未登录 401、非运营 403，与其它 admin 端点一致。
+   */
+  @Get("users/stats")
+  @ApiOperation({
+    summary: "用户统计：注册用户总数 + 平均信用分（空库平均分为 null）",
+  })
+  @ApiOkResponse({
+    description: "用户总数与平均信用分",
+    type: AdminUserStatsDto,
+  })
+  userStats() {
+    return this.adminService.userStats();
+  }
+
+  /**
+   * 用户详情（B 端「详情」抽屉）—— **基础信息 + 信用纠偏记录**。
+   *
+   * ⚠️ **只读**：纠偏走 `POST users/:id/credit-score`，这里一个字节都不改。
+   *
+   * ⚠️ **声明顺序要紧** —— 必须排在 `GET users/stats` **之后**：
+   * Nest 按声明顺序匹配路由，`users/:id` 抢在前面会把 `users/stats`
+   * 当成「用户 ID = stats」。
+   */
+  @Get("users/:id")
+  @ApiOperation({
+    summary: "用户详情（基础信息 + 信用纠偏记录；手机号仍是掩码）",
+  })
+  @ApiOkResponse({
+    description: "用户基础信息与全部信用纠偏记录（新的在前）",
+    type: AdminUserDetailDto,
+  })
+  userDetail(@Param("id") id: string) {
+    return this.adminService.userDetail(id);
   }
 
   @Post("users/:id/ban")
@@ -217,6 +306,18 @@ export class AdminController {
       id,
       body?.until ? new Date(body.until) : undefined,
     );
+  }
+
+  /**
+   * 解封 —— `BANNED` → `ACTIVE`。
+   *
+   * ⚠️ **必须有这个端点**：此前只有「封禁」没有「解封」，
+   * 运营封错一个人就**永远回不来**（只能改库）—— 那不是闭环。
+   */
+  @Post("users/:id/unban")
+  @ApiOperation({ summary: "解封用户（恢复登录、报名与发局权限）" })
+  unbanUser(@Param("id") id: string) {
+    return this.adminService.unbanUser(id);
   }
 
   /**

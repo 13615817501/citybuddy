@@ -47,6 +47,24 @@ export interface WechatLoginResult extends AuthTokens {
 }
 
 /**
+ * 账号是否**当前**处于封禁中。
+ *
+ * ⚠️ **临时封禁会自己到期** —— `bannedUntil` 在未来才算封禁中，
+ * 到点自动放行。这条判定与 `jwt.strategy.ts` **必须是同一份口径**：
+ * 两处不一致就会出现「令牌能用了、登录还进不去」这种半封禁状态。
+ *
+ * ⚠️ 之前登录路径只认 `status === "BANNED"`（不看到期时间），
+ * 于是「封 1 天」的人**永远登录不回来**，只有运营手动解封才行 ——
+ * 到期时间形同虚设。
+ */
+function isBanned(user: { status: string; bannedUntil: Date | null }): boolean {
+  return (
+    user.status === "BANNED" &&
+    (user.bannedUntil === null || user.bannedUntil.getTime() > Date.now())
+  );
+}
+
+/**
  * B 端登录的返回值 —— 令牌 + **角色**。
  *
  * ⚠️ 只回三样（id / nickname / roles）：B 端要的是「能不能进后台」，
@@ -142,7 +160,7 @@ export class AuthService {
       });
     }
 
-    if (user.status === "BANNED") {
+    if (isBanned(user)) {
       throw new ForbiddenException({
         code: "USER_BANNED",
         message: "账号已被封禁",
@@ -277,7 +295,7 @@ export class AuthService {
     }
 
     // ---- 6. 封禁账号不签发令牌
-    if (user.status === "BANNED") {
+    if (isBanned(user)) {
       throw new ForbiddenException({
         code: "USER_BANNED",
         message: "账号已被封禁",

@@ -55,13 +55,15 @@ docker compose up -d  # 只启动 Postgres / Redis / S3 对象存储 / MailHog
 pnpm db:generate      # 生成 Prisma Client
 pnpm db:migrate       # 建表
 pnpm db:seed          # 灌入演示数据
-pnpm dev              # ⚠️ 只起 api(3000) + admin(3001)
-pnpm dev:app          # C 端 H5(5173) —— 另开终端
+pnpm dev              # 并行起 **api(3000) + admin(3001) + C 端 H5(5173)**
+pnpm dev:ai           # AI 服务(8765) —— 另开终端（Python 项目，不在 pnpm workspace）
 ```
 
 ⚠️ **两条路径二选一，别同时跑** —— 会抢 3000 / 3001 / 5173 / 8765。
-⚠️ **`pnpm dev` 不含 C 端 H5**：`apps/app` 没有 `dev` 脚本（uni-app 要显式选平台，
-只有 `dev:h5` / `dev:mp-weixin` / `dev:app`），pnpm 对缺脚本的包**静默跳过**。
+✅ **`pnpm dev` 现在起 C 端 H5**（2026-12-18，0011）：`apps/app` 补了裸 `dev` 脚本
+（= `dev:h5`，uni-app 的平台默认定案为 H5），根 `dev` 也改成**显式列三个服务**，
+并加了机械守卫 `scripts/check-dev-scripts.mjs`（`pnpm lint` 会跑）——
+pnpm 对「缺脚本的包」是**静默跳过、退出码 0**，只有守卫能抓住这种少起一个服务的情况。
 详见 [`docs/runbooks/local-dev.md`](docs/runbooks/local-dev.md)。
 
 Python 侧：
@@ -109,9 +111,8 @@ citybuddy/
 ## 命令
 
 ```bash
-pnpm dev            # 并行开发（**只含 api + admin**，C 端另跑 `pnpm dev:app`）
-pnpm dev:app        # C 端 H5(5173)
-pnpm dev:ai         # AI 服务(8765)
+pnpm dev            # 并行开发（**api + admin + C 端 H5**）
+pnpm dev:ai         # AI 服务(8765) —— 另开终端（Python 项目）
 docker compose --profile full up -d --build   # 一键起整套（容器化，演示用）
 pnpm build          # 全量构建
 pnpm lint           # 全量 lint

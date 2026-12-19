@@ -1,8 +1,10 @@
 import {
   AdminService,
+  dayKey,
   startOfToday,
   startOfWeek,
   startOfYesterday,
+  TREND_DAYS,
 } from "../src/modules/admin/admin.service";
 import type { PrismaService } from "../src/prisma/prisma.service";
 import type { AiServiceClient } from "../src/common/ai/ai-service.client";
@@ -34,7 +36,13 @@ interface Mocks {
   matchLogCount: jest.Mock;
   /** 平均延迟用；默认按「当日零匹配」→ `_avg.latencyMs` 为 `null` */
   matchLogAggregate: jest.Mock;
+  /** 近 30 天趋势用（0011）：默认无匹配记录 */
+  matchLogFindMany: jest.Mock;
   activityCount: jest.Mock;
+  /** 近 30 天趋势用（0011）：默认无发布记录 */
+  activityFindMany: jest.Mock;
+  /** 品类分布用（0011）：默认按品类分组的结果 */
+  activityGroupBy: jest.Mock;
   creditAdjustmentCount: jest.Mock;
   reportCount: jest.Mock;
 }
@@ -54,14 +62,29 @@ function makeService(mocks: Partial<Mocks> = {}) {
   const matchLogAggregate =
     mocks.matchLogAggregate ??
     jest.fn().mockResolvedValue({ _avg: { latencyMs: null } });
+  const matchLogFindMany =
+    mocks.matchLogFindMany ?? jest.fn().mockResolvedValue([]);
   const activityCount = mocks.activityCount ?? jest.fn().mockResolvedValue(0);
+  const activityFindMany =
+    mocks.activityFindMany ?? jest.fn().mockResolvedValue([]);
+  const activityGroupBy =
+    mocks.activityGroupBy ?? jest.fn().mockResolvedValue([]);
   const creditAdjustmentCount =
     mocks.creditAdjustmentCount ?? jest.fn().mockResolvedValue(0);
   const reportCount = mocks.reportCount ?? jest.fn().mockResolvedValue(0);
 
   const prisma = {
-    matchLog: { groupBy, count: matchLogCount, aggregate: matchLogAggregate },
-    activity: { count: activityCount },
+    matchLog: {
+      groupBy,
+      count: matchLogCount,
+      aggregate: matchLogAggregate,
+      findMany: matchLogFindMany,
+    },
+    activity: {
+      count: activityCount,
+      findMany: activityFindMany,
+      groupBy: activityGroupBy,
+    },
     creditAdjustment: { count: creditAdjustmentCount },
     report: { count: reportCount },
   } as unknown as PrismaService;
@@ -85,7 +108,10 @@ function makeService(mocks: Partial<Mocks> = {}) {
     groupBy,
     matchLogCount,
     matchLogAggregate,
+    matchLogFindMany,
     activityCount,
+    activityFindMany,
+    activityGroupBy,
     creditAdjustmentCount,
     reportCount,
   };
@@ -381,5 +407,150 @@ describe("看板 —— 周界按东八区、以周一为界", () => {
     expect(startOfWeek(now).getTime()).toBe(
       startOfWeek(new Date(now.getTime())).getTime(),
     );
+  });
+});
+
+/**
+ * 近 30 天趋势（0011）。
+ *
+ * ⚠️ **注入固定时刻断言窗口边界** —— 趋势的「30 天」若随服务器本地时区飘，
+ * CI（UTC）与本地（UTC+8）算出的就是**两个不同的 30 天**。
+ */
+describe("看板 —— 近 30 天趋势", () => {
+  /** 东八区 2026-12-18 10:00（= UTC 2026-12-18T02:00Z） */
+  const NOW = new Date("2026-12-18T02:00:00.000Z");
+
+  it("**恒 30 项**，且按日升序", async () => {
+    const { service } = makeService();
+
+    const result = await service.dashboard(NOW);
+
+    expect(result.trend).toHaveLength(TREND_DAYS);
+    expect(result.trend).toHaveLength(30);
+    const dates = result.trend.map((point) => point.date);
+    expect([...dates].sort()).toEqual(dates);
+  });
+
+  it("窗口是「今天往前 29 天」—— 首日 11-19、末日 12-18（东八区）", async () => {
+    const { service } = makeService();
+
+    const result = await service.dashboard(NOW);
+
+    expect(result.trend[0].date).toBe("2026-11-19");
+    expect(result.trend[29].date).toBe("2026-12-18");
+  });
+
+  it("**无数据的日期补 0**，不缺项（缺项会让趋势图断线）", async () => {
+    const { service } = makeService();
+
+    const result = await service.dashboard(NOW);
+
+    expect(result.trend.every((p) => p.matchUsers === 0)).toBe(true);
+    expect(result.trend.every((p) => p.publishedActivities === 0)).toBe(true);
+    expect(result.trend).toHaveLength(30);
+  });
+
+  it("同一天同一用户匹配多次 → **只算 1 个人**", async () => {
+    const matchLogFindMany = jest.fn().mockResolvedValue([
+      { createdAt: new Date("2026-12-18T01:00:00Z"), userId: "u-1" },
+      { createdAt: new Date("2026-12-18T02:00:00Z"), userId: "u-1" },
+      { createdAt: new Date("2026-12-18T03:00:00Z"), userId: "u-2" },
+    ]);
+    const { service } = makeService({ matchLogFindMany });
+
+    const result = await service.dashboard(NOW);
+
+    const today = result.trend[29];
+    expect(today.date).toBe("2026-12-18");
+    expect(today.matchUsers).toBe(2);
+  });
+
+  it("**匿名匹配不算一个人**（与 DAU 同一口径）", async () => {
+    const matchLogFindMany = jest.fn().mockResolvedValue([
+      { createdAt: new Date("2026-12-18T01:00:00Z"), userId: null },
+      { createdAt: new Date("2026-12-18T02:00:00Z"), userId: "u-1" },
+    ]);
+    const { service } = makeService({ matchLogFindMany });
+
+    const result = await service.dashboard(NOW);
+
+    expect(result.trend[29].matchUsers).toBe(1);
+  });
+
+  it("发布数**按天**归并（不是 30 天总数摊到某一天）", async () => {
+    const activityFindMany = jest
+      .fn()
+      .mockResolvedValue([
+        { createdAt: new Date("2026-12-18T01:00:00Z") },
+        { createdAt: new Date("2026-12-18T02:00:00Z") },
+        { createdAt: new Date("2026-12-17T02:00:00Z") },
+      ]);
+    const { service } = makeService({ activityFindMany });
+
+    const result = await service.dashboard(NOW);
+
+    expect(result.trend[29].publishedActivities).toBe(2);
+    expect(result.trend[28].publishedActivities).toBe(1);
+    expect(result.trend[0].publishedActivities).toBe(0);
+  });
+
+  it("趋势查询的窗口是「30 天窗口起点」，不是今天", async () => {
+    const matchLogFindMany = jest.fn().mockResolvedValue([]);
+    const { service } = makeService({ matchLogFindMany });
+
+    await service.dashboard(NOW);
+
+    const where = matchLogFindMany.mock.calls[0][0].where;
+    // 东八区 2026-11-19 00:00 == UTC 2026-11-18T16:00Z
+    expect(where.createdAt.gte.toISOString()).toBe("2026-11-18T16:00:00.000Z");
+  });
+
+  it("东八区 08:00 之前属于**前一天**（`dayKey` 用的是 +8，不是 UTC）", () => {
+    // UTC 2026-12-17T16:30Z = 东八区 2026-12-18 00:30
+    expect(dayKey(new Date("2026-12-17T16:30:00.000Z"))).toBe("2026-12-18");
+    // UTC 2026-12-17T15:30Z = 东八区 2026-12-17 23:30
+    expect(dayKey(new Date("2026-12-17T15:30:00.000Z"))).toBe("2026-12-17");
+  });
+});
+
+describe("看板 —— 品类分布（0011）", () => {
+  it("按品类分组返回，**各项之和 = 活动总数**", async () => {
+    const activityGroupBy = jest.fn().mockResolvedValue([
+      { category: "SPORTS", _count: { _all: 12 } },
+      { category: "FOOD", _count: { _all: 6 } },
+    ]);
+    const { service } = makeService({ activityGroupBy });
+
+    const result = await service.dashboard();
+
+    expect(result.categoryDistribution).toEqual([
+      { category: "SPORTS", count: 12 },
+      { category: "FOOD", count: 6 },
+    ]);
+    const sum = result.categoryDistribution.reduce(
+      (acc, item) => acc + item.count,
+      0,
+    );
+    expect(sum).toBe(18);
+  });
+
+  it("分组走的是**全量活动**（不带时间窗）", async () => {
+    const activityGroupBy = jest.fn().mockResolvedValue([]);
+    const { service } = makeService({ activityGroupBy });
+
+    await service.dashboard();
+
+    expect(activityGroupBy).toHaveBeenCalledWith({
+      by: ["category"],
+      _count: { _all: true },
+    });
+  });
+
+  it("库里一个活动都没有 → **空数组**（前端据此画空态，不是空环图）", async () => {
+    const { service } = makeService();
+
+    const result = await service.dashboard();
+
+    expect(result.categoryDistribution).toEqual([]);
   });
 });

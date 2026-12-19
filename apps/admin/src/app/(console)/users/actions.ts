@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import type { AdminUserDetail } from "@citybuddy/shared";
 import { apiFetch } from "@/lib/api";
 import { adminPaths } from "@/lib/paths";
 import { requireToken } from "@/lib/session";
@@ -21,6 +22,23 @@ export async function banUser(
       method: "POST",
       body: JSON.stringify(until ? { until } : {}),
     });
+    revalidatePath("/users");
+    return { ok: true };
+  } catch (error) {
+    return toActionResult(error);
+  }
+}
+
+/**
+ * 解封 —— `BANNED` → `ACTIVE`。
+ *
+ * ⚠️ **必须有这一步**：此前只有封禁没有解封，运营封错一个人
+ * 就永远回不来（只能改库）。
+ */
+export async function unbanUser(id: string): Promise<ActionResult> {
+  try {
+    await requireToken();
+    await apiFetch(adminPaths.userUnban(id), { method: "POST" });
     revalidatePath("/users");
     return { ok: true };
   } catch (error) {
@@ -58,6 +76,27 @@ export async function adjustCreditScore(
     });
     revalidatePath("/users");
     return { ok: true };
+  } catch (error) {
+    return toActionResult(error);
+  }
+}
+
+/**
+ * 取用户详情 —— **基础信息 + 信用纠偏记录**（「详情」抽屉用）。
+ *
+ * ⚠️ **按需取**：列表接口不返回纠偏历史（列表要分页），
+ * 打开抽屉时才拉这个用户的详情。
+ *
+ * ⚠️ **手机号仍是掩码** —— 完整手机号要单独权限 + 审计，本期不给，
+ * 前端也不许画成明文。
+ */
+export async function fetchUserDetail(
+  id: string,
+): Promise<ActionResult & { detail?: AdminUserDetail }> {
+  try {
+    await requireToken();
+    const detail = await apiFetch<AdminUserDetail>(adminPaths.userDetail(id));
+    return { ok: true, detail };
   } catch (error) {
     return toActionResult(error);
   }

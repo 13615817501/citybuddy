@@ -34,18 +34,23 @@ pnpm db:seed          # ⚠️ 不是 `pnpm --filter @citybuddy/api prisma:seed`
                       #    apps/api 里没有这个脚本，那么写实测 EXIT=1
 
 # 5. 起服务
-pnpm dev          # ⚠️ 只起 **api(3000) + admin(3001)**，见下方说明
-pnpm dev:app      # C 端 H5(5173) —— 必须**另开一个终端**单独起
-pnpm dev:ai       # AI 服务(8765) —— 同样另开一个终端
+pnpm dev          # 并行起 **api(3000) + admin(3001) + C 端 H5(5173)**
+pnpm dev:ai       # AI 服务(8765) —— **另开一个终端**（Python 项目，不在 pnpm workspace）
 ```
 
-> ⚠️ **`pnpm dev` 不会起 C 端 H5**（2026-12-13 实测）：它是
-> `pnpm --parallel --filter "./apps/*" --filter "./packages/*" dev`，而 `apps/app` 的
-> `package.json` 里**没有 `dev` 脚本**（只有 `dev:h5` / `dev:mp-weixin` / `dev:app`
-> —— uni-app 要显式选平台）。pnpm 对「没有该脚本的包」是**静默跳过**，不报错，
-> 所以日志里只有 `apps/admin` 与 `apps/api` 两行，5173 上没人监听。
-> `packages/*` 也都没有 `dev` 脚本。
-> **要三个前端服务都在，就得开三个终端**（`pnpm dev` + `pnpm dev:app` + `pnpm dev:ai`）。
+> ✅ **`pnpm dev` 现在起 C 端 H5**（2026-12-18 实测，0011）：`apps/app` 补了裸 `dev`
+> 脚本（= `dev:h5`，uni-app 的平台默认定案为 **H5**），根 `dev` 改成**显式列三个服务**
+> （`--filter @citybuddy/api --filter @citybuddy/admin --filter @citybuddy/app`），
+> 并加了机械守卫 `scripts/check-dev-scripts.mjs`（接入根 `pnpm lint`）。
+>
+> ⚠️ **为什么要守卫**：pnpm 对「没有该脚本的包」是**静默跳过、退出码 0** ——
+> 根 `dev` 少起一个服务时**没有任何报错**，症状只是「5173 上没人监听」。
+> 此前就是这个状况：`apps/app` 只有 `dev:h5` / `dev:mp-weixin` / `dev:app`，
+> 而根 `dev` 用 `--filter "./apps/*"` 的通配写法 ⇒ **C 端从来没被 `pnpm dev` 起过**，
+> 而 CI 全绿、本地「也全绿」（因为大家都是手动跑 `pnpm dev:app`）。
+>
+> **要三个前端服务都在，现在只需要 `pnpm dev` + `pnpm dev:ai` 两个终端**
+> （AI 服务是 Python 项目，不在 pnpm workspace 里，`pnpm dev` 起不了它）。
 > 嫌麻烦就用下面的容器化路径 —— 那条真的是一个终端一条命令。
 
 > **不想在宿主机装 Node / pnpm / uv？** 上面第 1、2、5 步可以整体换成一条

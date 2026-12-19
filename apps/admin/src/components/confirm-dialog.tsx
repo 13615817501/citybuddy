@@ -65,7 +65,12 @@ export function ConfirmDialog({
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-inverse-surface/40 p-4 backdrop-blur-sm"
+      /* ⚠️ **`whitespace-normal`** —— `white-space` 是**继承**属性，
+         弹窗常常挂在某个 `whitespace-nowrap` 的容器里（比如表格的操作列：
+         那一列要「按钮不换行」，于是整列 nowrap）—— 弹窗的正文会**继承**它，
+         结果整段说明文字挤成一行、顶出弹窗边界。
+         弹窗自己决定自己的排版，不吃挂载点的 nowrap。 */
+      className="fixed inset-0 z-[60] flex items-center justify-center whitespace-normal bg-inverse-surface/40 p-4 backdrop-blur-sm"
     >
       <div className="w-full max-w-md rounded bg-surface-container-lowest p-space-xl shadow-2xl">
         <h2 className="font-headline-sm text-headline-sm text-on-surface">

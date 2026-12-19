@@ -41,6 +41,23 @@ export const SENSITIVE_WORD_CATEGORY_LABELS: Record<string, string> = {
   OTHER: "其他",
 };
 
+/**
+ * 活动品类。
+ *
+ * ⚠️ **放这里而不是各页面自己写一份** —— 看板的品类环图（0011）
+ * 与活动列表的品类列要显示**同一个中文名**；
+ * 两处各写一份，改了标签只改一处就会漂。
+ */
+export const CATEGORY_LABELS: Record<string, string> = {
+  SPORTS: "运动",
+  FOOD: "美食",
+  OUTDOOR: "户外",
+  CULTURE: "文化",
+  BOARDGAME: "桌游",
+  STUDY: "学习",
+  OTHER: "其他",
+};
+
 /** 取标签 —— 认不出的原样返回。 */
 export function labelOf(
   labels: Record<string, string>,

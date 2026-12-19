@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { logout } from "@/app/(console)/actions";
 import type { AdminProfile } from "@/lib/session";
+import { NAV } from "@/lib/nav-config";
 
 /**
  * 左侧导航（设计稿 B02 的 `aside`，w-72 固定）。
@@ -15,6 +16,11 @@ import type { AdminProfile } from "@/lib/session";
  * ⚠️ **导航里的每一项都有真页面** —— 「AI 意图检索调试台」在 `0010a` 落地，
  * 这一项是那时补上的（此前它刻意不在名单里：放进来就是**死导航项**，
  * 看起来能点、点了没页面）。
+ *
+ * ## 菜单配置在 `lib/nav-config.ts`（**与面包屑同一份**）
+ *
+ * ⚠️ 侧边栏与顶栏面包屑**必须层级一致** —— 两份各写各的，
+ * 就会出现「侧边栏有二级、面包屑只有一级」。
  *
  * ## 一级菜单保持 5 个（用户 2026-12-10 指令）
  *
@@ -29,48 +35,6 @@ import type { AdminProfile } from "@/lib/session";
  * 侧边栏却显示「活动审核与风控」是收起的，看着像跳错了地方。
  * 这里用 `useEffect` 跟随 `pathname` 自动展开（用户可以再手动收起）。
  */
-
-interface NavChild {
-  href: string;
-  label: string;
-  /** badge 数字的来源 */
-  badge?: "reports";
-}
-
-interface NavItem {
-  href: string;
-  label: string;
-  icon: string;
-  /** 有子菜单 → 这是可折叠父级 */
-  children?: NavChild[];
-}
-
-/**
- * 一级菜单（**5 个**）——顺序即展示顺序。
- *
- * ⚠️ 「举报处理」与「敏感词库」原是一级菜单，现在收进
- * 「活动审核与风控」下面（它们本来就是同一块业务）。
- */
-const NAV: NavItem[] = [
-  { href: "/", label: "运营与数据看板", icon: "dashboard" },
-  {
-    href: "/activities",
-    label: "活动审核与风控",
-    icon: "verified_user",
-    children: [
-      { href: "/activities", label: "活动列表审核" },
-      { href: "/reports", label: "举报处理", badge: "reports" },
-      { href: "/sensitive-words", label: "敏感词库" },
-    ],
-  },
-  {
-    href: "/official-activities",
-    label: "官方种子活动发布",
-    icon: "add_circle",
-  },
-  { href: "/users", label: "用户管理与信用纠偏", icon: "group" },
-  { href: "/ai-debug", label: "AI 意图检索调试台", icon: "neurology" },
-];
 
 export function AdminSidebar({
   pendingReports,
@@ -113,7 +77,7 @@ export function AdminSidebar({
             </div>
           </div>
           <span className="rounded-full bg-primary-fixed px-space-xs py-0.5 font-label-sm text-label-sm text-on-primary-fixed">
-            v3.1
+            v1.0
           </span>
         </div>
 

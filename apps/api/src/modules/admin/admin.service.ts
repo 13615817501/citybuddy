@@ -7,6 +7,7 @@ import {
 import type { ActivityStatus } from "@prisma/client";
 import type {
   Activity,
+  AdminTrendPoint,
   AiDebugEvalSnapshot,
   AiDebugMatchLog,
   AiDebugRunResponse,
@@ -67,7 +68,7 @@ export class AdminService {
   // ---------------------------------------------------------- 看板
 
   /**
-   * 运营看板 —— 当日指标（设计稿 B02 的 KPI 卡）。
+   * 运营看板 —— 当日指标（设计稿 B02 的 KPI 卡）+ 近 30 天趋势 + 品类分布（0011）。
    *
    * ⚠️ **AI 成功率与降级率不重复计数**：`matchLog.engine` 只有 `AI` / `FALLBACK`
    * 两个取值，而 `logMatch()` 里 `engine: degraded ? "FALLBACK" : "AI"` 与
@@ -78,11 +79,14 @@ export class AdminService {
    * ⚠️ **设计稿里的「敏感拦截 N 次」没有落库**（被拦的活动压根不建行，
    * 也就没有可数的记录）→ **不返回该字段**，界面上那一项不显示。
    * 不编数字是硬规矩；真要这个数得先加一张拦截计数表。
+   *
+   * @param now 注入的时刻 —— 趋势的 30 天窗口要能对固定时刻断言
+   *            （与 `startOfToday()` 的可注入理由同源）。
    */
-  async dashboard() {
-    const since = startOfToday();
-    const yesterday = startOfYesterday();
-    const weekStart = startOfWeek();
+  async dashboard(now: Date = new Date()) {
+    const since = startOfToday(now);
+    const yesterday = startOfYesterday(now);
+    const weekStart = startOfWeek(now);
     const [
       dau,
       dauYesterday,
@@ -95,6 +99,8 @@ export class AdminService {
       latencyAgg,
       creditAdjustments,
       pendingReports,
+      trend,
+      categoryDistribution,
     ] = await Promise.all([
       // ⚠️ **匿名匹配不算一个人** —— `groupBy(by: ["userId"])` 会把
       // `userId = null`（未登录用户）算成**一个**人。
@@ -144,6 +150,20 @@ export class AdminService {
         where: { createdAt: { gte: since }, revokedAt: null },
       }),
       this.prisma.report.count({ where: { status: "PENDING" } }),
+      // 近 30 天趋势（0011）—— **恒 30 项**，无数据的日期由后端补 0
+      this.buildTrend(now),
+      // 品类分布（0011）—— **全量活动**按品类分组，各项之和 = 活动总数
+      this.prisma.activity
+        .groupBy({
+          by: ["category"],
+          _count: { _all: true },
+        })
+        .then((rows) =>
+          rows.map((row) => ({
+            category: row.category,
+            count: row._count._all,
+          })),
+        ),
     ]);
 
     const total = aiSuccess + aiDegraded;
@@ -164,7 +184,65 @@ export class AdminService {
         total === 0 ? 0 : Math.round((aiSuccess / total) * 100),
       aiDegradeRate: total === 0 ? 0 : Math.round((aiDegraded / total) * 100),
       pendingReports,
+      trend,
+      categoryDistribution,
     };
+  }
+
+  /**
+   * 近 30 天按日趋势（0011）—— **恒 30 项**，缺的日子补 0。
+   *
+   * ⚠️ **日界是东八区**（与看板既有「今日」同一套日界，`startOfToday()`）——
+   * CI 在 UTC、本地在 UTC+8，同一份代码在两个环境里「30 天」必须是同一个意思。
+   *
+   * ⚠️ **补零在后端**：契约保证恒 30 项，前端只管渲染。
+   * 两端各补一遍迟早不一致（前端按本地时区补，后端按 UTC 补 → 差一天）。
+   *
+   * ⚠️ **匿名匹配不算一个人** —— 与 DAU 同一口径（`userId = null` 排除）。
+   *
+   * ⚠️ **内存归并**（design.md D5）：MVP 量级下 matchLog 只有千行级，
+   * 一次 `findMany` 拉 30 天窗口再按日归并最简单也最好测；
+   * 行数上万后要退化成 30 次 `groupBy` 或 SQL `date_trunc`（见 D5 备选）。
+   */
+  private async buildTrend(now: Date): Promise<AdminTrendPoint[]> {
+    const today = startOfToday(now);
+    const windowStart = new Date(today.getTime() - (TREND_DAYS - 1) * DAY_MS);
+    const [matchLogs, activities] = await Promise.all([
+      this.prisma.matchLog.findMany({
+        where: { createdAt: { gte: windowStart } },
+        select: { createdAt: true, userId: true },
+      }),
+      this.prisma.activity.findMany({
+        where: { createdAt: { gte: windowStart } },
+        select: { createdAt: true },
+      }),
+    ]);
+
+    // 每天一个「当天匹配过的用户集合」（去重）
+    const usersByDay = new Map<string, Set<string>>();
+    for (const row of matchLogs) {
+      if (!row.userId) continue;
+      const key = dayKey(row.createdAt);
+      const bucket = usersByDay.get(key);
+      if (bucket) bucket.add(row.userId);
+      else usersByDay.set(key, new Set([row.userId]));
+    }
+    // 每天一个「当天发布的活动数」
+    const publishedByDay = new Map<string, number>();
+    for (const row of activities) {
+      const key = dayKey(row.createdAt);
+      publishedByDay.set(key, (publishedByDay.get(key) ?? 0) + 1);
+    }
+
+    return Array.from({ length: TREND_DAYS }, (_, i) => {
+      const date = new Date(windowStart.getTime() + i * DAY_MS);
+      const key = dayKey(date);
+      return {
+        date: key,
+        matchUsers: usersByDay.get(key)?.size ?? 0,
+        publishedActivities: publishedByDay.get(key) ?? 0,
+      };
+    });
   }
 
   // ---------------------------------------------------------- 活动审核与风控
@@ -453,37 +531,79 @@ export class AdminService {
   // ---------------------------------------------------------- 用户管理
 
   /**
-   * 用户列表 —— **手机号是掩码**（`138****8000`）。
+   * 用户统计（0011）—— 用户页顶部那两张卡的数据源。
+   *
+   * ⚠️ **`averageCreditScore` 是 `users.credit_score` 列的均值**
+   * —— 那是**自动算分**的值。人工纠偏（`credit_adjustments`）是
+   * 「绝对值 + 有效期」的逐条覆盖，不参与聚合：它落在另一张表里，
+   * 要算进均值就得把每个用户的有效分拉出来逐条算（MVP 量级下没必要）。
+   * → 这里的口径是「**系统自动算出的信用分**均值」，不是「运营看到的有效分均值」。
+   *
+   * ⚠️ **空库返回 `null` 而不是 0** —— `null` 表示「还没有用户、算不出平均分」，
+   * `0` 表示「平均分真的是 0」。前端据此显示无数据占位（契约里 null ≠ 0）。
+   */
+  async userStats(): Promise<{
+    totalUsers: number;
+    averageCreditScore: number | null;
+  }> {
+    const [totalUsers, credit] = await Promise.all([
+      this.prisma.user.count(),
+      this.prisma.user.aggregate({ _avg: { creditScore: true } }),
+    ]);
+    return {
+      totalUsers,
+      averageCreditScore: credit._avg.creditScore ?? null,
+    };
+  }
+
+  /**
+   * 用户列表 —— **分页** + **手机号是掩码**（`138****8000`）。
    *
    * ⚠️ **不能返回密文**：运营看到的是一串 base64 乱码，认不出人。
    * ⚠️ **也不返回明文**：掩码够用来认人（前三位 + 后四位），不必给全。
+   *
+   * ⚠️ **返回的是 `{ list, total }`，不是裸数组** —— 列表页必须分页
+   * （全量拉 500 条再前端切，既慢又拿不到「总数」）。
    */
-  async listUsers(keyword?: string) {
+  async listUsers(keyword?: string, page = 1, pageSize = 20) {
     const trimmed = keyword?.trim();
-    const users = await this.prisma.user.findMany({
-      where: trimmed ? this.userSearchFilter(trimmed) : {},
-      select: {
-        id: true,
-        nickname: true,
-        phone: true,
-        creditScore: true,
-        status: true,
-        createdAt: true,
-      },
-      orderBy: { createdAt: "desc" },
-      take: 100,
-    });
+    const where = trimmed ? this.userSearchFilter(trimmed) : {};
+    // ⚠️ 参数兜底 —— 查询串是用户可控的，脏值不能让接口 500。
+    const safePage = Math.max(1, Math.floor(page) || 1);
+    const safePageSize = Math.min(100, Math.max(1, Math.floor(pageSize) || 20));
+
+    const [total, users] = await Promise.all([
+      // ⚠️ **total 用同一份 where** —— 过滤后的总数，不是全表条数
+      this.prisma.user.count({ where }),
+      this.prisma.user.findMany({
+        where,
+        select: {
+          id: true,
+          nickname: true,
+          phone: true,
+          creditScore: true,
+          status: true,
+          createdAt: true,
+        },
+        orderBy: { createdAt: "desc" },
+        skip: (safePage - 1) * safePageSize,
+        take: safePageSize,
+      }),
+    ]);
     // 展示**有效信用分** —— 人工纠偏有效期内是调整值
     // （与活动详情、个人中心、检索排序同一口径）
     const credits = await this.credit.effectiveScores(
       users.map((user) => user.id),
     );
-    return users.map((user) => ({
-      ...user,
-      // ⚠️ **掩码后返回** —— 别把密文透出去
-      phone: this.maskedPhone(user.phone),
-      creditScore: credits.get(user.id) ?? user.creditScore,
-    }));
+    return {
+      list: users.map((user) => ({
+        ...user,
+        // ⚠️ **掩码后返回** —— 别把密文透出去
+        phone: this.maskedPhone(user.phone),
+        creditScore: credits.get(user.id) ?? user.creditScore,
+      })),
+      total,
+    };
   }
 
   /**
@@ -505,17 +625,121 @@ export class AdminService {
     };
   }
 
-  /** 手机号掩码 —— 解不开时（密钥轮换）退化成 `****`，**不让整个列表挂掉**。 */
+  /**
+   * 手机号掩码 —— 解不开时（密钥轮换）退化成 `-`，**不让整个列表挂掉**。
+   *
+   * ⚠️ **形态只有两种**（用户 2026-12-18 指出过「有的 `****`、有的 `-` 的无规则混用」）：
+   * - 有手机号 → `138****8000`（掩码）
+   * - 没有手机号（微信登录）/ 解不开（密钥轮换）→ `-`
+   *
+   * 掩码器对异常输入会退化成 `****` / `—`，那两种形态跟「无手机号 = `-`」
+   * 混在一起，运营会以为「有的号打了码、有的没打」—— 这里统一收口成 `-`，
+   * 解密失败另有服务端告警日志兜底（那是运维事件，不是用户事件）。
+   */
   private maskedPhone(cipher: string | null): string {
-    if (!cipher) return "—";
+    if (!cipher) return "-";
     try {
-      return maskPhone(this.crypto.decryptPhone(cipher));
+      const masked = maskPhone(this.crypto.decryptPhone(cipher));
+      return /^\d{3}\*{4}\d{4}$/.test(masked) ? masked : "-";
     } catch {
       // 解不开是**运维事件**（要轮换密钥），不是用户事件 →
-      // 降级成掩码，不让接口 500
+      // 降级成「-」，不让接口 500
       this.logger.warn("admin.phone-mask-failed");
-      return "****";
+      return "-";
     }
+  }
+
+  /**
+   * 用户详情 —— **基础信息 + 信用纠偏记录**（运营台「事后追溯」用）。
+   *
+   * ⚠️ **只读**：这个端点不改任何东西（纠偏走 `POST users/:id/credit-score`）。
+   *
+   * ⚠️ **手机号仍然是掩码** —— 完整手机号要单独权限 + 审计，本期不给。
+   *
+   * ⚠️ **详情按需取**：列表接口**不**返回纠偏历史（列表要分页，
+   * 不能拖着几十条记录跑）；打开抽屉时再按用户取。
+   *
+   * ⚠️ **过期与撤销的记录不删** —— 运营要能回答「这个分为什么是这样、
+   * 谁改的、什么时候失效的」，靠的就是这些行。
+   */
+  async userDetail(id: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        nickname: true,
+        phone: true,
+        status: true,
+        createdAt: true,
+      },
+    });
+    if (!user) {
+      throw new NotFoundException({
+        code: "USER_NOT_FOUND",
+        message: "用户不存在",
+      });
+    }
+
+    const [adjustments, manualRecords, effective, auto] = await Promise.all([
+      this.prisma.creditAdjustment.findMany({
+        where: { userId: id },
+        include: { operator: { select: { id: true, nickname: true } } },
+        orderBy: { createdAt: "desc" },
+      }),
+      /**
+       * 人工变动记录 —— 拿「调整前分数」。
+       *
+       * ⚠️ **靠 `createdAt` 对齐**：纠偏时调整与变动记录在**同一个事务**里写入，
+       * PostgreSQL 的 `now()` 在事务内是同一个值 → 两行的 `created_at` 完全相同。
+       * （对不上的记录就当「没有调整前分数」，返回 `null`，不猜。）
+       */
+      this.prisma.creditRecord.findMany({
+        where: { userId: id, source: "MANUAL" },
+        select: { scoreBefore: true, createdAt: true },
+      }),
+      this.credit.effectiveScore(id),
+      this.credit.computeAutoScore(id),
+    ]);
+
+    const beforeByTimestamp = new Map(
+      manualRecords.map((row) => [row.createdAt.getTime(), row.scoreBefore]),
+    );
+    const now = Date.now();
+
+    return {
+      id: user.id,
+      nickname: user.nickname,
+      // ⚠️ **掩码后返回**（与列表同一个口径）
+      phone: this.maskedPhone(user.phone),
+      status: user.status,
+      createdAt: user.createdAt.toISOString(),
+      creditScore: effective,
+      autoCreditScore: auto,
+      adjustments: adjustments.map((adjustment) => {
+        const revoked = adjustment.revokedAt !== null;
+        const expired = adjustment.expiresAt.getTime() <= now;
+        return {
+          id: adjustment.id,
+          createdAt: adjustment.createdAt.toISOString(),
+          score: adjustment.score,
+          scoreBefore:
+            beforeByTimestamp.get(adjustment.createdAt.getTime()) ?? null,
+          // 人工纠偏是**绝对值** —— 调整后的分就是它本身
+          scoreAfter: adjustment.score,
+          reason: adjustment.reason,
+          expiresAt: adjustment.expiresAt.toISOString(),
+          revokedAt: adjustment.revokedAt
+            ? adjustment.revokedAt.toISOString()
+            : null,
+          effective: !revoked && !expired,
+          status: revoked ? "REVOKED" : expired ? "EXPIRED" : "ACTIVE",
+          operator: {
+            id: adjustment.operator.id,
+            nickname: adjustment.operator.nickname,
+          },
+        };
+      }),
+    };
   }
 
   async banUser(id: string, until?: Date) {
@@ -529,6 +753,34 @@ export class AdminService {
     return this.prisma.user.update({
       where: { id },
       data: { status: "BANNED", bannedUntil: until ?? null },
+      // ⚠️ **只回这几个字段** —— 整个 user 行里还有 `passwordHash` / `phoneHash`，
+      // 那两个不该出现在任何响应里。
+      select: { id: true, nickname: true, status: true, bannedUntil: true },
+    });
+  }
+
+  /**
+   * 解封 —— `BANNED` → `ACTIVE`。
+   *
+   * ⚠️ **必须把 `bannedUntil` 清空**：留着它的话，
+   * 令牌校验（`jwt.strategy.ts`）会继续按「封禁中」处理这个账号。
+   *
+   * ⚠️ **解封后鉴权、登录、报名、发局自动恢复** ——
+   * 那几条链路都靠「每次请求重读用户状态」判定（`jwt.strategy.ts`），
+   * 状态一改就恢复，不需要额外的「解除封禁」动作。
+   */
+  async unbanUser(id: string) {
+    const user = await this.prisma.user.findUnique({ where: { id } });
+    if (!user) {
+      throw new NotFoundException({
+        code: "USER_NOT_FOUND",
+        message: "用户不存在",
+      });
+    }
+    return this.prisma.user.update({
+      where: { id },
+      data: { status: "ACTIVE", bannedUntil: null },
+      select: { id: true, nickname: true, status: true, bannedUntil: true },
     });
   }
 
@@ -785,8 +1037,34 @@ export function toDbActivityStatus(value?: string): ActivityStatus | undefined {
 }
 
 /**
- * 今日的起点（**东八区**日界）。
+ * 趋势图的窗口长度（0011）—— 近 30 天，**含当日**。
  *
+ * ⚠️ 与契约里 `trend` 的长度（`z.array(...).length(30)`）是同一个数 ——
+ * 契约钉死了 30，这里照着做；改一处就要改两处（单测会挡住）。
+ */
+export const TREND_DAYS = 30;
+
+/** 一天的毫秒数（东八区无夏令时，全年恒定 24 小时）。 */
+export const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * 某个时刻落在**东八区的哪个日历日**（`YYYY-MM-DD`）。
+ *
+ * ⚠️ **不用 `toISOString().slice(0, 10)`** —— 那是 **UTC** 日期，
+ * 东八区 08:00 之前会算成「前一天」。趋势图的横轴刻度必须与看板的
+ * 「今日」同一天界（`startOfToday()` 用的就是 +8 偏移）。
+ */
+export function dayKey(date: Date): string {
+  const offsetMs = 8 * 60 * 60 * 1000;
+  const shifted = new Date(date.getTime() + offsetMs);
+  const y = shifted.getUTCFullYear();
+  const m = String(shifted.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(shifted.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * 今日的起点（**东八区**日界）。
  * ⚠️ **为什么不用服务器本地时区**：`new Date(y, m, d)` 取的是**服务器本地时区**的日界 ——
  * CI（UTC）与本地（UTC+8）差 8 小时 → 同一个「今日」在两个环境里不是一个意思，
  * 看板的数字会随部署环境漂。

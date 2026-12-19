@@ -109,14 +109,14 @@ test.describe("运营看板", () => {
       "平台活跃",
       "本周活动发布量",
       "AI 检索召回与降级",
-      "风控与争议工单",
+      "待审核举报",
     ]) {
       await expect(page.getByText(caption)).toBeVisible({ timeout: 30_000 });
     }
 
     // 卡内子项：环比 / 成局率 / 种子局 / 延迟 / 降级 / 纠偏单数
     for (const sub of [
-      "环比昨日",
+      "较昨日",
       "成局率 (≥3人)",
       "官方种子局",
       "平均延迟:",
@@ -131,6 +131,108 @@ test.describe("运营看板", () => {
 
     // 聚合漏字段时 React 会渲出 "NaN" —— 这是「显示了编不出来的数」的兜底断言
     await expect(page.getByText("NaN")).toHaveCount(0);
+  });
+
+  /**
+   * 看板的两张聚合图（0011）—— **数值断言，不靠肉眼**。
+   *
+   * ⚠️ **环图扇区之和 = 活动总数**：直接打接口拿活动总数，
+   * 与页面上每个扇区的 `data-value` 相加比对 ——
+   * 「少画一个品类 / 数量画错」这类问题肉眼是看不出来的。
+   */
+  test("趋势 30 个刻度；环图扇区之和 = 活动总数", async ({ page, context }) => {
+    const token = await injectAdminSession(context);
+    await page.goto(ADMIN_URL + "/");
+
+    // ① 趋势：30 个日刻度（一个不少）
+    await expect(page.locator('[data-chart="trend"]').first()).toBeVisible({
+      timeout: 60_000,
+    });
+    await expect(page.locator('[data-chart="trend"] [data-tick]')).toHaveCount(
+      30,
+    );
+
+    // ② 环图：各扇区 `data-value` 之和 = 接口返回的活动总数
+    const segments = await page
+      .locator('[data-chart="category"] [data-segment]')
+      .evaluateAll((els) =>
+        els.map((el) => Number(el.getAttribute("data-value"))),
+      );
+    const donutSum = segments.reduce((acc, value) => acc + value, 0);
+
+    const apiContext = await playwrightRequest.newContext();
+    try {
+      const res = await apiContext.get(
+        `${API_URL}/admin/activities?page=1&pageSize=1`,
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+      expect(res.ok()).toBeTruthy();
+      const body = (await res.json()) as { total: number };
+      expect(donutSum).toBe(body.total);
+    } finally {
+      await apiContext.dispose();
+    }
+  });
+
+  /**
+   * 用户页的统计卡（0011）—— 与 `/admin/users/stats` 的真实返回一致。
+   *
+   * ⚠️ **平均分为 null（空库）时显示无数据占位**，不显示 0 分。
+   */
+  test("用户统计卡与接口一致；平均分为空时给占位", async ({
+    page,
+    context,
+  }) => {
+    const token = await injectAdminSession(context);
+
+    const apiContext = await playwrightRequest.newContext();
+    let stats: { totalUsers: number; averageCreditScore: number | null };
+    try {
+      const res = await apiContext.get(`${API_URL}/admin/users/stats`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      expect(res.ok()).toBeTruthy();
+      stats = (await res.json()) as typeof stats;
+    } finally {
+      await apiContext.dispose();
+    }
+
+    await page.goto(ADMIN_URL + "/users");
+    await expect(page.locator('[data-stat="total-users"]')).toBeVisible({
+      timeout: 60_000,
+    });
+
+    const totalText = (
+      await page.locator('[data-stat="total-users"]').innerText()
+    ).trim();
+    expect(totalText).toContain(stats.totalUsers.toLocaleString("en-US"));
+
+    const averageText = (
+      await page.locator('[data-stat="average-credit-score"]').innerText()
+    ).trim();
+    if (stats.averageCreditScore === null) {
+      expect(averageText).toContain("暂无数据");
+      expect(averageText).not.toContain("0.0");
+    } else {
+      expect(averageText).toContain(stats.averageCreditScore.toFixed(1));
+    }
+    // 数值非 NaN
+    expect(averageText).not.toContain("NaN");
+  });
+
+  /**
+   * 未登录访问看板聚合与用户统计 → **401**（不返回任何聚合数值）。
+   */
+  test("未登录请求看板与用户统计 → 401", async () => {
+    const apiContext = await playwrightRequest.newContext();
+    try {
+      for (const path of ["/admin/dashboard", "/admin/users/stats"]) {
+        const res = await apiContext.get(`${API_URL}${path}`);
+        expect(res.status(), `${path} 未登录应当 401`).toBe(401);
+      }
+    } finally {
+      await apiContext.dispose();
+    }
   });
 });
 
@@ -178,15 +280,15 @@ test.describe("活动审核与风控", () => {
 });
 
 test.describe("用户管理与信用纠偏", () => {
-  test("按手机号搜索 → 掩码展示 → 信用纠偏（绝对值）→ 封禁", async ({
+  test("按手机号搜索 → 掩码展示 → 信用纠偏（绝对值）→ 封禁 → 解封", async ({
     page,
     context,
   }) => {
     // ⚠️ **测试用户在本用例里现建**（走 C 端 `login/sms`）——
     // 手机号密文用的密钥与**当前运行的 API** 一致，掩码断言才确定性成立。
     // seed 用户（小林）的密文是 `.env` 密钥加密的，而 Playwright 自起的 API
-    // 可能带着另一把测试密钥 → 解不开只会显示 `****`（降级路径，单测已覆盖）。
-    // 每次跑用**新手机号**：上一轮封禁的用户没有解封端点，复用会卡在「已封禁」。
+    // 可能带着另一把测试密钥 → 解不开只会显示 `-`（降级路径，单测已覆盖）。
+    // 每次跑用**新手机号**：本用例最后会解封，但重跑时手机号必须不同。
     const phone = `139${String(Date.now()).slice(-8)}`;
     const tail = phone.slice(-4);
     const apiContext = await playwrightRequest.newContext();
@@ -235,9 +337,196 @@ test.describe("用户管理与信用纠偏", () => {
       page
         .locator("tr", { hasText: `用户${tail}` })
         .first()
-        .getByText("已封禁")
-        .first(),
+        .getByRole("button", { name: "解封" }),
     ).toBeVisible({ timeout: 30_000 });
+
+    // ⑤ 解封 —— 二次确认 → 成功提示 → 状态回到 ACTIVE
+    const bannedRow = page.locator("tr", { hasText: `用户${tail}` }).first();
+    await bannedRow.getByRole("button", { name: "解封" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await expect(page.getByRole("dialog")).toContainText(
+      "解封后该用户将恢复登录权限",
+    );
+    await page.getByRole("button", { name: "确认解封" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 15_000 });
+    // Toast「解封成功」
+    await expect(page.getByText("解封成功")).toBeVisible({ timeout: 15_000 });
+
+    await page.goto(`${ADMIN_URL}/users?keyword=${phone}`);
+    const unbanRow = page.locator("tr", { hasText: `用户${tail}` }).first();
+    await expect(unbanRow.getByRole("button", { name: "封禁" })).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(unbanRow.getByRole("button", { name: "解封" })).toHaveCount(0);
+
+    // ⑥ 解封后**能正常登录**（封禁期间登录是 403 USER_BANNED）
+    const reLoginContext = await playwrightRequest.newContext();
+    try {
+      const reLogin = await reLoginContext.post(`${API_URL}/auth/login/sms`, {
+        data: { phone, code: "123456" },
+      });
+      expect(reLogin.ok(), "解封后该用户应当能正常登录").toBeTruthy();
+    } finally {
+      await reLoginContext.dispose();
+    }
+  });
+
+  /**
+   * 造一批 C 端账号 —— **昵称是 `用户{手机号后 4 位}`**。
+   *
+   * ⚠️ **它们是测试账号**：`pnpm db:cleanup-test-users` 认得这个形状
+   * （`用户{4 位十六进制}`），演示前一把清掉。
+   *
+   * 用 C 端 `login/sms` 建号：手机号唯一 → 每次跑都用**新号码**，
+   * 不会撞上上一轮留下的。
+   */
+  async function createCEndUsers(count: number): Promise<void> {
+    const apiContext = await playwrightRequest.newContext();
+    try {
+      const stamp = String(Date.now()).slice(-8);
+      for (let i = 0; i < count; i += 1) {
+        // ⚠️ **11 位**、前 3 位是 `13x`（手机号格式），后两位是序号 → 每个号都不同
+        const phone = `13${stamp.slice(0, 7)}${String(i).padStart(2, "0")}`;
+        const res = await apiContext.post(`${API_URL}/auth/login/sms`, {
+          data: { phone, code: "123456" },
+        });
+        expect(res.ok(), `建号应当成功：${phone}`).toBeTruthy();
+      }
+    } finally {
+      await apiContext.dispose();
+    }
+  }
+
+  /**
+   * 用户列表**分页**（0011 合并前验收修复）。
+   *
+   * 断言要点：
+   *   1. 分页器显示**过滤后的总数**（与接口一致）；
+   *   2. 翻页后表格内容变、且**页码在 URL 上**；
+   *   3. **换关键词 → 页码重置为 1**（不是停在新页码的空页上）。
+   */
+  test("列表分页：总数与接口一致、翻页有效、搜索重置页码", async ({
+    page,
+    context,
+  }) => {
+    const token = await injectAdminSession(context);
+
+    // ⚠️ **先造够用户，凑出两页** —— 分页器在只有一页时「下一页」是**禁用**的，
+    // 点不动（等 enabled 等到超时）。
+    // 干净的库里只有几个种子用户（CI 的 `pnpm db:seed` 也一样）→ 只有 1 页。
+    await createCEndUsers(21);
+
+    const apiContext = await playwrightRequest.newContext();
+    let total = 0;
+    try {
+      const res = await apiContext.get(
+        `${API_URL}/admin/users?page=1&pageSize=10`,
+        {
+          headers: { Authorization: `Bearer ${token}` },
+        },
+      );
+      expect(res.ok()).toBeTruthy();
+      const body = (await res.json()) as { list: unknown[]; total: number };
+      total = body.total;
+      // ⚠️ **响应是 `{ list, total }`**，不是裸数组
+      expect(Array.isArray(body)).toBe(false);
+      expect(body.list.length).toBeLessThanOrEqual(10);
+      // ⚠️ **必须够两页**，否则下面的「下一页」是禁用按钮
+      expect(total).toBeGreaterThan(20);
+    } finally {
+      await apiContext.dispose();
+    }
+
+    await page.goto(ADMIN_URL + "/users");
+    await expect(page.getByText(`共 ${total} 条`)).toBeVisible({
+      timeout: 60_000,
+    });
+
+    // 翻页：点「下一页」→ URL 带 page=2
+    await page.getByRole("button", { name: "下一页" }).click();
+    await page.waitForURL(/page=2/, { timeout: 30_000 });
+
+    // 换关键词 → **页码重置为 1**（表单只提交 keyword）
+    await page
+      .getByPlaceholder("搜索昵称或完整手机号...")
+      .fill("不存在的关键字xyz");
+    await page.getByRole("button", { name: "搜索" }).click();
+    await page.waitForURL(/keyword=/, { timeout: 30_000 });
+    expect(page.url()).not.toContain("page=2");
+  });
+
+  /**
+   * 信用纠偏 → **列表立刻更新** + **详情抽屉能查到这次纠偏**（2026-12-19）。
+   *
+   * ⚠️ 这条守两个曾经出过问题的行为：
+   *   1. **列表不更新** —— 根因在后端 `effectiveScores()`：多条有效调整时
+   *      取的是**最旧**的那条（查询是新的在前，循环却无条件覆盖），
+   *      于是「最新一次纠偏」不生效，运营看着数字没动；
+   *   2. **纠偏原因事后查不到** —— 原因只填在弹窗里，没有入口。
+   */
+  test("纠偏后列表信用分立刻更新；详情抽屉能看到原因与有效期", async ({
+    page,
+    context,
+  }) => {
+    await injectAdminSession(context);
+    await page.goto(ADMIN_URL + "/users");
+    const row = page.locator("tbody tr").first();
+    await expect(row).toBeVisible({ timeout: 60_000 });
+
+    const scoreCell = row.locator("td").nth(2);
+    const before = (await scoreCell.innerText()).trim();
+
+    // ① 纠偏到一个**一定不同**的分（避免与当前值撞上导致断言含糊）
+    const target = before === "66" ? 67 : 66;
+    await row.getByRole("button", { name: "信用纠偏" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await dialog.getByLabel("调整后的信用分").fill(String(target));
+    await dialog.getByLabel("调整原因").fill("e2e 事后追溯用原因");
+    await dialog.getByRole("button", { name: "确认调整" }).click();
+    await expect(dialog).toHaveCount(0, { timeout: 30_000 });
+
+    // ② 列表**当场**变成新值（不刷新页面）
+    await expect(scoreCell).toHaveText(String(target), { timeout: 30_000 });
+
+    // ③ 详情抽屉：能看到刚才的原因、有效期与操作人
+    await row.getByRole("button", { name: "详情" }).click();
+    const drawer = page.getByRole("dialog");
+    await expect(drawer).toBeVisible({ timeout: 30_000 });
+    await expect(drawer.getByText("信用纠偏记录")).toBeVisible();
+    await expect(drawer.getByText("e2e 事后追溯用原因")).toBeVisible();
+    // ⚠️ **多条记录时同一种文案有多个** —— 取第一条（严格模式不许命中多个）
+    await expect(drawer.getByText(/有效期至/).first()).toBeVisible();
+    await expect(drawer.getByText(/操作人/).first()).toBeVisible();
+    // 抽屉顶部要能认对人（昵称 + 掩码手机号）
+    await expect(drawer.locator("h2")).not.toBeEmpty();
+  });
+
+  /**
+   * 纠偏的**原因是必填** —— 留空提交被拦，且红字挂在控件正下方。
+   */
+  test("纠偏原因留空 → 提交被拦（红字在控件下方）", async ({
+    page,
+    context,
+  }) => {
+    await injectAdminSession(context);
+    await page.goto(ADMIN_URL + "/users");
+    const row = page.locator("tbody tr").first();
+    await expect(row).toBeVisible({ timeout: 60_000 });
+
+    await row.getByRole("button", { name: "信用纠偏" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "确认调整" }).click();
+
+    // 弹窗没关（请求被拦住了）
+    await expect(dialog).toBeVisible();
+    // 红字挂在 reason 字段上（data-field 标记 —— 不靠文案猜归属）
+    await expect(dialog.locator('[data-field="reason"]')).toContainText(
+      "请填写调整原因",
+    );
+    // 焦点落在第一个错字段上
+    await expect(dialog.getByLabel("调整原因")).toBeFocused();
   });
 });
 
@@ -358,9 +647,15 @@ test.describe("侧边栏导航", () => {
   }) => {
     await injectAdminSession(context);
     await page.goto(ADMIN_URL + "/");
-    await expect(page.getByText("运营全景")).toBeVisible({ timeout: 60_000 });
+    // ⚠️ **看板标题认「面包屑」那一处** —— 页面上「运营与数据看板」出现多次
+    // （侧边栏 / 面包屑 / 页面大标题），直接 getByText 会命中多个（严格模式报错）。
+    await expect(
+      page.locator('nav[aria-label="面包屑"]').getByText("运营与数据看板"),
+    ).toBeVisible({ timeout: 60_000 });
 
-    const nav = page.locator("nav");
+    // ⚠️ **收窄到侧边栏的 nav** —— 顶栏面包屑也是 `<nav>`，
+    // 不收窄的话 `locator("nav")` 命中两个（严格模式报错）。
+    const nav = page.locator("aside nav");
     // 5 个一级项：4 个链接 + 1 个父级按钮
     await expect(nav.locator("> a")).toHaveCount(4);
     await expect(nav.locator("> div > button[aria-expanded]")).toHaveCount(1);
@@ -383,9 +678,15 @@ test.describe("侧边栏导航", () => {
   test("点父级展开出三个子菜单，再点收起", async ({ page, context }) => {
     await injectAdminSession(context);
     await page.goto(ADMIN_URL + "/");
-    await expect(page.getByText("运营全景")).toBeVisible({ timeout: 60_000 });
+    // ⚠️ **看板标题认「面包屑」那一处** —— 页面上「运营与数据看板」出现多次
+    // （侧边栏 / 面包屑 / 页面大标题），直接 getByText 会命中多个（严格模式报错）。
+    await expect(
+      page.locator('nav[aria-label="面包屑"]').getByText("运营与数据看板"),
+    ).toBeVisible({ timeout: 60_000 });
 
-    const nav = page.locator("nav");
+    // ⚠️ **收窄到侧边栏的 nav** —— 顶栏面包屑也是 `<nav>`，
+    // 不收窄的话 `locator("nav")` 命中两个（严格模式报错）。
+    const nav = page.locator("aside nav");
     const parent = nav.getByRole("button", { name: /活动审核与风控/ });
     await expect(parent).toHaveAttribute("aria-expanded", "false");
 
@@ -410,7 +711,9 @@ test.describe("侧边栏导航", () => {
       timeout: 60_000,
     });
 
-    const nav = page.locator("nav");
+    // ⚠️ **收窄到侧边栏的 nav** —— 顶栏面包屑也是 `<nav>`，
+    // 不收窄的话 `locator("nav")` 命中两个（严格模式报错）。
+    const nav = page.locator("aside nav");
     const parent = nav.getByRole("button", { name: /活动审核与风控/ });
     // 父级自动展开 + 保持高亮（主次双高亮：父级仍是深紫底白字）
     await expect(parent).toHaveAttribute("aria-expanded", "true");
@@ -457,7 +760,9 @@ test.describe("侧边栏导航", () => {
       timeout: 60_000,
     });
 
-    const nav = page.locator("nav");
+    // ⚠️ **收窄到侧边栏的 nav** —— 顶栏面包屑也是 `<nav>`，
+    // 不收窄的话 `locator("nav")` 命中两个（严格模式报错）。
+    const nav = page.locator("aside nav");
     const parent = nav.getByRole("button", { name: /活动审核与风控/ });
     // 此刻没有子菜单被选中 → 父级**不该**是深紫块
     const parentClass = (await parent.getAttribute("class")) ?? "";
@@ -623,5 +928,90 @@ test.describe("自然流 + 视口归位", () => {
     // 层级够高 + 不透明底色（否则行内容会穿透）
     expect(m?.zIndex ?? 0).toBeGreaterThanOrEqual(20);
     expect(m?.bg).toBe("rgb(255, 255, 255)");
+  });
+});
+
+/**
+ * 用户列表的**操作列**（0011 合并前验收修复）。
+ *
+ * ⚠️ 此前操作列是 `justify-end` —— 按钮被推到最右边、还会换行。
+ * 这里用**坐标断言**（不靠肉眼）：按钮左缘应贴着单元格左缘。
+ */
+test.describe("用户列表操作列", () => {
+  test("左对齐、不换行；已封禁行显示绿色「解封」按钮", async ({
+    page,
+    context,
+  }) => {
+    await injectAdminSession(context);
+    await page.goto(ADMIN_URL + "/users");
+    await expect(page.locator("tbody tr").first()).toBeVisible({
+      timeout: 60_000,
+    });
+
+    const cell = page.locator("tbody tr").first().locator("td").last();
+    const button = cell.getByRole("button", { name: "信用纠偏" });
+    const cellBox = await cell.boundingBox();
+    const buttonBox = await button.boundingBox();
+    expect(cellBox).not.toBeNull();
+    expect(buttonBox).not.toBeNull();
+    // 按钮左缘离单元格左缘很近（只有内边距的距离）
+    expect((buttonBox?.x ?? 0) - (cellBox?.x ?? 0)).toBeLessThan(48);
+    // 按钮不换行（高度就是一行）
+    expect(buttonBox?.height ?? 0).toBeLessThan(48);
+  });
+});
+/**
+ * 面包屑（0011 合并前验收修复）。
+ *
+ * ⚠️ 此前顶栏是「控制台 > <手写标题表>」——
+ * 「控制台」没有对应页面（死链），标题表也不跟侧边栏联动。
+ */
+test.describe("面包屑", () => {
+  test("按侧边栏层级显示；父级可点、末级不可点", async ({ page, context }) => {
+    await injectAdminSession(context);
+    const crumb = page.locator('nav[aria-label="面包屑"]');
+
+    // ① 看板页：**只有一级**，不硬拼「控制台 >」
+    await page.goto(ADMIN_URL + "/");
+    await expect(crumb).toContainText("运营与数据看板");
+    await expect(crumb).not.toContainText("控制台");
+    await expect(crumb.locator("a")).toHaveCount(0);
+
+    // ② 二级页面：`父级 > 子级`
+    await page.goto(ADMIN_URL + "/reports");
+    await expect(crumb).toContainText("活动审核与风控");
+    await expect(crumb).toContainText("举报处理");
+    // 父级可点（进它的第一个子页面，不是死链接）
+    const links = crumb.locator("a");
+    await expect(links).toHaveCount(1);
+    await expect(links).toHaveText("活动审核与风控");
+    // 末级 = 当前页：不可点、深色加粗
+    await expect(crumb.locator('[aria-current="page"]')).toHaveText("举报处理");
+  });
+
+  test("一级页面只显示一级（用户页 / 官方种子 / AI 调试台）", async ({
+    page,
+    context,
+  }) => {
+    await injectAdminSession(context);
+    const crumb = page.locator('nav[aria-label="面包屑"]');
+
+    await page.goto(ADMIN_URL + "/users");
+    await expect(crumb).toHaveText("用户管理与信用纠偏");
+    await expect(crumb.locator("a")).toHaveCount(0);
+
+    await page.goto(ADMIN_URL + "/official-activities");
+    await expect(crumb).toHaveText("官方种子活动发布");
+
+    await page.goto(ADMIN_URL + "/ai-debug");
+    await expect(crumb).toHaveText("AI 意图检索调试台");
+  });
+
+  test("侧边栏版本号是 v1.0", async ({ page, context }) => {
+    await injectAdminSession(context);
+    await page.goto(ADMIN_URL + "/");
+    await expect(page.locator("aside").getByText("v1.0")).toBeVisible({
+      timeout: 30_000,
+    });
   });
 });

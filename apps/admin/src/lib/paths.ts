@@ -47,8 +47,18 @@ export const adminPaths = {
 
   /** 用户列表 */
   users: "/admin/users",
+  /** 用户统计：注册用户总数 + 平均信用分（空库平均分为 null） */
+  userStats: "/admin/users/stats",
+  /**
+   * 用户详情（基础信息 + 信用纠偏记录）—— **只读**，按需取。
+   *
+   * ⚠️ 列表接口**不**返回纠偏历史（列表要分页，不能拖着几十条记录跑）。
+   */
+  userDetail: (id: string) => `/admin/users/${id}`,
   /** 封禁用户 */
   userBan: (id: string) => `/admin/users/${id}/ban`,
+  /** 解封用户（BANNED → ACTIVE；封禁之后必须有的另一半） */
+  userUnban: (id: string) => `/admin/users/${id}/unban`,
   /** 调整信用分（绝对值 + 原因 + 有效期） */
   userCreditScore: (id: string) => `/admin/users/${id}/credit-score`,
 

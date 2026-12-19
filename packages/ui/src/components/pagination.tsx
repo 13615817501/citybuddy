@@ -18,6 +18,12 @@ import { useState } from "react";
  *
  * 匹配记录可能有几百条，只给上下页的话运营要找一条特定记录得翻几十次。
  * 跳页输入框是这里唯一多出来的交互。
+ *
+ * ## 页码按钮
+ *
+ * 当前页**深紫**（`bg-primary-container` + 白字），其余灰底；
+ * 页数多时中间用「…」收起（点省略号跳到那一段）。
+ * ⚠️ 页码按钮是**右对齐**控件组的一部分（左侧是「第几条 · 共几条」）。
  */
 
 export interface PaginationProps {
@@ -37,6 +43,33 @@ export interface PaginationProps {
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
 
+/**
+ * **页码按钮** —— 最多显示这么多个（多的用省略号收起）。
+ *
+ * ⚠️ 页数多时不能把 1..N 全画出来（20 页就是 20 个按钮，横向撑爆表格）。
+ */
+const MAX_PAGE_BUTTONS = 7;
+
+/**
+ * 要显示的页码序列 —— 当前页在中间，两头用 `null` 占位表示省略号。
+ *
+ * ⚠️ `null` **不是页码**，渲染成「…」按钮（点了跳到那一段的第一页）。
+ */
+function pageSequence(page: number, totalPages: number): (number | null)[] {
+  if (totalPages <= MAX_PAGE_BUTTONS) {
+    return Array.from({ length: totalPages }, (_, i) => i + 1);
+  }
+  const half = Math.floor(MAX_PAGE_BUTTONS / 2);
+  let start = Math.max(1, page - half);
+  const end = Math.min(totalPages, start + MAX_PAGE_BUTTONS - 1);
+  start = Math.max(1, end - MAX_PAGE_BUTTONS + 1);
+  const pages: (number | null)[] = [];
+  if (start > 1) pages.push(null);
+  for (let i = start; i <= end; i += 1) pages.push(i);
+  if (end < totalPages) pages.push(null);
+  return pages;
+}
+
 export function Pagination({
   page,
   pageSize,
@@ -50,6 +83,7 @@ export function Pagination({
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = Math.min(total, page * pageSize);
+  const sequence = pageSequence(page, totalPages);
 
   return (
     <div
@@ -81,7 +115,7 @@ export function Pagination({
         ) : null}
       </div>
 
-      <div className="flex items-center gap-space-xs">
+      <div className="flex flex-wrap items-center gap-space-xs">
         <button
           type="button"
           disabled={disabled || page <= 1}
@@ -90,9 +124,47 @@ export function Pagination({
         >
           上一页
         </button>
-        <span className="font-label-md text-label-md text-on-surface-variant tabular-nums">
-          {page} / {totalPages}
-        </span>
+
+        {/* 页码按钮 —— **当前页深紫**（`bg-primary-container` + 白字），
+            其余是普通灰底。省略号点一下跳到那一段的第一页。 */}
+        <nav aria-label="分页" className="flex items-center gap-1">
+          {sequence.map((item, index) =>
+            item === null ? (
+              <button
+                key={`gap-${index}`}
+                type="button"
+                disabled={disabled}
+                onClick={() => {
+                  // 省略号左边 → 跳到第 1 页；右边 → 跳到最后一页
+                  onPageChange(
+                    index === 0
+                      ? 1
+                      : Math.max(1, totalPages - MAX_PAGE_BUTTONS + 1),
+                  );
+                }}
+                className="h-8 min-w-8 rounded-full px-1 text-center font-label-md text-label-md text-on-surface-variant transition-colors hover:bg-surface-container disabled:opacity-40"
+              >
+                …
+              </button>
+            ) : (
+              <button
+                key={item}
+                type="button"
+                aria-current={item === page ? "page" : undefined}
+                disabled={disabled}
+                onClick={() => onPageChange(item)}
+                className={
+                  item === page
+                    ? "h-8 min-w-8 rounded-full bg-primary-container px-2 font-label-md text-label-md font-semibold text-white shadow-sm transition-colors"
+                    : "h-8 min-w-8 rounded-full bg-surface-container-low px-2 font-label-md text-label-md text-on-surface transition-colors hover:bg-surface-container disabled:opacity-40"
+                }
+              >
+                {item}
+              </button>
+            ),
+          )}
+        </nav>
+
         <button
           type="button"
           disabled={disabled || page >= totalPages}

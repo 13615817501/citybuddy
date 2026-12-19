@@ -19,4 +19,15 @@ export {
   type BarSeries,
   type GroupedBarChartProps,
 } from "./charts/grouped-bar-chart";
+export {
+  LineChart,
+  type LineChartProps,
+  type LineChartSeries,
+  type LineChartTick,
+} from "./charts/line-chart";
+export {
+  DonutChart,
+  type DonutChartProps,
+  type DonutSegment,
+} from "./charts/donut-chart";
 export { cn } from "./utils/cn";
