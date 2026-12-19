@@ -6,12 +6,40 @@
 
 ## 索引
 
-> **当前模块**：`0011-b-end-ui-completion`（B 端 UI 补全）—— ✅ **已实现、已自测、已归档（2026-12-18）**，
+> **当前模块**：`0012-hangzhou-city-support`（杭州城市支持）—— ✅ **已实现、已自测、已归档（2026-12-19）**，
+> 5 条 Requirement 各加 Scenario 到既有能力（`account-and-identity` / `activity-discovery` /
+> `c-end-entry` / `c-end-plaza` / `c-end-create`），**主 specs 仍是 14 份**（不新增能力目录），
+> change 目录在 `openspec/changes/archive/2026-12-19-0012-hangzhou-city-support/`；
+> 分支 `feat/0012-hangzhou-city-support` 已推送，PR **待 CI 绿后由 Owner 合并**。
+> **下一个模块**：`0009b-portfolio-docs`（作品集文档：README / ADR / 评测报告 / demo）。
+>
+> ✅ **`0012` 交付了什么**（MVP 地理范围「仅上海」→「上海 + 杭州」，**不做 GPS、不做公里级距离**）：
+> ① **区划字典表驱动** —— 杭州 `330100` + 13 区（GB/T 2260），
+> 对外仍是**扁平数组、城市在前**（前端分组逻辑零改动）。
+> ② ⚠️ **区名按城市消解**（本轮核心）—— 上海有「浦东滨江」「徐汇滨江」（**地名**），
+> 杭州有**行政区「滨江」**；原来的全局匹配会让上海用户的搜索**一条都搜不到**
+> （评测集 q01 归零）。新增 `districtCodeOfInCity` 作为**唯一**解析入口，
+> **AI 路径与规则路径共用**。
+> ③ `GET /geo/districts` 加**可选** `cityCode` ⇒ **不传时响应逐字节不变**（纯加法）。
+> ④ C 端发局页去掉写死的 `"上海"` 兜底；广场加**城市筛选**（默认 = 常住城市）。
+> ⑤ seed 的城市**按区反查** + 5 条真实杭州活动。
+> ⑥ 评测集加 3 条杭州 query（q26–q28）。
+> **上海侧逐条不变**：25 条 query 的规则版基线与 2026-11-15 存档**逐条完全一致**
+> （R@10 0.8080 / MRR 0.5877）；生产口径 hybrid-all 的 MRR **0.723 不变**。
+> ⚠️ **AI 口径本轮未重跑**（MiniMax 端点 402）—— 数字引用 2026-11-15 存档。
+> ⚠️ **顺带修了「评测器不可复现」**：并列项原先由 Postgres 未定义行序决定，
+> 仅因插入 5 条杭州活动 q15 的 Recall 就翻面；已加确定性 tie-break（按 id）。
+> 详见 [`2026-12-19-0012-hangzhou-city-support-收尾交接.md`](2026-12-19-0012-hangzhou-city-support-收尾交接.md)。
+>
+> ⏸️ **`0009b`（作品集文档）暂停在 WIP** —— 分支 `feat/0009b-portfolio-docs` 保留两个提交
+> （`14541ad` 规划件 · `b7a58b4` `plan-status.mjs` 重写，**修好了 `pnpm plan` 读不到 ③ 表**）。
+> 0012 归档合并后要 **merge main 进去再继续**，不要从零重写。
+>
+> 🟢 **再上一个模块 `0011-b-end-ui-completion`**（B 端 UI 补全）—— ✅ **已实现、已自测、已归档（2026-12-18）**，
 > 规格已并入 `openspec/specs/b-end-admin-console/`（**3 条 Requirement 加进既有能力**，
 > 主 specs **仍是 14 份** —— 本 change 不新增能力目录），
 > change 目录在 `openspec/changes/archive/2026-12-18-0011-b-end-ui-completion/`；
-> 分支 `feat/0011-b-end-ui-completion` 已推送。
-> **下一个模块**：`0009b-portfolio-docs`（作品集文档：README / ADR / 评测报告 / demo）。
+> 分支 `feat/0011-b-end-ui-completion` 已推送，**已随 PR #10 合并进 main**。
 >
 > ✅ **`0011` 交付了什么**（稿 B02 / B05 的缺口补齐，**先补后端聚合再画真图**）：
 > ① **后端**：`GET /admin/dashboard` 新增 `trend`（近 30 天按日，**恒 30 项**、东八区日界、
