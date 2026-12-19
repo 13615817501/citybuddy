@@ -20,6 +20,8 @@ const props = defineProps<{
   modelValue: string | null;
   /** 区划列表（来自 GET /geo/districts） */
   divisions: AdministrativeDivisionDto[];
+  /** 弹层标题 —— 默认「选择常住区域」；发局页传「选择城市和区域」 */
+  title?: string;
 }>();
 
 const emit = defineEmits<{
@@ -51,7 +53,7 @@ function pick(code: string) {
     <view class="sheet" @click.stop>
       <view class="sheet__handle" />
       <view class="sheet__head">
-        <text class="sheet__title">选择常住区域</text>
+        <text class="sheet__title">{{ props.title ?? "选择常住区域" }}</text>
         <text class="sheet__close" @click="close">取消</text>
       </view>
       <scroll-view scroll-y class="sheet__body">

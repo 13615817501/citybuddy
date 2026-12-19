@@ -50,3 +50,57 @@ export const ACTIVITY_CATEGORY_OPTIONS: ReadonlyArray<{
   value,
   label,
 }));
+
+/**
+ * **发局页专用**的类目文案（设计稿 C04）。
+ *
+ * ⚠️ **为什么发局页要另一套文案**：
+ * 广场/找局的设计稿（C02/C03）画的是**短名**（「桌游」「户外」），
+ * 发局页的设计稿（C04）画的是**长名**（「桌游娱乐」「户外徒步」）。
+ * 两套都是设计稿口径 —— 不是哪一套错了，是**两个场景的用词不同**
+ * （广场是筛选胶囊，发的场景是「我要组个什么局」，长名更像在描述活动本身）。
+ *
+ * ⚠️ **枚举值一个不多、一个不少**（契约的 7 个）：本表只是**展示用的翻译**，
+ * 键与 {@link ACTIVITY_CATEGORY_LABELS} **逐项对齐**。
+ * 设计稿没画「文化」，但契约里有 `culture` ⇒ **保留**（稿子没画 ≠ 能删）。
+ *
+ * ⚠️ **放在这个文件里而不是发局页里**：枚举→中文名的映射全仓仍然**只有这一处文件**
+ * （另写一份就是 `0006c` 踩过的「两份映射表会漂」）。
+ */
+export const CREATE_CATEGORY_LABELS: Record<string, string> = {
+  sports: "运动健身",
+  food: "探店咖啡",
+  outdoor: "户外徒步",
+  culture: "文化",
+  boardgame: "桌游娱乐",
+  study: "自习充电",
+  other: "更多类型",
+};
+
+/**
+ * 发局页的类目选项（有序）。
+ *
+ * ⚠️ **顺序对齐设计稿 C04**：运动健身 / 探店咖啡 / 桌游娱乐 / 户外徒步 /
+ * 自习充电 / 更多类型，**「文化」保留但放最后**（稿子没画它，但契约里有 `culture`
+ * ⇒ 不能删，放后面让它不抢前 6 个的视觉顺序）。
+ * 枚举值与中文名仍只来自 {@link CREATE_CATEGORY_LABELS} 一处 ——
+ * **这里显式列出顺序**，不跟 `ACTIVITY_CATEGORY_LABELS` 的插入序走
+ * （否则「文化」会卡在「户外徒步」前面，不符合设计稿）。
+ */
+const CREATE_CATEGORY_ORDER = [
+  "sports",
+  "food",
+  "boardgame",
+  "outdoor",
+  "study",
+  "other",
+  "culture",
+] as const;
+
+export const CREATE_CATEGORY_OPTIONS: ReadonlyArray<{
+  value: string;
+  label: string;
+}> = CREATE_CATEGORY_ORDER.map((value) => ({
+  value,
+  label: CREATE_CATEGORY_LABELS[value] ?? ACTIVITY_CATEGORY_LABELS[value],
+}));
