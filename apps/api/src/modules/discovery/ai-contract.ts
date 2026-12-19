@@ -18,7 +18,10 @@
  * 少字段只可能是契约漂移 —— 那必须炸，不能装作没事。
  */
 
-import { DEFAULT_CITY_CODE, districtCodeOf } from "../../common/geo/districts";
+import {
+  DEFAULT_CITY_CODE,
+  districtCodeOfInCity,
+} from "../../common/geo/districts";
 import type { Intent } from "./retrieval/intent";
 
 /** AI 服务返回的意图（snake_case）。 */
@@ -223,6 +226,17 @@ export function parseAiEmbeddingResponse(
  * （它的区域识别靠中文名做子串匹配），而结构过滤要比的是编码。
  * 查不到字典就**丢弃该区约束**（只按城市过滤）——
  * 拿自由文本去比对库里会静默漏配。调用方据此记一条告警。
+ *
+ * ## ⚠️ 区名解析**限定在该城市内**（0012）
+ *
+ * 上海有「浦东滨江」「徐汇滨江」（地名），杭州有**行政区「滨江」（330108）**。
+ * 若按名字全局解析，AI 返回「滨江」会被解析成杭州滨江，
+ * 而用户的 `cityCode` 仍是上海 ⇒ **上海的活动被全部滤掉**。
+ *
+ * 因此这里用 {@link districtCodeOfInCity} —— 与规则路径
+ * （`intent.ts` 的 `extractIntentByRules`）**共用同一个函数**。
+ * 两者若各写一份，用户会看到「AI 能识别、规则版识别不了」的诡异差异
+ * （规则版是 AI 挂掉时的降级路径）。
  */
 export function toIntent(
   ai: AiIntent,
@@ -235,7 +249,7 @@ export function toIntent(
     cityCode: defaultCityCode,
   };
   if (ai.district) {
-    const code = districtCodeOf(ai.district);
+    const code = districtCodeOfInCity(ai.district, defaultCityCode);
     if (code) {
       intent.district = ai.district;
       intent.districtCode = code;

@@ -98,6 +98,34 @@ test("C 端授权登录：区划分组来自接口、偏好映射走 shared、JW
   }[];
   expect(districts.length).toBeGreaterThan(1);
 
+  // ---- ①b 多城市（0012）：列表覆盖平台支持的**全部**城市，且能按城市取
+  //
+  // ⚠️ 这里打的是**真接口**（不 mock）—— 它验证的是字典本身，
+  // 而字典是唯一事实源，前端不复制。所以这条断言同时守住了
+  // 「前端不硬编码城市名」与「加城市不用改前端」。
+  const cities = districts.filter((d) => !d.cityCode);
+  expect(cities.map((c) => c.code)).toEqual(["310000", "330100"]);
+  expect(districts.filter((d) => d.cityCode === "310000")).toHaveLength(16);
+  expect(districts.filter((d) => d.cityCode === "330100")).toHaveLength(13);
+
+  // 按城市取：只给该城市及其区域（`cityCode` 是 0012 新增的可选参数）
+  const hzOnly = (await (
+    await page.request.get(`${API_URL}/geo/districts?cityCode=330100`)
+  ).json()) as typeof districts;
+  expect(hzOnly).toHaveLength(14); // 杭州 + 13 区
+  expect(
+    hzOnly.every((d) => d.code === "330100" || d.cityCode === "330100"),
+  ).toBe(true);
+
+  // 不传参数 = 返回全部（**与加 cityCode 参数之前逐字节相同**）
+  expect(districts).toHaveLength(hzOnly.length + 17); // 14 + 上海 17
+
+  // 平台不支持的城市 → 空数组（不是 404：那是一个空结果，不是错误）
+  const unknown = (await (
+    await page.request.get(`${API_URL}/geo/districts?cityCode=999999`)
+  ).json()) as typeof districts;
+  expect(unknown).toEqual([]);
+
   // ---- ② 偏好：勾一个类目标签 + 一个非类别标签（**未登录态只有偏好区**）
   await page
     .locator(".cb-chip:visible", { hasText: "羽毛球搭子" })

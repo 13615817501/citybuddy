@@ -595,6 +595,71 @@ describe("DiscoveryService —— 用户常住城市（0004a）", () => {
   });
 });
 
+describe("DiscoveryService —— ⚠️ 区名白名单按城市取（0012）", () => {
+  /** 让 `knownDistricts` 的查询按 `where.cityCode` 返回对应城市的区名。 */
+  function districtsByCity(h: Harness, byCity: Record<string, string[]>) {
+    h.findMany.mockImplementation(
+      async (args: {
+        where?: { cityCode?: string; id?: { in?: string[] } };
+      }) => {
+        // 检索后按 id 取活动 —— 与区划白名单无关
+        if (args?.where?.id?.in) {
+          return args.where.id.in.map((id) => fullRow(id));
+        }
+        const cityCode = args?.where?.cityCode ?? "";
+        return (byCity[cityCode] ?? []).map((district) => ({ district }));
+      },
+    );
+  }
+
+  it("发给 AI 的 known_districts 只含用户所在城市的区名", async () => {
+    const h = makeService({ homeCityCode: "310000" });
+    districtsByCity(h, {
+      "310000": ["浦东", "静安"],
+      "330100": ["滨江", "西湖"],
+    });
+
+    await h.service.discover("user-1", { query: "找局" });
+
+    // ⚠️ **白名单里不能有杭州的区名** —— 否则 AI 可能返回「滨江」，
+    // 而用户的 cityCode 是上海 ⇒ 上海的活动被全滤掉。
+    const intentCall = h.fetchMock.mock.calls.find((c) =>
+      String(c[0]).includes("/discovery/intent"),
+    );
+    expect(intentCall).toBeDefined();
+    const body = JSON.parse(String(intentCall?.[1]?.body ?? "{}"));
+    expect(body.known_districts).toEqual(["浦东", "静安"]);
+  });
+
+  it("杭州用户的白名单里是杭州的区名", async () => {
+    const h = makeService({ homeCityCode: "330100" });
+    districtsByCity(h, {
+      "310000": ["浦东", "静安"],
+      "330100": ["滨江", "西湖"],
+    });
+
+    await h.service.discover("user-1", { query: "找局" });
+
+    const intentCall = h.fetchMock.mock.calls.find((c) =>
+      String(c[0]).includes("/discovery/intent"),
+    );
+    const body = JSON.parse(String(intentCall?.[1]?.body ?? "{}"));
+    expect(body.known_districts).toEqual(["滨江", "西湖"]);
+  });
+
+  it("白名单查询本身按 cityCode 过滤（不把两座城的区混在一起查）", async () => {
+    const h = makeService({ homeCityCode: "310000" });
+    districtsByCity(h, { "310000": ["浦东"] });
+
+    await h.service.discover("user-1", { query: "找局" });
+
+    const whitelistCall = h.findMany.mock.calls.find(
+      (c) => (c[0] as { where?: { cityCode?: string } })?.where?.cityCode,
+    );
+    expect(whitelistCall?.[0]).toMatchObject({ where: { cityCode: "310000" } });
+  });
+});
+
 describe("DiscoveryService —— 调试台试跑（0010a）", () => {
   /** 一次「两路都有命中 + 有一条被排除 + 有一条走兜底」的检索结果（带 explain）。 */
   function explainable(h: Harness) {

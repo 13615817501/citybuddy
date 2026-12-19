@@ -129,6 +129,24 @@ describe("toIntent", () => {
 
     expect(toIntent(parsed.intent).categoryMode).toBe("any");
   });
+
+  it("⚠️ 区名只在给定城市内解析（0012）—— 与规则路径同一个函数", () => {
+    const parsed = parseAiIntentResponse({
+      ...INTENT_RESPONSE,
+      intent: { ...INTENT_RESPONSE.intent, district: "滨江" },
+    });
+
+    // 杭州用户 → 解析成杭州滨江
+    expect(toIntent(parsed.intent, "330100").districtCode).toBe("330108");
+    // ⚠️ **上海用户 → 解析不到**（上海没有「滨江」这个行政区）：
+    // 若这里解析成 330108 而 cityCode 是 310000，
+    // 结构过滤「城市 + 区域」同时生效 ⇒ **上海的活动被全部滤掉**。
+    const shanghai = toIntent(parsed.intent, "310000");
+    expect(shanghai.districtCode).toBeUndefined();
+    expect(shanghai.district).toBeUndefined();
+    // 城市维度不受影响 —— 仍然只按上海过滤
+    expect(shanghai.cityCode).toBe("310000");
+  });
 });
 
 describe("parseAiReasonResponse", () => {

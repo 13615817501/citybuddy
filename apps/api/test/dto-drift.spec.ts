@@ -244,7 +244,7 @@ describe("DTO 与实际返回值不漂移", () => {
   it("区划列表：返回的字段与 AdministrativeDivisionDto 声明的一致", () => {
     // ⚠️ 城市项**也要有** cityCode 这个键（值为 null）——
     // 字段忽有忽无的话，Swagger 说的是一套、前端拿到的是另一套。
-    const city = new GeoController().districts()[0];
+    const city = new GeoController().districts({})[0];
 
     expect(Object.keys(city).sort()).toEqual(
       dtoProperties(AdministrativeDivisionDto),

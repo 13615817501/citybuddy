@@ -8,7 +8,9 @@ import {
 import {
   cityCodeOf,
   districtCodeOf,
+  districtCodeOfInCity,
   districtNameOf,
+  districtNameOfInCity,
 } from "../../common/geo/districts";
 import { PrismaService } from "../../prisma/prisma.service";
 import type { ActivityQueryDto, CreateActivityDto } from "./dto/activity.dto";
@@ -234,8 +236,20 @@ export class ActivityRepository {
     // 名字到编码的转换只在这里发生，各端不必各自实现一套。
     // 区域名统一归一成字典里的短名（「浦东新区」→「浦东」），
     // 免得同一批区因为写法不同被分成两组。
-    const districtName = districtNameOf(dto.district);
-    const districtCode = districtCodeOf(dto.district);
+    //
+    // ⚠️ **区名在「所选城市内」解析**（0012）：
+    // 上海有「浦东滨江」「徐汇滨江」（地名），杭州有**行政区「滨江」（330108）**。
+    // 若全局解析，「城市=上海 + 区域=滨江」会被记成**杭州滨江**，
+    // 于是这条活动永远不会被上海用户看到（结构过滤要求城市与区域同时匹配）。
+    // 城市解析不出来时（填了平台不支持的城市名）退回全局解析 ——
+    // 那时已经没有「该城市的区」可言，保留区名总比丢掉强。
+    const cityCode = cityCodeOf(dto.city);
+    const districtName = cityCode
+      ? districtNameOfInCity(dto.district, cityCode)
+      : districtNameOf(dto.district);
+    const districtCode = cityCode
+      ? districtCodeOfInCity(dto.district, cityCode)
+      : districtCodeOf(dto.district);
 
     const scheduledAt = new Date(dto.scheduledAt);
     const durationMinutes = dto.durationMinutes ?? 120;
@@ -251,7 +265,7 @@ export class ActivityRepository {
         tags: dto.tags ?? [],
         city: dto.city,
         district: districtName,
-        cityCode: cityCodeOf(dto.city) ?? cityCodeOf(districtName),
+        cityCode: cityCode ?? cityCodeOf(districtName),
         districtCode,
         address: dto.address ?? null,
         // 场地设施说明 / 装备清单（可省略）—— 团长写的
