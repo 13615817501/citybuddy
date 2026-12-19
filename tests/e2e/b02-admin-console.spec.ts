@@ -836,3 +836,58 @@ test.describe("用户列表操作列", () => {
     expect(buttonBox?.height ?? 0).toBeLessThan(48);
   });
 });
+/**
+ * 面包屑（0011 合并前验收修复）。
+ *
+ * ⚠️ 此前顶栏是「控制台 > <手写标题表>」——
+ * 「控制台」没有对应页面（死链），标题表也不跟侧边栏联动。
+ */
+test.describe("面包屑", () => {
+  test("按侧边栏层级显示；父级可点、末级不可点", async ({ page, context }) => {
+    await injectAdminSession(context);
+    const crumb = page.locator('nav[aria-label="面包屑"]');
+
+    // ① 看板页：**只有一级**，不硬拼「控制台 >」
+    await page.goto(ADMIN_URL + "/");
+    await expect(crumb).toContainText("运营与数据看板");
+    await expect(crumb).not.toContainText("控制台");
+    await expect(crumb.locator("a")).toHaveCount(0);
+
+    // ② 二级页面：`父级 > 子级`
+    await page.goto(ADMIN_URL + "/reports");
+    await expect(crumb).toContainText("活动审核与风控");
+    await expect(crumb).toContainText("举报处理");
+    // 父级可点（进它的第一个子页面，不是死链接）
+    const links = crumb.locator("a");
+    await expect(links).toHaveCount(1);
+    await expect(links).toHaveText("活动审核与风控");
+    // 末级 = 当前页：不可点、深色加粗
+    await expect(crumb.locator('[aria-current="page"]')).toHaveText("举报处理");
+  });
+
+  test("一级页面只显示一级（用户页 / 官方种子 / AI 调试台）", async ({
+    page,
+    context,
+  }) => {
+    await injectAdminSession(context);
+    const crumb = page.locator('nav[aria-label="面包屑"]');
+
+    await page.goto(ADMIN_URL + "/users");
+    await expect(crumb).toHaveText("用户管理与信用纠偏");
+    await expect(crumb.locator("a")).toHaveCount(0);
+
+    await page.goto(ADMIN_URL + "/official-activities");
+    await expect(crumb).toHaveText("官方种子活动发布");
+
+    await page.goto(ADMIN_URL + "/ai-debug");
+    await expect(crumb).toHaveText("AI 意图检索调试台");
+  });
+
+  test("侧边栏版本号是 v1.0", async ({ page, context }) => {
+    await injectAdminSession(context);
+    await page.goto(ADMIN_URL + "/");
+    await expect(page.locator("aside").getByText("v1.0")).toBeVisible({
+      timeout: 30_000,
+    });
+  });
+});
