@@ -372,6 +372,32 @@ test.describe("用户管理与信用纠偏", () => {
   });
 
   /**
+   * 造一批 C 端账号 —— **昵称是 `用户{手机号后 4 位}`**。
+   *
+   * ⚠️ **它们是测试账号**：`pnpm db:cleanup-test-users` 认得这个形状
+   * （`用户{4 位十六进制}`），演示前一把清掉。
+   *
+   * 用 C 端 `login/sms` 建号：手机号唯一 → 每次跑都用**新号码**，
+   * 不会撞上上一轮留下的。
+   */
+  async function createCEndUsers(count: number): Promise<void> {
+    const apiContext = await playwrightRequest.newContext();
+    try {
+      const stamp = String(Date.now()).slice(-8);
+      for (let i = 0; i < count; i += 1) {
+        // ⚠️ **11 位**、前 3 位是 `13x`（手机号格式），后两位是序号 → 每个号都不同
+        const phone = `13${stamp.slice(0, 7)}${String(i).padStart(2, "0")}`;
+        const res = await apiContext.post(`${API_URL}/auth/login/sms`, {
+          data: { phone, code: "123456" },
+        });
+        expect(res.ok(), `建号应当成功：${phone}`).toBeTruthy();
+      }
+    } finally {
+      await apiContext.dispose();
+    }
+  }
+
+  /**
    * 用户列表**分页**（0011 合并前验收修复）。
    *
    * 断言要点：
@@ -384,6 +410,12 @@ test.describe("用户管理与信用纠偏", () => {
     context,
   }) => {
     const token = await injectAdminSession(context);
+
+    // ⚠️ **先造够用户，凑出两页** —— 分页器在只有一页时「下一页」是**禁用**的，
+    // 点不动（等 enabled 等到超时）。
+    // 干净的库里只有几个种子用户（CI 的 `pnpm db:seed` 也一样）→ 只有 1 页。
+    await createCEndUsers(21);
+
     const apiContext = await playwrightRequest.newContext();
     let total = 0;
     try {
@@ -399,6 +431,8 @@ test.describe("用户管理与信用纠偏", () => {
       // ⚠️ **响应是 `{ list, total }`**，不是裸数组
       expect(Array.isArray(body)).toBe(false);
       expect(body.list.length).toBeLessThanOrEqual(10);
+      // ⚠️ **必须够两页**，否则下面的「下一页」是禁用按钮
+      expect(total).toBeGreaterThan(20);
     } finally {
       await apiContext.dispose();
     }
@@ -419,6 +453,80 @@ test.describe("用户管理与信用纠偏", () => {
     await page.getByRole("button", { name: "搜索" }).click();
     await page.waitForURL(/keyword=/, { timeout: 30_000 });
     expect(page.url()).not.toContain("page=2");
+  });
+
+  /**
+   * 信用纠偏 → **列表立刻更新** + **详情抽屉能查到这次纠偏**（2026-12-19）。
+   *
+   * ⚠️ 这条守两个曾经出过问题的行为：
+   *   1. **列表不更新** —— 根因在后端 `effectiveScores()`：多条有效调整时
+   *      取的是**最旧**的那条（查询是新的在前，循环却无条件覆盖），
+   *      于是「最新一次纠偏」不生效，运营看着数字没动；
+   *   2. **纠偏原因事后查不到** —— 原因只填在弹窗里，没有入口。
+   */
+  test("纠偏后列表信用分立刻更新；详情抽屉能看到原因与有效期", async ({
+    page,
+    context,
+  }) => {
+    await injectAdminSession(context);
+    await page.goto(ADMIN_URL + "/users");
+    const row = page.locator("tbody tr").first();
+    await expect(row).toBeVisible({ timeout: 60_000 });
+
+    const scoreCell = row.locator("td").nth(2);
+    const before = (await scoreCell.innerText()).trim();
+
+    // ① 纠偏到一个**一定不同**的分（避免与当前值撞上导致断言含糊）
+    const target = before === "66" ? 67 : 66;
+    await row.getByRole("button", { name: "信用纠偏" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await dialog.getByLabel("调整后的信用分").fill(String(target));
+    await dialog.getByLabel("调整原因").fill("e2e 事后追溯用原因");
+    await dialog.getByRole("button", { name: "确认调整" }).click();
+    await expect(dialog).toHaveCount(0, { timeout: 30_000 });
+
+    // ② 列表**当场**变成新值（不刷新页面）
+    await expect(scoreCell).toHaveText(String(target), { timeout: 30_000 });
+
+    // ③ 详情抽屉：能看到刚才的原因、有效期与操作人
+    await row.getByRole("button", { name: "详情" }).click();
+    const drawer = page.getByRole("dialog");
+    await expect(drawer).toBeVisible({ timeout: 30_000 });
+    await expect(drawer.getByText("信用纠偏记录")).toBeVisible();
+    await expect(drawer.getByText("e2e 事后追溯用原因")).toBeVisible();
+    // ⚠️ **多条记录时同一种文案有多个** —— 取第一条（严格模式不许命中多个）
+    await expect(drawer.getByText(/有效期至/).first()).toBeVisible();
+    await expect(drawer.getByText(/操作人/).first()).toBeVisible();
+    // 抽屉顶部要能认对人（昵称 + 掩码手机号）
+    await expect(drawer.locator("h2")).not.toBeEmpty();
+  });
+
+  /**
+   * 纠偏的**原因是必填** —— 留空提交被拦，且红字挂在控件正下方。
+   */
+  test("纠偏原因留空 → 提交被拦（红字在控件下方）", async ({
+    page,
+    context,
+  }) => {
+    await injectAdminSession(context);
+    await page.goto(ADMIN_URL + "/users");
+    const row = page.locator("tbody tr").first();
+    await expect(row).toBeVisible({ timeout: 60_000 });
+
+    await row.getByRole("button", { name: "信用纠偏" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "确认调整" }).click();
+
+    // 弹窗没关（请求被拦住了）
+    await expect(dialog).toBeVisible();
+    // 红字挂在 reason 字段上（data-field 标记 —— 不靠文案猜归属）
+    await expect(dialog.locator('[data-field="reason"]')).toContainText(
+      "请填写调整原因",
+    );
+    // 焦点落在第一个错字段上
+    await expect(dialog.getByLabel("调整原因")).toBeFocused();
   });
 });
 

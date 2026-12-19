@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import type { AdminUserDetail } from "@citybuddy/shared";
 import { apiFetch } from "@/lib/api";
 import { adminPaths } from "@/lib/paths";
 import { requireToken } from "@/lib/session";
@@ -75,6 +76,27 @@ export async function adjustCreditScore(
     });
     revalidatePath("/users");
     return { ok: true };
+  } catch (error) {
+    return toActionResult(error);
+  }
+}
+
+/**
+ * 取用户详情 —— **基础信息 + 信用纠偏记录**（「详情」抽屉用）。
+ *
+ * ⚠️ **按需取**：列表接口不返回纠偏历史（列表要分页），
+ * 打开抽屉时才拉这个用户的详情。
+ *
+ * ⚠️ **手机号仍是掩码** —— 完整手机号要单独权限 + 审计，本期不给，
+ * 前端也不许画成明文。
+ */
+export async function fetchUserDetail(
+  id: string,
+): Promise<ActionResult & { detail?: AdminUserDetail }> {
+  try {
+    await requireToken();
+    const detail = await apiFetch<AdminUserDetail>(adminPaths.userDetail(id));
+    return { ok: true, detail };
   } catch (error) {
     return toActionResult(error);
   }

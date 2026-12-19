@@ -649,6 +649,99 @@ export class AdminService {
     }
   }
 
+  /**
+   * 用户详情 —— **基础信息 + 信用纠偏记录**（运营台「事后追溯」用）。
+   *
+   * ⚠️ **只读**：这个端点不改任何东西（纠偏走 `POST users/:id/credit-score`）。
+   *
+   * ⚠️ **手机号仍然是掩码** —— 完整手机号要单独权限 + 审计，本期不给。
+   *
+   * ⚠️ **详情按需取**：列表接口**不**返回纠偏历史（列表要分页，
+   * 不能拖着几十条记录跑）；打开抽屉时再按用户取。
+   *
+   * ⚠️ **过期与撤销的记录不删** —— 运营要能回答「这个分为什么是这样、
+   * 谁改的、什么时候失效的」，靠的就是这些行。
+   */
+  async userDetail(id: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        nickname: true,
+        phone: true,
+        status: true,
+        createdAt: true,
+      },
+    });
+    if (!user) {
+      throw new NotFoundException({
+        code: "USER_NOT_FOUND",
+        message: "用户不存在",
+      });
+    }
+
+    const [adjustments, manualRecords, effective, auto] = await Promise.all([
+      this.prisma.creditAdjustment.findMany({
+        where: { userId: id },
+        include: { operator: { select: { id: true, nickname: true } } },
+        orderBy: { createdAt: "desc" },
+      }),
+      /**
+       * 人工变动记录 —— 拿「调整前分数」。
+       *
+       * ⚠️ **靠 `createdAt` 对齐**：纠偏时调整与变动记录在**同一个事务**里写入，
+       * PostgreSQL 的 `now()` 在事务内是同一个值 → 两行的 `created_at` 完全相同。
+       * （对不上的记录就当「没有调整前分数」，返回 `null`，不猜。）
+       */
+      this.prisma.creditRecord.findMany({
+        where: { userId: id, source: "MANUAL" },
+        select: { scoreBefore: true, createdAt: true },
+      }),
+      this.credit.effectiveScore(id),
+      this.credit.computeAutoScore(id),
+    ]);
+
+    const beforeByTimestamp = new Map(
+      manualRecords.map((row) => [row.createdAt.getTime(), row.scoreBefore]),
+    );
+    const now = Date.now();
+
+    return {
+      id: user.id,
+      nickname: user.nickname,
+      // ⚠️ **掩码后返回**（与列表同一个口径）
+      phone: this.maskedPhone(user.phone),
+      status: user.status,
+      createdAt: user.createdAt.toISOString(),
+      creditScore: effective,
+      autoCreditScore: auto,
+      adjustments: adjustments.map((adjustment) => {
+        const revoked = adjustment.revokedAt !== null;
+        const expired = adjustment.expiresAt.getTime() <= now;
+        return {
+          id: adjustment.id,
+          createdAt: adjustment.createdAt.toISOString(),
+          score: adjustment.score,
+          scoreBefore:
+            beforeByTimestamp.get(adjustment.createdAt.getTime()) ?? null,
+          // 人工纠偏是**绝对值** —— 调整后的分就是它本身
+          scoreAfter: adjustment.score,
+          reason: adjustment.reason,
+          expiresAt: adjustment.expiresAt.toISOString(),
+          revokedAt: adjustment.revokedAt
+            ? adjustment.revokedAt.toISOString()
+            : null,
+          effective: !revoked && !expired,
+          status: revoked ? "REVOKED" : expired ? "EXPIRED" : "ACTIVE",
+          operator: {
+            id: adjustment.operator.id,
+            nickname: adjustment.operator.nickname,
+          },
+        };
+      }),
+    };
+  }
+
   async banUser(id: string, until?: Date) {
     const user = await this.prisma.user.findUnique({ where: { id } });
     if (!user) {

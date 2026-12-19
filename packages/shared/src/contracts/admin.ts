@@ -183,3 +183,75 @@ export const AdminUserPageSchema = z.object({
   total: z.number().int().min(0),
 });
 export type AdminUserPage = z.infer<typeof AdminUserPageSchema>;
+
+/**
+ * 一条**信用纠偏记录**（运营台「事后追溯」用）。
+ *
+ * ⚠️ **过期与撤销的记录不删** —— 它们是「谁在什么时候、为什么、
+ * 把分调成了多少、什么时候失效」的**审计痕迹**。
+ * 运营台要能回答「这个分为什么是这样」，靠的就是这些行。
+ */
+export const AdminCreditAdjustmentSchema = z.object({
+  id: z.string(),
+  /** 调整时间（ISO 8601） */
+  createdAt: z.string(),
+  /** 调整后的**绝对值**信用分（不是增量） */
+  score: z.number().int(),
+  /** 调整前的信用分；没有对应的变动记录时为 `null` */
+  scoreBefore: z.number().int().nullable(),
+  /**
+   * 调整后的信用分。
+   *
+   * ⚠️ **人工纠偏是绝对值**，所以它与 `score` 相同 ——
+   * 留两个字段是为了跟「变动历史」的语义对齐（变动前 / 变动后）。
+   */
+  scoreAfter: z.number().int(),
+  /** 调整原因（必填，进审计） */
+  reason: z.string().min(1, "调整原因不能为空"),
+  /** 有效期截止时间（ISO 8601） */
+  expiresAt: z.string(),
+  /** 撤销时间；未撤销为 `null` */
+  revokedAt: z.string().nullable(),
+  /** 现在是否仍在有效期内 */
+  effective: z.boolean(),
+  /**
+   * 记录状态：
+   * - `ACTIVE` —— 生效中；
+   * - `EXPIRED` —— **已过期，已回归系统自动算分**；
+   * - `REVOKED` —— 被运营撤销。
+   */
+  status: z.enum(["ACTIVE", "EXPIRED", "REVOKED"]),
+  /** 做出这次调整的运营 */
+  operator: z.object({
+    id: z.string(),
+    nickname: z.string(),
+  }),
+});
+export type AdminCreditAdjustment = z.infer<typeof AdminCreditAdjustmentSchema>;
+
+/**
+ * 用户详情（B 端「详情」抽屉）—— **基础信息 + 信用纠偏记录**。
+ *
+ * ⚠️ **手机号仍然是掩码** —— 完整手机号要单独权限 + 审计，本期不给，
+ * 前端也不许把它画成明文。
+ *
+ * ⚠️ **详情按需取** —— 列表接口不返回历史（列表要分页、不能拖着几十条
+ * 纠偏记录跑）；打开抽屉时再按用户取。
+ */
+export const AdminUserDetailSchema = z.object({
+  id: z.string(),
+  nickname: z.string(),
+  /** 掩码后的手机号；无手机号（微信登录）是 `-` */
+  phone: z.string(),
+  /** `ACTIVE` / `BANNED` */
+  status: z.string(),
+  /** 注册时间（ISO 8601） */
+  createdAt: z.string(),
+  /** **有效**信用分（人工纠偏有效期内是调整值） */
+  creditScore: z.number().int(),
+  /** 系统自动算出的信用分（纠偏失效后回归的就是它） */
+  autoCreditScore: z.number().int(),
+  /** 信用纠偏记录（**新的在前**；过期与撤销的也在里面） */
+  adjustments: z.array(AdminCreditAdjustmentSchema),
+});
+export type AdminUserDetail = z.infer<typeof AdminUserDetailSchema>;

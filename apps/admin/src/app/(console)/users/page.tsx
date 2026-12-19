@@ -19,6 +19,7 @@ import { controlFocus } from "@/components/ui/control-styles";
 import { BanUserButton } from "./ban-button";
 import { UnbanUserButton } from "./unban-button";
 import { AdjustCreditScoreButton } from "./adjust-credit-button";
+import { UserDetailButton } from "./user-detail-button";
 
 /**
  * 用户管理与信用纠偏（设计稿 B05 的设计语言）。
@@ -171,8 +172,10 @@ export default async function UsersPage({
                 注册时间
               </th>
               {/* ⚠️ **操作列左对齐 + 固定宽度 + 不换行** ——
-                  此前是 `justify-end`，按钮被推到最右边、还会换行。 */}
-              <th className="w-[220px] whitespace-nowrap py-space-sm px-space-sm text-left">
+                  此前是 `justify-end`，按钮被推到最右边、还会换行。
+                  ⚠️ 宽度从 220px 放到 300px —— 多了「详情」按钮，
+                  三个按钮一行放得下（不换行）。 */}
+              <th className="w-[300px] whitespace-nowrap py-space-sm px-space-sm text-left">
                 管理操作
               </th>
             </tr>
@@ -237,6 +240,12 @@ export default async function UsersPage({
                         ) : (
                           <BanUserButton id={row.id} nickname={row.nickname} />
                         )}
+                        {/* 详情 —— 纠偏记录的入口（事后追溯），放最后 */}
+                        <UserDetailButton
+                          id={row.id}
+                          nickname={row.nickname}
+                          phone={row.phone}
+                        />
                       </div>
                     </td>
                   </tr>

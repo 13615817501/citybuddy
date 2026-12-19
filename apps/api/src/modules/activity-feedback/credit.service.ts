@@ -204,6 +204,12 @@ export class CreditService {
       result.set(user.id, user.creditScore);
     }
     // 同一个人可能有多条有效调整 —— **后创建的覆盖先创建的**
+    //
+    // ⚠️ **查询是「新的在前」（createdAt desc），所以这里只认第一条**。
+    // ⚠️ 之前是无条件 `set` —— 迭代到**最旧**的那条时会把新值覆盖掉，
+    // 结果「最新一次纠偏」**不生效**（列表里看到的还是最早那次调整的分，
+    // 运营改完信用分看到数字没动，误以为接口坏了）。
+    const latest = new Map<string, number>();
     for (const adjustment of adjustments) {
       // ⚠️ **过期与撤销在代码里再判一次**（数据库已经过滤过了）：
       // 「过期即失效」这条规则要写在**看得见的地方**，
@@ -211,7 +217,11 @@ export class CreditService {
       // 单测只能去 mock 那条 SQL，测的就不是生产里真正在跑的逻辑了。
       if (adjustment.revokedAt) continue;
       if (adjustment.expiresAt.getTime() <= Date.now()) continue;
-      result.set(adjustment.userId, adjustment.score);
+      if (latest.has(adjustment.userId)) continue;
+      latest.set(adjustment.userId, adjustment.score);
+    }
+    for (const [userId, score] of latest) {
+      result.set(userId, score);
     }
     return result;
   }

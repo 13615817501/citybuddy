@@ -2847,3 +2847,87 @@ OpenAPI 生成失败 PrismaClientInitializationError:
 凡是「固定定位但 DOM 上嵌在别处」的组件，根节点都该显式声明自己的
 `white-space`；而「不许换行」这种约束要挂在**真正控制换行的那一层**（按钮），
 不要挂在会包住浮层的容器上。
+
+---
+
+### 2026-12-19 · 「新的在前」的查询 + 无条件覆盖 = **最旧的那条赢**
+
+**现象**：运营在用户页把信用分从 88 纠到 77，**列表里的数字纹丝不动**；
+接口直接调也还是 88。运营以为接口坏了。
+
+**原因**：`CreditService.effectiveScores()` 取「有效信用分」时：
+
+```ts
+// 查询是「新的在前」（createdAt desc）
+const adjustments = await prisma.creditAdjustment.findMany({ ..., orderBy: { createdAt: "desc" } });
+for (const user of users) result.set(user.id, user.creditScore);   // 自动分
+for (const adjustment of adjustments) {
+  result.set(adjustment.userId, adjustment.score);   // ⚠️ 无条件覆盖
+}
+```
+
+规则写的是「**后创建的覆盖先创建的**」，但循环是**新的在前**，
+而 `set` 每次都覆盖 → **最后写入的是最旧的那条**。
+一个人被纠偏过三次，页面上永远显示**第一次**的分。
+
+**如何处理**：调整分**只认第一条**（最新的那条），再统一盖到自动分上：
+
+```ts
+const latest = new Map<string, number>();
+for (const adjustment of adjustments) {
+  // 新的在前
+  if (adjustment.revokedAt) continue;
+  if (adjustment.expiresAt.getTime() <= Date.now()) continue;
+  if (latest.has(adjustment.userId)) continue; // ← 只认第一条
+  latest.set(adjustment.userId, adjustment.score);
+}
+for (const [userId, score] of latest) result.set(userId, score);
+```
+
+**教训**：⚠️ **「取最新的一条」与「无条件覆盖」不能同时出现在一个循环里**。
+要么按**旧→新**遍历（后写覆盖先写），要么在**新的→旧**遍历时**跳过已存在的键**。
+单测里必须有一条「多条记录 → 取最新」的用例 —— 只有单条记录的用例**测不出来**。
+
+---
+
+### 2026-12-19 · `white-space` / `truncate` 之外的第三种「藏起来」：**别把 UUID 平铺**
+
+**现象**：用户详情抽屉里，用户 ID 占了一整行、完整 UUID 平铺在面板中间。
+用户 2026-12-19 反馈：「太工程师视角，也不利于运营快速看信息」。
+
+**为什么**：面板宽度有限，**运营要看的字段**（昵称 / 手机号 / 状态 / 信用分）
+被一行 UUID 挤到只剩半行；而 UUID 对运营唯一的用途是「复制出来查工单」。
+
+**如何处理**：
+
+- 基础信息区只留运营要看的字段；
+- ID 降级到面板**底部**：小字 + 等宽字体 + `truncate`（完整值在 `title` 里），
+  旁边给一个「**复制 ID**」按钮（`navigator.clipboard`，失败就静默降级 ——
+  完整值本来就在 `title` 里，悬停可见）。
+
+**教训**：⚠️ **一屏里每个字段都要回答「运营拿它干什么」**。
+答不上来的（技术标识符、内部 ID）就该降级到次要位置 + 复制按钮，
+而不是占着主区域的整行。
+
+---
+
+### 2026-12-19 · 演示库里的**测试文案**会跟着截图一起流出去
+
+**现象**：详情抽屉里露出「复现用：临时抬分」「不不不」「e2e 测试纠偏」
+这类测试原因，还有「`77 → 77`」这种**分数没变**的空记录。
+
+**原因**：e2e 每次跑都用**新手机号**建号（昵称 `用户{后4位}`），
+并留一条纠偏记录；手工复现也会留痕。它们在库里**看起来像真记录**。
+
+**如何处理**（**默认只打印不删**，加 `--yes` 才删）：
+
+- `pnpm db:cleanup-test-users` —— 删测试账号
+  （⚠️ 已补上 `用户{4 位十六进制}` 这个形状：此前**一个都清不掉**，
+  实测本地演示库 481 个用户里 475 个是这种）；
+- `pnpm db:cleanup-test-credit-adjustments` —— 删测试纠偏记录
+  （判据：挂在 e2e 账号下，或原因带测试标记；**分数没变的空记录单独报出来**），
+  连带的 `credit_records` 一起删（C 端的「信用分变动历史」也会露出测试文字）。
+
+**教训**：⚠️ **清理脚本的判据必须跟着测试的「造数据形状」更新** ——
+测试改了昵称规则，清理脚本就会**静默失效**（一个都清不掉）。
+症状是「库里越跑越脏」，根因是判据没跟着走。

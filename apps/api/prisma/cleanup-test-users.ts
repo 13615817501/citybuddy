@@ -51,14 +51,35 @@ const TEST_NICKNAME_MARKERS = [
   "ci-test",
 ];
 
+/**
+ * e2e 造的 C 端账号 —— 昵称是 `用户` + 手机号后 4 位（十六进制或数字）。
+ *
+ * ⚠️ **为什么单列一条**：e2e 每次跑都用**新手机号**建号（手机号唯一），
+ * 昵称就长成 `用户71de` / `用户6085` —— 它**不含**上面任何一个标记，
+ * 于是上一版清理脚本**一个都清不掉**，库越跑越脏
+ * （实测本地演示库 481 个用户里 475 个是这种）。
+ *
+ * ⚠️ **种子用户不在这个形状里**（`想运动的小林` / `羽毛球搭子阿强` /
+ * `运营小助手` / 三个官方俱乐部）—— 命中的都是测试账号。
+ */
+const E2E_USER_NICKNAME = /^用户[0-9a-f]{4}$/;
+
 async function main(): Promise<void> {
   const shouldDelete = process.argv.includes("--yes");
 
-  const victims = await prisma.user.findMany({
+  /**
+   * ⚠️ **分两步筛**：Prisma 的 `StringFilter` 没有 `regex`
+   * （实测 `Unknown argument 'regex'`），所以先用 `startsWith` 把候选捞出来，
+   * 再在 JS 里用正则精确匹配 —— 命中面小、规则可见。
+   */
+  const candidates = await prisma.user.findMany({
     where: {
-      OR: TEST_NICKNAME_MARKERS.map((marker) => ({
-        nickname: { contains: marker },
-      })),
+      OR: [
+        ...TEST_NICKNAME_MARKERS.map((marker) => ({
+          nickname: { contains: marker },
+        })),
+        { nickname: { startsWith: "用户" } },
+      ],
     },
     select: {
       id: true,
@@ -75,6 +96,12 @@ async function main(): Promise<void> {
     },
     orderBy: { createdAt: "asc" },
   });
+
+  const victims = candidates.filter(
+    (user) =>
+      TEST_NICKNAME_MARKERS.some((marker) => user.nickname.includes(marker)) ||
+      E2E_USER_NICKNAME.test(user.nickname),
+  );
 
   const before = await prisma.user.count();
   const avgBefore = await prisma.user.aggregate({

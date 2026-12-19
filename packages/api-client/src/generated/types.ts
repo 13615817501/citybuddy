@@ -394,6 +394,64 @@ export interface AdminCreateActivityDto {
   status?: "draft" | "open";
 }
 
+export interface AdminCreditAdjustmentDto {
+  /**
+   * 纠偏记录 ID
+   */
+  id: string;
+  /**
+   * 调整时间（ISO 8601）
+   */
+  createdAt: string;
+  /**
+   * 调整后的**绝对值**信用分（不是增量）
+   */
+  score: number;
+  /**
+   * 调整前的信用分；没有对应的变动记录时为 null
+   */
+  scoreBefore: number | null;
+  /**
+   * 调整后的信用分（人工纠偏是**绝对值**，所以与 score 相同 —— 留着是为了跟「变动前 / 变动后」的语义对齐）
+   */
+  scoreAfter: number;
+  /**
+   * 调整原因（必填，进审计）
+   */
+  reason: string;
+  /**
+   * 有效期截止时间（ISO 8601）
+   */
+  expiresAt: string;
+  /**
+   * 撤销时间；未撤销为 null
+   */
+  revokedAt: string | null;
+  /**
+   * 现在是否仍在有效期内
+   */
+  effective: boolean;
+  /**
+   * ACTIVE（生效中）/ EXPIRED（**已过期，已回归系统自动算分**）/ REVOKED（已撤销）
+   */
+  status: "ACTIVE" | "EXPIRED" | "REVOKED";
+  /**
+   * 操作人
+   */
+  operator: AdminCreditAdjustmentOperatorDto;
+}
+
+export interface AdminCreditAdjustmentOperatorDto {
+  /**
+   * 运营账号 ID
+   */
+  id: string;
+  /**
+   * 运营昵称
+   */
+  nickname: string;
+}
+
 export interface AdminDashboardDto {
   /**
    * 当日有匹配行为的用户数
@@ -492,6 +550,41 @@ export interface AdminTrendPointDto {
    * 当天新发布的活动数
    */
   publishedActivities: number;
+}
+
+export interface AdminUserDetailDto {
+  /**
+   * 用户 ID
+   */
+  id: string;
+  /**
+   * 昵称
+   */
+  nickname: string;
+  /**
+   * **掩码后**的手机号（138****8000）；没有手机号（微信登录）是 `-`
+   */
+  phone: string;
+  /**
+   * 账号状态（ACTIVE / BANNED）
+   */
+  status: string;
+  /**
+   * 注册时间（ISO 8601）
+   */
+  createdAt: string;
+  /**
+   * **有效**信用分（人工纠偏有效期内是调整值）
+   */
+  creditScore: number;
+  /**
+   * 系统自动算出的信用分（纠偏失效后回归的就是它）
+   */
+  autoCreditScore: number;
+  /**
+   * 信用纠偏记录（新的在前；过期与撤销的也在里面）
+   */
+  adjustments: AdminCreditAdjustmentDto[];
 }
 
 export interface AdminUserDto {

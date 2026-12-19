@@ -349,3 +349,189 @@ describe("AdminService —— 解封", () => {
     await expect(service.unbanUser(USER_ID)).rejects.toThrow(/用户不存在/);
   });
 });
+
+/**
+ * 用户详情（B 端「详情」抽屉）—— 基础信息 + 信用纠偏记录。
+ *
+ * ⚠️ **事后追溯**是这一块存在的唯一理由：
+ * 纠偏的原因只在弹窗里填一次，填完就「没地方找」了。
+ * 记录一直在 `credit_adjustments` 里，缺的是**能查到的入口**。
+ */
+describe("AdminService —— 用户详情", () => {
+  /** 一条纠偏记录（含操作人）。 */
+  function adjustment(overrides: Record<string, unknown> = {}) {
+    return {
+      id: "adj-1",
+      userId: USER_ID,
+      score: 77,
+      reason: "线下配合度高",
+      operatorId: "op-1",
+      expiresAt: new Date("2027-01-18T06:42:26.194Z"),
+      revokedAt: null,
+      createdAt: new Date("2026-12-19T06:42:26.199Z"),
+      operator: { id: "op-1", nickname: "林浩" },
+      ...overrides,
+    };
+  }
+
+  function makeDetailService(options: {
+    user?: unknown;
+    adjustments?: unknown[];
+    manualRecords?: unknown[];
+    effectiveScore?: number;
+    autoScore?: number;
+  }) {
+    const prisma = {
+      user: {
+        findUnique: jest.fn().mockResolvedValue(options.user ?? null),
+      },
+      creditAdjustment: {
+        findMany: jest.fn().mockResolvedValue(options.adjustments ?? []),
+      },
+      creditRecord: {
+        findMany: jest.fn().mockResolvedValue(options.manualRecords ?? []),
+      },
+    } as unknown as PrismaService;
+    const credit = {
+      effectiveScore: jest.fn().mockResolvedValue(options.effectiveScore ?? 77),
+      computeAutoScore: jest.fn().mockResolvedValue(options.autoScore ?? 88),
+    } as unknown as CreditService;
+    const service = new AdminService(
+      prisma,
+      {} as unknown as EmergencyContactService,
+      credit,
+      {} as unknown as SensitiveWordLibraryService,
+      {
+        decryptPhone: jest.fn().mockReturnValue("13800138000"),
+        hashPhone: jest.fn(),
+      } as unknown as SecretCryptoService,
+      {} as unknown as ActivityService,
+      {} as unknown as DiscoveryService,
+      {} as unknown as AiServiceClient,
+    );
+    return { service };
+  }
+
+  const USER = {
+    id: USER_ID,
+    nickname: "想运动的小林",
+    phone: "v1.iv.cipher.tag",
+    status: "ACTIVE",
+    createdAt: new Date("2026-11-01T09:00:00Z"),
+  };
+
+  it("手机号是**掩码**（不是密文、不是明文）", async () => {
+    const { service } = makeDetailService({ user: USER });
+
+    const detail = await service.userDetail(USER_ID);
+
+    expect(detail.phone).toBe("138****8000");
+    expect(detail.phone).not.toContain("13800138000");
+  });
+
+  it("基础信息齐了：昵称 / 状态 / 注册时间 / 当前分 / 系统算分", async () => {
+    const { service } = makeDetailService({
+      user: USER,
+      effectiveScore: 77,
+      autoScore: 88,
+    });
+
+    const detail = await service.userDetail(USER_ID);
+
+    expect(detail.nickname).toBe("想运动的小林");
+    expect(detail.status).toBe("ACTIVE");
+    expect(detail.createdAt).toBe("2026-11-01T09:00:00.000Z");
+    // 当前分 = 有效分（人工纠偏生效中）；系统算分单列（过期后回归的就是它）
+    expect(detail.creditScore).toBe(77);
+    expect(detail.autoCreditScore).toBe(88);
+  });
+
+  it("纠偏记录带齐：时间 / 绝对值 / 原因 / 有效期 / 状态 / 操作人", async () => {
+    const { service } = makeDetailService({
+      user: USER,
+      adjustments: [adjustment()],
+    });
+
+    const detail = await service.userDetail(USER_ID);
+
+    expect(detail.adjustments).toHaveLength(1);
+    const item = detail.adjustments[0];
+    expect(item.score).toBe(77);
+    expect(item.reason).toBe("线下配合度高");
+    expect(item.expiresAt).toBe("2027-01-18T06:42:26.194Z");
+    expect(item.createdAt).toBe("2026-12-19T06:42:26.199Z");
+    expect(item.operator).toEqual({ id: "op-1", nickname: "林浩" });
+    expect(item.effective).toBe(true);
+    expect(item.status).toBe("ACTIVE");
+  });
+
+  it("**过期的记录也留着**，并标成「已过期 · 已回归自动算分」", async () => {
+    const { service } = makeDetailService({
+      user: USER,
+      adjustments: [
+        adjustment({
+          expiresAt: new Date("2026-12-01T00:00:00Z"),
+          createdAt: new Date("2026-11-20T00:00:00Z"),
+        }),
+      ],
+    });
+
+    const detail = await service.userDetail(USER_ID);
+
+    expect(detail.adjustments).toHaveLength(1);
+    expect(detail.adjustments[0].status).toBe("EXPIRED");
+    expect(detail.adjustments[0].effective).toBe(false);
+  });
+
+  it("**撤销的记录标成 REVOKED**", async () => {
+    const { service } = makeDetailService({
+      user: USER,
+      adjustments: [
+        adjustment({ revokedAt: new Date("2026-12-20T00:00:00Z") }),
+      ],
+    });
+
+    const detail = await service.userDetail(USER_ID);
+
+    expect(detail.adjustments[0].status).toBe("REVOKED");
+    expect(detail.adjustments[0].revokedAt).toBe("2026-12-20T00:00:00.000Z");
+  });
+
+  it("「调整前分数」按**同一时刻的变动记录**对齐（对不上就是 null，不猜）", async () => {
+    const { service } = makeDetailService({
+      user: USER,
+      adjustments: [adjustment()],
+      manualRecords: [
+        {
+          scoreBefore: 88,
+          createdAt: new Date("2026-12-19T06:42:26.199Z"),
+        },
+        {
+          scoreBefore: 60,
+          createdAt: new Date("2026-01-01T00:00:00Z"),
+        },
+      ],
+    });
+
+    const detail = await service.userDetail(USER_ID);
+
+    expect(detail.adjustments[0].scoreBefore).toBe(88);
+  });
+
+  it("没有对应的变动记录 → `scoreBefore` 是 null（**不编数字**）", async () => {
+    const { service } = makeDetailService({
+      user: USER,
+      adjustments: [adjustment()],
+    });
+
+    const detail = await service.userDetail(USER_ID);
+
+    expect(detail.adjustments[0].scoreBefore).toBeNull();
+  });
+
+  it("用户不存在 → 404 `USER_NOT_FOUND`", async () => {
+    const { service } = makeDetailService({ user: null });
+
+    await expect(service.userDetail(USER_ID)).rejects.toThrow(/用户不存在/);
+  });
+});

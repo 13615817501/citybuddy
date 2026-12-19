@@ -1266,6 +1266,40 @@
         "tags": ["admin"]
       }
     },
+    "/admin/users/{id}": {
+      "get": {
+        "operationId": "AdminController_userDetail",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "用户基础信息与全部信用纠偏记录（新的在前）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserDetailDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "用户详情（基础信息 + 信用纠偏记录；手机号仍是掩码）",
+        "tags": ["admin"]
+      }
+    },
     "/admin/users/{id}/ban": {
       "post": {
         "operationId": "AdminController_banUser",
@@ -3907,6 +3941,155 @@
           }
         },
         "required": ["totalUsers", "averageCreditScore"]
+      },
+      "AdminCreditAdjustmentOperatorDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "运营账号 ID"
+          },
+          "nickname": {
+            "type": "string",
+            "description": "运营昵称",
+            "example": "林浩"
+          }
+        },
+        "required": ["id", "nickname"]
+      },
+      "AdminCreditAdjustmentDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "纠偏记录 ID"
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "调整时间（ISO 8601）",
+            "example": "2026-12-19T06:42:26.199Z"
+          },
+          "score": {
+            "type": "number",
+            "description": "调整后的**绝对值**信用分（不是增量）",
+            "example": 77
+          },
+          "scoreBefore": {
+            "type": "number",
+            "nullable": true,
+            "description": "调整前的信用分；没有对应的变动记录时为 null",
+            "example": 88
+          },
+          "scoreAfter": {
+            "type": "number",
+            "description": "调整后的信用分（人工纠偏是**绝对值**，所以与 score 相同 —— 留着是为了跟「变动前 / 变动后」的语义对齐）",
+            "example": 77
+          },
+          "reason": {
+            "type": "string",
+            "description": "调整原因（必填，进审计）",
+            "example": "线下配合度高，本次活动全程到场"
+          },
+          "expiresAt": {
+            "type": "string",
+            "description": "有效期截止时间（ISO 8601）",
+            "example": "2027-01-18T06:42:26.194Z"
+          },
+          "revokedAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "撤销时间；未撤销为 null",
+            "example": null
+          },
+          "effective": {
+            "type": "boolean",
+            "description": "现在是否仍在有效期内",
+            "example": true
+          },
+          "status": {
+            "type": "string",
+            "description": "ACTIVE（生效中）/ EXPIRED（**已过期，已回归系统自动算分**）/ REVOKED（已撤销）",
+            "enum": ["ACTIVE", "EXPIRED", "REVOKED"],
+            "example": "ACTIVE"
+          },
+          "operator": {
+            "description": "操作人",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminCreditAdjustmentOperatorDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "createdAt",
+          "score",
+          "scoreBefore",
+          "scoreAfter",
+          "reason",
+          "expiresAt",
+          "revokedAt",
+          "effective",
+          "status",
+          "operator"
+        ]
+      },
+      "AdminUserDetailDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "用户 ID"
+          },
+          "nickname": {
+            "type": "string",
+            "description": "昵称",
+            "example": "想运动的小林"
+          },
+          "phone": {
+            "type": "string",
+            "description": "**掩码后**的手机号（138****8000）；没有手机号（微信登录）是 `-`",
+            "example": "138****8000"
+          },
+          "status": {
+            "type": "string",
+            "description": "账号状态（ACTIVE / BANNED）",
+            "example": "ACTIVE"
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "注册时间（ISO 8601）",
+            "example": "2026-11-01T09:00:00.000Z"
+          },
+          "creditScore": {
+            "type": "number",
+            "description": "**有效**信用分（人工纠偏有效期内是调整值）",
+            "example": 77
+          },
+          "autoCreditScore": {
+            "type": "number",
+            "description": "系统自动算出的信用分（纠偏失效后回归的就是它）",
+            "example": 88
+          },
+          "adjustments": {
+            "description": "信用纠偏记录（新的在前；过期与撤销的也在里面）",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminCreditAdjustmentDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "nickname",
+          "phone",
+          "status",
+          "createdAt",
+          "creditScore",
+          "autoCreditScore",
+          "adjustments"
+        ]
       },
       "AdjustCreditScoreDto": {
         "type": "object",

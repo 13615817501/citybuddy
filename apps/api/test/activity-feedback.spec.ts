@@ -568,3 +568,92 @@ describe("CreditService —— 有效信用分与人工纠偏（design.md D4）"
     expect(low.creditScore).toBe(0);
   });
 });
+
+/**
+ * 有效信用分 —— **多条人工调整时，最新的那条生效**。
+ *
+ * ⚠️ 这里曾经有个**真 bug**：查询是「新的在前」（`createdAt desc`），
+ * 但取分时无条件 `set` —— 迭代到**最旧**的那条会把新值覆盖掉，
+ * 结果「最新一次纠偏」**不生效**（运营改完分，列表里的数字纹丝不动，
+ * 误以为接口坏了）。
+ *
+ * 规则来自设计稿：**后创建的覆盖先创建的**。
+ */
+describe("CreditService —— 多条人工调整：最新的那条生效", () => {
+  function makeService(options: {
+    autoScore?: number;
+    /** 按**查询返回的顺序**给（真实查询是 createdAt desc —— 新的在前） */
+    adjustments?: Array<{
+      userId: string;
+      score: number;
+      expiresAt: Date;
+      revokedAt?: Date | null;
+    }>;
+  }) {
+    const prisma = {
+      user: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([
+            { id: USER_ID, creditScore: options.autoScore ?? 60 },
+          ]),
+      },
+      creditAdjustment: {
+        findMany: jest.fn().mockResolvedValue(
+          (options.adjustments ?? []).map((row) => ({
+            userId: row.userId,
+            score: row.score,
+            expiresAt: row.expiresAt,
+            revokedAt: row.revokedAt ?? null,
+          })),
+        ),
+      },
+    } as unknown as PrismaService;
+
+    return { service: new CreditService(prisma) };
+  }
+
+  const HOUR = 60 * 60 * 1000;
+
+  it("两条都在有效期内 → 取**最新**的那条（不是最旧的）", async () => {
+    const { service } = makeService({
+      autoScore: 60,
+      adjustments: [
+        // 新的在前（查询就是 createdAt desc）
+        { userId: USER_ID, score: 77, expiresAt: new Date(Date.now() + HOUR) },
+        { userId: USER_ID, score: 88, expiresAt: new Date(Date.now() + HOUR) },
+      ],
+    });
+
+    await expect(service.effectiveScore(USER_ID)).resolves.toBe(77);
+  });
+
+  it("最新的那条**已过期** → 落到上一条还在有效期里的", async () => {
+    const { service } = makeService({
+      autoScore: 60,
+      adjustments: [
+        { userId: USER_ID, score: 77, expiresAt: new Date(Date.now() - HOUR) },
+        { userId: USER_ID, score: 88, expiresAt: new Date(Date.now() + HOUR) },
+      ],
+    });
+
+    await expect(service.effectiveScore(USER_ID)).resolves.toBe(88);
+  });
+
+  it("最新的那条**被撤销** → 落到上一条还在有效期里的", async () => {
+    const { service } = makeService({
+      autoScore: 60,
+      adjustments: [
+        {
+          userId: USER_ID,
+          score: 77,
+          expiresAt: new Date(Date.now() + HOUR),
+          revokedAt: new Date(),
+        },
+        { userId: USER_ID, score: 88, expiresAt: new Date(Date.now() + HOUR) },
+      ],
+    });
+
+    await expect(service.effectiveScore(USER_ID)).resolves.toBe(88);
+  });
+});

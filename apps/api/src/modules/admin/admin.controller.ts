@@ -42,7 +42,7 @@ import {
   AiDebugRunResponseDto,
 } from "./dto/ai-debug.dto";
 import { AdminActivityPageDto } from "./dto/admin-activity.dto";
-import { AdminUserPageDto } from "./dto/admin-user.dto";
+import { AdminUserPageDto, AdminUserDetailDto } from "./dto/admin-user.dto";
 import {
   AdminDashboardDto,
   AdminUserStatsDto,
@@ -276,6 +276,27 @@ export class AdminController {
   })
   userStats() {
     return this.adminService.userStats();
+  }
+
+  /**
+   * 用户详情（B 端「详情」抽屉）—— **基础信息 + 信用纠偏记录**。
+   *
+   * ⚠️ **只读**：纠偏走 `POST users/:id/credit-score`，这里一个字节都不改。
+   *
+   * ⚠️ **声明顺序要紧** —— 必须排在 `GET users/stats` **之后**：
+   * Nest 按声明顺序匹配路由，`users/:id` 抢在前面会把 `users/stats`
+   * 当成「用户 ID = stats」。
+   */
+  @Get("users/:id")
+  @ApiOperation({
+    summary: "用户详情（基础信息 + 信用纠偏记录；手机号仍是掩码）",
+  })
+  @ApiOkResponse({
+    description: "用户基础信息与全部信用纠偏记录（新的在前）",
+    type: AdminUserDetailDto,
+  })
+  userDetail(@Param("id") id: string) {
+    return this.adminService.userDetail(id);
   }
 
   @Post("users/:id/ban")

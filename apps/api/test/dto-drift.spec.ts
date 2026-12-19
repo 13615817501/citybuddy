@@ -26,6 +26,8 @@ import {
   AdminUserStatsSchema,
   AdminUserSchema,
   AdminUserPageSchema,
+  AdminUserDetailSchema,
+  AdminCreditAdjustmentSchema,
 } from "@citybuddy/shared";
 import {
   AdminLoginDto,
@@ -51,6 +53,9 @@ import {
 import {
   AdminUserPageDto,
   AdminUserRowDto,
+  AdminUserDetailDto,
+  AdminCreditAdjustmentDto,
+  AdminCreditAdjustmentOperatorDto,
 } from "../src/modules/admin/dto/admin-user.dto";
 import {
   AiDebugChannelDto,
@@ -517,6 +522,32 @@ describe("B 端用户列表分页契约 —— shared 与后端 DTO 不漂移", 
   it("分页响应：顶层字段一致（`list` + `total`）", () => {
     expect(Object.keys(AdminUserPageSchema.shape).sort()).toEqual(
       dtoProperties(AdminUserPageDto).sort(),
+    );
+  });
+});
+
+/**
+ * B 端**用户详情**契约的双写防漂移（2026-12-19）。
+ *
+ * 同理：详情响应有两份手写 —— shared 的 Zod schema 与后端的 NestJS DTO。
+ */
+describe("B 端用户详情契约 —— shared 与后端 DTO 不漂移", () => {
+  it("用户详情：字段一致", () => {
+    expect(Object.keys(AdminUserDetailSchema.shape).sort()).toEqual(
+      dtoProperties(AdminUserDetailDto).sort(),
+    );
+  });
+
+  it("纠偏记录：字段一致", () => {
+    expect(Object.keys(AdminCreditAdjustmentSchema.shape).sort()).toEqual(
+      dtoProperties(AdminCreditAdjustmentDto).sort(),
+    );
+  });
+
+  it("操作人是**嵌套对象** —— 内外两层都不能少字段", () => {
+    const operatorShape = AdminCreditAdjustmentSchema.shape.operator;
+    expect(Object.keys(operatorShape.shape).sort()).toEqual(
+      dtoProperties(AdminCreditAdjustmentOperatorDto).sort(),
     );
   });
 });
