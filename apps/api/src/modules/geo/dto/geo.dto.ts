@@ -1,4 +1,5 @@
-import { ApiProperty } from "@nestjs/swagger";
+import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
+import { IsOptional, Matches } from "class-validator";
 
 /**
  * 行政区划（城市或区）。
@@ -33,4 +34,28 @@ export class AdministrativeDivisionDto {
     example: "310000",
   })
   cityCode!: string | null;
+}
+
+/**
+ * `GET /geo/districts` 的查询参数。
+ *
+ * ⚠️ **`cityCode` 是可选的**（0012）：
+ * 不传时返回**平台支持的全部城市与其区域**（与加这个参数之前**逐字节相同**）——
+ * C 端登录页与地区选择器都走不传参路径，它们因此**一个字都不用改**就支持了新城市。
+ * 传了则只返回该城市及其区域。
+ *
+ * ⚠️ **参数名用编码而不是中文名**：
+ * 字典的**主键是编码**，而中文名会重名 —— 用编码做过滤键与 `code` 一致，
+ * 不引入第二套标识。
+ */
+export class DistrictQueryDto {
+  @ApiPropertyOptional({
+    description:
+      "只取该城市及其区域；不传则返回平台支持的全部城市与区域。" +
+      "传了平台不支持的城市编码时返回空列表。",
+    example: "330100",
+  })
+  @IsOptional()
+  @Matches(/^\d{6}$/, { message: "行政区划代码必须是 6 位数字" })
+  cityCode?: string;
 }

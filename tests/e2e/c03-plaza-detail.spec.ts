@@ -661,3 +661,104 @@ test("广场页：官方认证横幅点进去就是那个官方活动的详情�
     timeout: 20_000,
   });
 });
+
+/**
+ * 广场页的**城市筛选**（0012）。
+ *
+ * 为什么必须有这条：广场原先**不按城市过滤**，单城时看不出问题；
+ * 多城之后杭州用户会在广场里看到上海的局 —— 而**点进去报名不了**
+ * （结构过滤的城市维度是必选的）。所以城市筛选不是装饰，是补一个体验断裂。
+ *
+ * ⚠️ 断言的是**请求真的带上了 `city` 参数**，不只是「胶囊点得动」——
+ * 前端把筛选值吞掉（点了但没传）是这类改动最常见的坏法。
+ */
+test("广场页：城市筛选 → 请求带上 city，且徽章显示筛选的城市", async ({
+  page,
+}) => {
+  // 区划列表给两座城市（**前端不硬编码城市名**，列表来自接口）
+  await page.route(
+    (url) => url.pathname === "/api/v1/geo/districts",
+    async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([
+          { code: "310000", name: "上海", fullName: "上海市", cityCode: null },
+          {
+            code: "310115",
+            name: "浦东",
+            fullName: "浦东新区",
+            cityCode: "310000",
+          },
+          { code: "330100", name: "杭州", fullName: "杭州市", cityCode: null },
+          {
+            code: "330108",
+            name: "滨江",
+            fullName: "滨江区",
+            cityCode: "330100",
+          },
+        ]),
+      });
+    },
+  );
+
+  // 记下每次列表请求的查询参数 —— 用来断言筛选真的传到了后端
+  const seenCities: (string | null)[] = [];
+  await page.route(
+    (url) => url.pathname === "/api/v1/activities",
+    async (route) => {
+      // ⚠️ `route.request().url()` 返回的是**字符串**，不是 URL 对象 ——
+      // 直接 `.searchParams` 会 `Cannot read properties of undefined`。
+      seenCities.push(new URL(route.request().url()).searchParams.get("city"));
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          items: [
+            fakeActivity(
+              "33333333-3333-4333-8333-333333333333",
+              "杭州的局",
+              "open",
+              {
+                city: "杭州",
+                district: "滨江",
+                cityCode: "330100",
+                districtCode: "330108",
+              },
+            ),
+          ],
+          page: 1,
+          pageSize: 10,
+          total: 1,
+        }),
+      });
+    },
+  );
+
+  await ciLogin(page);
+  await expect(page.getByText("探索同城局")).toBeVisible();
+
+  // 两座城市 ⇒ 城市筛选胶囊出现（只有一座城时不显示，省一行无意义的 UI）
+  await expect(page.getByText("全部城市")).toBeVisible();
+  await expect(
+    page.locator(".cb-chip", { hasText: "杭州" }).first(),
+  ).toBeVisible();
+
+  // ⚠️ 这个账号没有常住城市（`ciLogin` 不提交偏好）⇒ **不预设筛选**，看全部
+  expect(seenCities[seenCities.length - 1]).toBeNull();
+
+  // 选「杭州」→ 请求带上 city=杭州（**按中文名**，与 GET /activities 的既有语义一致）
+  await page.locator(".cb-chip", { hasText: "杭州" }).first().click();
+  await expect
+    .poll(() => seenCities[seenCities.length - 1], { timeout: 10_000 })
+    .toBe("杭州");
+
+  // 徽章回显**筛选值**，不是「列表第一条的城市」
+  await expect(page.locator(".section__city-text")).toContainText("杭州");
+
+  // 清除筛选 → 回到「不带 city」
+  await page.getByText("全部城市").click();
+  await expect
+    .poll(() => seenCities[seenCities.length - 1], { timeout: 10_000 })
+    .toBeNull();
+});

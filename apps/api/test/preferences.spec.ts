@@ -58,17 +58,22 @@ function makeService(
 
 describe("GeoController —— 行政区划列表", () => {
   const controller = new GeoController();
+  /** 不传参数 = 取全部（与加 cityCode 参数之前逐字节相同）。 */
+  const all = () => controller.districts({});
 
   it("吐出城市与其全部区域，扁平且城市在前", () => {
-    const list = controller.districts();
+    const list = all();
     expect(list[0].code).toBe("310000");
     // 上海 + 16 个区
-    expect(list).toHaveLength(17);
     expect(list.filter((d) => d.cityCode === "310000")).toHaveLength(16);
+    // 杭州 + 13 个区（0012）
+    expect(list.filter((d) => d.cityCode === "330100")).toHaveLength(13);
+    // 城市本身没有上级 —— 不计入任何城市的辖区数
+    expect(list.filter((d) => d.cityCode === null)).toHaveLength(2);
   });
 
   it("区域项带 cityCode，城市项的 cityCode 为 null", () => {
-    const list = controller.districts();
+    const list = all();
     const pudong = list.find((d) => d.code === "310115");
     expect(pudong?.name).toBe("浦东");
     expect(pudong?.cityCode).toBe("310000");
@@ -78,8 +83,30 @@ describe("GeoController —— 行政区划列表", () => {
   });
 
   it("「临港」归浦东（310115）—— 别名不出现在接口里，但字典本身是对的", () => {
-    const list = controller.districts();
+    const list = all();
     expect(list.find((d) => d.code === "310115")?.fullName).toBe("浦东新区");
+  });
+
+  it("按城市取 → 只给该城市及其区域（0012）", () => {
+    const list = controller.districts({ cityCode: "330100" });
+    expect(list[0].code).toBe("330100");
+    expect(list).toHaveLength(14); // 杭州 + 13 个区
+    expect(
+      list.every((d) => d.cityCode === "330100" || d.code === "330100"),
+    ).toBe(true);
+  });
+
+  it("按平台不支持的城市取 → 空列表，不报错（0012）", () => {
+    expect(controller.districts({ cityCode: "999999" })).toEqual([]);
+  });
+
+  it("不传 cityCode → 返回全部，与逐个城市取再合并一致（0012）", () => {
+    const allList = all();
+    const merged = [
+      ...controller.districts({ cityCode: "310000" }),
+      ...controller.districts({ cityCode: "330100" }),
+    ];
+    expect(merged.map((d) => d.code)).toEqual(allList.map((d) => d.code));
   });
 });
 

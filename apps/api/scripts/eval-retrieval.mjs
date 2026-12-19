@@ -63,13 +63,28 @@ const QUERIES = JSON.parse(
 
 const retrieval = new RetrievalService(prisma);
 
-const districts = [
-  ...new Set(
-    (await prisma.activity.findMany({ select: { district: true } }))
-      .map((a) => a.district)
-      .filter(Boolean),
-  ),
-];
+/**
+ * 区名白名单 —— **按城市分组**（0012）。
+ *
+ * ⚠️ 原先是一份全局列表（所有活动的区名混在一起）。多城市之后这会出错：
+ * 上海用户说「滨江」会命中杭州的行政区「滨江」，而结构过滤的城市维度是必选的
+ * ⇒ 上海的活动被全部滤掉。生产链路（`discovery.service.ts` 的 `knownDistricts`）
+ * 已经按城市切片，评测必须同口径，否则测的不是生产路径。
+ *
+ * 与生产一致：白名单来自**库里有活动的区**（不是字典全集）——
+ * 字典全集会让意图解析出库里根本没有活动的区，结构过滤把候选全滤掉。
+ */
+const districtsByCity = new Map();
+for (const row of await prisma.activity.findMany({
+  select: { district: true, cityCode: true },
+})) {
+  if (!row.district) continue;
+  const cityCode = row.cityCode ?? DEFAULT_CITY_CODE;
+  const set = districtsByCity.get(cityCode) ?? new Set();
+  set.add(row.district);
+  districtsByCity.set(cityCode, set);
+}
+const districtsOf = (cityCode) => [...(districtsByCity.get(cityCode) ?? [])];
 
 // ---------------------------------------------------------------- 意图提取
 
@@ -130,7 +145,7 @@ const INTENT_CATEGORIES = [
  * 那时候意图其实是规则版的，但这次评测的意图口径仍算 llm，必须标出来，
  * 否则「LLM 版」这组数字里混着规则版的样本而没人知道。
  */
-async function extractIntentByLlm(query) {
+async function extractIntentByLlm(query, cityCode) {
   const baseUrl = process.env.AI_SERVICE_URL ?? "http://localhost:8765";
   const apiKey = process.env.AI_SERVICE_API_KEY ?? "";
   await throttle();
@@ -143,7 +158,8 @@ async function extractIntentByLlm(query) {
     body: JSON.stringify({
       query,
       known_categories: INTENT_CATEGORIES,
-      known_districts: districts,
+      // ⚠️ 白名单按城市给（0012）—— 与生产链路同口径
+      known_districts: districtsOf(cityCode),
     }),
   });
   if (!res.ok) {
@@ -154,7 +170,8 @@ async function extractIntentByLlm(query) {
   }
   const parsed = parseAiIntentResponse(await res.json());
   return {
-    intent: toIntent(parsed.intent, DEFAULT_CITY_CODE),
+    // ⚠️ 区名解析限定在该城市内（toIntent 内部走 districtCodeOfInCity）
+    intent: toIntent(parsed.intent, cityCode),
     source: parsed.source,
     degraded: parsed.degraded,
   };
@@ -166,16 +183,18 @@ async function extractIntentByLlm(query) {
  * LLM 口径下，**调不通就报错退出**，不静默回落规则版 ——
  * 「脚本跑通了」不等于「测的是生产路径」：静默回落会让这组数字看着正常，
  * 实际却是规则版的成绩，标注也就失真了。
+ *
+ * @param cityCode 这条 query 的评测口径城市（query 没写则用产品默认城市）
  */
-async function extractIntent(query) {
+async function extractIntent(query, cityCode) {
   if (INTENT_MODE !== "llm") {
     return {
-      intent: extractIntentByRules(query, districts),
+      intent: extractIntentByRules(query, districtsOf(cityCode), cityCode),
       source: "rules",
       degraded: false,
     };
   }
-  const result = await extractIntentByLlm(query);
+  const result = await extractIntentByLlm(query, cityCode);
   return result;
 }
 
@@ -318,7 +337,9 @@ if (needsDense) {
 //（同一组策略之间甚至可能拿到不同的意图）。
 const intents = [];
 for (const q of QUERIES) {
-  intents.push(await extractIntent(q.query));
+  // ⚠️ 每条 query 按它自己的城市口径评测（0012）：
+  // `cityCode` 缺省 = 产品默认城市（上海）—— 既有 25 条的行为逐字不变。
+  intents.push(await extractIntent(q.query, q.cityCode ?? DEFAULT_CITY_CODE));
 }
 const intentSourceCounts = intents.reduce((acc, i) => {
   acc[i.source] = (acc[i.source] ?? 0) + 1;

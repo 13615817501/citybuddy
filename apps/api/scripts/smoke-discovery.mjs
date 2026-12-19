@@ -239,10 +239,41 @@ check(
 const divisionItems = Array.isArray(districts.body) ? districts.body : [];
 check(
   "区划列表包含城市与区域（上海 + 16 区）",
-  divisionItems.length === 17 &&
-    divisionItems.some((d) => d.code === "310000" && d.cityCode === null) &&
-    divisionItems.some((d) => d.code === "310115" && d.cityCode === "310000"),
+  // ⚠️ **写死总数会随「加城市」必然要改**（0012 加了杭州）——
+  // 改成**按城市分组断言**：每座受支持的城市都在列表里、且带齐自己的区。
+  // 硬编码 17 这种断言在数据增长时必然假红，而且看不出是「断言过时」还是「功能坏了」。
+  divisionItems.some((d) => d.code === "310000" && d.cityCode === null) &&
+    divisionItems.some((d) => d.code === "310115" && d.cityCode === "310000") &&
+    divisionItems.filter((d) => d.cityCode === "310000").length === 16,
   `count=${divisionItems.length}`,
+);
+check(
+  "区划列表包含杭州及其 13 区（0012）",
+  divisionItems.some((d) => d.code === "330100" && d.cityCode === null) &&
+    divisionItems.some((d) => d.code === "330108" && d.cityCode === "330100") &&
+    divisionItems.filter((d) => d.cityCode === "330100").length === 13,
+  `count=${divisionItems.length}`,
+);
+const hzDistricts = await get("/geo/districts?cityCode=330100");
+const hzItems = Array.isArray(hzDistricts.body) ? hzDistricts.body : [];
+check(
+  "按城市取区划只给该城市（0012）",
+  hzDistricts.status >= 200 &&
+    hzDistricts.status < 300 &&
+    hzItems.length === 14 &&
+    hzItems.every((d) => d.code === "330100" || d.cityCode === "330100"),
+  `count=${hzItems.length}`,
+);
+const unknownDistricts = await get("/geo/districts?cityCode=999999");
+check(
+  "按未受支持的城市取区划 → 空数组而非报错（0012）",
+  unknownDistricts.status >= 200 &&
+    unknownDistricts.status < 300 &&
+    Array.isArray(unknownDistricts.body) &&
+    unknownDistricts.body.length === 0,
+  `status=${unknownDistricts.status} count=${
+    Array.isArray(unknownDistricts.body) ? unknownDistricts.body.length : "n/a"
+  }`,
 );
 
 // ---- 9c. 回访登录：**同一个 code 再登录一次**，改掉的偏好与常住区必须生效

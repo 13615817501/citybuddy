@@ -72,6 +72,56 @@ describe("extractIntentByRules —— 城市", () => {
   });
 });
 
+describe("extractIntentByRules —— ⚠️ 区名只在当前城市内匹配（0012）", () => {
+  /** 两座城的区名混在一起 —— 库里有活动时就是这样。 */
+  const MIXED = [...DISTRICTS, "滨江", "西湖", "余杭", "拱墅"];
+
+  it("同名区不跨城命中：上海用户说「滨江」不解析成杭州滨江", () => {
+    // ⚠️ **这是本轮的核心回归靶子** ——
+    // 全局解析会让「滨江」→ 330108（杭州），而 cityCode 仍是上海 310000
+    // ⇒ 结构过滤「城市 + 区域」同时生效 ⇒ **上海的活动被全部滤掉**。
+    const intent = extractIntentByRules(
+      "周末滨江羽毛球，50元以内，新手友好",
+      MIXED,
+      "310000",
+    );
+    expect(intent.districtCode).toBeUndefined();
+    expect(intent.district).toBeUndefined();
+    // 城市仍是上海 —— 区约束被丢弃，只按城市过滤
+    expect(intent.cityCode).toBe("310000");
+  });
+
+  it("杭州用户说「滨江」→ 解析成杭州滨江", () => {
+    const intent = extractIntentByRules("滨江夜跑", MIXED, "330100");
+    expect(intent.district).toBe("滨江");
+    expect(intent.districtCode).toBe("330108");
+    expect(intent.cityCode).toBe("330100");
+  });
+
+  it("上海用户说「浦东」不受杭州的区名干扰", () => {
+    const intent = extractIntentByRules("浦东的羽毛球局", MIXED, "310000");
+    expect(intent.districtCode).toBe("310115");
+  });
+
+  it("杭州用户说「西湖」→ 解析成杭州西湖", () => {
+    const intent = extractIntentByRules("西湖看展", MIXED, "330100");
+    expect(intent.districtCode).toBe("330106");
+  });
+
+  it("跨城区名被丢弃 ⇒ 只按城市过滤（不整体不可用）", () => {
+    // 用户在杭州说「徐汇」（上海的区）⇒ 区约束丢弃，
+    // 但**仍然按杭州过滤并返回候选**（不是「找不到」）。
+    const intent = extractIntentByRules("徐汇的咖啡", MIXED, "330100");
+    expect(intent.districtCode).toBeUndefined();
+    expect(intent.cityCode).toBe("330100");
+  });
+
+  it("别名区在所属城市内仍认（「临港」= 浦东）", () => {
+    const intent = extractIntentByRules("周末去临港", ["临港"], "310000");
+    expect(intent.districtCode).toBe("310115");
+  });
+});
+
 describe("extractIntentByRules —— 预算", () => {
   it("阿拉伯数字 + 以内 = 硬上限", () => {
     const intent = extractIntentByRules("50元以内的羽毛球", DISTRICTS);

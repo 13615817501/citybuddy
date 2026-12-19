@@ -120,14 +120,33 @@ const pickedDivision = computed(() =>
   divisions.value.find((d) => d.code === districtCode.value),
 );
 
-/** 城市名（区划里取；没有区划就用用户的常住城市）。 */
+/**
+ * 城市名（区划里取；没有区划就用用户的常住城市）。
+ *
+ * ⚠️ **兜底不写死城市名**（0012 之前这里是 `?? "上海"`）：
+ * 平台支持多城市后，写死一个城市名 = 杭州用户发局被记到上海。
+ * 兜底顺序：所选区划 → 用户常住城市（按 `cityCode` 在区划列表里查名）
+ * → 用户资料里的城市名 → **区划列表里的第一座城市**（接口给的，不是前端硬编码）。
+ *
+ * ⚠️ 最后一档只在「用户没选区、没常住城市」时才会走到，
+ * 而 `city` 是后端必填项（`MinLength(1)`）—— 给不出城市名就发不了局，
+ * 所以宁可取接口返回的第一座城市，也不留空。
+ */
 const cityName = computed(() => {
   const division = pickedDivision.value;
   if (division?.cityCode) {
     const city = divisions.value.find((d) => d.code === division.cityCode);
     return city?.name ?? division.name;
   }
-  return division?.name ?? store.profile?.city ?? "上海";
+  if (division) return division.name;
+  const homeCityCode = store.profile?.cityCode;
+  if (homeCityCode) {
+    const homeCity = divisions.value.find((d) => d.code === homeCityCode);
+    if (homeCity) return homeCity.name;
+  }
+  if (store.profile?.city) return store.profile.city;
+  // 区划列表里第一座城市（城市项的 cityCode 为 null）
+  return divisions.value.find((d) => !d.cityCode)?.name ?? "";
 });
 
 /** 区名（区划里取，没有就留空）。 */

@@ -1865,9 +1865,21 @@
     },
     "/geo/districts": {
       "get": {
-        "description": "平台当前支持的城市与其下属区域，扁平数组，城市在前。每项带唯一编码（GB/T 2260）与展示名；区域项的 cityCode 指向所属城市。",
+        "description": "平台当前支持的城市与其下属区域，扁平数组，城市在前。每项带唯一编码（GB/T 2260）与展示名；区域项的 cityCode 指向所属城市。可用 cityCode 参数只取某一个城市及其区域；不传则返回全部。指定平台不支持的城市时返回空列表。",
         "operationId": "GeoController_districts",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "cityCode",
+            "required": false,
+            "in": "query",
+            "description": "只取该城市及其区域；不传则返回平台支持的全部城市与区域。传了平台不支持的城市编码时返回空列表。",
+            "schema": {
+              "pattern": "/^\\d{6}$/",
+              "example": "330100",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "行政区划列表",
