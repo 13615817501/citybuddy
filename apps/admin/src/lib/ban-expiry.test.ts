@@ -14,9 +14,24 @@ import {
  *   1. **永久封禁没有到期时间，也就没有错**；
  *   2. **过去的时间被拦住**（不能封一个已经到点的期限）；
  *   3. **本地时间 ⇄ ISO 的往返不偏 8 小时**（时区口径）。
+ *
+ * ⚠️ **断言不许写死 UTC 偏移**（这条是 CI 教会的）：
+ * 早先这三条把「东八区 = UTC+8」写进了期望值（`2026-12-31T15:59:00.000Z`），
+ * 于是在 **UTC 的 CI runner 上全红**（本地东八区是绿的）。
+ * 现在一律**用本地时区构造期望值**（`new Date(y, m, d, h, min)`）——
+ * 断言的是「本地 23:59 就是本地 23:59」这条**语义**，与跑在哪台机器上无关。
  */
 
 const NOW = new Date("2026-12-19T10:00:00.000Z");
+
+/** 把一个时刻拆成**本地时区**的「日期 + 时间」（与 `localDateTime` 同一口径）。 */
+function localParts(at: Date): { date: string; time: string } {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return {
+    date: `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`,
+    time: `${pad(at.getHours())}:${pad(at.getMinutes())}`,
+  };
+}
 
 describe("validateBanExpiry", () => {
   it("**永久封禁没有错**（默认态）", () => {
@@ -50,9 +65,12 @@ describe("validateBanExpiry", () => {
   });
 
   it("**等于当前时刻**也算过去（必须严格晚于）", () => {
+    // ⚠️ **用 `NOW` 的本地时刻** —— 写死「18:00」只在本机（东八区）成立，
+    // 在 UTC 的 CI 上那是 8 小时**之后** → 断言必红。
+    const same = localParts(NOW);
     expect(
       validateBanExpiry(
-        { permanent: false, date: "2026-12-19", time: "18:00" },
+        { permanent: false, date: same.date, time: same.time },
         NOW,
       ),
     ).toBe("封禁到期时间必须晚于当前时间");
@@ -88,16 +106,18 @@ describe("banExpiryToIso", () => {
       date: "2026-12-31",
       time: "23:59",
     });
-    // 本地 2026-12-31 23:59 → 东八区 = UTC 2026-12-31 15:59
-    expect(iso).toBe("2026-12-31T15:59:00.000Z");
+    // ⚠️ **期望值用本地时区构造**（`new Date(y, m, d, h, min)` 走本地时区）——
+    // 写死 `2026-12-31T15:59:00.000Z` 只在东八区成立，CI 的 UTC 上必红。
+    // 断言的是**语义**：「本地 23:59 转成 ISO 后，仍是本地 23:59 那一刻」。
+    expect(iso).toBe(new Date(2026, 11, 31, 23, 59).toISOString());
   });
 });
 
 describe("formatBanExpiry", () => {
   it("ISO → 本地展示（`2026-12-31 23:59`）", () => {
-    expect(formatBanExpiry("2026-12-31T15:59:00.000Z")).toBe(
-      "2026-12-31 23:59",
-    );
+    // ⚠️ 同上：**用本地时区造那个瞬间**，再断言它回显成本地 23:59
+    const iso = new Date(2026, 11, 31, 23, 59).toISOString();
+    expect(formatBanExpiry(iso)).toBe("2026-12-31 23:59");
   });
 
   it("往返一致：填什么就显示什么", () => {
