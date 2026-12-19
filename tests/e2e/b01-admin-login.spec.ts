@@ -49,8 +49,10 @@ test("运营账号登录成功 → 进入看板，侧边栏显示昵称", async 
   // 「看板路由首编」（globalSetup 已带会话预热，但 action 的首编只能靠真点击触发）。
   // dev 按需编译的账不该记在产品头上（实测冷缓存时 30s 刚好不够）。
   await page.waitForURL(ADMIN_URL + "/", { timeout: 60_000 });
-  // 落到看板的标志：顶栏面包屑标题（KPI 卡文案会随设计稿改，标题不会）
-  await expect(page.getByText("运营全景")).toBeVisible({ timeout: 30_000 });
+  // 落到看板的标志：**面包屑**标题（KPI 卡文案会随设计稿改，标题不会）
+  await expect(
+    page.locator('nav[aria-label="面包屑"]').getByText("运营与数据看板"),
+  ).toBeVisible({ timeout: 30_000 });
   // 侧边栏用户卡显示 seed 运营账号的昵称
   await expect(page.getByText("运营小助手")).toBeVisible();
 });
@@ -178,8 +180,10 @@ test("极矮视口（560px 高）自然滚动，滚到底登录按钮仍可触�
 test("登出后回登录页，再访问后台仍被拦", async ({ page }) => {
   await fillLogin(page, ADMIN_ACCOUNT, ADMIN_PASSWORD);
   await page.waitForURL(ADMIN_URL + "/", { timeout: 30_000 });
-  // 落到看板的标志：顶栏面包屑标题（KPI 卡文案会随设计稿改，标题不会）
-  await expect(page.getByText("运营全景")).toBeVisible({ timeout: 30_000 });
+  // 落到看板的标志：**面包屑**标题（KPI 卡文案会随设计稿改，标题不会）
+  await expect(
+    page.locator('nav[aria-label="面包屑"]').getByText("运营与数据看板"),
+  ).toBeVisible({ timeout: 30_000 });
 
   // 侧边栏底部的登出按钮
   await page.click('button[title="退出登录"]');

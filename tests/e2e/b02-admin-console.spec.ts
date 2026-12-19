@@ -647,9 +647,15 @@ test.describe("侧边栏导航", () => {
   }) => {
     await injectAdminSession(context);
     await page.goto(ADMIN_URL + "/");
-    await expect(page.getByText("运营全景")).toBeVisible({ timeout: 60_000 });
+    // ⚠️ **看板标题认「面包屑」那一处** —— 页面上「运营与数据看板」出现多次
+    // （侧边栏 / 面包屑 / 页面大标题），直接 getByText 会命中多个（严格模式报错）。
+    await expect(
+      page.locator('nav[aria-label="面包屑"]').getByText("运营与数据看板"),
+    ).toBeVisible({ timeout: 60_000 });
 
-    const nav = page.locator("nav");
+    // ⚠️ **收窄到侧边栏的 nav** —— 顶栏面包屑也是 `<nav>`，
+    // 不收窄的话 `locator("nav")` 命中两个（严格模式报错）。
+    const nav = page.locator("aside nav");
     // 5 个一级项：4 个链接 + 1 个父级按钮
     await expect(nav.locator("> a")).toHaveCount(4);
     await expect(nav.locator("> div > button[aria-expanded]")).toHaveCount(1);
@@ -672,9 +678,15 @@ test.describe("侧边栏导航", () => {
   test("点父级展开出三个子菜单，再点收起", async ({ page, context }) => {
     await injectAdminSession(context);
     await page.goto(ADMIN_URL + "/");
-    await expect(page.getByText("运营全景")).toBeVisible({ timeout: 60_000 });
+    // ⚠️ **看板标题认「面包屑」那一处** —— 页面上「运营与数据看板」出现多次
+    // （侧边栏 / 面包屑 / 页面大标题），直接 getByText 会命中多个（严格模式报错）。
+    await expect(
+      page.locator('nav[aria-label="面包屑"]').getByText("运营与数据看板"),
+    ).toBeVisible({ timeout: 60_000 });
 
-    const nav = page.locator("nav");
+    // ⚠️ **收窄到侧边栏的 nav** —— 顶栏面包屑也是 `<nav>`，
+    // 不收窄的话 `locator("nav")` 命中两个（严格模式报错）。
+    const nav = page.locator("aside nav");
     const parent = nav.getByRole("button", { name: /活动审核与风控/ });
     await expect(parent).toHaveAttribute("aria-expanded", "false");
 
@@ -699,7 +711,9 @@ test.describe("侧边栏导航", () => {
       timeout: 60_000,
     });
 
-    const nav = page.locator("nav");
+    // ⚠️ **收窄到侧边栏的 nav** —— 顶栏面包屑也是 `<nav>`，
+    // 不收窄的话 `locator("nav")` 命中两个（严格模式报错）。
+    const nav = page.locator("aside nav");
     const parent = nav.getByRole("button", { name: /活动审核与风控/ });
     // 父级自动展开 + 保持高亮（主次双高亮：父级仍是深紫底白字）
     await expect(parent).toHaveAttribute("aria-expanded", "true");
@@ -746,7 +760,9 @@ test.describe("侧边栏导航", () => {
       timeout: 60_000,
     });
 
-    const nav = page.locator("nav");
+    // ⚠️ **收窄到侧边栏的 nav** —— 顶栏面包屑也是 `<nav>`，
+    // 不收窄的话 `locator("nav")` 命中两个（严格模式报错）。
+    const nav = page.locator("aside nav");
     const parent = nav.getByRole("button", { name: /活动审核与风控/ });
     // 此刻没有子菜单被选中 → 父级**不该**是深紫块
     const parentClass = (await parent.getAttribute("class")) ?? "";
