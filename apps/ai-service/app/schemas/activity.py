@@ -34,3 +34,6 @@ class CopywritingResponse(BaseModel):
     description: str
     tags: list[str] = Field(default_factory=list)
     engine: Literal["ai", "fallback"] = "ai"
+    # ⚠️ **降级标记**：跨端契约里有这个字段（CopywritingResponseSchema），
+    # 之前 Python 侧漏了 ⇒ 调用方（API）只能看到 engine、看不到 degraded。
+    degraded: bool = False
