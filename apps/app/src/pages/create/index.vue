@@ -825,7 +825,128 @@ function onBack() {
         <text v-if="feeError" class="field-error">{{ feeError }}</text>
       </view>
 
-      <!-- 文案 + AI 帮写 -->
+      <!--
+        ⚠️ **AI 帮写卡片在上、活动文案在下**（设计稿 C04 的顺序）：
+        标题行 → 轻量提示词面板 → 「AI 一键生成引人入胜的活动文案」按钮 →
+        （生成后）预览框 → 下面才是**手写**的活动文案。
+
+        ⚠️ **生成结果先落在预览区，不直接改用户的文案** ——
+        用户点「采用此文案」才写回标题与正文。
+        ⚠️ **默认态不预填任何生成文案** —— 没点生成就没有文案。
+      -->
+      <view class="ai">
+        <view class="ai__head">
+          <view class="ai__title-row">
+            <!-- ⚠️ 图标放进**渐变圆角方块**里（设计稿），
+                   不是把裸图标摆在标题旁边 -->
+            <view class="ai__icon-wrap">
+              <!-- ⚠️ **白色**闪光：图标落在紫渐变方块上，
+                     深绿那版（autoAwesome）在这个底上是脏的 -->
+              <image
+                class="ai__icon"
+                :src="iconUrl('autoAwesomeWhite')"
+                mode="aspectFit"
+              />
+            </view>
+            <text class="ai__title">✨ AI 帮写 · 灵感润色</text>
+          </view>
+          <view class="ai__badge">
+            <text class="ai__badge-text">算法秒级提效</text>
+          </view>
+        </view>
+
+        <!-- 提示词面板（设计稿：面板里带「轻量提示词」标签与「换组词」） -->
+        <view class="ai__hints-panel">
+          <view class="ai__hints-head">
+            <text class="ai__hints-label">轻量提示词</text>
+            <view class="ai__shuffle cb-press" @click="onShuffleHints">
+              <image
+                class="ai__shuffle-icon"
+                :src="iconUrl('refreshPrimary')"
+                mode="aspectFit"
+              />
+              <text class="ai__shuffle-text">换组词</text>
+            </view>
+          </view>
+          <view class="ai__hints">
+            <view v-for="hint in aiHints" :key="hint" class="ai__hint">
+              <text class="ai__hint-text">{{ hint }}</text>
+              <text class="ai__hint-close" @click="onRemoveHint(hint)">×</text>
+            </view>
+            <text v-if="aiHints.length === 0" class="ai__hint-empty">
+              提示词用完了，直接自己写也行
+            </text>
+          </view>
+        </view>
+
+        <button
+          class="ai__gen cb-gradient cb-press"
+          :disabled="copywriting"
+          @click="onCopywriting"
+        >
+          <image
+            class="ai__gen-icon"
+            :src="iconUrl('autoAwesomeWhite')"
+            mode="aspectFit"
+          />
+          <text class="ai__gen-text">{{
+            copywriting ? "生成中…" : "AI 一键生成引人入胜的活动文案"
+          }}</text>
+        </button>
+
+        <view v-if="aiPreview" class="ai__preview">
+          <view class="ai__preview-head">
+            <view class="ai__preview-label-row">
+              <image
+                class="ai__preview-icon"
+                :src="iconUrl('stars')"
+                mode="aspectFit"
+              />
+              <text class="ai__preview-label">已生成文案预览</text>
+            </view>
+            <text class="ai__preview-tag">可直接采用</text>
+          </view>
+          <text class="ai__preview-title">{{ aiPreview.title }}</text>
+          <text class="ai__preview-desc">{{ aiPreview.description }}</text>
+          <!-- ⚠️ 设计稿：左边两个次要动作，**右边一个主动作** -->
+          <view class="ai__actions">
+            <view class="ai__actions-left">
+              <view class="ai__action cb-press" @click="onShuffleAndRegenerate">
+                <image
+                  class="ai__action-icon"
+                  :src="iconUrl('refreshPrimary')"
+                  mode="aspectFit"
+                />
+                <text class="ai__action-text">换一换</text>
+              </view>
+              <view class="ai__action cb-press" @click="onCopywriting">
+                <image
+                  class="ai__action-icon"
+                  :src="iconUrl('magicButton')"
+                  mode="aspectFit"
+                />
+                <text class="ai__action-text">重新润色</text>
+              </view>
+            </view>
+            <view
+              class="ai__action ai__action--primary cb-press"
+              @click="onAdoptAi"
+            >
+              <!-- ⚠️ 对勾是**白色**的（落在紫底按钮上） -->
+              <image
+                class="ai__action-icon"
+                :src="iconUrl('check')"
+                mode="aspectFit"
+              />
+              <text class="ai__action-text">采用此文案</text>
+            </view>
+          </view>
+        </view>
+
+        <text v-if="aiError" class="field-error">{{ aiError }}</text>
+      </view>
+
+      <!-- 活动文案（手写）—— 在 AI 帮写卡片**下面** -->
       <view class="card cb-glass">
         <view class="card__label">活动文案</view>
         <textarea
@@ -834,102 +955,6 @@ function onBack() {
           maxlength="2000"
           v-model="description"
         />
-        <!--
-          AI 帮写（设计稿 C04：提示词胶囊 → 生成 → 预览 → 采用）。
-          ⚠️ **生成结果先落在预览区，不直接改用户的文案** ——
-          用户点「采用此文案」才写回标题与正文。
-        -->
-        <view class="ai">
-          <view class="ai__head">
-            <view class="ai__title-row">
-              <!-- ⚠️ 图标放进**渐变圆角方块**里（设计稿），
-                   不是把裸图标摆在标题旁边 -->
-              <view class="ai__icon-wrap">
-                <image
-                  class="ai__icon"
-                  :src="iconUrl('autoAwesome')"
-                  mode="aspectFit"
-                />
-              </view>
-              <text class="ai__title">AI 帮写 · 灵感润色</text>
-            </view>
-            <view class="ai__badge">
-              <text class="ai__badge-text">算法秒级提效</text>
-            </view>
-          </view>
-
-          <!-- 提示词面板（设计稿：面板里带「轻量提示词」标签与「换组词」） -->
-          <view class="ai__hints-panel">
-            <view class="ai__hints-head">
-              <text class="ai__hints-label">轻量提示词</text>
-              <view class="ai__shuffle cb-press" @click="onShuffleHints">
-                <image
-                  class="ai__shuffle-icon"
-                  :src="iconUrl('refresh')"
-                  mode="aspectFit"
-                />
-                <text class="ai__shuffle-text">换组词</text>
-              </view>
-            </view>
-            <view class="ai__hints">
-              <view v-for="hint in aiHints" :key="hint" class="ai__hint">
-                <text class="ai__hint-text">{{ hint }}</text>
-                <text class="ai__hint-close" @click="onRemoveHint(hint)"
-                  >×</text
-                >
-              </view>
-              <text v-if="aiHints.length === 0" class="ai__hint-empty">
-                提示词用完了，直接自己写也行
-              </text>
-            </view>
-          </view>
-
-          <button
-            class="ai__gen cb-gradient cb-press"
-            :disabled="copywriting"
-            @click="onCopywriting"
-          >
-            <image
-              class="ai__gen-icon"
-              :src="iconUrl('autoAwesome')"
-              mode="aspectFit"
-            />
-            <text class="ai__gen-text">{{
-              copywriting ? "生成中…" : "AI 一键生成活动文案"
-            }}</text>
-          </button>
-
-          <view v-if="aiPreview" class="ai__preview">
-            <view class="ai__preview-head">
-              <text class="ai__preview-label">已生成文案预览</text>
-              <text class="ai__preview-tag">可直接采用</text>
-            </view>
-            <text class="ai__preview-title">{{ aiPreview.title }}</text>
-            <text class="ai__preview-desc">{{ aiPreview.description }}</text>
-            <!-- ⚠️ 设计稿：左边两个次要动作，**右边一个主动作** -->
-            <view class="ai__actions">
-              <view class="ai__actions-left">
-                <view
-                  class="ai__action cb-press"
-                  @click="onShuffleAndRegenerate"
-                >
-                  <text class="ai__action-text">换一换</text>
-                </view>
-                <view class="ai__action cb-press" @click="onCopywriting">
-                  <text class="ai__action-text">重新润色</text>
-                </view>
-              </view>
-              <view
-                class="ai__action ai__action--primary cb-press"
-                @click="onAdoptAi"
-              >
-                <text class="ai__action-text">采用此文案</text>
-              </view>
-            </view>
-          </view>
-
-          <text v-if="aiError" class="field-error">{{ aiError }}</text>
-        </view>
       </view>
 
       <!-- 合规告知 -->
@@ -1406,6 +1431,12 @@ function onBack() {
   gap: 16rpx;
   padding: 24rpx;
   border-radius: var(--cb-radius-lg);
+  /* ⚠️ **它现在是一张独立的卡**（不再套在 .card 里）⇒ 自己管宽度，
+     否则 flex 列里的内容长文案会把整页顶宽。 */
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   /* ⚠️ 设计稿：`bg-gradient-to-br from-surface-container-lowest
      via-primary-fixed/20 to-secondary-fixed/30` —— 紫色卡片 */
   background: linear-gradient(
@@ -1497,14 +1528,16 @@ function onBack() {
   align-items: center;
   gap: 4rpx;
   flex-shrink: 0;
-  padding: 4rpx 12rpx;
+  padding: 6rpx 4rpx;
   border-radius: var(--cb-radius-full);
-  background: var(--cb-surface-container-lowest);
+  /* ⚠️ **设计稿是「图标 + 蓝紫文字」，没有胶囊底** ——
+     之前那层浅紫底在白色提示词面板上反而多出一块色。 */
+  background: transparent;
 }
 
 .ai__shuffle-icon {
-  width: 22rpx;
-  height: 22rpx;
+  width: 24rpx;
+  height: 24rpx;
   flex-shrink: 0;
 }
 
@@ -1520,8 +1553,9 @@ function onBack() {
   display: flex;
   flex-direction: column;
   gap: 12rpx;
-  padding: 16rpx;
-  border-radius: var(--cb-radius-md);
+  padding: 20rpx;
+  /* ⚠️ **白色大圆角卡片**（设计稿），不是灰底小条 */
+  border-radius: var(--cb-radius-lg);
   background: var(--cb-surface-container-lowest);
   min-width: 0;
 }
@@ -1540,11 +1574,12 @@ function onBack() {
   color: var(--cb-on-surface-variant);
 }
 
-/* 快捷提示词胶囊 */
+/* 快捷提示词胶囊 —— ⚠️ **两列网格**（设计稿）：
+   一行塞 4 个会把每个胶囊挤成「新手友好」竖排单字，且留白不足。 */
 .ai__hints {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10rpx;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12rpx;
   min-width: 0;
 }
 
@@ -1552,8 +1587,9 @@ function onBack() {
   display: flex;
   align-items: center;
   gap: 6rpx;
-  padding: 6rpx 12rpx;
-  border-radius: var(--cb-radius-sm);
+  /* ⚠️ **留白足**（设计稿的胶囊不是挤着的） */
+  padding: 12rpx 16rpx;
+  border-radius: var(--cb-radius-md);
   background: var(--cb-surface-container-high);
   max-width: 100%;
   min-width: 0;
@@ -1583,10 +1619,11 @@ function onBack() {
 
 .ai__gen {
   width: 100%;
-  height: 88rpx;
+  height: 96rpx;
   border: none;
   /* ⚠️ 设计稿：主按钮是 **primary → secondary 渐变** */
-  border-radius: var(--cb-radius-md);
+  /* ⚠️ **大圆角**（设计稿 rounded-xl） */
+  border-radius: var(--cb-radius-lg);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1596,8 +1633,8 @@ function onBack() {
 }
 
 .ai__gen-icon {
-  width: 32rpx;
-  height: 32rpx;
+  width: 34rpx;
+  height: 34rpx;
   flex-shrink: 0;
 }
 
@@ -1617,8 +1654,9 @@ function onBack() {
   display: flex;
   flex-direction: column;
   gap: 10rpx;
-  padding: 16rpx;
-  border-radius: var(--cb-radius-md);
+  padding: 20rpx;
+  /* ⚠️ **白底大圆角卡片**（设计稿） */
+  border-radius: var(--cb-radius-lg);
   background: var(--cb-surface-container-lowest);
   min-width: 0;
 }
@@ -1630,11 +1668,25 @@ function onBack() {
   gap: 12rpx;
 }
 
+.ai__preview-label-row {
+  display: flex;
+  align-items: center;
+  gap: 6rpx;
+  min-width: 0;
+}
+
 .ai__preview-label {
   font-size: var(--cb-font-label-sm);
   line-height: var(--cb-lh-label-sm);
   font-weight: 600;
   color: var(--cb-on-surface-variant);
+}
+
+/* ⚠️ **图标统一线性风格、同尺寸、垂直居中** */
+.ai__preview-icon {
+  width: 26rpx;
+  height: 26rpx;
+  flex-shrink: 0;
 }
 
 .ai__preview-tag {
@@ -1678,9 +1730,19 @@ function onBack() {
 }
 
 .ai__action {
-  padding: 10rpx 18rpx;
-  border-radius: var(--cb-radius-sm);
+  display: flex;
+  align-items: center;
+  /* ⚠️ **图标与文字同尺寸、垂直居中** */
+  gap: 6rpx;
+  padding: 12rpx 18rpx;
+  border-radius: var(--cb-radius-md);
   background: var(--cb-surface-container);
+  flex-shrink: 0;
+}
+
+.ai__action-icon {
+  width: 26rpx;
+  height: 26rpx;
   flex-shrink: 0;
 }
 
