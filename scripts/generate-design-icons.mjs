@@ -128,12 +128,18 @@ const ICONS = {
     ),
   },
 
-  /** schedule —— 时间与准则分组的时钟（设计稿字形）。 */
+  /**
+   * schedule —— 时钟。
+   *
+   * ⚠️ **主色蓝**（#3525cd），不是深灰 —— 这个图标在四处都是「时间」语义
+   * （发局页时间格、活动卡时间、详情页时间、偏好分组），而那些地方的设计稿
+   * 用的是主色图标。原稿的深灰（#464555）是 C02 偏好分组里的深色变体。
+   */
   "schedule.svg": {
-    source: "设计稿字形 schedule",
+    source: "设计稿字形 schedule（主色版）",
     content: stroke(
       '<circle cx="12" cy="12" r="8.6"/><path d="M12 7.2V12l3.2 2"/>',
-      "#464555",
+      "#3525cd",
     ),
   },
 
@@ -176,6 +182,22 @@ const ICONS = {
       ].join("")}"/>`,
       "#ffffff",
     ),
+  },
+
+  /**
+   * auto_awesome —— **单个四角星**（C04 发局页「AI 帮写」区用）。
+   *
+   * ⚠️ 与 `auto-awesome.svg`（一大两小三个星）是**两种形态**，不是两个颜色：
+   *   · `auto-awesome.svg`  = C01 品牌角标的形态（一大三小）
+   *   · 这个                 = 设计稿 C04 的 AI 区形态（**单个内凹四角星**，
+   *                            即 Material Symbols 的 auto_awesome 本体）
+   *
+   * 为什么要单独一个：18–20px 的尺寸下，三个星挤在一起是**看不清楚的噪点**，
+   * 单个星才读得出「闪光」。白色版（落在紫渐变方块 / 渐变按钮上）。
+   */
+  "auto-awesome-single.svg": {
+    source: "设计稿字形 auto_awesome（单星，FILL，白色版）",
+    content: fill(`<path d="${sparkle(12, 12, 5.4, 5.4)}"/>`, "#ffffff"),
   },
 
   /**

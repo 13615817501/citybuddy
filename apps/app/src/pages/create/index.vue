@@ -117,8 +117,21 @@ const aiPreview = ref<{ title: string; description: string } | null>(null);
 /** AI 帮写**失败**的提示（与「还没生成」区分开）。 */
 const aiError = ref("");
 
-/** 快捷提示词（用户可删）。 */
+/**
+ * 快捷提示词：**当前这组可用的词**（点「换组词」整组替换）。
+ *
+ * ⚠️ 与 {@link aiSelectedHints} 分开：**可用** ≠ **选中** ——
+ * 点胶囊是「选中/取消选中」（浅紫 = 选中），点 × 是「把这个词删掉」。
+ * 两个都留着，界面才能既显示整组、又标出哪些真的会用。
+ */
 const aiHints = ref<string[]>([]);
+
+/**
+ * **被选中**的提示词 —— 只有这些会拼进发给 API 的 description。
+ *
+ * ⚠️ 默认整组选中（和之前一致：用户不点就是全用）。
+ */
+const aiSelectedHints = ref<string[]>([]);
 
 /** 提示词组 —— 「换组词」时轮换。 */
 const AI_HINT_GROUPS: readonly string[][] = [
@@ -163,6 +176,7 @@ onLoad(() => {
   date.value = ymd(nextSaturday());
   // ⚠️ 快捷提示词**默认给第一组**，用户可删可换 —— 不是空的
   aiHints.value = [...AI_HINT_GROUPS[0]];
+  aiSelectedHints.value = [...AI_HINT_GROUPS[0]];
   void loadDistricts();
 });
 
@@ -379,7 +393,8 @@ async function onCopywriting() {
   copywriting.value = true;
   aiError.value = "";
   try {
-    const hints = aiHints.value.filter(Boolean);
+    // ⚠️ 只有**选中**的提示词才拼进去（取消选中的不参与）
+    const hints = aiSelectedHints.value.filter(Boolean);
     const userDraft = description.value;
     const seedDescription = [userDraft.trim(), hints.join("、")]
       .filter(Boolean)
@@ -430,7 +445,9 @@ function onAdoptAi() {
 /** 换一组提示词（**只换词，不自动生成** —— 用户点了「生成」才调接口）。 */
 function onShuffleHints() {
   aiHintGroupIndex.value = (aiHintGroupIndex.value + 1) % AI_HINT_GROUPS.length;
+  // ⚠️ **整组替换**：新的词全选上（用户再自己取消）
   aiHints.value = [...AI_HINT_GROUPS[aiHintGroupIndex.value]];
+  aiSelectedHints.value = [...AI_HINT_GROUPS[aiHintGroupIndex.value]];
 }
 
 /**
@@ -444,9 +461,17 @@ async function onShuffleAndRegenerate() {
   await onCopywriting();
 }
 
-/** 删掉一个提示词胶囊。 */
+/** 点胶囊：选中 / 取消选中（取消选中的不参与生成）。 */
+function onToggleHint(hint: string) {
+  aiSelectedHints.value = aiSelectedHints.value.includes(hint)
+    ? aiSelectedHints.value.filter((h) => h !== hint)
+    : [...aiSelectedHints.value, hint];
+}
+
+/** 删掉一个提示词胶囊（点 ×）。 */
 function onRemoveHint(hint: string) {
   aiHints.value = aiHints.value.filter((h) => h !== hint);
+  aiSelectedHints.value = aiSelectedHints.value.filter((h) => h !== hint);
 }
 
 /** 当前类目的发局页文案（**当 AI 帮写的标题种子**）。 */
@@ -826,9 +851,9 @@ function onBack() {
       </view>
 
       <!--
-        ⚠️ **AI 帮写卡片在上、活动文案在下**（设计稿 C04 的顺序）：
-        标题行 → 轻量提示词面板 → 「AI 一键生成引人入胜的活动文案」按钮 →
-        （生成后）预览框 → 下面才是**手写**的活动文案。
+        ⚠️ **AI 帮写 + 活动文案 = 同一个容器**（设计稿 C04）：
+        标题行 → 轻量提示词面板 → 生成按钮 →（生成后）预览框 → 活动文案。
+        之前拆成上下两张卡（紫底 AI 卡 + 白底文案卡）⇒ 视觉割裂。
 
         ⚠️ **生成结果先落在预览区，不直接改用户的文案** ——
         用户点「采用此文案」才写回标题与正文。
@@ -840,11 +865,16 @@ function onBack() {
             <!-- ⚠️ 图标放进**渐变圆角方块**里（设计稿），
                    不是把裸图标摆在标题旁边 -->
             <view class="ai__icon-wrap">
-              <!-- ⚠️ **白色**闪光：图标落在紫渐变方块上，
-                     深绿那版（autoAwesome）在这个底上是脏的 -->
+              <!--
+                ⚠️ **单星**（autoAwesomeSingle）：设计稿 C04 的 AI 区用的是
+                Material Symbols 的 auto_awesome 本体（**一个**内凹四角星）；
+                品牌角标那版（一大三小三个星）在 20px 下是看不清的噪点。
+                ⚠️ 与**主按钮的图标是同一个**（同字形、同尺寸）——
+                两处「最前面的图标」必须一致。
+              -->
               <image
                 class="ai__icon"
-                :src="iconUrl('autoAwesomeWhite')"
+                :src="iconUrl('autoAwesomeSingle')"
                 mode="aspectFit"
               />
             </view>
@@ -869,9 +899,24 @@ function onBack() {
             </view>
           </view>
           <view class="ai__hints">
-            <view v-for="hint in aiHints" :key="hint" class="ai__hint">
-              <text class="ai__hint-text">{{ hint }}</text>
-              <text class="ai__hint-close" @click="onRemoveHint(hint)">×</text>
+            <!--
+              ⚠️ **胶囊组**：点胶囊 = 选中/取消选中（浅紫 = 选中），
+              点 × = 把这个词删掉。
+              ⚠️ @click.stop —— 不 stop 的话，点 × 会**连带把胶囊选中**。
+            -->
+            <view
+              v-for="hint in aiHints"
+              :key="hint"
+              class="ai__hint"
+              :class="{ 'ai__hint--on': aiSelectedHints.includes(hint) }"
+              @click="onToggleHint(hint)"
+            >
+              <!-- ⚠️ **title 带全文**：胶囊里的文字可截断，
+                   截断后靠 title 还能看到完整提示词 -->
+              <text class="ai__hint-text" :title="hint">{{ hint }}</text>
+              <text class="ai__hint-close" @click.stop="onRemoveHint(hint)">
+                ×
+              </text>
             </view>
             <text v-if="aiHints.length === 0" class="ai__hint-empty">
               提示词用完了，直接自己写也行
@@ -886,7 +931,7 @@ function onBack() {
         >
           <image
             class="ai__gen-icon"
-            :src="iconUrl('autoAwesomeWhite')"
+            :src="iconUrl('autoAwesomeSingle')"
             mode="aspectFit"
           />
           <text class="ai__gen-text">{{
@@ -944,17 +989,20 @@ function onBack() {
         </view>
 
         <text v-if="aiError" class="field-error">{{ aiError }}</text>
-      </view>
 
-      <!-- 活动文案（手写）—— 在 AI 帮写卡片**下面** -->
-      <view class="card cb-glass">
-        <view class="card__label">活动文案</view>
-        <textarea
-          class="textarea"
-          placeholder="说说这个局为什么值得来"
-          maxlength="2000"
-          v-model="description"
-        />
+        <!--
+          活动文案（手写）—— **同一个容器里的白底分区**，
+          不再是下面那张独立的玻璃卡（否则上下两张卡视觉割裂）。
+        -->
+        <view class="ai__desc">
+          <text class="ai__desc-label">活动文案</text>
+          <textarea
+            class="ai__textarea"
+            placeholder="说说这个局为什么值得来"
+            maxlength="2000"
+            v-model="description"
+          />
+        </view>
       </view>
 
       <!-- 合规告知 -->
@@ -1257,20 +1305,6 @@ function onBack() {
   color: var(--cb-on-surface);
 }
 
-.textarea {
-  width: 100%;
-  min-width: 0;
-  box-sizing: border-box;
-  height: 240rpx;
-  padding: 20rpx;
-  border-radius: var(--cb-radius-md);
-  background: var(--cb-surface-container-low);
-  border: 1rpx solid var(--cb-outline-variant);
-  font-size: var(--cb-font-body-md);
-  line-height: var(--cb-lh-body-md);
-  color: var(--cb-on-surface);
-}
-
 /* 字段下方的说明 / 错误 */
 .field-hint {
   font-size: var(--cb-font-label-sm);
@@ -1428,8 +1462,9 @@ function onBack() {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 16rpx;
-  padding: 24rpx;
+  /* ⚠️ **统一间距**：容器里现在装着标题/提示词/按钮/预览/文案五个分区 */
+  gap: 20rpx;
+  padding: 28rpx;
   border-radius: var(--cb-radius-lg);
   /* ⚠️ **它现在是一张独立的卡**（不再套在 .card 里）⇒ 自己管宽度，
      否则 flex 列里的内容长文案会把整页顶宽。 */
@@ -1583,40 +1618,54 @@ function onBack() {
 /* 快捷提示词胶囊 —— ⚠️ **两列网格**（设计稿）：
    一行塞 4 个会把每个胶囊挤成「新手友好」竖排单字，且留白不足。 */
 .ai__hints {
-  display: grid;
-  /* ⚠️ **列宽按内容算**，不是 1fr：
-     1fr 会把每列拉满整个面板宽（实测 147px），
-     胶囊按内容收缩后，**两列之间就空出一大截**（看着像间距过大）。
-     max-content ⇒ 两列各自贴着内容排，列间距就是 gap 本身。 */
-  grid-template-columns: repeat(2, minmax(0, max-content));
-  gap: 12rpx;
+  /* ⚠️ **常规 Chip/Tag 组**：flex + 自然换行，宽度由内容决定
+     （不要 grid 均分 —— 那会让每个胶囊撑满半行、右侧留大块空白）。 */
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16rpx;
+  width: 100%;
   min-width: 0;
-  /* ⚠️ **胶囊按内容宽度收缩**（设计稿是 flex-wrap，胶囊只包住文字） */
-  justify-items: start;
 }
 
 .ai__hint {
-  display: flex;
+  /* ⚠️ **宽度由内容决定**（w-fit），不是撑满 */
+  display: inline-flex;
   align-items: center;
+  /* ⚠️ **× 紧跟文字右侧**（不是推到胶囊最右） */
   gap: 6rpx;
-  /* ⚠️ 设计稿：px-2 py-1（8px / 4px）+ rounded-lg（8px） */
-  padding: 8rpx 16rpx;
-  border-radius: var(--cb-radius-sm);
-  background: var(--cb-surface-container-high);
+  width: fit-content;
   max-width: 100%;
   min-width: 0;
+  /* ⚠️ 常规 chip：px-3 py-1.5 + 胶囊圆角 */
+  padding: 12rpx 24rpx;
+  border-radius: var(--cb-radius-full);
+  /* ⚠️ **未选中**：浅底 + 描边 */
+  background: var(--cb-surface-container-lowest);
+  border: 1rpx solid var(--cb-outline-variant);
+}
+
+/* ⚠️ **选中**：浅紫底（主题色） */
+.ai__hint--on {
+  background: var(--cb-primary-fixed);
+  border-color: transparent;
 }
 
 .ai__hint-text {
   font-size: var(--cb-font-label-sm);
   line-height: var(--cb-lh-label-sm);
   color: var(--cb-on-surface);
+  /* ⚠️ **长文案截断而不是换行崩**：flex:0 1 auto + min-width:0，
+     文字可以收缩，但**不会把胶囊顶宽、也不会把 × 挤出去**。 */
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .ai__hint-close {
+  /* ⚠️ **× 不许被文字挤掉** */
+  flex-shrink: 0;
   font-size: var(--cb-font-label-sm);
   line-height: var(--cb-lh-label-sm);
   color: var(--cb-outline);
@@ -1777,6 +1826,40 @@ function onBack() {
 
 .ai__action--primary .ai__action-text {
   color: var(--cb-on-primary);
+}
+
+/* ---------- 活动文案（容器内的白底分区） ---------- */
+.ai__desc {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  /* ⚠️ **白底圆角分区**，和上面的按钮统一间距；
+     不要再套一层带阴影的独立玻璃卡（那是「两张卡」的观感）。 */
+  padding: 20rpx;
+  border-radius: var(--cb-radius-md);
+  background: var(--cb-surface-container-lowest);
+  min-width: 0;
+}
+
+.ai__desc-label {
+  font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
+  color: var(--cb-on-surface-variant);
+}
+
+/* ⚠️ **输入区不再自带底/描边/圆角** —— 外面已经有白底分区了，
+   再套一层就是「卡片套卡片」。 */
+.ai__textarea {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  height: 220rpx;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-size: var(--cb-font-body-md);
+  line-height: var(--cb-lh-body-md);
+  color: var(--cb-on-surface);
 }
 
 /* ---------- 告知与错误 ---------- */
