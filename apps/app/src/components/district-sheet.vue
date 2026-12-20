@@ -20,6 +20,8 @@ const props = defineProps<{
   modelValue: string | null;
   /** 区划列表（来自 GET /geo/districts） */
   divisions: AdministrativeDivisionDto[];
+  /** 弹层标题 —— 默认「选择常住区域」；发局页传「选择城市和区域」 */
+  title?: string;
 }>();
 
 const emit = defineEmits<{
@@ -51,7 +53,7 @@ function pick(code: string) {
     <view class="sheet" @click.stop>
       <view class="sheet__handle" />
       <view class="sheet__head">
-        <text class="sheet__title">选择常住区域</text>
+        <text class="sheet__title">{{ props.title ?? "选择常住区域" }}</text>
         <text class="sheet__close" @click="close">取消</text>
       </view>
       <scroll-view scroll-y class="sheet__body">
@@ -104,6 +106,8 @@ function pick(code: string) {
   padding-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--cb-space-lg));
   display: flex;
   flex-direction: column;
+  /* ⚠️ **不许横向溢出** —— 弹层宽 = 视口宽，任何横向溢出都会把右侧内容推出屏幕 */
+  overflow-x: hidden;
 }
 
 .sheet__handle {
@@ -135,6 +139,16 @@ function pick(code: string) {
 .sheet__body {
   max-height: 52vh;
   padding: 0 var(--cb-space-lg);
+  /* ⚠️ **必须 border-box** —— 全局那条 `box-sizing: border-box` 重置
+     （`App.vue`）只覆盖 `view / button / text`，
+     而 `<scroll-view>` H5 端渲染出的 `uni-scroll-view` 是**自定义元素**
+     ⇒ 默认 content-box ⇒ 左右 padding 被**加在**宽度之外：
+     实测 375 的弹层被撑到 406px，最右一列区名（杨浦/青浦/临平/钱塘）被切掉。 */
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: hidden;
 }
 
 .sheet__group {
@@ -153,6 +167,16 @@ function pick(code: string) {
   display: flex;
   flex-wrap: wrap;
   gap: var(--cb-space-sm);
+  /* ⚠️ 胶囊行不许比容器宽 —— 容器是弹层内宽，超出就是横向溢出 */
+  max-width: 100%;
+  min-width: 0;
+}
+
+/* ⚠️ **胶囊不许被压扁、也不许撑破容器** —— 名字长的区（如「临平」「钱塘」）
+   要么完整显示、要么按容器宽度换行，不能把整行顶出屏幕。 */
+.sheet__chips .cb-chip {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .chip__check {

@@ -145,6 +145,14 @@ test("发局页：底栏入口可用、表单渲染、提交不带坐标", async
     .locator(".card", { hasText: "团长联系方式" })
     .locator("input")
     .fill("13800138000");
+  // ⚠️ **AA 模式下没填人均金额就不能提交**（`canSubmit` 会拦下）——
+  // 设计稿 C 端发局页「费用模式」默认 AA，且「选了要收费的模式却没填金额」是前端校验的一环。
+  // ⚠️ uni-app 把 class 落在 **uni-input 外层**，真正的 `<input>` 在 `.fee` 里
+  // ⇒ 选 `.fee input`，别用 `input.input--fee`（那是外层 wrapper 的类）。
+  await page
+    .locator(".card", { hasText: "费用模式" })
+    .locator(".fee input")
+    .fill("35");
 
   // ④ 提交 → 请求体里**没有坐标**，但有集合特征与团长联系方式
   // ⚠️ **点按钮本身，不要点里面的文字** —— 文字节点被按钮盖住，
@@ -157,6 +165,8 @@ test("发局页：底栏入口可用、表单渲染、提交不带坐标", async
   expect(body.title).toBe("端到端发局");
   expect(body.meetingFeature).toBe("穿蓝色冲锋衣，3 号场门口");
   expect(body.hostContactPhone).toBe("13800138000");
+  // ⚠️ AA 模式下填了「35」→ 请求体里是分（3500）
+  expect(body.feeCents).toBe(3500);
   // ⚠️ **坐标不传** —— 本期地理粒度只到行政区划
   expect(body.latitude).toBeUndefined();
   expect(body.longitude).toBeUndefined();
