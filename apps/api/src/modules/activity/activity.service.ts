@@ -601,8 +601,13 @@ export class ActivityService {
       title: parsed.title,
       description: parsed.description,
       tags: parsed.tags,
-      engine: "ai",
-      degraded: false,
+      // ⚠️ **如实反映上游的引擎与降级状态**。
+      // 之前这里写死 engine:"ai" / degraded:false ⇒ AI 不可用时
+      // （模型返 402、AI 服务降级回显用户输入），
+      // **用户自己的输入被标成「AI 生成」** ——
+      // 前端就会把回显当生成结果展示，甚至「采用」了它。
+      engine: parsed.engine,
+      degraded: parsed.degraded,
     };
   }
 
@@ -687,6 +692,8 @@ function parseCopywritingPayload(payload: unknown): {
   title: string;
   description: string;
   tags: string[];
+  engine: "ai" | "fallback";
+  degraded: boolean;
 } | null {
   if (typeof payload !== "object" || payload === null) return null;
   const raw = payload as Record<string, unknown>;
@@ -698,5 +705,15 @@ function parseCopywritingPayload(payload: unknown): {
         .filter((tag): tag is string => typeof tag === "string")
         .slice(0, 10)
     : [];
-  return { title: raw.title, description: raw.description, tags };
+  // ⚠️ **engine / degraded 必须读出来** —— 上游降级时会把用户输入回显回来，
+  // 那个响应的 engine 是 "fallback"。这里丢掉它，调用方就会把回显当生成结果。
+  const engine = raw.engine === "fallback" ? "fallback" : "ai";
+  const degraded = raw.degraded === true || engine === "fallback";
+  return {
+    title: raw.title,
+    description: raw.description,
+    tags,
+    engine,
+    degraded,
+  };
 }

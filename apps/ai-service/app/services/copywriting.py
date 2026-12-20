@@ -60,4 +60,7 @@ class CopywritingService:
                 description=req.description,
                 tags=[],
                 engine="fallback",
+                # ⚠️ **明确标成降级** —— 不标的话调用方分不清
+                # 「模型写的」和「回显的用户输入」。
+                degraded=True,
             )
