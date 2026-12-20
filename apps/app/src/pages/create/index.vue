@@ -866,15 +866,14 @@ function onBack() {
                    不是把裸图标摆在标题旁边 -->
             <view class="ai__icon-wrap">
               <!--
-                ⚠️ **单星**（autoAwesomeSingle）：设计稿 C04 的 AI 区用的是
-                Material Symbols 的 auto_awesome 本体（**一个**内凹四角星）；
-                品牌角标那版（一大三小三个星）在 20px 下是看不清的噪点。
+                ⚠️ **白色**闪光（autoAwesomeWhite）：图标落在紫渐变方块上，
+                深绿那版（autoAwesome）在这个底上是脏的。
                 ⚠️ 与**主按钮的图标是同一个**（同字形、同尺寸）——
                 两处「最前面的图标」必须一致。
               -->
               <image
                 class="ai__icon"
-                :src="iconUrl('autoAwesomeSingle')"
+                :src="iconUrl('autoAwesomeWhite')"
                 mode="aspectFit"
               />
             </view>
@@ -931,7 +930,7 @@ function onBack() {
         >
           <image
             class="ai__gen-icon"
-            :src="iconUrl('autoAwesomeSingle')"
+            :src="iconUrl('autoAwesomeWhite')"
             mode="aspectFit"
           />
           <text class="ai__gen-text">{{

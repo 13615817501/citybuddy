@@ -185,22 +185,6 @@ const ICONS = {
   },
 
   /**
-   * auto_awesome —— **单个四角星**（C04 发局页「AI 帮写」区用）。
-   *
-   * ⚠️ 与 `auto-awesome.svg`（一大两小三个星）是**两种形态**，不是两个颜色：
-   *   · `auto-awesome.svg`  = C01 品牌角标的形态（一大三小）
-   *   · 这个                 = 设计稿 C04 的 AI 区形态（**单个内凹四角星**，
-   *                            即 Material Symbols 的 auto_awesome 本体）
-   *
-   * 为什么要单独一个：18–20px 的尺寸下，三个星挤在一起是**看不清楚的噪点**，
-   * 单个星才读得出「闪光」。白色版（落在紫渐变方块 / 渐变按钮上）。
-   */
-  "auto-awesome-single.svg": {
-    source: "设计稿字形 auto_awesome（单星，FILL，白色版）",
-    content: fill(`<path d="${sparkle(12, 12, 5.4, 5.4)}"/>`, "#ffffff"),
-  },
-
-  /**
    * auto_awesome —— **主色版**（底部导航「AI找局」当前项）。
    *
    * 三个颜色版本各有各的用处，颜色烤进文件，所以是三个文件：

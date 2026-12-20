@@ -145,17 +145,6 @@ export const ICON_PATHS = {
    * 同字形两种颜色两个文件（同 `auto-awesome` / `auto-awesome-white`）。
    */
   refreshPrimary: "/static/icons/refresh-primary.svg",
-  /**
-   * **单个四角星**（白色）—— 发局页「AI 帮写」区用。
-   *
-   * ⚠️ 与 `autoAwesome`（一大两小三个星）**是两种形态，不是两个颜色**：
-   *   · `autoAwesome` = C01 品牌角标的形态
-   *   · 这个 = 设计稿 C04 的 AI 区形态（Material Symbols 的 auto_awesome 本体）
-   *
-   * 为什么要单独一个：18–20px 的尺寸下三个星挤在一起是看不清的噪点，
-   * 单个星才读得出「闪光」。
-   */
-  autoAwesomeSingle: "/static/icons/auto-awesome-single.svg",
 } as const;
 
 export type IconName = keyof typeof ICON_PATHS;
