@@ -468,6 +468,10 @@ export function publishFieldErrorText(field: unknown): string | null {
       return "集合特征";
     case "hostContactPhone":
       return "团长联系方式";
+    // ⚠️ 0013：活动区域也成了发局必填项 ⇒ 后端会指明 `field: "district`，
+    // 没有这条映射的话前端**高亮不到**那个选择器。
+    case "district":
+      return "活动区域";
     case "coverKey":
       return "封面图";
     case "title":

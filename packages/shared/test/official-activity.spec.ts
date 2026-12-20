@@ -16,6 +16,11 @@ const baseCreate = {
   title: "【官方种子局】周六滨江日落羽毛球",
   category: "sports" as const,
   city: "上海",
+  // ⚠️ **活动区域与团长联系方式是发局必填**（0013）——
+  // 官方发局与 C 端发局共用同一份契约（`AdminCreateActivitySchema = CreateActivitySchema.extend`），
+  // 所以这里也要给，否则下面的断言测的是「缺字段」而不是「字段语义」。
+  district: "浦东",
+  hostContactPhone: "13800138000",
   scheduledAt: "2030-05-17T16:30:00+08:00",
   capacity: 6,
 };
@@ -251,10 +256,13 @@ describe("AdminCreateActivitySchema", () => {
     ).toBe(3);
   });
 
-  it("hostContactPhone 仍可省略，且填了就要是合法手机号", () => {
-    expect(
-      AdminCreateActivitySchema.parse(baseCreate).hostContactPhone,
-    ).toBeNull();
+  it("hostContactPhone 是发局必填，且必须是合法手机号（0013）", () => {
+    // ⚠️ **官方发局不豁免必填** —— 它与 C 端发局共用同一份契约
+    expect(() => {
+      const { hostContactPhone, ...withoutPhone } = baseCreate;
+      void hostContactPhone;
+      AdminCreateActivitySchema.parse(withoutPhone);
+    }).toThrow();
     expect(() =>
       AdminCreateActivitySchema.parse({
         ...baseCreate,
@@ -267,6 +275,15 @@ describe("AdminCreateActivitySchema", () => {
         hostContactPhone: "13800138000",
       }).hostContactPhone,
     ).toBe("13800138000");
+  });
+
+  it("活动区域是发局必填（0013）", () => {
+    expect(() => {
+      const { district, ...withoutDistrict } = baseCreate;
+      void district;
+      AdminCreateActivitySchema.parse(withoutDistrict);
+    }).toThrow();
+    expect(AdminCreateActivitySchema.parse(baseCreate).district).toBe("浦东");
   });
 
   it("三个自由文本字段仍是可空 + 200 字上限", () => {

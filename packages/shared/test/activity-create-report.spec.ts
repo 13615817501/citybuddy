@@ -13,6 +13,10 @@ function createPayload(overrides: Record<string, unknown> = {}) {
     title: "周六羽毛球局",
     category: "sports",
     city: "上海",
+    // ⚠️ **活动区域与团长联系方式是发局必填**（0013）——
+    // 缺了它们，下面「省略坐标也能通过」那条用例会因为**别的**字段失败而变成假绿。
+    district: "浦东",
+    hostContactPhone: "13800138000",
     latitude: 31.226,
     longitude: 121.501,
     scheduledAt: "2026-12-05T09:00:00.000Z",
@@ -81,8 +85,16 @@ describe("CreateActivitySchema 的团长联系方式", () => {
     expect(result.success).toBe(false);
   });
 
-  it("可以省略团长联系方式", () => {
-    expect(CreateActivitySchema.safeParse(createPayload()).success).toBe(true);
+  it("**不能**省略团长联系方式（0013 起为发局必填）", () => {
+    const payload = createPayload();
+    delete (payload as Record<string, unknown>).hostContactPhone;
+    expect(CreateActivitySchema.safeParse(payload).success).toBe(false);
+  });
+
+  it("**不能**省略活动区域（0013 起为发局必填）", () => {
+    const payload = createPayload();
+    delete (payload as Record<string, unknown>).district;
+    expect(CreateActivitySchema.safeParse(payload).success).toBe(false);
   });
 });
 

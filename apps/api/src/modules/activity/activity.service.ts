@@ -21,6 +21,7 @@ import { StorageService } from "../storage/storage.service";
 import { ActivityFeedbackRepository } from "../activity-feedback/activity-feedback.repository";
 import { CreditService } from "../activity-feedback/credit.service";
 import { ActivityRepository, type ActivityRow } from "./activity.repository";
+import { cityCodeOf, districtCodeOfInCity } from "../../common/geo/districts";
 import { EmbeddingService } from "./embedding.service";
 import type {
   ActivityQueryDto,
@@ -408,6 +409,22 @@ export class ActivityService {
         message: "活动主题不能为空",
       });
     }
+    // ---- 团长联系方式：**必填**（0013）
+    //
+    // ⚠️ **为什么 service 层也要判一遍**：参数校验管道（`ValidationPipe`）
+    // 已经会拦「缺字段/格式不对」，但那只是**HTTP 边界**；
+    // service 是 C 端发局与 B 端官方发局**共用的那条链路**，
+    // 在这里再判一次 ⇒ 任何调用方（将来若有内部调用方）都绕不过去。
+    // ⚠️ **不加密空串**：缺失就是缺失，不该落一个空值进库。
+    if (!dto.hostContactPhone?.trim()) {
+      throw new UnprocessableEntityException({
+        code: "VALIDATION_ERROR",
+        message: "团长联系方式不能为空",
+        details: [
+          { field: "hostContactPhone", constraints: ["团长联系方式为必填项"] },
+        ],
+      });
+    }
     if (new Date(dto.scheduledAt).getTime() <= Date.now()) {
       throw new UnprocessableEntityException({
         code: "ACTIVITY_ALREADY_STARTED",
@@ -418,6 +435,30 @@ export class ActivityService {
       throw new UnprocessableEntityException({
         code: "VALIDATION_ERROR",
         message: "固定费用模式必须填写费用金额",
+      });
+    }
+    // ---- 活动区域：**必须在所选城市内能解析出区编码**（0013）
+    //
+    // ⚠️ **为什么只查非空不够**：契约里的区是**名字**，而上海有「浦东滨江」「徐汇滨江」
+    // （地名）、杭州有行政区「滨江」⇒ 只查非空的话，
+    // `city=上海 + district=滨江` 会被解析成 null ⇒ **记下区名却没有区编码**，
+    // 结构过滤（城市 + 区域）随即把这条活动滤掉 —— 正是 0012 修过的那个坑换个方向回来。
+    //
+    // ⚠️ **解析不出就拒绝发布**，不静默降级成「无区域的活动」：
+    // 写侧的用户明确选了一个地段，放宽等于把用户的选择丢掉。
+    // （检索侧那条「解析不出就丢掉区约束」的降级是给**候选召回**用的，不是给写侧用的。）
+    const district = dto.district?.trim() ?? "";
+    const cityCode = cityCodeOf(dto.city);
+    if (!districtCodeOfInCity(district, cityCode)) {
+      throw new UnprocessableEntityException({
+        code: "VALIDATION_ERROR",
+        message: "活动区域不合法",
+        details: [
+          {
+            field: "district",
+            constraints: ["活动区域不在所选城市的可选范围内"],
+          },
+        ],
       });
     }
 

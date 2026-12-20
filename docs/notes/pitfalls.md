@@ -3122,3 +3122,64 @@ upsert 的语义是「**有则更新、无则插入**」——
 **教训**：⚠️ **「幂等的 seed」不等于「可回滚的 seed」** ——
 upsert 保证的是「重复跑不会翻倍」，**不保证**「删掉条目能删掉数据」。
 写回滚方案时要分清这两件事，别把「改 seed」当成「改库」。
+
+---
+
+### 2026-12-20 · OpenSpec 的 **MODIFIED 不许丢场景** —— 删/改场景名必须 REMOVED + ADDED 换名
+
+**现象**：0013 要把「省略集合特征与团长联系方式」这条场景删掉
+（它断言「没填联系方式也能正常发布」，与新口径直接冲突）。
+先按直觉把那条 Requirement 放进 `## MODIFIED Requirements`，
+把删掉的场景换成同义的新场景名 —— `openspec validate --strict` 直接报错：
+
+```
+omits scenario(s) the current spec still has
+```
+
+**原因**：`MODIFIED` 的语义是「**整条 Requirement 换新版本**」，
+校验器会检查**新版本里每一条旧场景都还在**（按**标题**匹配）。
+所以在 MODIFIED 里改场景的**内容**没问题，**改/删标题**就等于「丢了一条场景」。
+
+**如何修复**：把整条 Requirement 走 `## REMOVED Requirements`（只留标题 + `**Reason**` +
+`**Migration**`）+ `## ADDED Requirements`（**换个标题**）这一对。
+⚠️ **ADDED 的标题必须与 REMOVED 的不同名** ——
+校验器不许同一条 Requirement 同时出现在 ADDED 与 REMOVED
+（报 `Requirement present in both ADDED and REMOVED`）。
+
+**教训**：⚠️ **「改一条场景」不是「改一条 Requirement」的轻量版** ——
+只要动了场景标题，就是一次 Requirement 的删除+新增。
+本仓先例：`0008c-1` 处理「名单不含入场暗号」用的就是同一套手法
+（REMOVED + ADDED 换名）。
+
+⚠️ **顺带记住另一条**：MODIFIED 里**可以新增**场景（只查丢，不查多），
+所以「补一条新场景」不用 REMOVED+ADDED。
+
+---
+
+### 2026-12-20 · **契约收紧会连带 B 端** —— 派生 schema / 派生 DTO 是一根绳上的
+
+**现象**：0013 只改了 C 端的发局契约（`packages/shared` 的 `CreateActivitySchema`），
+以为只影响 C 端 —— 结果 **B 端官方发局**（`AdminCreateActivitySchema` /
+`AdminCreateActivityDto`）**自动跟着收紧了**：
+
+- `AdminCreateActivitySchema = CreateActivitySchema.extend({ hostId, status })`
+- `AdminCreateActivityDto extends CreateActivityDto`
+
+⇒ 改**基类**，两个端点一起变。B 端表单没同步的话，
+运营填完提交只能看到后端 422，而不是表单就地提示。
+
+**为什么危险**：这是**好的**（同一口径，不该有第二套），
+但它是**隐式**的 —— 代码里搜 `CreateActivitySchema` 看不到 `AdminCreateActivitySchema` 的名字。
+
+**如何防御**：
+① **机械守卫**：给 `apps/api/test/dto-drift.spec.ts` 加一条**必填性对齐**断言
+（逐字段比 shared schema 的 `isOptional()` 与 DTO 的 Swagger `required`）——
+原来的 dto-drift **只比字段名**，查不出「契约收紧了、DTO 没收紧」。
+（本轮实测：把 DTO 的 `district` 改回可选，那条断言**当场红** ⇒ 守卫有效。）
+② **前端必须同步**：共用 DTO 的端点，后端一收紧，**前端表单的本地校验要一起改**，
+否则用户提交后才看到 422。
+③ **B 端表单里那些「本端以为可省」的选项也要一起看**
+（本轮就是 B 端那个「不限区域」下拉 —— 它就是「区域可选」的来源）。
+
+**教训**：⚠️ **改契约前先问「谁继承/扩展了它」** ——
+共享层的一个字段，一行代码能连带改掉多端的行为。

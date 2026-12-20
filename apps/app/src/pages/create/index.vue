@@ -31,7 +31,10 @@ import {
   publishErrorMessage,
   publishFieldErrorText,
 } from "@/utils/activity-view";
-import { friendlyDate as formatFriendlyDate } from "@/utils/create-view";
+import {
+  friendlyDate as formatFriendlyDate,
+  phoneErrorText,
+} from "@/utils/create-view";
 import {
   CancelledError,
   pickCoverImage,
@@ -77,11 +80,14 @@ const titleLength = computed(() => title.value.length);
  * 前端自己加一套只会和后端不一致（项目里已经有一次教训：
  * 手机号形态不能走 `matchSensitiveWords`）。
  */
-const PHONE_PATTERN = /^1[3-9]\d{9}$/;
-const hostContactPhoneValid = computed(() => {
-  const trimmed = hostContactPhone.value.trim();
-  return trimmed === "" || PHONE_PATTERN.test(trimmed);
-});
+/** 团长联系方式的校验结果（`null` = 合法）—— 判定逻辑在 util 里，可单测。 */
+const hostContactPhoneError = computed<string | null>(() =>
+  phoneErrorText(hostContactPhone.value),
+);
+
+const hostContactPhoneValid = computed(
+  () => hostContactPhoneError.value === null,
+);
 /**
  * 手机号**是否被碰过**（失焦/点了发布）—— 只在碰过之后才显示红字。
  * 与 {@link feeTouched} 同一套「不拿没让用户填的字段吓唬人」的逻辑。
@@ -143,6 +149,13 @@ const AI_HINT_GROUPS: readonly string[][] = [
 
 /** 当前用第几组提示词（换组词时 +1 循环）。 */
 const aiHintGroupIndex = ref(0);
+
+/**
+ * 活动区域是否**被碰过**（提交过一次）—— 只在碰过之后才显示红字。
+ * 与 {@link phoneTouched} / {@link feeTouched} 同一套口径：
+ * **不拿还没让用户填的字段吓唬人**。
+ */
+const districtTouched = ref(false);
 
 /** 区划列表（选活动区域用）。 */
 const divisions = ref<AdministrativeDivisionDto[]>([]);
@@ -330,7 +343,11 @@ const canSubmit = computed(() => {
   // **看语法校验（feeAmountError）而不是显示用的 feeError** ——
   // 显示被 feeTouched 挡住是为了不吓人，但提交必须拦真错误。
   if (feeAmountError.value) return false;
-  // ⚠️ 填了手机号但格式不对 → 不能发出去
+  // ⚠️ **未选活动区域** → 不能发出去（0013 起为必填项）。
+  // ⚠️ 判的是**区名**而不是区编码：区编码有了但没区名（选到了城市本身）也一样发不出去，
+  // 那种情况传出去的 district 会是空串、后端会拒，用户更看不懂。
+  if (!districtName.value) return false;
+  // ⚠️ **团长联系方式必填**（0013）：没填或格式不对都不能发出去。
   if (!hostContactPhoneValid.value) return false;
   return true;
 });
@@ -468,6 +485,18 @@ function onToggleHint(hint: string) {
     : [...aiSelectedHints.value, hint];
 }
 
+/**
+ * 打开区域选择器 = 用户已经「碰过」这个字段 ⇒ 打开红字门。
+ *
+ * ⚠️ 为什么需要它：区域未选时**发布按钮是禁用的**，用户根本点不动 ⇒
+ * 光靠「提交时提示」永远等不到那次提交。打开选择器又没选 =
+ * 等价于「填了别的字段、失焦到这儿」，该说一声。
+ */
+function onOpenDistrictPicker() {
+  districtTouched.value = true;
+  sheetVisible.value = true;
+}
+
 /** 删掉一个提示词胶囊（点 ×）。 */
 function onRemoveHint(hint: string) {
   aiHints.value = aiHints.value.filter((h) => h !== hint);
@@ -480,15 +509,38 @@ function categorySeedTitle(): string {
   return hit?.label ?? "活动";
 }
 
+/**
+ * 当前**缺了哪些必填项**的话术 —— 一次说清，而不是笼统地说「请补全」。
+ *
+ * ⚠️ 顺序与表单从上到下一致（活动主题 → 活动区域 → 联系方式 → 时间 → 人数 → 费用）。
+ */
+function missingRequiredText(): string {
+  const missing: string[] = [];
+  if (!title.value.trim()) missing.push("活动主题");
+  if (!districtName.value) missing.push("活动区域");
+  if (!hostContactPhone.value.trim()) missing.push("团长联系方式");
+  if (!date.value || !startClock.value || !endClock.value) {
+    missing.push("活动时间");
+  }
+  if (capacity.value < minCapacity || capacity.value > maxCapacity) {
+    missing.push("人数上限");
+  }
+  if (feeAmountError.value) missing.push("费用金额");
+  return missing.length > 0
+    ? `请补全${missing.join("、")}`
+    : "请先补全活动主题、时间、人数与费用";
+}
+
 /** 提交发布。 */
 async function onSubmit() {
-  // ⚠️ 点了发布 = 用户已经「碰过」这两个字段 → 打开红字门，
+  // ⚠️ 点了发布 = 用户已经「碰过」这些字段 → 打开红字门，
   // 这样「点了没反应」而不是「红字为什么没提示」。
   feeTouched.value = true;
   phoneTouched.value = true;
+  districtTouched.value = true;
   if (!canSubmit.value) {
     failed.value = true;
-    errorText.value = "请先补全活动主题、时间、人数与费用";
+    errorText.value = missingRequiredText();
     return;
   }
   submitting.value = true;
@@ -501,14 +553,15 @@ async function onSubmit() {
       title: title.value.trim(),
       category: category.value as never,
       city: cityName.value,
-      ...(districtName.value ? { district: districtName.value } : {}),
+      // ⚠️ **活动区域必填**（0013）—— `canSubmit` 已经拦过「没选区」，
+      // 这里直接传（不再用条件展开）。
+      district: districtName.value,
       ...(address.value.trim() ? { address: address.value.trim() } : {}),
       ...(meetingFeature.value.trim()
         ? { meetingFeature: meetingFeature.value.trim() }
         : {}),
-      ...(hostContactPhone.value.trim()
-        ? { hostContactPhone: hostContactPhone.value.trim() }
-        : {}),
+      // ⚠️ **团长联系方式必填**（0013）—— 同上。
+      hostContactPhone: hostContactPhone.value.trim(),
       // ⚠️ **坐标不传** —— 本期地理粒度只到行政区划（PRD §4.1），
       // 而**没有任何查询读这两个坐标** → 传了也是装饰。
       scheduledAt: scheduledAtIso(),
@@ -726,7 +779,10 @@ function onBack() {
 
       <!-- 地点 -->
       <view class="card cb-glass">
-        <view class="card__label">集合地点</view>
+        <view class="card__label">
+          集合地点
+          <text class="card__required">必填</text>
+        </view>
         <!--
           ⚠️ **不申请定位权限** —— 设计稿那个「重新定位」要位置授权
           （小程序还要隐私声明），而本期地理粒度只到行政区划。
@@ -737,10 +793,13 @@ function onBack() {
           :disabled="divisions.length === 0"
           label="活动区域"
           placeholder="选择城市和区域"
-          @open="sheetVisible = true"
+          @open="onOpenDistrictPicker"
         />
-        <text class="field-hint">
-          城市必选、区域可选；不选区域时，活动按你的常住城市归类。
+        <text v-if="districtTouched && !districtCode" class="field-error">
+          活动区域为必填项 —— 请选到区一级
+        </text>
+        <text v-else class="field-hint">
+          请选到区一级（城市由所选区域确定）；平台按「同城」匹配，不提供公里级距离。
         </text>
         <input
           class="input"
@@ -768,7 +827,7 @@ function onBack() {
       <view class="card cb-glass">
         <view class="card__label">
           团长联系方式
-          <text class="card__label-hint">选填</text>
+          <text class="card__required">必填</text>
         </view>
         <input
           class="input"
@@ -778,11 +837,12 @@ function onBack() {
           v-model="hostContactPhone"
           @blur="phoneTouched = true"
         />
-        <text v-if="phoneTouched && !hostContactPhoneValid" class="field-error">
-          手机号格式不对（11 位，以 1 开头，第二位 3–9）
+        <text v-if="phoneTouched && hostContactPhoneError" class="field-error">
+          {{ hostContactPhoneError }}
         </text>
         <text v-else class="field-hint">
-          不填则报名者无法联系你 —— 平台不提供站内聊天，请至少留一个可联系号码。
+          报名成功后才展示给该活动的报名者 ——
+          平台不提供站内聊天，只能靠它联系你。
         </text>
       </view>
 
@@ -1206,6 +1266,19 @@ function onBack() {
   line-height: var(--cb-lh-label-md);
   font-weight: 600;
   color: var(--cb-on-surface-variant);
+}
+
+/**
+ * 必填标记（0013）—— 放在字段标签旁边。
+ *
+ * ⚠️ 用「必填」两个字而不是一个红星号：
+ * 星号在小字号下容易读成「装饰」，且**没人教过它是什么意思**。
+ */
+.card__required {
+  font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
+  font-weight: 600;
+  color: var(--cb-error);
 }
 
 .card__label-hint {

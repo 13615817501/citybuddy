@@ -828,6 +828,15 @@ async function main(): Promise<void> {
 
     // update 写入全部内容字段 —— 只更新易变字段（时间/人数）会让旧版种子数据
     // 的标题、类别、标签残留下来，造成「库里的数据与 seed 文件不一致」。
+    //
+    // ⚠️⚠️ **这批活动一条都没有 hostContactPhone —— 那是故意的，别「顺手修好」**：
+    // ① seed 走 `prisma.activity.upsert` **直写库**，不经过 `CreateActivitySchema`
+    //    也不经过 API 的 DTO ⇒ 0013 把那两项收紧成必填，**seed 照样跑得通**，
+    //    不需要任何豁免；
+    // ② 这 27 条活动就是「**历史活动没有联系方式**」的**活样本** ——
+    //    报名成功页那条「当前无法通过平台联系团长」的兼容路径靠它们守着
+    //    （c04 的「团长没填联系方式 → 说明无法联系」e2e + 读模型兼容）。
+    //    给它们编一个手机号 = 伪造用户从没填过的联系方式，也毁掉了兼容性的验证前提。
     await prisma.activity.upsert({
       where: { id: a.id },
       update: content,

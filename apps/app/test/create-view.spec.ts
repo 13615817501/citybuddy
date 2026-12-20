@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { friendlyDate, parseYmd } from "@/utils/create-view";
+import { friendlyDate, parseYmd, phoneErrorText } from "@/utils/create-view";
 
 /**
  * `friendlyDate`的展示层单测（2026-12-19随 UI对齐抽出）。
@@ -74,5 +74,29 @@ describe("friendlyDate", () => {
     expect(friendlyDate("", NOW)).toBe("选择日期");
     expect(friendlyDate("2026-02-31", NOW)).toBe("2026-02-31");
     expect(friendlyDate("not-a-date", NOW)).toBe("not-a-date");
+  });
+});
+
+describe("phoneErrorText（团长联系方式必填，0013）", () => {
+  it("空值算缺失（必填项）", () => {
+    expect(phoneErrorText("")).toBe("团长联系方式为必填项");
+    expect(phoneErrorText("   ")).toBe("团长联系方式为必填项");
+  });
+
+  it("合法手机号通过", () => {
+    expect(phoneErrorText("13800138000")).toBeNull();
+    expect(phoneErrorText(" 19912345678 ")).toBeNull();
+  });
+
+  it("格式不对给出格式提示（与「没填」区分开）", () => {
+    expect(phoneErrorText("12345")).toBe(
+      "手机号格式不对（11 位，以 1 开头，第二位 3–9）",
+    );
+    expect(phoneErrorText("1380013800")).toBe(
+      "手机号格式不对（11 位，以 1 开头，第二位 3–9）",
+    );
+    expect(phoneErrorText("23800138000")).toBe(
+      "手机号格式不对（11 位，以 1 开头，第二位 3–9）",
+    );
   });
 });

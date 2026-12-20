@@ -249,7 +249,15 @@ export const CreateActivitySchema = z.object({
   category: z.enum(ActivityCategory),
   tags: z.array(z.string().max(20)).max(10).default([]),
   city: z.string().min(1).max(50),
-  district: z.string().max(50).nullable().default(null),
+  /**
+   * 活动区域（**必填**）—— 区名（如「浦东」）。
+   *
+   * ⚠️ **只传区名，不传区编码** —— 区编码由后端在**所选城市内**反查补齐
+   *（districtCodeOfInCity，0012 引入的唯一解析入口）。
+   * ⚠️ **区名会重名**：上海有「浦东滨江」「徐汇滨江」（地名），
+   * 杭州有行政区「滨江」⇒ 必须在**城市内**解析，否则会把本城活动错记到别的城。
+   */
+  district: z.string().min(1).max(50),
   address: z.string().max(200).nullable().default(null),
   /** 场地设施说明（可省略）—— 详情页地点行下方的副标题 */
   venueNotes: z.string().max(200).nullable().default(null),
@@ -258,7 +266,7 @@ export const CreateActivitySchema = z.object({
   /** 集合特征（可省略）—— 团长自填的线下相认依据 */
   meetingFeature: z.string().max(200).nullable().default(null),
   /**
-   * 团长自填的手机号（可省略）—— 该活动的联系方式。
+   * 团长自填的手机号（**必填**）—— 该活动的联系方式。
    *
    * ⚠️ **它不进合规规则层**：规则层里有手机号形态的检测规则，
    * 团长手机号若也过那一层，**每个合法号码都会被当成引流拒掉**。
@@ -268,7 +276,7 @@ export const CreateActivitySchema = z.object({
    * （`GET /activities/{id}/host-contact`），**不能**放进 `ActivitySchema`
    * （详情接口对所有登录用户开放）。
    */
-  hostContactPhone: PhoneSchema.nullable().default(null),
+  hostContactPhone: PhoneSchema,
   /**
    * 经纬度。
    *

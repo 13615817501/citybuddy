@@ -12,6 +12,9 @@
  * ⇒ 抽成纯函数，**直接单测**，不靠「肉眼看界面对不对」。
  */
 
+/** 团长手机号格式（与后端 `PhoneSchema` 同一条）。 */
+const PHONE_PATTERN = /^1[3-9]\d{9}$/;
+
 /** 星期名（索引 = `Date.getDay()`，0 = 周日）。 */
 export const WEEKDAY_NAMES = [
   "周日",
@@ -81,4 +84,22 @@ export function friendlyDate(value: string, now: Date = new Date()): string {
     return `${parsed.getFullYear()}年${md} ${weekday}`;
   }
   return `${md} ${weekday}`;
+}
+
+/**
+ * 团长联系方式的校验结果（null = 合法）。
+ *
+ * ⚠️ **区分「没填」与「格式不对」**（0013 起它是发局必填项）——
+ * 两者都要拦，但给用户看的红字不一样。
+ *
+ * ⚠️ 格式口径与后端的 `PhoneSchema` **完全一致**（`1[3-9]\\d{9}`）——
+ * 两边不一致就会出现「前端过了、后端拒」这种最难查的不一致。
+ */
+export function phoneErrorText(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return "团长联系方式为必填项";
+  if (!PHONE_PATTERN.test(trimmed)) {
+    return "手机号格式不对（11 位，以 1 开头，第二位 3–9）";
+  }
+  return null;
 }

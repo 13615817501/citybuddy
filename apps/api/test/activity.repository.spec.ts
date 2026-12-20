@@ -63,6 +63,9 @@ describe("ActivityRepository", () => {
         title: "周末爬山",
         category: "outdoor" as never,
         city: "上海",
+        // ⚠️ 活动区域与团长联系方式是发局必填（0013）
+        district: "浦东",
+        hostContactPhone: "13800138000",
         latitude: 31.23,
         longitude: 121.47,
         scheduledAt: scheduledAt.toISOString(),
@@ -90,6 +93,9 @@ describe("ActivityRepository", () => {
         title: "周末爬山",
         category: "outdoor" as never,
         city: "上海",
+        // ⚠️ 活动区域与团长联系方式是发局必填（0013）
+        district: "浦东",
+        hostContactPhone: "13800138000",
         latitude: 31.23,
         longitude: 121.47,
         scheduledAt: new Date("2026-12-01T09:00:00Z").toISOString(),
