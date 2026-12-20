@@ -7,7 +7,8 @@
  *   ② 「重新定位」（my_location）→ **不做**：本期地理粒度只到行政区划，
  *      且小程序的位置授权要隐私声明；改成「选区 + 详细地址」；
  *   ③ 「官方图片安全检测通过」→ **不这么说**：合规检测发生在**发局时**，
- *      选完图还没检测过 → 改成「发布时将进行安全检测」；
+ *      选完图还没检测过 → 改成「封面图将在发布时进行内容安全检测」；
+ *      而且它是**中性提示**（info 图标 + 弱化胶囊），不是红色报错样式；
  *   ④ 「更多类型」→ **不需要**：契约的 7 个类目一次列全（复用广场页那份映射表）；
  *   ⑤ 「场地设施说明 / 装备清单」→ **本轮不做输入位**：设计稿没画，
  *      发局页的字段清单里也没有（0008b 加了后端字段，详情页那一行不填就不显示）。
@@ -595,14 +596,16 @@ function onBack() {
         <view class="cover__note">
           <image
             class="ic cover__note-icon"
-            :src="iconUrl('shield')"
+            :src="iconUrl('info')"
             mode="aspectFit"
           />
           <!--
             ⚠️ **不说「已通过检测」** —— 合规检测发生在**发局时**，
             选完图还没检测过 → 说「已通过」是骗用户。
+            ⚠️ **用中性提示、不是红色错误样式** —— 图标用 `info`
+            （原来的 `shield.svg` 的 stroke 是红的 `#ba1a1a` ⇒ 读成报错）。
           -->
-          <text class="cover__note-text">封面图将在发布时进行安全检测</text>
+          <text class="cover__note-text">封面图将在发布时进行内容安全检测</text>
         </view>
       </view>
 
@@ -839,35 +842,60 @@ function onBack() {
         <view class="ai">
           <view class="ai__head">
             <view class="ai__title-row">
-              <image
-                class="ic ai__icon"
-                :src="iconUrl('autoAwesome')"
-                mode="aspectFit"
-              />
-              <text class="ai__title">✨ AI 帮写 · 灵感润色</text>
+              <!-- ⚠️ 图标放进**渐变圆角方块**里（设计稿），
+                   不是把裸图标摆在标题旁边 -->
+              <view class="ai__icon-wrap">
+                <image
+                  class="ai__icon"
+                  :src="iconUrl('autoAwesome')"
+                  mode="aspectFit"
+                />
+              </view>
+              <text class="ai__title">AI 帮写 · 灵感润色</text>
             </view>
-            <view class="ai__shuffle cb-press" @click="onShuffleHints">
-              <text class="ai__shuffle-text">换组词</text>
+            <view class="ai__badge">
+              <text class="ai__badge-text">算法秒级提效</text>
             </view>
           </view>
 
-          <view class="ai__hints">
-            <view v-for="hint in aiHints" :key="hint" class="ai__hint">
-              <text class="ai__hint-text">{{ hint }}</text>
-              <text class="ai__hint-close" @click="onRemoveHint(hint)">×</text>
+          <!-- 提示词面板（设计稿：面板里带「轻量提示词」标签与「换组词」） -->
+          <view class="ai__hints-panel">
+            <view class="ai__hints-head">
+              <text class="ai__hints-label">轻量提示词</text>
+              <view class="ai__shuffle cb-press" @click="onShuffleHints">
+                <image
+                  class="ai__shuffle-icon"
+                  :src="iconUrl('refresh')"
+                  mode="aspectFit"
+                />
+                <text class="ai__shuffle-text">换组词</text>
+              </view>
             </view>
-            <text v-if="aiHints.length === 0" class="ai__hint-empty">
-              提示词用完了，直接自己写也行
-            </text>
+            <view class="ai__hints">
+              <view v-for="hint in aiHints" :key="hint" class="ai__hint">
+                <text class="ai__hint-text">{{ hint }}</text>
+                <text class="ai__hint-close" @click="onRemoveHint(hint)"
+                  >×</text
+                >
+              </view>
+              <text v-if="aiHints.length === 0" class="ai__hint-empty">
+                提示词用完了，直接自己写也行
+              </text>
+            </view>
           </view>
 
           <button
-            class="ai__gen cb-press"
+            class="ai__gen cb-gradient cb-press"
             :disabled="copywriting"
             @click="onCopywriting"
           >
+            <image
+              class="ai__gen-icon"
+              :src="iconUrl('autoAwesome')"
+              mode="aspectFit"
+            />
             <text class="ai__gen-text">{{
-              copywriting ? "生成中…" : "✨ AI 一键生成活动文案"
+              copywriting ? "生成中…" : "AI 一键生成活动文案"
             }}</text>
           </button>
 
@@ -878,12 +906,18 @@ function onBack() {
             </view>
             <text class="ai__preview-title">{{ aiPreview.title }}</text>
             <text class="ai__preview-desc">{{ aiPreview.description }}</text>
+            <!-- ⚠️ 设计稿：左边两个次要动作，**右边一个主动作** -->
             <view class="ai__actions">
-              <view class="ai__action cb-press" @click="onShuffleAndRegenerate">
-                <text class="ai__action-text">换一换</text>
-              </view>
-              <view class="ai__action cb-press" @click="onCopywriting">
-                <text class="ai__action-text">重新润色</text>
+              <view class="ai__actions-left">
+                <view
+                  class="ai__action cb-press"
+                  @click="onShuffleAndRegenerate"
+                >
+                  <text class="ai__action-text">换一换</text>
+                </view>
+                <view class="ai__action cb-press" @click="onCopywriting">
+                  <text class="ai__action-text">重新润色</text>
+                </view>
               </view>
               <view
                 class="ai__action ai__action--primary cb-press"
@@ -900,9 +934,14 @@ function onBack() {
 
       <!-- 合规告知 -->
       <view class="notice">
+        <!--
+          ⚠️ 图标用**设计稿的 shield-check**（`verified_user` 字形，带对勾）
+          的中性色版 —— 原来的 `shield.svg` 的 stroke 是红的 `#ba1a1a`
+          ⇒ 一个「说明」被画成了「红色错误圈」。
+        -->
         <image
           class="ic notice__icon"
-          :src="iconUrl('shield')"
+          :src="iconUrl('verifiedUserMuted')"
           mode="aspectFit"
         />
         <view class="notice__body">
@@ -1152,11 +1191,19 @@ function onBack() {
   display: flex;
   align-items: center;
   gap: 8rpx;
+  /* ⚠️ **弱化成中性提示** —— 原来只是一行普通文字，
+     现在做成设计稿那种「胶囊」：底是容器色、字是弱化色，
+     读起来是「说明」而不是「报错」。 */
+  padding: 6rpx 14rpx;
+  border-radius: var(--cb-radius-full);
+  background: var(--cb-surface-container);
+  align-self: flex-start;
 }
 
 .cover__note-icon {
   width: 26rpx;
   height: 26rpx;
+  flex-shrink: 0;
 }
 
 .cover__note-text {
@@ -1251,9 +1298,10 @@ function onBack() {
 .dt__icon {
   /* ⚠️ **图标必须自带尺寸**（不能只靠 `.ic`）：uni-app 的 `<image>`
      没写宽高时，内层 `<img>` 会用**默认的 320×240**，
-     加上 `.ic` 的 `flex-shrink: 0` ⇒ 撑破 36rpx 的盒子、盖住整行。 */
-  width: 32rpx;
-  height: 32rpx;
+     加上 `.ic` 的 `flex-shrink: 0` ⇒ 撑破 36rpx 的盒子、盖住整行。
+     ⚠️ 36rpx = 18px，与设计稿的 `text-[18px]` 一致。 */
+  width: 36rpx;
+  height: 36rpx;
   flex-shrink: 0;
 }
 
@@ -1352,12 +1400,37 @@ function onBack() {
 
 /* ---------- AI 帮写 ---------- */
 .ai {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 16rpx;
-  padding: 20rpx;
-  border-radius: var(--cb-radius-md);
-  background: var(--cb-primary-fixed);
+  padding: 24rpx;
+  border-radius: var(--cb-radius-lg);
+  /* ⚠️ 设计稿：`bg-gradient-to-br from-surface-container-lowest
+     via-primary-fixed/20 to-secondary-fixed/30` —— 紫色卡片 */
+  background: linear-gradient(
+    135deg,
+    var(--cb-surface-container-lowest) 0%,
+    var(--cb-primary-fixed) 55%,
+    var(--cb-secondary-fixed) 100%
+  );
+  box-shadow: 0 4rpx 16rpx rgba(79, 70, 229, 0.08);
+  overflow: hidden;
+}
+
+/* ⚠️ 设计稿的环境光斑（ambient aura）—— 纯装饰，不许挡点击 */
+.ai::after {
+  content: "";
+  position: absolute;
+  right: -32rpx;
+  bottom: -32rpx;
+  width: 128rpx;
+  height: 128rpx;
+  border-radius: 999rpx;
+  background: var(--cb-secondary);
+  opacity: 0.15;
+  filter: blur(32rpx);
+  pointer-events: none;
 }
 
 .ai__head {
@@ -1375,24 +1448,64 @@ function onBack() {
   min-width: 0;
 }
 
+/* ⚠️ 设计稿：图标在**渐变圆角方块**里（from-primary to-secondary） */
+.ai__icon-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56rpx;
+  height: 56rpx;
+  border-radius: 14rpx;
+  background-image: linear-gradient(
+    135deg,
+    var(--cb-primary) 0%,
+    var(--cb-secondary) 100%
+  );
+  box-shadow: 0 2rpx 8rpx rgba(79, 70, 229, 0.2);
+  flex-shrink: 0;
+}
+
 .ai__icon {
-  width: 40rpx;
-  height: 40rpx;
+  width: 36rpx;
+  height: 36rpx;
   flex-shrink: 0;
 }
 
 .ai__title {
-  font-size: var(--cb-font-label-md);
-  line-height: var(--cb-lh-label-md);
+  font-size: var(--cb-font-headline-sm);
+  line-height: var(--cb-lh-headline-sm);
   font-weight: 600;
-  color: var(--cb-on-primary-fixed-variant);
+  color: var(--cb-on-surface);
+}
+
+.ai__badge {
+  flex-shrink: 0;
+  padding: 4rpx 14rpx;
+  border-radius: var(--cb-radius-full);
+  background: var(--cb-secondary-fixed);
+}
+
+.ai__badge-text {
+  font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
+  color: var(--cb-secondary);
+  font-weight: 600;
 }
 
 .ai__shuffle {
+  display: flex;
+  align-items: center;
+  gap: 4rpx;
   flex-shrink: 0;
   padding: 4rpx 12rpx;
   border-radius: var(--cb-radius-full);
   background: var(--cb-surface-container-lowest);
+}
+
+.ai__shuffle-icon {
+  width: 22rpx;
+  height: 22rpx;
+  flex-shrink: 0;
 }
 
 .ai__shuffle-text {
@@ -1400,6 +1513,31 @@ function onBack() {
   line-height: var(--cb-lh-label-sm);
   color: var(--cb-primary);
   font-weight: 600;
+}
+
+/* ⚠️ 设计稿：提示词装在一块**独立面板**里（不是光秃秃一排胶囊） */
+.ai__hints-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  padding: 16rpx;
+  border-radius: var(--cb-radius-md);
+  background: var(--cb-surface-container-lowest);
+  min-width: 0;
+}
+
+.ai__hints-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  min-width: 0;
+}
+
+.ai__hints-label {
+  font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
+  color: var(--cb-on-surface-variant);
 }
 
 /* 快捷提示词胶囊 */
@@ -1447,12 +1585,20 @@ function onBack() {
   width: 100%;
   height: 88rpx;
   border: none;
+  /* ⚠️ 设计稿：主按钮是 **primary → secondary 渐变** */
   border-radius: var(--cb-radius-md);
-  background: var(--cb-primary);
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 10rpx;
   padding: 0 20rpx;
+  box-shadow: 0 4rpx 16rpx rgba(79, 70, 229, 0.25);
+}
+
+.ai__gen-icon {
+  width: 32rpx;
+  height: 32rpx;
+  flex-shrink: 0;
 }
 
 .ai__gen[disabled] {
@@ -1516,15 +1662,26 @@ function onBack() {
 
 .ai__actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 10rpx;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
   margin-top: 4rpx;
+  min-width: 0;
+}
+
+/* ⚠️ 设计稿：次要动作在左、主动作在右 */
+.ai__actions-left {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  min-width: 0;
 }
 
 .ai__action {
-  padding: 8rpx 16rpx;
-  border-radius: var(--cb-radius-full);
+  padding: 10rpx 18rpx;
+  border-radius: var(--cb-radius-sm);
   background: var(--cb-surface-container);
+  flex-shrink: 0;
 }
 
 .ai__action--primary {
@@ -1553,9 +1710,13 @@ function onBack() {
 }
 
 .notice__icon {
-  width: 28rpx;
-  height: 28rpx;
+  /* ⚠️ **设计稿是 20px**（text-[20px]）⇒ 40rpx；
+     原来 28rpx 偏小，和标题那行不齐。 */
+  width: 40rpx;
+  height: 40rpx;
   flex-shrink: 0;
+  /* ⚠️ 与首行文字**顶对齐**（设计稿的 mt-0.5） */
+  margin-top: 2rpx;
 }
 
 .notice__body {

@@ -127,6 +127,16 @@ export const ICON_PATHS = {
   phone: "/static/icons/phone.svg",
   /** 举报入口 */
   report: "/static/icons/report.svg",
+  /**
+   * **shield-check 的中性色版**（发局页「发布须知」用）。
+   *
+   * ⚠️ 与 `verifiedUser` 是**同一个字形、两种颜色** —— 颜色烤进文件
+   *（项目约定：一个图标一种颜色），所以是两个文件，不在页面里换色。
+   *
+   * ⚠️ 为什么要另存一份：发局页那个是**说明性**图标，不是「已认证」徽章，
+   * 用深绿会读成「已通过」；设计稿那里用的是中性描边色。
+   */
+  verifiedUserMuted: "/static/icons/verified-user-muted.svg",
 } as const;
 
 export type IconName = keyof typeof ICON_PATHS;
