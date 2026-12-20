@@ -890,7 +890,7 @@ function onBack() {
             mode="aspectFit"
           />
           <text class="ai__gen-text">{{
-            copywriting ? "生成中…" : "AI 一键生成引人入胜的活动文案"
+            copywriting ? "生成中…" : "✨ AI 一键生成引人入胜的活动文案"
           }}</text>
         </button>
 
@@ -1486,7 +1486,8 @@ function onBack() {
   justify-content: center;
   width: 56rpx;
   height: 56rpx;
-  border-radius: 14rpx;
+  /* ⚠️ **改成整圆**（用户指定）：紫色方块与主按钮都用 --cb-radius-full */
+  border-radius: var(--cb-radius-full);
   background-image: linear-gradient(
     135deg,
     var(--cb-primary) 0%,
@@ -1496,9 +1497,12 @@ function onBack() {
   flex-shrink: 0;
 }
 
+/* ⚠️ **20px 而不是 18px**：SVG 的墨迹在 24 的 viewBox 里只占 ~73%
+   （1.6–19.2 / 24）⇒ 设成 18px 时**画出来的星只有 ~13px**，
+   比设计稿那个实心星小一圈。20px ⇒ 墨迹 ≈ 14.6px，视觉上对得上。 */
 .ai__icon {
-  width: 36rpx;
-  height: 36rpx;
+  width: 40rpx;
+  height: 40rpx;
   flex-shrink: 0;
 }
 
@@ -1535,9 +1539,10 @@ function onBack() {
   background: transparent;
 }
 
+/* ⚠️ 设计稿 text-[13px] */
 .ai__shuffle-icon {
-  width: 24rpx;
-  height: 24rpx;
+  width: 26rpx;
+  height: 26rpx;
   flex-shrink: 0;
 }
 
@@ -1553,9 +1558,10 @@ function onBack() {
   display: flex;
   flex-direction: column;
   gap: 12rpx;
-  padding: 20rpx;
+  /* ⚠️ 设计稿：p-3（12px）+ rounded-xl（12px） */
+  padding: 24rpx;
   /* ⚠️ **白色大圆角卡片**（设计稿），不是灰底小条 */
-  border-radius: var(--cb-radius-lg);
+  border-radius: var(--cb-radius-md);
   background: var(--cb-surface-container-lowest);
   min-width: 0;
 }
@@ -1578,18 +1584,24 @@ function onBack() {
    一行塞 4 个会把每个胶囊挤成「新手友好」竖排单字，且留白不足。 */
 .ai__hints {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* ⚠️ **列宽按内容算**，不是 1fr：
+     1fr 会把每列拉满整个面板宽（实测 147px），
+     胶囊按内容收缩后，**两列之间就空出一大截**（看着像间距过大）。
+     max-content ⇒ 两列各自贴着内容排，列间距就是 gap 本身。 */
+  grid-template-columns: repeat(2, minmax(0, max-content));
   gap: 12rpx;
   min-width: 0;
+  /* ⚠️ **胶囊按内容宽度收缩**（设计稿是 flex-wrap，胶囊只包住文字） */
+  justify-items: start;
 }
 
 .ai__hint {
   display: flex;
   align-items: center;
   gap: 6rpx;
-  /* ⚠️ **留白足**（设计稿的胶囊不是挤着的） */
-  padding: 12rpx 16rpx;
-  border-radius: var(--cb-radius-md);
+  /* ⚠️ 设计稿：px-2 py-1（8px / 4px）+ rounded-lg（8px） */
+  padding: 8rpx 16rpx;
+  border-radius: var(--cb-radius-sm);
   background: var(--cb-surface-container-high);
   max-width: 100%;
   min-width: 0;
@@ -1622,19 +1634,21 @@ function onBack() {
   height: 96rpx;
   border: none;
   /* ⚠️ 设计稿：主按钮是 **primary → secondary 渐变** */
-  /* ⚠️ **大圆角**（设计稿 rounded-xl） */
-  border-radius: var(--cb-radius-lg);
+  /* ⚠️ **改成整圆**（用户指定）：主按钮与标题方块一致 */
+  border-radius: var(--cb-radius-full);
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 10rpx;
-  padding: 0 20rpx;
+  /* ⚠️ 设计稿 px-4（16px） */
+  padding: 0 32rpx;
   box-shadow: 0 4rpx 16rpx rgba(79, 70, 229, 0.25);
 }
 
+/* ⚠️ 设计稿 text-[20px] */
 .ai__gen-icon {
-  width: 34rpx;
-  height: 34rpx;
+  width: 40rpx;
+  height: 40rpx;
   flex-shrink: 0;
 }
 
@@ -1654,9 +1668,10 @@ function onBack() {
   display: flex;
   flex-direction: column;
   gap: 10rpx;
-  padding: 20rpx;
+  /* ⚠️ 设计稿：p-3.5（14px）+ rounded-xl（12px） */
+  padding: 28rpx;
   /* ⚠️ **白底大圆角卡片**（设计稿） */
-  border-radius: var(--cb-radius-lg);
+  border-radius: var(--cb-radius-md);
   background: var(--cb-surface-container-lowest);
   min-width: 0;
 }
@@ -1683,9 +1698,10 @@ function onBack() {
 }
 
 /* ⚠️ **图标统一线性风格、同尺寸、垂直居中** */
+/* ⚠️ 设计稿 text-[16px] */
 .ai__preview-icon {
-  width: 26rpx;
-  height: 26rpx;
+  width: 32rpx;
+  height: 32rpx;
   flex-shrink: 0;
 }
 
@@ -1734,15 +1750,17 @@ function onBack() {
   align-items: center;
   /* ⚠️ **图标与文字同尺寸、垂直居中** */
   gap: 6rpx;
-  padding: 12rpx 18rpx;
-  border-radius: var(--cb-radius-md);
+  /* ⚠️ 设计稿 px-2.5 py-1.5（10px / 6px）+ rounded-lg（8px） */
+  padding: 12rpx 20rpx;
+  border-radius: var(--cb-radius-sm);
   background: var(--cb-surface-container);
   flex-shrink: 0;
 }
 
+/* ⚠️ 设计稿 text-[14px] */
 .ai__action-icon {
-  width: 26rpx;
-  height: 26rpx;
+  width: 28rpx;
+  height: 28rpx;
   flex-shrink: 0;
 }
 
