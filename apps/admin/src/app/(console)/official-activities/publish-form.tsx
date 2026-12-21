@@ -124,6 +124,8 @@ interface FormErrors {
   date?: string;
   timeSlot?: string;
   address?: string;
+  /** 活动区域（0013 起必填）—— 之前完全没有校验，可以留空就提交 */
+  district?: string;
   capacity?: string;
   feeCents?: string;
   hostContactPhone?: string;
@@ -139,6 +141,7 @@ const FIELD_ORDER: (keyof FormErrors)[] = [
   "date",
   "timeSlot",
   "address",
+  "district",
   "capacity",
   "feeCents",
   "hostContactPhone",
@@ -231,7 +234,12 @@ function phoneFormatErrorOf(value: string): string | undefined {
   return undefined;
 }
 
-/** 提交时：团长联系方式必填 + 格式（B 端表单口径；契约里它仍可空，C 端不受影响）。 */
+/**
+ * 提交时：团长联系方式必填 + 格式。
+ *
+ * ⚠️ 0013 之后**契约里它也是必填**（`CreateActivitySchema.hostContactPhone`），
+ * C 端发局页同样必填 —— 之前那句「契约里它仍可空」已经过时。
+ */
 function phoneErrorOf(value: string): string | undefined {
   if (!value.trim()) return "此项为必填";
   return phoneFormatErrorOf(value);
@@ -510,6 +518,9 @@ export function OfficialActivityForm({
     }
     const a = addressErrorOf(address);
     if (a) next.address = a;
+    // ⚠️ **活动区域必填**（0013）—— 之前根本没校验，空着也能提交。
+    // 城市由所选区域确定（后端在城市内反查区编码），所以区域一空，城市也定不下来。
+    if (!district.trim()) next.district = "请选择活动区域";
     const c = capacityErrorOf(capacityText);
     if (c) next.capacity = c;
     const f = feeErrorOf(feeMode, feeYuan);
@@ -664,12 +675,15 @@ export function OfficialActivityForm({
         .filter(Boolean)
         .slice(0, 10),
       city,
-      district: district || null,
+      // ⚠️ **活动区域必填**（0013）—— 不再传 null：
+      // 契约里 `district` 已是必填项，传 null 会被后端 422 拒掉。
+      district: district.trim(),
       address: address.trim() || null,
       venueNotes: venueNotes.trim() || null,
       equipmentNotes: equipmentNotes.trim() || null,
       meetingFeature: meetingFeature.trim() || null,
-      hostContactPhone: hostContactPhone.trim() || null,
+      // ⚠️ **团长联系方式必填**（0013）—— 同上，不再传 null。
+      hostContactPhone: hostContactPhone.trim(),
       coverKey,
       scheduledAt: scheduledIso ?? new Date().toISOString(),
       // 时长由时段区间算出（稿上没有独立的时长控件）
@@ -1163,15 +1177,18 @@ export function OfficialActivityForm({
             }}
             options={cities.map((c) => ({ value: c.name, label: c.name }))}
           />
-          <CustomSelect
-            ariaLabel="区 / 县"
-            value={district}
-            onChange={setDistrict}
-            options={[
-              { value: "", label: "不限区域" },
-              ...districts.map((d) => ({ value: d.name, label: d.name })),
-            ]}
-          />
+          <div id="field-district" className="relative min-w-0">
+            <CustomSelect
+              ariaLabel="区 / 县"
+              placeholder="请选择区 / 县"
+              value={district}
+              onChange={setDistrict}
+              options={districts.map((d) => ({ value: d.name, label: d.name }))}
+            />
+            {/* ⚠️ 0013：**去掉了「不限区域」选项** —— 区域现在是发局必填项，
+                留着一个空值选项就等于「可以不选」 */}
+            <FieldError field="district" message={errors.district} />
+          </div>
         </div>
       </div>
 

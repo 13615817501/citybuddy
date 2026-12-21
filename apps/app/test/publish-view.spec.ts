@@ -43,6 +43,9 @@ describe("发局失败时指明是哪一项（0008c-1）", () => {
     expect(publishFieldErrorText("meetingFeature")).toBe("集合特征");
     expect(publishFieldErrorText("hostContactPhone")).toBe("团长联系方式");
     expect(publishFieldErrorText("title")).toBe("活动主题");
+    // ⚠️ 0013：活动区域成了必填项 ⇒ 后端会指明 `field: "district"`，
+    // 没有这条映射前端**高亮不到**那个选择器（错误提示会落到别处）。
+    expect(publishFieldErrorText("district")).toBe("活动区域");
   });
 
   it("认不出的字段返回 null（不编一个字段名）", () => {

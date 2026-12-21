@@ -333,9 +333,9 @@ export interface AdminCreateActivityDto {
    */
   city: string;
   /**
-   * 区/县名（中文，可省略）—— 会归一成字典里的短名（「浦东新区」→「浦东」）再落库
+   * 区/县名（中文，**必填**）—— 会归一成字典里的短名（「浦东新区」→「浦东」）再落库；必须属于所选城市（后端在**城市内**反查区编码，解析不出即拒绝发布）
    */
-  district?: string;
+  district: string;
   /**
    * 详细地址（可省略，最长 200 字）
    */
@@ -353,9 +353,9 @@ export interface AdminCreateActivityDto {
    */
   meetingFeature?: string;
   /**
-   * 团长自填的手机号（该活动的联系方式，可省略）—— 不进合规规则层
+   * 团长自填的手机号（该活动的联系方式，**必填**）—— 不进合规规则层
    */
-  hostContactPhone?: string;
+  hostContactPhone: string;
   /**
    * 纬度（可省略）—— 本期地理粒度只到行政区划，且当前没有查询读它，所以不强制
    */
@@ -1178,9 +1178,9 @@ export interface CreateActivityDto {
    */
   city: string;
   /**
-   * 区/县名（中文，可省略）—— 会归一成字典里的短名（「浦东新区」→「浦东」）再落库
+   * 区/县名（中文，**必填**）—— 会归一成字典里的短名（「浦东新区」→「浦东」）再落库；必须属于所选城市（后端在**城市内**反查区编码，解析不出即拒绝发布）
    */
-  district?: string;
+  district: string;
   /**
    * 详细地址（可省略，最长 200 字）
    */
@@ -1198,9 +1198,9 @@ export interface CreateActivityDto {
    */
   meetingFeature?: string;
   /**
-   * 团长自填的手机号（该活动的联系方式，可省略）—— 不进合规规则层
+   * 团长自填的手机号（该活动的联系方式，**必填**）—— 不进合规规则层
    */
-  hostContactPhone?: string;
+  hostContactPhone: string;
   /**
    * 纬度（可省略）—— 本期地理粒度只到行政区划，且当前没有查询读它，所以不强制
    */

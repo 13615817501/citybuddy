@@ -134,13 +134,31 @@ async function pickTime(page: Page, label: string, hh: string, mm: string) {
     .click();
 }
 
+/**
+ * 选活动区域（0013 起**必填**，且「不限区域」选项已去掉）。
+ *
+ * ⚠️ 城市默认取列表第一个（上海），区必须自己选 ——
+ * 后端在**所选城市内**反查区编码（上海有「浦东滨江」这种地名、
+ * 杭州才有行政区「滨江」）。
+ */
+async function pickDistrict(page: Page, district: string) {
+  await page.getByRole("button", { name: "区 / 县", exact: true }).click();
+  await page
+    .getByRole("listbox", { name: "区 / 县" })
+    .getByRole("option", { name: district, exact: true })
+    .click();
+}
+
 test("存草稿 → C 端不可见 → 发布上线 → C 端可见且进行中 +1", async ({
   page,
   context,
 }) => {
   const adminToken = await injectAdminSession(context);
   const cToken = await memberToken();
-  const title = `e2e 官方局 ${Date.now()}`;
+  // ⚠️ **不要把 13 位的 Date.now() 放进标题** —— 它长得像 QQ 号/手机号，
+  // 而**语义合规层**（LLM）现在真的在跑 ⇒ 会把这条标题判成「疑似引流联系方式」
+  // 而拒掉（实测 MODERATION_REJECTED）。用 6 位就够唯一了。
+  const title = `e2e 官方局 ${String(Date.now()).slice(-6)}`;
   const before = await fetchStats(adminToken);
 
   await page.goto(ADMIN_URL + "/official-activities");
@@ -160,6 +178,8 @@ test("存草稿 → C 端不可见 → 发布上线 → C 端可见且进行中 
     .getByPlaceholder("详细地址，例如：滨江体育公园羽毛球馆 3 号场地")
     .fill("滨江体育公园羽毛球馆 3 号场地");
   await page.getByPlaceholder("领队的手机号").fill("13800000000");
+  // ⚠️ **活动区域必填**（0013）—— 之前没有这个校验，默认空着也能提交
+  await pickDistrict(page, "浦东");
 
   // ① 存草稿 —— 可逆且不影响他人，**不弹确认**，直接生效
   await page.getByRole("button", { name: "暂存为草稿模板" }).click();
@@ -251,6 +271,65 @@ test("空表单提交被拦下，焦点落在第一个报错字段", async ({ pa
   await expect(page.getByText("此项为必填").first()).toBeVisible();
 });
 
+/**
+ * 0013：**活动区域必填** —— B 端官方发局与 C 端同一套必填口径。
+ *
+ * ⚠️ 「不限区域」选项已被去掉（那正是「区域可选」的来源）⇒ 不选就没得选。
+ */
+test("未选活动区域不能发布（区域必填，与 C 端同一口径）", async ({
+  page,
+  context,
+}) => {
+  await injectAdminSession(context);
+  await page.goto(ADMIN_URL + "/official-activities");
+  await expect(page.getByText("创建/发布官方种子局").first()).toBeVisible({
+    timeout: 60_000,
+  });
+
+  // 其它必填项都填好，**只留区域没选**
+  await page
+    .getByPlaceholder("详细地址，例如：滨江体育公园羽毛球馆 3 号场地")
+    .fill("滨江体育公园羽毛球馆 3 号场地");
+  await page.getByPlaceholder("领队的手机号").fill("13800000000");
+  await page.getByRole("button", { name: "立即发布上线官方局" }).click();
+
+  // 报错必须落在**区域**这一项上（靠 data-field 归属，不靠文案猜）
+  await expect(
+    page.locator('[data-field="district"] [role="alert"]'),
+  ).toBeVisible();
+  // 请求被拦住：确认弹窗都不该出现
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+/**
+ * 0013：**团长联系方式必填** —— B 端与 C 端同一套必填口径。
+ *
+ * ⚠️ B 端表单**早就**把手机号当必填了（表单规范），
+ * 但那时**契约里它仍可空** ⇒ 现在契约也必填了，两边终于一致。
+ */
+test("未填团长联系方式不能发布（联系方式必填，与 C 端同一口径）", async ({
+  page,
+  context,
+}) => {
+  await injectAdminSession(context);
+  await page.goto(ADMIN_URL + "/official-activities");
+  await expect(page.getByText("创建/发布官方种子局").first()).toBeVisible({
+    timeout: 60_000,
+  });
+
+  await page
+    .getByPlaceholder("详细地址，例如：滨江体育公园羽毛球馆 3 号场地")
+    .fill("滨江体育公园羽毛球馆 3 号场地");
+  await pickDistrict(page, "浦东");
+  // ⚠️ **手机号故意不填**
+  await page.getByRole("button", { name: "立即发布上线官方局" }).click();
+
+  await expect(
+    page.locator('[data-field="hostContactPhone"] [role="alert"]'),
+  ).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
 test("填了日期没填时段 → 报错必须落在「活动时段」", async ({
   page,
   context,
@@ -317,6 +396,8 @@ test("标题含敏感词 → 发布被拒且列表不新增", async ({ page, con
     .getByPlaceholder("详细地址，例如：滨江体育公园羽毛球馆 3 号场地")
     .fill("滨江体育公园羽毛球馆 3 号场地");
   await page.getByPlaceholder("领队的手机号").fill("13800000000");
+  // ⚠️ **活动区域必填**（0013）—— 之前没有这个校验，默认空着也能提交
+  await pickDistrict(page, "浦东");
 
   await page.getByRole("button", { name: "立即发布上线官方局" }).click();
   // 先过确认弹窗，错误话术在弹窗里就地显示（中文，不是裸码）

@@ -35,6 +35,18 @@ function errorShape(error: unknown): { status: number; code: string } {
   return { status, code: response?.code ?? "" };
 }
 
+/**
+ * 取错误响应 `details` 里的字段名 —— 校验失败时要能指明**是哪一项**。
+ *
+ * ⚠️ 与 `errorShape` 分开：前者判「什么错」，这个判「错在哪一项」。
+ */
+function errorField(error: unknown): string | undefined {
+  const response = (
+    error as { getResponse?: () => { details?: { field?: string }[] } }
+  ).getResponse?.();
+  return response?.details?.[0]?.field;
+}
+
 /** 造一个活动行（字段与 Prisma payload 对齐）。 */
 function makeRow(overrides: Record<string, unknown> = {}) {
   const scheduledAt = new Date(Date.now() + 3600_000);
@@ -74,6 +86,10 @@ const validDto = {
   title: "周末爬山",
   category: "outdoor" as never,
   city: "上海",
+  // ⚠️ **活动区域与团长联系方式是发局必填**（0013）；
+  // 区域必须是**上海辖区内的区**（后端在所选城市内反查区编码，解析不出即拒）。
+  district: "浦东",
+  hostContactPhone: "13800138000",
   latitude: 31.23,
   longitude: 121.47,
   scheduledAt: new Date(Date.now() + 3600_000).toISOString(),
@@ -188,6 +204,67 @@ describe("ActivityService", () => {
   // ---------------------------------------------------------------- P1 发局必填校验
 
   describe("发局必填校验（3.1 错误码口径）", () => {
+    // ---------------------------------------------------------------- 0013 区域与联系方式必填
+
+    it("**未填活动区域**时应拒绝发布，且是 422 VALIDATION_ERROR 并指明活动区域", async () => {
+      const { district, ...withoutDistrict } = validDto;
+      void district;
+      const error = await service
+        .create("host-1", withoutDistrict as never)
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(UnprocessableEntityException);
+      expect(errorShape(error)).toEqual({
+        status: 422,
+        code: "VALIDATION_ERROR",
+      });
+      expect(errorField(error)).toBe("district");
+      expect(repository.create as jest.Mock).not.toHaveBeenCalled();
+    });
+
+    it("**未填团长联系方式**时应拒绝发布，且是 422 VALIDATION_ERROR 并指明团长联系方式", async () => {
+      const { hostContactPhone, ...withoutPhone } = validDto;
+      void hostContactPhone;
+      const error = await service
+        .create("host-1", withoutPhone as never)
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(UnprocessableEntityException);
+      expect(errorShape(error)).toEqual({
+        status: 422,
+        code: "VALIDATION_ERROR",
+      });
+      expect(errorField(error)).toBe("hostContactPhone");
+      expect(repository.create as jest.Mock).not.toHaveBeenCalled();
+    });
+
+    it("**区名不在所选城市内**时应拒绝发布，而不是静默落成「有区名没区编码」的活动", async () => {
+      // ⚠️ 上海没有「滨江」这个行政区（杭州才有 330108）——
+      // 0012 修过「跨城命中把本城活动全滤掉」，写侧不能把这个坑放回来。
+      const error = await service
+        .create("host-1", { ...validDto, district: "滨江" })
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(UnprocessableEntityException);
+      expect(errorShape(error)).toEqual({
+        status: 422,
+        code: "VALIDATION_ERROR",
+      });
+      expect(errorField(error)).toBe("district");
+      expect(repository.create as jest.Mock).not.toHaveBeenCalled();
+    });
+
+    it("区域与联系方式都填了时应正常发布（必填收紧不误伤正常路径）", async () => {
+      (repository.create as jest.Mock).mockResolvedValue(makeRow());
+      await service.create("host-1", {
+        ...validDto,
+        district: "浦东",
+        hostContactPhone: "13800138000",
+      });
+
+      expect(repository.create as jest.Mock).toHaveBeenCalled();
+    });
+
     it("开始时间早于当前时间时应拒绝发布，且是 422 ACTIVITY_ALREADY_STARTED", async () => {
       const error = await service
         .create("host-1", {
@@ -749,7 +826,8 @@ describe("ActivityService", () => {
         "host-1",
         expect.objectContaining({ coverKey }),
         { key: coverKey, url: `http://localhost:9000/citybuddy/${coverKey}` },
-        null,
+        // ⚠️ 0013 起联系方式必填 ⇒ 第 4 个位置参数是**密文**
+        "enc:13800138000",
         // ⚠️ 第 5 个参数是 0007c 加的发布选项。C 端调用点不传 options，
         // 所以这里**必须是默认值**（非官方 + 直接上线）—— 这条断言就是
         // 「加了官方发布能力，C 端发局行为一个字没变」的机械证明。
@@ -766,7 +844,8 @@ describe("ActivityService", () => {
         "host-1",
         expect.anything(),
         { key: null, url: null },
-        null,
+        // ⚠️ 0013 起联系方式必填 ⇒ 第 4 个位置参数是**密文**，不再是 null
+        "enc:13800138000",
         { isOfficial: false, status: "OPEN" },
       );
     });
@@ -1060,14 +1139,23 @@ describe("ActivityService", () => {
       expect(call[3]).toBe("enc:13800138000");
     });
 
-    it("没填团长联系方式时传 null，不加密空串", async () => {
-      (repository.create as jest.Mock).mockResolvedValue(makeRow());
+    it("没填团长联系方式时拒绝发布且不落库（0013 起为必填），更不会加密空串", async () => {
+      // ⚠️ 这条原来断言「没填就传 null」—— 0013 起**没有「没填」这条路径了**。
+      // 保留「不加密空串」的意图：缺失就是缺失，不该落一个空值进库。
+      const { hostContactPhone, ...withoutPhone } = validDto;
+      void hostContactPhone;
 
-      await service.create("host-1", validDto);
+      const error = await service
+        .create("host-1", withoutPhone as never)
+        .catch((e: unknown) => e);
 
+      expect(error).toBeInstanceOf(UnprocessableEntityException);
+      expect(errorShape(error)).toEqual({
+        status: 422,
+        code: "VALIDATION_ERROR",
+      });
       expect(crypto.encryptHostContact as jest.Mock).not.toHaveBeenCalled();
-      const call = (repository.create as jest.Mock).mock.calls[0];
-      expect(call[3]).toBeNull();
+      expect(repository.create as jest.Mock).not.toHaveBeenCalled();
     });
 
     it("标题只有空白字符时视为缺失（技术债 ⑯），活动不落库", async () => {
@@ -1108,9 +1196,11 @@ describe("ActivityService", () => {
       expect(result).toEqual({ phone: "13800138000" });
     });
 
-    it("已报名但团长没填号码时返回 phone: null", async () => {
+    it("已报名但团长没填号码时返回 phone: null（**历史活动**的读路径）", async () => {
       (repository.findHostContactFor as jest.Mock).mockResolvedValue({
         enrolled: true,
+        // ⚠️ **读路径仍可能是 null** —— 0013 只收紧**写**路径，
+        // 历史上没填号码的活动照样存在（seed 的 27 条就是）⇒ 这里必须是 null。
         hostContactPhone: null,
       });
 
@@ -1122,7 +1212,7 @@ describe("ActivityService", () => {
     it("未报名时拒绝（403）—— 不泄露该活动有没有填联系方式", async () => {
       (repository.findHostContactFor as jest.Mock).mockResolvedValue({
         enrolled: false,
-        hostContactPhone: "enc:13800138000",
+        hostContactPhone: null,
       });
 
       const error = await service
@@ -1262,7 +1352,8 @@ describe("ActivityService", () => {
         "official-host-1",
         expect.anything(),
         { key: null, url: null },
-        null,
+        // ⚠️ 0013 起联系方式必填 ⇒ 第 4 个位置参数是**密文**，不再是 null
+        "enc:13800138000",
         { isOfficial: true, status: "DRAFT" },
       );
     });
@@ -1281,7 +1372,8 @@ describe("ActivityService", () => {
         "official-host-1",
         expect.anything(),
         { key: null, url: null },
-        null,
+        // ⚠️ 0013 起联系方式必填 ⇒ 第 4 个位置参数是**密文**，不再是 null
+        "enc:13800138000",
         { isOfficial: true, status: "OPEN" },
       );
     });

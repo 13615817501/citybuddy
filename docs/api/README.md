@@ -70,6 +70,13 @@
 | `REPORT_NOT_FOUND`            | 404  | 举报记录不存在（运营侧处理时）                               |
 | `AI_UNAVAILABLE`              | 503  | AI 服务不可用（通常已降级，不会直接返回）                    |
 
+> **发局必填项（0013）**：`district`（活动区域，**必须属于所选城市**）与
+> `hostContactPhone`（团长联系方式，`1[3-9]\d{9}`）**由可空改为必填** ——
+> 缺任一项都 422 `VALIDATION_ERROR`，且 `details[].field` 会指出是哪一项
+> （`district` / `hostContactPhone`）。
+> ⚠️ **只收紧写路径**：历史活动仍可能没有这两项，**读接口的形状与语义一个字没变**
+> （`GET /activities/{id}/host-contact` 对没有联系方式的活动仍返回 `{ "phone": null }`）。
+>
 > **参数校验失败统一 422 / `VALIDATION_ERROR`**（Nest 默认是 400 / `BAD_REQUEST`，
 > 与这张表对不上）。前端按 `error.code` 分支，不按 HTTP 状态猜。
 
@@ -86,7 +93,7 @@
 | GET  | `/api/v1/geo/districts`                    | 可选的行政区划列表（选常住区用）—— **区划字典只有后端这一份**                                                                                           | 否   |
 | GET  | `/api/v1/activities`                       | 活动广场列表（**C 端找局页的「转为筛选」也用它** —— 不调 AI 的条件筛选）                                                                                | 是   |
 | GET  | `/api/v1/activities/{id}`                  | 活动详情（含团长的评价均分 / 条数与有效信用分）                                                                                                         | 是   |
-| POST | `/api/v1/activities`                       | 发起活动（封面图传 `coverKey`，不传 `coverUrl`；团长联系方式选填）                                                                                      | 是   |
+| POST | `/api/v1/activities`                       | 发起活动（封面图传 `coverKey`，不传 `coverUrl`；**活动区域与团长联系方式必填**，0013）                                                                  | 是   |
 | POST | `/api/v1/activities/copywriting`           | AI 帮写文案（失败时返回用户原本的输入）                                                                                                                 | 是   |
 | POST | `/api/v1/activities/cover-upload-url`      | 取封面图预签名上传地址（文件直传对象存储，不经后端）                                                                                                    | 是   |
 | GET  | `/api/v1/activities/{id}/host-contact`     | 该活动的团长联系方式（**仅该活动的未取消报名者可见**）                                                                                                  | 是   |
