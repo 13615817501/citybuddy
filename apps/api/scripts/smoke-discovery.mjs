@@ -458,6 +458,8 @@ if (typeof uploadUrl === "string") {
       category: "sports",
       city: "上海",
       district: "浦东",
+      // ⚠️ 0013：团长联系方式**必填** —— 不补会被参数校验拦掉（422），冒烟就测不到后面那步了
+      hostContactPhone: "13800138000",
       latitude: 31.23,
       longitude: 121.47,
       scheduledAt: new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString(),
@@ -736,6 +738,8 @@ const violatingCreate = await post(
     category: "sports",
     city: "上海",
     district: "浦东",
+    // ⚠️ 0013：团长联系方式**必填**（不补会先被参数校验拦掉，就测不到「违规内容被拒」那一步了）
+    hostContactPhone: "13800138000",
     latitude: 31.23,
     longitude: 121.47,
     scheduledAt: new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString(),
@@ -814,6 +818,8 @@ if (typeof badUpload.body?.uploadUrl === "string") {
       category: "sports",
       city: "上海",
       district: "浦东",
+      // ⚠️ 0013：团长联系方式**必填** —— 不补会被参数校验拦掉（422），冒烟就测不到后面那步了
+      hostContactPhone: "13800138000",
       latitude: 31.23,
       longitude: 121.47,
       scheduledAt: new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString(),
@@ -1498,6 +1504,9 @@ if (adminToken) {
         description: "冒烟脚本发布的官方种子局",
         category: "sports",
         city: "上海",
+        // ⚠️ 0013：活动区域与团长联系方式**必填**（B 端官方发局共用同一份契约）
+        district: "浦东",
+        hostContactPhone: "13800138000",
         scheduledAt,
         durationMinutes: 120,
         capacity: 6,

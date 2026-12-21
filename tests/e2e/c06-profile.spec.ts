@@ -233,6 +233,9 @@ test.describe("导出报名表", () => {
           title: "e2e 导出测试活动",
           category: "sports",
           city: "上海",
+          // ⚠️ 0013：活动区域与团长联系方式**必填**（不补就 422，活动根本建不出来）
+          district: "浦东",
+          hostContactPhone: "13800138000",
           scheduledAt: future.toISOString(),
           durationMinutes: 30,
           capacity: 10,
