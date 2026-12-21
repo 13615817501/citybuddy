@@ -5,9 +5,10 @@
 
 **状态**：分支 `feat/0009b-portfolio-docs`，**8 个 commit**（含 0012/0013 的 merge 提交），
 工作区待提交（本交接单与收尾同步是最后一批），**未推送**。
-**下一步第一件事**：等 Owner 发话后执行 `/opsx:archive 0009b-portfolio-docs`
-（`portfolio-documentation` 的 5 条 Requirement 并入主 specs，主 specs **14 → 15 份**），
-**归档后再 push**（push 完才撤 `git config` 的 http.proxy / schannelCheckRevoke）。
+**下一步第一件事**：开 PR（Owner 2026-12-21 指示；**不自行合并**）⇒
+CI 全绿后汇报，等 Owner 确认再普通 merge（不 squash）。
+✅ 已于 2026-12-21 归档：`openspec/changes/archive/2026-12-21-0009b-portfolio-docs/`，
+主 specs **14 → 15 份**（新增 `portfolio-documentation`）。
 
 ## 1. 执行顺序（本轮实际做的）
 

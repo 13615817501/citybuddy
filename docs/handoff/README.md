@@ -8,7 +8,8 @@
 
 > **当前模块**：`0009b-portfolio-docs`（作品集文档）—— ✅ **已实现、已自测（2026-12-21）**，
 > 新增能力 `portfolio-documentation`（5 条 Requirement，**只管「怎么被读懂」，不改任何业务行为**），
-> **待 Owner 发话后归档**（`/opsx:archive 0009b-portfolio-docs` ⇒ 主 specs **14 → 15 份**）。
+> ✅ **已归档（2026-12-21）** —— `openspec/changes/archive/2026-12-21-0009b-portfolio-docs/`，
+> `portfolio-documentation` 的 5 条 Requirement 已并入主 specs（**主 specs 14 → 15 份**）。
 > 分支 `feat/0009b-portfolio-docs`（8 个 commit，含 merge main；**未推送**）。
 > 详见 [`2026-12-21-0009b-portfolio-docs-收尾交接.md`](2026-12-21-0009b-portfolio-docs-收尾交接.md)。
 >
