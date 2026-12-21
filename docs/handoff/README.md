@@ -6,13 +6,24 @@
 
 ## 索引
 
-> **当前模块**：`0012-hangzhou-city-support`（杭州城市支持）—— ✅ **已实现、已自测、已归档（2026-12-19）**，
-> 5 条 Requirement 各加 Scenario 到既有能力（`account-and-identity` / `activity-discovery` /
-> `c-end-entry` / `c-end-plaza` / `c-end-create`），**主 specs 仍是 14 份**（不新增能力目录），
-> change 目录在 `openspec/changes/archive/2026-12-19-0012-hangzhou-city-support/`；
-> 分支 `feat/0012-hangzhou-city-support` 已推送，PR **待 CI 绿后由 Owner 合并**。
-> **下一个模块**：`0009b-portfolio-docs`（作品集文档：README / ADR / 评测报告 / demo）。
+> **当前模块**：`0009b-portfolio-docs`（作品集文档）—— ✅ **已实现、已自测（2026-12-21）**，
+> 新增能力 `portfolio-documentation`（5 条 Requirement，**只管「怎么被读懂」，不改任何业务行为**），
+> **待 Owner 发话后归档**（`/opsx:archive 0009b-portfolio-docs` ⇒ 主 specs **14 → 15 份**）。
+> 分支 `feat/0009b-portfolio-docs`（8 个 commit，含 merge main；**未推送**）。
+> 详见 [`2026-12-21-0009b-portfolio-docs-收尾交接.md`](2026-12-21-0009b-portfolio-docs-收尾交接.md)。
 >
+> ✅ **`0009b` 交付了什么**（把仓库变成「可被外部评估的产物」）：
+> ① **README 重写** —— 从「工程骨架说明书」改成作品集首页（问题 → 方案 → 闭环 → 架构 → 取舍 → 效果 → 演示 → 工程方法论）；原段落**一段没删**，只重排。
+> ② **ADR ×4** —— 0002 混合检索的形状 / 0003 降级契约与幻觉边界 / 0004 契约唯一来源与 codegen / 0005 敏感字段双字段与并发 Upsert；两处索引同步登记。
+> ③ **评测基线报告** —— `docs/eval/baseline-2026-12.md`：规则口径用**已跟踪**的 2026-12-19 产物（28 条 query，R@10 0.8286 / MRR 0.6319 + 五路策略），AI 口径**引用 2026-11-15 存档**并写清「25 条 vs 28 条不可横比」。
+> ④ **demo 可跑** —— `docs/portfolio/demo-tour.mjs`（Playwright 驱动真实应用，9 张截图）+ 演示手册（每步预期结果 + 演示账号）。
+> ⑤ **顺手修 `pnpm plan` 读不到 ③ 表**（roadmap 明确归本轮）—— 解析器改按表头列名取值 + **机械守卫** `scripts/check-plan-status.mjs`（独立于被测解析器）。
+> ⚠️ **没做的**：线上可访问（0009a 同一边界）；种子封面图（临时本地 MinIO 补图，不入库，另开 0014）；C 端匹配的理由生成当前走降级（该改 prompt 不是守卫，见 ADR 0003）。
+>
+> 🟢 **上一个模块 `0013-required-fields`**（发局必填字段）—— ✅ **已实现、已自测、已归档（2026-12-21）**，
+> 详见 [`2026-12-21-0013-required-fields-收尾交接.md`](2026-12-21-0013-required-fields-收尾交接.md)。
+>
+> 🟢 **再上一个模块 `0012-hangzhou-city-support`**（杭州城市支持）—— ✅ **已实现、已自测、已归档（2026-12-19）**，
 > ✅ **`0012` 交付了什么**（MVP 地理范围「仅上海」→「上海 + 杭州」，**不做 GPS、不做公里级距离**）：
 > ① **区划字典表驱动** —— 杭州 `330100` + 13 区（GB/T 2260），
 > 对外仍是**扁平数组、城市在前**（前端分组逻辑零改动）。
@@ -30,10 +41,6 @@
 > ⚠️ **顺带修了「评测器不可复现」**：并列项原先由 Postgres 未定义行序决定，
 > 仅因插入 5 条杭州活动 q15 的 Recall 就翻面；已加确定性 tie-break（按 id）。
 > 详见 [`2026-12-19-0012-hangzhou-city-support-收尾交接.md`](2026-12-19-0012-hangzhou-city-support-收尾交接.md)。
->
-> ⏸️ **`0009b`（作品集文档）暂停在 WIP** —— 分支 `feat/0009b-portfolio-docs` 保留两个提交
-> （`14541ad` 规划件 · `b7a58b4` `plan-status.mjs` 重写，**修好了 `pnpm plan` 读不到 ③ 表**）。
-> 0012 归档合并后要 **merge main 进去再继续**，不要从零重写。
 >
 > 🟢 **再上一个模块 `0011-b-end-ui-completion`**（B 端 UI 补全）—— ✅ **已实现、已自测、已归档（2026-12-18）**，
 > 规格已并入 `openspec/specs/b-end-admin-console/`（**3 条 Requirement 加进既有能力**，
