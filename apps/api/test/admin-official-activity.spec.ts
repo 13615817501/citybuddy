@@ -49,6 +49,11 @@ function makeDto(
     title: "【官方种子局】周六滨江日落羽毛球",
     category: "sports",
     city: "上海",
+    // ⚠️ **活动区域与团长联系方式是发局必填**（0013）——
+    // 官方发局与 C 端发局共用同一份 DTO（继承链），这里必须给，
+    // 否则下面那些用例测的是「缺字段」而不是「字段语义」。
+    district: "浦东",
+    hostContactPhone: "13800138000",
     scheduledAt: new Date(Date.now() + 3600_000).toISOString(),
     capacity: 6,
     ...overrides,

@@ -17,6 +17,7 @@ import {
   AdminLoginResponseSchema,
   AdminCreateActivitySchema,
   CreateActivitySchema,
+  ActivitySchema,
   OfficialActivityStatsSchema,
   OfficialHostSchema,
   AdminActivityPageSchema,
@@ -107,6 +108,44 @@ function dtoProperties(dto: new () => object): string[] {
     dto.prototype,
   ) as string[] | undefined;
   return (properties ?? []).map((name) => name.replace(/^:/, "")).sort();
+}
+
+/**
+ * DTO 里**必填**（`@ApiProperty`）的字段名。
+ *
+ * ⚠️ `@ApiPropertyOptional` 会写 `required: false`；`@ApiProperty` 不写 ⇒
+ * 读出来是 `undefined` ⇒ 按「必填」算（与 OpenAPI 生成器的判定一致）。
+ */
+function dtoRequiredProps(dto: new () => object): string[] {
+  const properties = Reflect.getMetadata(
+    DECORATORS.API_MODEL_PROPERTIES_ARRAY,
+    dto.prototype,
+  ) as string[] | undefined;
+  return (properties ?? [])
+    .map((name) => name.replace(/^:/, ""))
+    .filter((name) => {
+      const meta = Reflect.getMetadata(
+        DECORATORS.API_MODEL_PROPERTIES,
+        dto.prototype,
+        name,
+      ) as { required?: boolean } | undefined;
+      return meta?.required !== false;
+    })
+    .sort();
+}
+
+/**
+ * 共享契约里**必填**（不能省略）的字段名。
+ *
+ * ⚠️ `isOptional()` 判的是「解析 undefined 会不会成功」——
+ * `.default(...)` / `.optional()` ⇒ 可省；其余 ⇒ 必填。
+ */
+function schemaRequiredProps(schema: {
+  shape: Record<string, { isOptional: () => boolean }>;
+}): string[] {
+  return Object.keys(schema.shape)
+    .filter((name) => !schema.shape[name].isOptional())
+    .sort();
 }
 
 describe("DTO 与实际返回值不漂移", () => {
@@ -244,7 +283,7 @@ describe("DTO 与实际返回值不漂移", () => {
   it("区划列表：返回的字段与 AdministrativeDivisionDto 声明的一致", () => {
     // ⚠️ 城市项**也要有** cityCode 这个键（值为 null）——
     // 字段忽有忽无的话，Swagger 说的是一套、前端拿到的是另一套。
-    const city = new GeoController().districts()[0];
+    const city = new GeoController().districts({})[0];
 
     expect(Object.keys(city).sort()).toEqual(
       dtoProperties(AdministrativeDivisionDto),
@@ -314,6 +353,38 @@ describe("B 端登录契约 —— shared 与后端 DTO 不漂移", () => {
  * 两边都是继承，`dtoProperties()` 沿原型链取、Zod 的 `.shape` 也含继承字段，
  * 所以这条断言同时证明了「**继承没有漏字段**」。
  */
+describe("发局请求契约 —— 必填性不漂移", () => {
+  /**
+   * ⚠️ **字段名一致不等于必填性一致**。
+   *
+   * 0013 把「活动区域」与「团长联系方式」从可空改成必填 ——
+   * 契约改了而 DTO 忘了改，是这条断言要拦的那类漂移。
+   */
+  it("C 端发局：契约与 DTO 的必填字段完全一致", () => {
+    expect(schemaRequiredProps(CreateActivitySchema)).toEqual(
+      dtoRequiredProps(CreateActivityDto),
+    );
+  });
+
+  it("B 端官方发局：契约与 DTO 的必填字段完全一致", () => {
+    expect(schemaRequiredProps(AdminCreateActivitySchema)).toEqual(
+      dtoRequiredProps(AdminCreateActivityDto),
+    );
+  });
+
+  it("0013 这两项在契约与 DTO 里都**是必填**（防回归：别被改回可空）", () => {
+    expect(schemaRequiredProps(CreateActivitySchema)).toEqual(
+      expect.arrayContaining(["district", "hostContactPhone"]),
+    );
+    expect(dtoRequiredProps(CreateActivityDto)).toEqual(
+      expect.arrayContaining(["district", "hostContactPhone"]),
+    );
+    // ⚠️ **读模型不受影响** —— 历史活动仍可能没有区域/联系方式，
+    // 读接口形状不能因为写侧收紧而变。
+    expect(schemaRequiredProps(ActivitySchema)).not.toContain("district");
+  });
+});
+
 describe("官方活动发布契约 —— shared 与后端 DTO 不漂移", () => {
   it("发布请求：AdminCreateActivitySchema 的字段与 AdminCreateActivityDto 声明的一致", () => {
     const schemaFields = Object.keys(AdminCreateActivitySchema.shape).sort();

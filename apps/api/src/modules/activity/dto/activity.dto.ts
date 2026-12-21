@@ -164,15 +164,16 @@ export class CreateActivityDto {
   @MaxLength(50)
   city!: string;
 
-  @ApiPropertyOptional({
+  @ApiProperty({
     description:
-      "区/县名（中文，可省略）—— 会归一成字典里的短名（「浦东新区」→「浦东」）再落库",
+      "区/县名（中文，**必填**）—— 会归一成字典里的短名（「浦东新区」→「浦东」）再落库；" +
+      "必须属于所选城市（后端在**城市内**反查区编码，解析不出即拒绝发布）",
     example: "浦东",
   })
-  @IsOptional()
   @IsString()
+  @MinLength(1)
   @MaxLength(50)
-  district?: string;
+  district!: string;
 
   @ApiPropertyOptional({
     description: "详细地址（可省略，最长 200 字）",
@@ -219,15 +220,14 @@ export class CreateActivityDto {
    * ⚠️ **它不进 `ActivityDto`** —— 详情接口对所有登录用户开放，
    * 放进去就等于把手机号发给未报名者。读取走独立端点。
    */
-  @ApiPropertyOptional({
+  @ApiProperty({
     description:
-      "团长自填的手机号（该活动的联系方式，可省略）—— 不进合规规则层",
+      "团长自填的手机号（该活动的联系方式，**必填**）—— 不进合规规则层",
     example: "13800138000",
   })
-  @IsOptional()
   @IsString()
   @Matches(/^1[3-9]\d{9}$/, { message: "团长联系方式格式不正确" })
-  hostContactPhone?: string;
+  hostContactPhone!: string;
 
   /**
    * 经纬度 —— **可省略**。

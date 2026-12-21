@@ -1,5 +1,10 @@
 import { PrismaClient } from "@prisma/client";
-import { SHANGHAI, districtCodeOf } from "../src/common/geo/districts";
+import {
+  SHANGHAI,
+  cityCodeOfDistrict,
+  divisionByCode,
+  districtCodeOf,
+} from "../src/common/geo/districts";
 import { encryptPhone, hashPhone } from "../src/common/crypto/phone-crypto";
 import { hashPassword } from "../src/common/crypto/password-hash";
 import { loadRootEnv } from "../src/scripts/load-env";
@@ -556,6 +561,118 @@ const ACTIVITIES: SeedActivity[] = [
     feeMode: "FIXED",
     status: "COMPLETED",
   },
+
+  // ---------------------------------------------------------- 杭州（0012）
+  //
+  // ⚠️ **这些活动是杭州的** —— 城市由「区」反查得出（`cityCodeOfDistrict`），
+  // 活动结构里**不写城市**。加下一个城市时照样只加活动、不改结构。
+  //
+  // ⚠️ **标题里不得出现 `e2e` / `冒烟` / 违禁词标记** ——
+  // 2026-11-15 的评测报告 §1.1 记了这个坑：6 条冒烟活动占了 top10 的位置，
+  // 把基线测歪了（那时得先删干净再跑评测）。本轮的杭州活动是**真数据**。
+  //
+  // ⚠️ **`daysFromSaturday` 沿用同一套「最近的周六」锚点** ——
+  // 与上海活动同一时间分布，评测结果才可比。
+  {
+    id: "00000000-0000-4000-8000-000000000020",
+    title: "滨江羽毛球新手局",
+    description: "新手友好，包场地，装备可租。打完一起吃个饭。",
+    category: "SPORTS",
+    tags: ["羽毛球", "新手", "周末"],
+    district: "滨江",
+    address: "江南大道 228 号 星光国际球馆",
+    venueNotes: "配备木地板场地、淋浴更衣室；场馆旁有停车场",
+    equipmentNotes:
+      "需自备羽毛球拍（穿平底运动鞋）；团长统一提供尤尼克斯羽毛球（YONEX AS-05）及急救创口贴。",
+    meetingFeature: "穿蓝色冲锋衣，在 3 号场门口等，手里拿一副红柄球拍",
+    latitude: 30.194,
+    longitude: 120.211,
+    daysFromSaturday: 0,
+    hour: 9,
+    durationMinutes: 120,
+    capacity: 8,
+    enrolledCount: 5,
+    feeCents: 4000,
+    feeMode: "FIXED",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000021",
+    title: "滨江夜跑 5km",
+    description: "沿江跑一圈，配速不限，跑完拉伸再散。",
+    category: "SPORTS",
+    tags: ["跑步", "夜跑", "江边"],
+    district: "滨江",
+    address: "江滨公园 1 号门",
+    meetingFeature: "戴鸭舌帽、背黑色双肩包，在 1 号门路灯下等",
+    latitude: 30.186,
+    longitude: 120.201,
+    daysFromSaturday: 2,
+    hour: 20,
+    durationMinutes: 90,
+    capacity: 10,
+    enrolledCount: 4,
+    feeCents: 0,
+    feeMode: "FREE",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000022",
+    title: "西湖边咖啡探店",
+    description: "找几家西湖边的咖啡馆慢慢逛，坐下来聊一下午。",
+    category: "FOOD",
+    tags: ["咖啡", "探店", "西湖"],
+    district: "西湖",
+    address: "北山街 18 号 临湖咖啡",
+    meetingFeature: "戴一顶米色渔夫帽，在店门口靠窗的位置等",
+    latitude: 30.259,
+    longitude: 120.148,
+    daysFromSaturday: 3,
+    hour: 14,
+    durationMinutes: 180,
+    capacity: 6,
+    enrolledCount: 3,
+    feeCents: 3500,
+    feeMode: "AA",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000023",
+    title: "余杭径山徒步",
+    description: "爬一段山看茶园，强度中等，慢慢走。",
+    category: "OUTDOOR",
+    tags: ["徒步", "爬山", "周末"],
+    district: "余杭",
+    address: "径山景区 游客中心",
+    venueNotes: "山上有台阶，建议穿防滑运动鞋；山顶温差大，建议带件外套",
+    equipmentNotes: "自备饮用水与登山杖；急救包由团长携带。",
+    meetingFeature: "戴遮阳帽、背登山包，在游客中心售票口集合",
+    latitude: 30.238,
+    longitude: 119.985,
+    daysFromSaturday: 4,
+    hour: 8,
+    durationMinutes: 240,
+    capacity: 12,
+    enrolledCount: 6,
+    feeCents: 2000,
+    feeMode: "FIXED",
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000024",
+    title: "拱墅运河边桌游夜",
+    description: "运河边找个位置，开几局狼人杀与UNO。",
+    category: "BOARDGAME",
+    tags: ["桌游", "狼人杀", "夜晚"],
+    district: "拱墅",
+    address: "桥西历史街区 运河边茶室",
+    meetingFeature: "戴圆框眼镜、抱一个纸袋，在茶室门口等",
+    latitude: 30.317,
+    longitude: 120.142,
+    daysFromSaturday: 5,
+    hour: 19,
+    durationMinutes: 180,
+    capacity: 8,
+    enrolledCount: 5,
+    feeCents: 2500,
+    feeMode: "AA",
+  },
 ];
 
 async function main(): Promise<void> {
@@ -663,6 +780,11 @@ async function main(): Promise<void> {
     const status =
       a.status ?? (a.enrolledCount >= a.capacity ? "FULL" : "OPEN");
 
+    // 区 → 城市（0012）：**城市的唯一来源是字典**。
+    // ⚠️ 顺序不能反 —— 先有区编码，才能反查它属于哪座城。
+    const districtCode = districtCodeOf(a.district);
+    const cityCode = cityCodeOfDistrict(districtCode) ?? SHANGHAI.code;
+
     const content = {
       // 官方活动挂**官方身份**，其余挂普通宿主阿强。
       // ⚠️ 原来这里是无条件的 `host.id` —— 于是那条官方种子局的 host 是普通用户
@@ -673,12 +795,18 @@ async function main(): Promise<void> {
       description: a.description,
       category: a.category,
       tags: a.tags,
-      city: SHANGHAI.name,
-      district: a.district,
-      // 行政区划代码（GB/T 2260）—— 结构过滤与排序用。
+      // 行政区划编码（GB/T 2260）—— 结构过滤与排序用。
       // 中文名列保留原样，展示与 AI 理由文案用中文名。
-      cityCode: SHANGHAI.code,
-      districtCode: districtCodeOf(a.district),
+      //
+      // ⚠️ **城市由「区」反查**（0012）—— 不再逐条写死 `SHANGHAI.name`：
+      // 写死的话，加杭州就得复制一份常量（还是写死）或手写城市（下一个写死）。
+      // **区 → 城市**的反查让「城市归属」只有字典这一个定义处。
+      // ⚠️ 别名区也对：上海的「临港」是浦东的别名（`310115`），
+      // 按**编码**反查得到上海（`310000`）—— 没有别名歧义。
+      city: divisionByCode(cityCode)?.name ?? SHANGHAI.name,
+      district: a.district,
+      cityCode,
+      districtCode,
       address: a.address,
       venueNotes: a.venueNotes ?? null,
       equipmentNotes: a.equipmentNotes ?? null,
@@ -700,6 +828,15 @@ async function main(): Promise<void> {
 
     // update 写入全部内容字段 —— 只更新易变字段（时间/人数）会让旧版种子数据
     // 的标题、类别、标签残留下来，造成「库里的数据与 seed 文件不一致」。
+    //
+    // ⚠️⚠️ **这批活动一条都没有 hostContactPhone —— 那是故意的，别「顺手修好」**：
+    // ① seed 走 `prisma.activity.upsert` **直写库**，不经过 `CreateActivitySchema`
+    //    也不经过 API 的 DTO ⇒ 0013 把那两项收紧成必填，**seed 照样跑得通**，
+    //    不需要任何豁免；
+    // ② 这 27 条活动就是「**历史活动没有联系方式**」的**活样本** ——
+    //    报名成功页那条「当前无法通过平台联系团长」的兼容路径靠它们守着
+    //    （c04 的「团长没填联系方式 → 说明无法联系」e2e + 读模型兼容）。
+    //    给它们编一个手机号 = 伪造用户从没填过的联系方式，也毁掉了兼容性的验证前提。
     await prisma.activity.upsert({
       where: { id: a.id },
       update: content,

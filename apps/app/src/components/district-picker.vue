@@ -25,6 +25,13 @@ const props = defineProps<{
    * 同一个组件、标签由调用方给。
    */
   label?: string;
+  /**
+   * 未选中时的占位文案 —— 默认「未选择」（常住区域用）。
+   *
+   * ⚠️ **发局页传「选择城市和区域」**：那个场景城市必选、区域可选，
+   * 只写「未选择」看不出这一层（0012 之后平台支持多城市）。
+   */
+  placeholder?: string;
 }>();
 
 const emit = defineEmits<{
@@ -52,7 +59,7 @@ const selectedName = computed(() => {
       <text class="picker__label-text">{{ props.label ?? "常住区域" }}</text>
       <text v-if="selectedName" class="picker__value">{{ selectedName }}</text>
       <text v-else class="picker__placeholder">{{
-        disabled ? "加载中…" : "未选择"
+        disabled ? "加载中…" : (props.placeholder ?? "未选择")
       }}</text>
     </view>
     <text class="picker__chevron">›</text>
@@ -78,23 +85,40 @@ const selectedName = computed(() => {
   display: flex;
   align-items: baseline;
   gap: var(--cb-space-sm);
+  /* ⚠️ 长区名（如「上海 · 浦东新区」）在窄屏要**截断而不是溢出** */
+  min-width: 0;
+  flex: 1;
 }
 
 .picker__label-text {
   font-size: var(--cb-font-label-lg);
   font-weight: 600;
   color: var(--cb-on-surface);
+  flex-shrink: 0;
 }
 
 .picker__value {
   font-size: var(--cb-font-body-md);
   color: var(--cb-primary-container);
   font-weight: 600;
+  /* ⚠️ 选区后文字溢出卡片 → 超出部分用省略号收掉，保持一行 */
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+  text-align: left;
 }
 
 .picker__placeholder {
   font-size: var(--cb-font-body-md);
   color: var(--cb-outline);
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+  text-align: left;
 }
 
 .picker__chevron {

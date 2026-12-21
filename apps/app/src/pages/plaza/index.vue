@@ -13,8 +13,12 @@
  */
 import { computed, ref } from "vue";
 import { onLoad, onReachBottom } from "@dcloudio/uni-app";
-import type { ActivityDto } from "@citybuddy/api-client";
+import type {
+  ActivityDto,
+  AdministrativeDivisionDto,
+} from "@citybuddy/api-client";
 import { discoveryApi } from "@/api/discovery";
+import { geoApi } from "@/api/geo";
 import { isUnauthorized } from "@/api/client";
 import { useUserStore } from "@/stores/user";
 import { iconUrl } from "@/constants/icons";
@@ -31,6 +35,21 @@ const PAGE_SIZE = 10;
 
 /** 当前选中的类目；`undefined` = 全部。 */
 const category = ref<string | undefined>(undefined);
+
+/**
+ * 当前选中的城市（中文名，`GET /activities?city=` 按它过滤）；
+ * `undefined` = 不按城市筛（看全部）。
+ *
+ * ⚠️ **默认值 = 用户常住城市**（0012）：
+ * 广场原先**不按城市过滤**，单城时看不出问题；多城之后，
+ * 杭州用户会在广场里看到上海的局 —— 而**点进去报名不了**
+ * （结构过滤的城市维度是必选的）。默认筛到自己的城市才不会断裂。
+ * 常住城市不在受支持列表里 ⇒ **不预设筛选**（看全部）。
+ */
+const city = ref<string | undefined>(undefined);
+
+/** 平台支持的城市列表 —— **来自 `GET /geo/districts`**，前端不硬编码。 */
+const cities = ref<AdministrativeDivisionDto[]>([]);
 /** 当前页码（从 1 开始）。 */
 const page = ref(1);
 /** 服务端给的总数。 */
@@ -69,11 +88,27 @@ const filters = computed(() => [
   })),
 ]);
 
-/** 列表所在的城市（设计稿右上那个「杭州 · 实时」徽章）。 */
+/**
+ * 列表所在的城市（设计稿右上那个「杭州 · 实时」徽章）。
+ *
+ * ⚠️ **优先显示筛选值**（0012）：原先是「从列表第一条里取」，
+ * 加了城市筛选之后那会变成**回显错城的名字** ——
+ * 用户筛了杭州，徽章却显示上海（列表第一条恰好是上海的）就荒谬了。
+ */
 const cityText = computed(() => {
+  if (city.value) return city.value;
   const fromList = items.value.find((item) => item.city)?.city;
   return fromList || store.profile?.city || "";
 });
+
+/** 城市筛选胶囊（「全部城市」+ 接口给的城市）。 */
+const cityFilters = computed(() => [
+  { value: undefined as string | undefined, label: "全部城市" },
+  ...cities.value.map((c) => ({
+    value: c.name as string | undefined,
+    label: c.name,
+  })),
+]);
 
 /**
  * 横幅指向的那个**官方活动**（列表里第一个 `isOfficial` 的）。
@@ -86,8 +121,34 @@ const officialActivity = computed(
 );
 
 onLoad(() => {
-  void load(true);
+  void initCitiesThenLoad();
 });
+
+/**
+ * 先取平台支持的城市，再拉活动。
+ *
+ * ⚠️ **顺序有讲究**：默认城市筛选值依赖区划列表（要知道常住城市受不受支持），
+ * 所以**先取城市、后拉活动** —— 否则第一屏会先按「全部」拉一次、
+ * 再按常住城市拉一次（多一次请求，且第一屏闪一下别的城的局）。
+ *
+ * ⚠️ **区划拉不到不是致命错误**：城市筛选留空（看全部），活动照常拉 ——
+ * 与发局页同一个口径（区划是增强，不是前提）。
+ */
+async function initCitiesThenLoad() {
+  try {
+    const divisions = await geoApi.listDistricts();
+    cities.value = divisions.filter((d) => !d.cityCode);
+    // 默认筛到用户常住城市；不在受支持列表里 ⇒ 不预设（看全部）
+    const homeCityCode = store.profile?.cityCode;
+    const homeCity = homeCityCode
+      ? cities.value.find((c) => c.code === homeCityCode)
+      : undefined;
+    if (homeCity) city.value = homeCity.name;
+  } catch {
+    cities.value = [];
+  }
+  void load(true);
+}
 
 /**
  * 拉一页活动。
@@ -110,8 +171,11 @@ async function load(reset: boolean) {
 
   try {
     const res = await discoveryApi.listActivities({
-      // ⚠️ **空值会被 `activityFilterParams` 剔掉** —— 「全部」时不传 `category`。
+      // ⚠️ **空值会被 `activityFilterParams` 剔掉** —— 「全部」时不传 `category` / `city`。
       category: category.value,
+      // ⚠️ **按中文名过滤**（`GET /activities?city=` 的既有语义）——
+      // 传的是字典里的标准城市名（「杭州」），与库里 `activities.city` 对得上。
+      city: city.value,
       page: page.value,
       pageSize: PAGE_SIZE,
     });
@@ -150,6 +214,13 @@ async function load(reset: boolean) {
 function onFilter(value: string | undefined) {
   if (category.value === value) return;
   category.value = value;
+  void load(true);
+}
+
+/** 换城市 → 从头再拉一遍（0012）。 */
+function onCityFilter(value: string | undefined) {
+  if (city.value === value) return;
+  city.value = value;
   void load(true);
 }
 
@@ -322,7 +393,32 @@ function toast(title: string) {
         </view>
       </view>
 
-      <!-- ③ 类目筛选（**契约的 7 个类目**） -->
+      <!--
+        ③ 城市筛选（0012）—— **平台支持多城市后必须有**：
+        广场原先不按城市过滤，杭州用户会看到上海的局，而**点进去报名不了**
+        （结构过滤的城市维度是必选的）。默认筛到用户常住城市。
+        ⚠️ 城市列表来自 `GET /geo/districts`，**前端不硬编码城市名**。
+      -->
+      <scroll-view
+        v-if="cities.length > 1"
+        class="filters"
+        scroll-x
+        :show-scrollbar="false"
+      >
+        <view class="filters__row">
+          <view
+            v-for="filter in cityFilters"
+            :key="`city-${filter.label}`"
+            class="cb-chip"
+            :class="{ 'cb-chip--active': city === filter.value }"
+            @click="onCityFilter(filter.value)"
+          >
+            <text>{{ filter.label }}</text>
+          </view>
+        </view>
+      </scroll-view>
+
+      <!-- ④ 类目筛选（**契约的 7 个类目**） -->
       <scroll-view class="filters" scroll-x :show-scrollbar="false">
         <view class="filters__row">
           <view

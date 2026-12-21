@@ -7,7 +7,8 @@
  *   ② 「重新定位」（my_location）→ **不做**：本期地理粒度只到行政区划，
  *      且小程序的位置授权要隐私声明；改成「选区 + 详细地址」；
  *   ③ 「官方图片安全检测通过」→ **不这么说**：合规检测发生在**发局时**，
- *      选完图还没检测过 → 改成「发布时将进行安全检测」；
+ *      选完图还没检测过 → 改成「封面图将在发布时进行内容安全检测」；
+ *      而且它是**中性提示**（info 图标 + 弱化胶囊），不是红色报错样式；
  *   ④ 「更多类型」→ **不需要**：契约的 7 个类目一次列全（复用广场页那份映射表）；
  *   ⑤ 「场地设施说明 / 装备清单」→ **本轮不做输入位**：设计稿没画，
  *      发局页的字段清单里也没有（0008b 加了后端字段，详情页那一行不填就不显示）。
@@ -25,11 +26,15 @@ import { geoApi } from "@/api/geo";
 import { ApiError, isUnauthorized } from "@/api/client";
 import { useUserStore } from "@/stores/user";
 import { iconUrl } from "@/constants/icons";
-import { ACTIVITY_CATEGORY_OPTIONS } from "@/constants/activity-categories";
+import { CREATE_CATEGORY_OPTIONS } from "@/constants/activity-categories";
 import {
   publishErrorMessage,
   publishFieldErrorText,
 } from "@/utils/activity-view";
+import {
+  friendlyDate as formatFriendlyDate,
+  phoneErrorText,
+} from "@/utils/create-view";
 import {
   CancelledError,
   pickCoverImage,
@@ -53,8 +58,41 @@ const capacity = ref(4);
 const minCapacity = MinActivityCapacity;
 const maxCapacity = 500;
 const feeMode = ref<"free" | "aa" | "fixed">("aa");
-const feeCents = ref<number | null>(null);
+/** 费用金额的**输入原文**（字符串）—— 保留原文才能让用户看到自己输入的「1.」 */
+const feeInput = ref("");
 const description = ref("");
+
+/**
+ * 标题长度上限 —— **按契约的 60**（`title: z.string().min(1).max(60)`）。
+ *
+ * ⚠️ 设计稿画的是「11/24」，但**契约上限是 60**：
+ * 前端写死 24 会让「长标题」这条路径在提交时被后端拒（422），
+ * 而用户看不出为什么。⇒ 计数与 `maxlength` 都按 60。
+ */
+const TITLE_MAX = 60;
+const titleLength = computed(() => title.value.length);
+
+/**
+ * 手机号格式校验（**只管格式**，不管「像不像引流」）。
+ *
+ * ⚠️ 11 位、以 1 开头、第二位 3–9。**选填** ⇒ 空值不算错。
+ * ⚠️ **不引入「像不像引流」的判断** —— 那是后端合规规则层的事，
+ * 前端自己加一套只会和后端不一致（项目里已经有一次教训：
+ * 手机号形态不能走 `matchSensitiveWords`）。
+ */
+/** 团长联系方式的校验结果（`null` = 合法）—— 判定逻辑在 util 里，可单测。 */
+const hostContactPhoneError = computed<string | null>(() =>
+  phoneErrorText(hostContactPhone.value),
+);
+
+const hostContactPhoneValid = computed(
+  () => hostContactPhoneError.value === null,
+);
+/**
+ * 手机号**是否被碰过**（失焦/点了发布）—— 只在碰过之后才显示红字。
+ * 与 {@link feeTouched} 同一套「不拿没让用户填的字段吓唬人」的逻辑。
+ */
+const phoneTouched = ref(false);
 
 /** 开始日期（YYYY-MM-DD）。 */
 const date = ref("");
@@ -71,6 +109,53 @@ const uploadingCover = ref(false);
 /** AI 帮写。 */
 const copywriting = ref(false);
 const aiGenerated = ref(false);
+
+/**
+ * AI 帮写的**预览结果**（标题 + 正文）。
+ *
+ * ⚠️ **不直接回填** —— 设计稿是「生成 → 预览 → 采用」三步。
+ * 直接回填的话，用户还没看过就发现自己的标题被改了，
+ * 且「换一换 / 重新润色」就没有落脚点。
+ * ⇒ **点「采用此文案」才写回表单**。
+ */
+const aiPreview = ref<{ title: string; description: string } | null>(null);
+
+/** AI 帮写**失败**的提示（与「还没生成」区分开）。 */
+const aiError = ref("");
+
+/**
+ * 快捷提示词：**当前这组可用的词**（点「换组词」整组替换）。
+ *
+ * ⚠️ 与 {@link aiSelectedHints} 分开：**可用** ≠ **选中** ——
+ * 点胶囊是「选中/取消选中」（浅紫 = 选中），点 × 是「把这个词删掉」。
+ * 两个都留着，界面才能既显示整组、又标出哪些真的会用。
+ */
+const aiHints = ref<string[]>([]);
+
+/**
+ * **被选中**的提示词 —— 只有这些会拼进发给 API 的 description。
+ *
+ * ⚠️ 默认整组选中（和之前一致：用户不点就是全用）。
+ */
+const aiSelectedHints = ref<string[]>([]);
+
+/** 提示词组 —— 「换组词」时轮换。 */
+const AI_HINT_GROUPS: readonly string[][] = [
+  ["新手友好", "休闲放松", "骑行慢速", "拍照好看"],
+  ["轻量运动", "户外透气", "新手可跟", "随到随走"],
+  ["安静好聊", "小众路线", "无需装备", "说走就走"],
+  ["结伴搭子", "顺路同行", "边玩边聊", "各玩各的"],
+];
+
+/** 当前用第几组提示词（换组词时 +1 循环）。 */
+const aiHintGroupIndex = ref(0);
+
+/**
+ * 活动区域是否**被碰过**（提交过一次）—— 只在碰过之后才显示红字。
+ * 与 {@link phoneTouched} / {@link feeTouched} 同一套口径：
+ * **不拿还没让用户填的字段吓唬人**。
+ */
+const districtTouched = ref(false);
 
 /** 区划列表（选活动区域用）。 */
 const divisions = ref<AdministrativeDivisionDto[]>([]);
@@ -98,8 +183,13 @@ function ymd(date: Date): string {
   return `${date.getFullYear()}-${month}-${day}`;
 }
 
+const friendlyDate = computed(() => formatFriendlyDate(date.value));
+
 onLoad(() => {
   date.value = ymd(nextSaturday());
+  // ⚠️ 快捷提示词**默认给第一组**，用户可删可换 —— 不是空的
+  aiHints.value = [...AI_HINT_GROUPS[0]];
+  aiSelectedHints.value = [...AI_HINT_GROUPS[0]];
   void loadDistricts();
 });
 
@@ -120,14 +210,33 @@ const pickedDivision = computed(() =>
   divisions.value.find((d) => d.code === districtCode.value),
 );
 
-/** 城市名（区划里取；没有区划就用用户的常住城市）。 */
+/**
+ * 城市名（区划里取；没有区划就用用户的常住城市）。
+ *
+ * ⚠️ **兜底不写死城市名**（0012 之前这里是 `?? "上海"`）：
+ * 平台支持多城市后，写死一个城市名 = 杭州用户发局被记到上海。
+ * 兜底顺序：所选区划 → 用户常住城市（按 `cityCode` 在区划列表里查名）
+ * → 用户资料里的城市名 → **区划列表里的第一座城市**（接口给的，不是前端硬编码）。
+ *
+ * ⚠️ 最后一档只在「用户没选区、没常住城市」时才会走到，
+ * 而 `city` 是后端必填项（`MinLength(1)`）—— 给不出城市名就发不了局，
+ * 所以宁可取接口返回的第一座城市，也不留空。
+ */
 const cityName = computed(() => {
   const division = pickedDivision.value;
   if (division?.cityCode) {
     const city = divisions.value.find((d) => d.code === division.cityCode);
     return city?.name ?? division.name;
   }
-  return division?.name ?? store.profile?.city ?? "上海";
+  if (division) return division.name;
+  const homeCityCode = store.profile?.cityCode;
+  if (homeCityCode) {
+    const homeCity = divisions.value.find((d) => d.code === homeCityCode);
+    if (homeCity) return homeCity.name;
+  }
+  if (store.profile?.city) return store.profile.city;
+  // 区划列表里第一座城市（城市项的 cityCode 为 null）
+  return divisions.value.find((d) => !d.cityCode)?.name ?? "";
 });
 
 /** 区名（区划里取，没有就留空）。 */
@@ -175,6 +284,53 @@ function increaseCapacity() {
   capacity.value = Math.min(maxCapacity, capacity.value + 1);
 }
 
+/** 需要填人均金额的模式 —— AA 与固定费用都要填（契约注释：「AA 模式为人均」）。 */
+const feeNeedsAmount = computed(() => feeMode.value !== "free");
+
+/**
+ * 人均金额的**语法校验结果**（null = 合法，不用填时也合法）。
+ *
+ * ⚠️ **这块只管「成不成立」，不管「显不显示」**：成立与否决定能不能提交
+ * （canSubmit 与 feeCents 都看它）；显示红字是 feeTouched 的门，
+ * 见 {@link feeError}。
+ *
+ * 规则：**必须正数、最多两位小数**：
+ * - 「0 元」不是「免费」—— 免费是**另一个模式**（feeMode = free），
+ *   在 AA/固定模式下填 0 会让「这个局要不要钱」变得没有答案；
+ * - 超过两位小数**不能静默四舍五入**（旧的实现 Math.round(yuan * 100)
+ *   会把 1.999 悄悄变成 200 分）—— 用户看到的是 1.999，存进去的是 2.00。
+ */
+const feeAmountError = computed<string | null>(() => {
+  if (!feeNeedsAmount.value) return null;
+  const trimmed = feeInput.value.trim();
+  if (trimmed === "") return "请填写人均金额";
+  if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) return "金额最多两位小数";
+  if (Number(trimmed) <= 0) return "金额需大于 0";
+  return null;
+});
+
+/**
+ * 金额**是否被用户碰过**（失焦/点了发布）—— 只在碰过之后才显示红字。
+ *
+ * ⚠️ **为什么要有这道门**：默认就是 AA 模式，一进页就弹「请填写人均金额」
+ * 是拿一个还没让用户填的字段吓唬人。改成**触发了才报**，
+ * 但提交那一瞬间（onSubmit）也会把这道门打开，所以不会漏。
+ */
+const feeTouched = ref(false);
+
+/** 显示给用户看的红字：**碰过且确实不合法**才有，没碰过先不打扰。 */
+const feeError = computed<string | null>(() =>
+  feeTouched.value ? feeAmountError.value : null,
+);
+
+/** 费用金额（分）—— 合法时才有值；不合法时**不提交**（前端拦下）。 */
+const feeCents = computed<number | null>(() => {
+  if (feeAmountError.value) return null;
+  const trimmed = feeInput.value.trim();
+  if (trimmed === "") return null;
+  return Math.round(Number(trimmed) * 100);
+});
+
 /** 能不能提交（前端只拦**明显**不行的，剩下的交给后端判）。 */
 const canSubmit = computed(() => {
   if (submitting.value) return false;
@@ -183,22 +339,23 @@ const canSubmit = computed(() => {
   if (!startClock.value || !endClock.value) return false;
   if (capacity.value < minCapacity || capacity.value > maxCapacity)
     return false;
+  // ⚠️ 选了要收费的模式却没填（或填错）金额 → 不能发出去。
+  // **看语法校验（feeAmountError）而不是显示用的 feeError** ——
+  // 显示被 feeTouched 挡住是为了不吓人，但提交必须拦真错误。
+  if (feeAmountError.value) return false;
+  // ⚠️ **未选活动区域** → 不能发出去（0013 起为必填项）。
+  // ⚠️ 判的是**区名**而不是区编码：区编码有了但没区名（选到了城市本身）也一样发不出去，
+  // 那种情况传出去的 district 会是空串、后端会拒，用户更看不懂。
+  if (!districtName.value) return false;
+  // ⚠️ **团长联系方式必填**（0013）：没填或格式不对都不能发出去。
+  if (!hostContactPhoneValid.value) return false;
   return true;
 });
 
-/** 费用金额（分）—— 固定费用模式下必填。 */
-const feeAmountYuan = computed({
-  get: () => (feeCents.value === null ? "" : (feeCents.value / 100).toString()),
-  set: (value: string) => {
-    const trimmed = String(value).trim();
-    if (!trimmed) {
-      feeCents.value = null;
-      return;
-    }
-    const yuan = Number(trimmed);
-    feeCents.value =
-      Number.isFinite(yuan) && yuan >= 0 ? Math.round(yuan * 100) : null;
-  },
+/** 底部发布状态（**按表单实时算**，不写死）。 */
+const submitStatusText = computed(() => {
+  if (submitting.value) return "提交中…";
+  return canSubmit.value ? "准备就绪" : "未完成";
 });
 
 // ---------------------------------------------------------------- 交互
@@ -236,14 +393,33 @@ async function onPickCover() {
   }
 }
 
-/** AI 帮写文案。 */
+/**
+ * AI 帮写 —— **生成 / 重新润色 / 换一换**都走这一条链路。
+ *
+ * ⚠️ **提示词怎么传给后端**（不改契约）：
+ * 契约的 `CopywritingRequest` **没有关键词字段**，而 AI 的 prompt 里那个
+ * `extra_notes` 从来没进过契约 ⇒ **前端把选中的提示词拼进 `description`**。
+ * AI 的 prompt 要求「保留用户已填的关键信息」⇒ 提示词就当作用户的关键信息传过去。
+ *
+ * ⚠️ **降级时用用户原文**：帮写失败时后端回显的是**我们发过去的那个 description**
+ * （含提示词）⇒ 那一版**不能写进用户的文案**，也不能当预览展示。
+ * ⇒ 降级只弹提示，**用户的输入一个字不动**。
+ */
 async function onCopywriting() {
   if (copywriting.value) return;
   copywriting.value = true;
+  aiError.value = "";
   try {
+    // ⚠️ 只有**选中**的提示词才拼进去（取消选中的不参与）
+    const hints = aiSelectedHints.value.filter(Boolean);
+    const userDraft = description.value;
+    const seedDescription = [userDraft.trim(), hints.join("、")]
+      .filter(Boolean)
+      .join(" ");
     const result = await activityApi.copywriting({
-      title: title.value.trim(),
-      description: description.value,
+      // ⚠️ 契约要求 title 非空 —— 用户还没写标题时，用所选类目名当种子
+      title: title.value.trim() || categorySeedTitle(),
+      description: seedDescription,
       category: category.value as never,
       city: cityName.value,
       scheduledAt: scheduledAtIso(),
@@ -251,30 +427,120 @@ async function onCopywriting() {
       feeMode: feeMode.value,
       ...(feeCents.value === null ? {} : { feeCents: feeCents.value }),
     });
-    title.value = result.title;
-    description.value = result.description;
-    // ⚠️ **帮写失败时后端回显的是用户自己的输入**（engine: "fallback"）——
-    // 那时要明确告知「生成失败」，别让用户以为这是模型写的。
-    aiGenerated.value = result.engine === "ai";
-    if (result.engine === "fallback") {
+    // ⚠️ **降级 = 后端回显的是我们发过去的输入**，不是模型写的 ⇒ 不能当预览展示
+    if (result.engine === "fallback" || result.degraded) {
+      aiPreview.value = null;
+      aiError.value = "文案生成失败，已保留你填写的内容";
       toast("文案生成失败，已保留你填写的内容");
+      return;
     }
+    aiPreview.value = {
+      title: result.title,
+      description: result.description,
+    };
+    aiGenerated.value = true;
   } catch (error: unknown) {
-    toast(
+    aiPreview.value = null;
+    aiError.value =
       error instanceof Error && error.message
         ? error.message
-        : "文案生成失败，请稍后重试",
-    );
+        : "文案生成失败，请稍后重试";
+    toast(aiError.value);
   } finally {
     copywriting.value = false;
   }
 }
 
+/** 采用预览的文案 → 写回标题与正文。 */
+function onAdoptAi() {
+  if (!aiPreview.value) return;
+  title.value = aiPreview.value.title;
+  description.value = aiPreview.value.description;
+  toast("已采用这段文案");
+}
+
+/** 换一组提示词（**只换词，不自动生成** —— 用户点了「生成」才调接口）。 */
+function onShuffleHints() {
+  aiHintGroupIndex.value = (aiHintGroupIndex.value + 1) % AI_HINT_GROUPS.length;
+  // ⚠️ **整组替换**：新的词全选上（用户再自己取消）
+  aiHints.value = [...AI_HINT_GROUPS[aiHintGroupIndex.value]];
+  aiSelectedHints.value = [...AI_HINT_GROUPS[aiHintGroupIndex.value]];
+}
+
+/**
+ * 「换一换」= **换一组提示词并重新生成**。
+ *
+ * ⚠️ 与顶部的「换组词」区别：那个只换词（用户自己决定什么时候生成），
+ * 这个换完词**直接重跑一次**（用户在预览区，意图就是「来点别的」）。
+ */
+async function onShuffleAndRegenerate() {
+  onShuffleHints();
+  await onCopywriting();
+}
+
+/** 点胶囊：选中 / 取消选中（取消选中的不参与生成）。 */
+function onToggleHint(hint: string) {
+  aiSelectedHints.value = aiSelectedHints.value.includes(hint)
+    ? aiSelectedHints.value.filter((h) => h !== hint)
+    : [...aiSelectedHints.value, hint];
+}
+
+/**
+ * 打开区域选择器 = 用户已经「碰过」这个字段 ⇒ 打开红字门。
+ *
+ * ⚠️ 为什么需要它：区域未选时**发布按钮是禁用的**，用户根本点不动 ⇒
+ * 光靠「提交时提示」永远等不到那次提交。打开选择器又没选 =
+ * 等价于「填了别的字段、失焦到这儿」，该说一声。
+ */
+function onOpenDistrictPicker() {
+  districtTouched.value = true;
+  sheetVisible.value = true;
+}
+
+/** 删掉一个提示词胶囊（点 ×）。 */
+function onRemoveHint(hint: string) {
+  aiHints.value = aiHints.value.filter((h) => h !== hint);
+  aiSelectedHints.value = aiSelectedHints.value.filter((h) => h !== hint);
+}
+
+/** 当前类目的发局页文案（**当 AI 帮写的标题种子**）。 */
+function categorySeedTitle(): string {
+  const hit = CREATE_CATEGORY_OPTIONS.find((o) => o.value === category.value);
+  return hit?.label ?? "活动";
+}
+
+/**
+ * 当前**缺了哪些必填项**的话术 —— 一次说清，而不是笼统地说「请补全」。
+ *
+ * ⚠️ 顺序与表单从上到下一致（活动主题 → 活动区域 → 联系方式 → 时间 → 人数 → 费用）。
+ */
+function missingRequiredText(): string {
+  const missing: string[] = [];
+  if (!title.value.trim()) missing.push("活动主题");
+  if (!districtName.value) missing.push("活动区域");
+  if (!hostContactPhone.value.trim()) missing.push("团长联系方式");
+  if (!date.value || !startClock.value || !endClock.value) {
+    missing.push("活动时间");
+  }
+  if (capacity.value < minCapacity || capacity.value > maxCapacity) {
+    missing.push("人数上限");
+  }
+  if (feeAmountError.value) missing.push("费用金额");
+  return missing.length > 0
+    ? `请补全${missing.join("、")}`
+    : "请先补全活动主题、时间、人数与费用";
+}
+
 /** 提交发布。 */
 async function onSubmit() {
+  // ⚠️ 点了发布 = 用户已经「碰过」这些字段 → 打开红字门，
+  // 这样「点了没反应」而不是「红字为什么没提示」。
+  feeTouched.value = true;
+  phoneTouched.value = true;
+  districtTouched.value = true;
   if (!canSubmit.value) {
     failed.value = true;
-    errorText.value = "请先补全活动主题、时间与人数";
+    errorText.value = missingRequiredText();
     return;
   }
   submitting.value = true;
@@ -287,14 +553,15 @@ async function onSubmit() {
       title: title.value.trim(),
       category: category.value as never,
       city: cityName.value,
-      ...(districtName.value ? { district: districtName.value } : {}),
+      // ⚠️ **活动区域必填**（0013）—— `canSubmit` 已经拦过「没选区」，
+      // 这里直接传（不再用条件展开）。
+      district: districtName.value,
       ...(address.value.trim() ? { address: address.value.trim() } : {}),
       ...(meetingFeature.value.trim()
         ? { meetingFeature: meetingFeature.value.trim() }
         : {}),
-      ...(hostContactPhone.value.trim()
-        ? { hostContactPhone: hostContactPhone.value.trim() }
-        : {}),
+      // ⚠️ **团长联系方式必填**（0013）—— 同上。
+      hostContactPhone: hostContactPhone.value.trim(),
       // ⚠️ **坐标不传** —— 本期地理粒度只到行政区划（PRD §4.1），
       // 而**没有任何查询读这两个坐标** → 传了也是装饰。
       scheduledAt: scheduledAtIso(),
@@ -396,31 +663,40 @@ function onBack() {
               mode="aspectFit"
             />
             <text class="cover__hint">{{
-              uploadingCover ? "上传中…" : "更换主题封面"
+              uploadingCover
+                ? "上传中…"
+                : coverKey
+                  ? "更换主题封面"
+                  : "上传主题封面"
             }}</text>
           </view>
         </view>
         <view class="cover__note">
           <image
             class="ic cover__note-icon"
-            :src="iconUrl('shield')"
+            :src="iconUrl('info')"
             mode="aspectFit"
           />
           <!--
             ⚠️ **不说「已通过检测」** —— 合规检测发生在**发局时**，
             选完图还没检测过 → 说「已通过」是骗用户。
+            ⚠️ **用中性提示、不是红色错误样式** —— 图标用 `info`
+            （原来的 `shield.svg` 的 stroke 是红的 `#ba1a1a` ⇒ 读成报错）。
           -->
-          <text class="cover__note-text">封面图将在发布时进行安全检测</text>
+          <text class="cover__note-text">封面图将在发布时进行内容安全检测</text>
         </view>
       </view>
 
       <!-- 活动主题 -->
       <view class="card cb-glass">
-        <view class="card__label">活动主题</view>
+        <view class="card__label">
+          活动主题
+          <text class="card__count">{{ titleLength }}/{{ TITLE_MAX }}</text>
+        </view>
         <input
           class="input"
           placeholder="例如：周六羽毛球局"
-          maxlength="60"
+          :maxlength="TITLE_MAX"
           v-model="title"
         />
       </view>
@@ -430,7 +706,7 @@ function onBack() {
         <view class="card__label">活动分类</view>
         <view class="chips">
           <view
-            v-for="option in ACTIVITY_CATEGORY_OPTIONS"
+            v-for="option in CREATE_CATEGORY_OPTIONS"
             :key="option.value"
             class="cb-chip"
             :class="{ 'cb-chip--active': category === option.value }"
@@ -441,50 +717,72 @@ function onBack() {
         </view>
       </view>
 
-      <!-- 活动时间 -->
+      <!-- 活动时间（设计稿 C04：日期 / 起止时间 两列卡） -->
       <view class="card cb-glass">
         <view class="card__label">活动时间</view>
-        <view class="row">
-          <view class="row__icon">
-            <image
-              class="ic"
-              :src="iconUrl('calendarMonth')"
-              mode="aspectFit"
-            />
-          </view>
+        <view class="dt">
+          <!--
+            ⚠️ **图标与文字必须在同一行**（设计稿 C04：日历图标在左，日期在右）。
+            uni-app 的 `<picker>` H5 端会把内容塞进一个**没有类名的 div**，
+            所以写在 picker 上的 `display:flex` 落不到内容上 ⇒ 图标与文字会**竖排**。
+            ⇒ flex 放在**我们自己写的 `.dt__row`** 上，两格结构一致。
+          -->
           <picker
+            class="dt__cell"
             mode="date"
             :value="date"
             @change="date = $event.detail.value"
           >
-            <view class="picker__field">{{ date || "选择日期" }}</view>
+            <view class="dt__row">
+              <image
+                class="ic dt__icon"
+                :src="iconUrl('calendarMonth')"
+                mode="aspectFit"
+              />
+              <view class="dt__texts">
+                <text class="dt__label">日期</text>
+                <text class="dt__value">{{ friendlyDate }}</text>
+              </view>
+            </view>
           </picker>
-        </view>
-        <view class="row">
-          <view class="row__icon">
-            <image class="ic" :src="iconUrl('schedule')" mode="aspectFit" />
+          <view class="dt__cell">
+            <view class="dt__row">
+              <image
+                class="ic dt__icon"
+                :src="iconUrl('schedule')"
+                mode="aspectFit"
+              />
+              <view class="dt__texts">
+                <text class="dt__label">起止时间</text>
+                <view class="dt__value">
+                  <picker
+                    mode="time"
+                    :value="startClock"
+                    @change="startClock = $event.detail.value"
+                  >
+                    <text>{{ startClock }}</text>
+                  </picker>
+                  <text class="dt__sep">-</text>
+                  <picker
+                    mode="time"
+                    :value="endClock"
+                    @change="endClock = $event.detail.value"
+                  >
+                    <text>{{ endClock }}</text>
+                  </picker>
+                </view>
+              </view>
+            </view>
           </view>
-          <picker
-            mode="time"
-            :value="startClock"
-            @change="startClock = $event.detail.value"
-          >
-            <view class="picker__field">{{ startClock }}</view>
-          </picker>
-          <text class="row__sep">-</text>
-          <picker
-            mode="time"
-            :value="endClock"
-            @change="endClock = $event.detail.value"
-          >
-            <view class="picker__field">{{ endClock }}</view>
-          </picker>
         </view>
       </view>
 
       <!-- 地点 -->
       <view class="card cb-glass">
-        <view class="card__label">集合地点</view>
+        <view class="card__label">
+          集合地点
+          <text class="card__required">必填</text>
+        </view>
         <!--
           ⚠️ **不申请定位权限** —— 设计稿那个「重新定位」要位置授权
           （小程序还要隐私声明），而本期地理粒度只到行政区划。
@@ -494,8 +792,15 @@ function onBack() {
           :divisions="divisions"
           :disabled="divisions.length === 0"
           label="活动区域"
-          @open="sheetVisible = true"
+          placeholder="选择城市和区域"
+          @open="onOpenDistrictPicker"
         />
+        <text v-if="districtTouched && !districtCode" class="field-error">
+          活动区域为必填项 —— 请选到区一级
+        </text>
+        <text v-else class="field-hint">
+          请选到区一级（城市由所选区域确定）；平台按「同城」匹配，不提供公里级距离。
+        </text>
         <input
           class="input"
           placeholder="详细地址（例：奥体中心 3 号场）"
@@ -522,7 +827,7 @@ function onBack() {
       <view class="card cb-glass">
         <view class="card__label">
           团长联系方式
-          <text class="card__label-hint">选填</text>
+          <text class="card__required">必填</text>
         </view>
         <input
           class="input"
@@ -530,7 +835,15 @@ function onBack() {
           placeholder="报名成功后会展示给该活动的报名者"
           maxlength="11"
           v-model="hostContactPhone"
+          @blur="phoneTouched = true"
         />
+        <text v-if="phoneTouched && hostContactPhoneError" class="field-error">
+          {{ hostContactPhoneError }}
+        </text>
+        <text v-else class="field-hint">
+          报名成功后才展示给该活动的报名者 ——
+          平台不提供站内聊天，只能靠它联系你。
+        </text>
       </view>
 
       <!-- 人数上限 —— 下限是**平台成局门槛**，到门槛就把减号置灰禁用 -->
@@ -584,66 +897,221 @@ function onBack() {
             <text>固定费用</text>
           </view>
         </view>
-        <view v-if="feeMode === 'fixed'" class="fee">
+        <view v-if="feeNeedsAmount" class="fee">
           <text class="fee__label">人均费用（元）</text>
           <input
             class="input input--fee"
             type="digit"
-            placeholder="0"
-            v-model="feeAmountYuan"
+            placeholder="0.00"
+            v-model="feeInput"
+            @blur="feeTouched = true"
           />
         </view>
+        <text v-if="feeError" class="field-error">{{ feeError }}</text>
       </view>
 
-      <!-- 文案 + AI 帮写 -->
-      <view class="card cb-glass">
-        <view class="card__label">活动文案</view>
-        <textarea
-          class="textarea"
-          placeholder="说说这个局为什么值得来"
-          maxlength="2000"
-          v-model="description"
-        />
-        <view class="ai" @click="onCopywriting">
-          <image
-            class="ic ai__icon"
-            :src="iconUrl('autoAwesome')"
-            mode="aspectFit"
-          />
-          <view class="ai__texts">
-            <text class="ai__title">
-              {{ copywriting ? "生成中…" : "✨ AI 帮写 · 灵感润色" }}
-            </text>
-            <text class="ai__sub">
-              {{
-                aiGenerated
-                  ? "当前文案由 AI 生成，可继续润色"
-                  : "算法秒级提效，也可自己写"
-              }}
+      <!--
+        ⚠️ **AI 帮写 + 活动文案 = 同一个容器**（设计稿 C04）：
+        标题行 → 轻量提示词面板 → 生成按钮 →（生成后）预览框 → 活动文案。
+        之前拆成上下两张卡（紫底 AI 卡 + 白底文案卡）⇒ 视觉割裂。
+
+        ⚠️ **生成结果先落在预览区，不直接改用户的文案** ——
+        用户点「采用此文案」才写回标题与正文。
+        ⚠️ **默认态不预填任何生成文案** —— 没点生成就没有文案。
+      -->
+      <view class="ai">
+        <view class="ai__head">
+          <view class="ai__title-row">
+            <!-- ⚠️ 图标放进**渐变圆角方块**里（设计稿），
+                   不是把裸图标摆在标题旁边 -->
+            <view class="ai__icon-wrap">
+              <!--
+                ⚠️ **白色**闪光（autoAwesomeWhite）：图标落在紫渐变方块上，
+                深绿那版（autoAwesome）在这个底上是脏的。
+                ⚠️ 与**主按钮的图标是同一个**（同字形、同尺寸）——
+                两处「最前面的图标」必须一致。
+              -->
+              <image
+                class="ai__icon"
+                :src="iconUrl('autoAwesomeWhite')"
+                mode="aspectFit"
+              />
+            </view>
+            <text class="ai__title">✨ AI 帮写 · 灵感润色</text>
+          </view>
+          <view class="ai__badge">
+            <text class="ai__badge-text">算法秒级提效</text>
+          </view>
+        </view>
+
+        <!-- 提示词面板（设计稿：面板里带「轻量提示词」标签与「换组词」） -->
+        <view class="ai__hints-panel">
+          <view class="ai__hints-head">
+            <text class="ai__hints-label">轻量提示词</text>
+            <view class="ai__shuffle cb-press" @click="onShuffleHints">
+              <image
+                class="ai__shuffle-icon"
+                :src="iconUrl('refreshPrimary')"
+                mode="aspectFit"
+              />
+              <text class="ai__shuffle-text">换组词</text>
+            </view>
+          </view>
+          <view class="ai__hints">
+            <!--
+              ⚠️ **胶囊组**：点胶囊 = 选中/取消选中（浅紫 = 选中），
+              点 × = 把这个词删掉。
+              ⚠️ @click.stop —— 不 stop 的话，点 × 会**连带把胶囊选中**。
+            -->
+            <view
+              v-for="hint in aiHints"
+              :key="hint"
+              class="ai__hint"
+              :class="{ 'ai__hint--on': aiSelectedHints.includes(hint) }"
+              @click="onToggleHint(hint)"
+            >
+              <!-- ⚠️ **title 带全文**：胶囊里的文字可截断，
+                   截断后靠 title 还能看到完整提示词 -->
+              <text class="ai__hint-text" :title="hint">{{ hint }}</text>
+              <text class="ai__hint-close" @click.stop="onRemoveHint(hint)">
+                ×
+              </text>
+            </view>
+            <text v-if="aiHints.length === 0" class="ai__hint-empty">
+              提示词用完了，直接自己写也行
             </text>
           </view>
+        </view>
+
+        <button
+          class="ai__gen cb-gradient cb-press"
+          :disabled="copywriting"
+          @click="onCopywriting"
+        >
+          <image
+            class="ai__gen-icon"
+            :src="iconUrl('autoAwesomeWhite')"
+            mode="aspectFit"
+          />
+          <text class="ai__gen-text">{{
+            copywriting ? "生成中…" : "✨ AI 一键生成引人入胜的活动文案"
+          }}</text>
+        </button>
+
+        <view v-if="aiPreview" class="ai__preview">
+          <view class="ai__preview-head">
+            <view class="ai__preview-label-row">
+              <image
+                class="ai__preview-icon"
+                :src="iconUrl('stars')"
+                mode="aspectFit"
+              />
+              <text class="ai__preview-label">已生成文案预览</text>
+            </view>
+            <text class="ai__preview-tag">可直接采用</text>
+          </view>
+          <text class="ai__preview-title">{{ aiPreview.title }}</text>
+          <text class="ai__preview-desc">{{ aiPreview.description }}</text>
+          <!-- ⚠️ 设计稿：左边两个次要动作，**右边一个主动作** -->
+          <view class="ai__actions">
+            <view class="ai__actions-left">
+              <view class="ai__action cb-press" @click="onShuffleAndRegenerate">
+                <image
+                  class="ai__action-icon"
+                  :src="iconUrl('refreshPrimary')"
+                  mode="aspectFit"
+                />
+                <text class="ai__action-text">换一换</text>
+              </view>
+              <view class="ai__action cb-press" @click="onCopywriting">
+                <image
+                  class="ai__action-icon"
+                  :src="iconUrl('magicButton')"
+                  mode="aspectFit"
+                />
+                <text class="ai__action-text">重新润色</text>
+              </view>
+            </view>
+            <view
+              class="ai__action ai__action--primary cb-press"
+              @click="onAdoptAi"
+            >
+              <!-- ⚠️ 对勾是**白色**的（落在紫底按钮上） -->
+              <image
+                class="ai__action-icon"
+                :src="iconUrl('check')"
+                mode="aspectFit"
+              />
+              <text class="ai__action-text">采用此文案</text>
+            </view>
+          </view>
+        </view>
+
+        <text v-if="aiError" class="field-error">{{ aiError }}</text>
+
+        <!--
+          活动文案（手写）—— **同一个容器里的白底分区**，
+          不再是下面那张独立的玻璃卡（否则上下两张卡视觉割裂）。
+        -->
+        <view class="ai__desc">
+          <text class="ai__desc-label">活动文案</text>
+          <textarea
+            class="ai__textarea"
+            placeholder="说说这个局为什么值得来"
+            maxlength="2000"
+            v-model="description"
+          />
         </view>
       </view>
 
       <!-- 合规告知 -->
       <view class="notice">
+        <!--
+          ⚠️ 图标用**设计稿的 shield-check**（`verified_user` 字形，带对勾）
+          的中性色版 —— 原来的 `shield.svg` 的 stroke 是红的 `#ba1a1a`
+          ⇒ 一个「说明」被画成了「红色错误圈」。
+        -->
         <image
           class="ic notice__icon"
-          :src="iconUrl('shield')"
+          :src="iconUrl('verifiedUserMuted')"
           mode="aspectFit"
         />
-        <text class="notice__text">
-          本平台支持工具预约，禁止发布敏感或商业营销引流内容；发布内容将实时经过官方内容安全拦截。
-        </text>
+        <view class="notice__body">
+          <text class="notice__title">发布须知与合规告知</text>
+          <text class="notice__text">
+            本平台支持工具预约，禁止发布敏感或商业营销引流内容；发布内容将实时经过官方内容安全拦截。
+          </text>
+        </view>
       </view>
 
       <!-- 失败提示：**说清楚是哪一项** -->
       <view v-if="failed && errorText" class="error">
         <text class="error__text">{{ errorText }}</text>
       </view>
+    </view>
 
+    <!--
+      底部固定发布栏（设计稿 C04）。
+      ⚠️ **发布按钮从内容流移到这里** —— 只保留**一个** CTA
+      （e2e 用 `uni-button.cta` 的 `.first()` 点它，页面上有两个会点错）。
+      ⚠️ 发布状态**按 `canSubmit` 实时算**，不写死。
+    -->
+    <view class="submitbar">
+      <view class="submitbar__status">
+        <text class="submitbar__label">发布状态</text>
+        <view class="submitbar__value">
+          <view
+            class="submitbar__dot"
+            :class="{
+              'submitbar__dot--ready': canSubmit && !submitting,
+              'submitbar__dot--busy': submitting,
+            }"
+          />
+          <text class="submitbar__value-text">{{ submitStatusText }}</text>
+        </view>
+      </view>
       <button
-        class="cta cb-gradient cb-press"
+        class="cta cb-gradient cb-press submitbar__cta"
         :disabled="!canSubmit"
         @click="onSubmit"
       >
@@ -652,7 +1120,9 @@ function onBack() {
           :src="iconUrl('rocketLaunch')"
           mode="aspectFit"
         />
-        <text class="cta__text">{{ submitting ? "发布中…" : "发布活动" }}</text>
+        <text class="cta__text">{{
+          submitting ? "发布中…" : "发布活动（审核通过即刻上线）"
+        }}</text>
       </button>
     </view>
 
@@ -661,6 +1131,7 @@ function onBack() {
       v-model="districtCode"
       v-model:visible="sheetVisible"
       :divisions="divisions"
+      title="选择城市和区域"
     />
   </view>
 </template>
@@ -669,7 +1140,10 @@ function onBack() {
 .page {
   min-height: 100vh;
   background: var(--cb-surface);
-  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 40rpx);
+  /* ⚠️ 底部留白要**够放固定发布栏** ——
+     否则最后一个字段（活动文案 / 错误提示）会被压在栏底下看不见。
+     固定栏高约 96rpx + 内边距 + 安全区 ⇒ 留 200rpx 足够。 */
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 200rpx);
 }
 
 /* ---------- 顶栏 ---------- */
@@ -684,8 +1158,12 @@ function onBack() {
   justify-content: space-between;
   height: 112rpx;
   padding-top: env(safe-area-inset-top, 0px);
-  padding-left: var(--cb-space-margin);
-  padding-right: var(--cb-space-margin);
+  /* ⚠️ 原来写的是 `var(--cb-space-margin)` —— **那个变量全仓从未定义**
+     （token 表只有 `--cb-space-xs…xl`）。未定义且无 fallback 的 `var()`
+     会让**整条 `padding` 简写失效**（四个方向一起没），于是顶栏左右也贴边了。
+     ⇒ 换成**真实存在**的 `--cb-space-lg`（16px，与设计稿的 `px-margin` 对齐）。 */
+  padding-left: var(--cb-space-lg);
+  padding-right: var(--cb-space-lg);
   background: rgba(250, 248, 255, 0.88);
   backdrop-filter: blur(40rpx);
   -webkit-backdrop-filter: blur(40rpx);
@@ -711,10 +1189,15 @@ function onBack() {
 }
 
 .content {
-  padding: calc(env(safe-area-inset-top, 0px) + 132rpx) var(--cb-space-margin) 0;
+  /* ⚠️ 原来写的是 `var(--cb-space-margin)` —— **那个变量全仓从未定义**
+     ⇒ 整条 `padding` 简写失效 ⇒ `padding-top` 也归 0，
+     于是内容**顶到固定顶栏底下**（页面大标题压在「发起活动」上）。
+     ⇒ 换真实 token；`padding-top` 保持「安全区 + 顶栏高度 + 余量」。 */
+  padding: calc(env(safe-area-inset-top, 0px) + 132rpx) var(--cb-space-lg) 0;
   display: flex;
   flex-direction: column;
   gap: var(--cb-space-md);
+  min-width: 0;
 }
 
 /* ---------- 头部横幅 ---------- */
@@ -766,6 +1249,13 @@ function onBack() {
   display: flex;
   flex-direction: column;
   gap: 16rpx;
+  /* ⚠️ **宽度不许撑破**：卡片是 `.content`（flex 列）的子项，
+     没有 `min-width: 0` 时它会被内容（长标题、长地址）顶宽，
+     把整页撑出横向滚动条。 */
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .card__label {
@@ -778,10 +1268,31 @@ function onBack() {
   color: var(--cb-on-surface-variant);
 }
 
+/**
+ * 必填标记（0013）—— 放在字段标签旁边。
+ *
+ * ⚠️ 用「必填」两个字而不是一个红星号：
+ * 星号在小字号下容易读成「装饰」，且**没人教过它是什么意思**。
+ */
+.card__required {
+  font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
+  font-weight: 600;
+  color: var(--cb-error);
+}
+
 .card__label-hint {
   font-size: var(--cb-font-label-sm);
   line-height: var(--cb-lh-label-sm);
   font-weight: 400;
+  color: var(--cb-outline);
+}
+
+/* 标题字数计数（右上角） */
+.card__count {
+  margin-left: auto;
+  font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
   color: var(--cb-outline);
 }
 
@@ -825,11 +1336,19 @@ function onBack() {
   display: flex;
   align-items: center;
   gap: 8rpx;
+  /* ⚠️ **弱化成中性提示** —— 原来只是一行普通文字，
+     现在做成设计稿那种「胶囊」：底是容器色、字是弱化色，
+     读起来是「说明」而不是「报错」。 */
+  padding: 6rpx 14rpx;
+  border-radius: var(--cb-radius-full);
+  background: var(--cb-surface-container);
+  align-self: flex-start;
 }
 
 .cover__note-icon {
   width: 26rpx;
   height: 26rpx;
+  flex-shrink: 0;
 }
 
 .cover__note-text {
@@ -841,6 +1360,13 @@ function onBack() {
 /* ---------- 输入 ---------- */
 .input {
   width: 100%;
+  min-width: 0;
+  /* ⚠️ **必须显式 border-box**（2026-12-19 实测）：
+     uni-app 的 `<input>` / `<textarea>` 是**内置组件**，它们的
+     `box-sizing` 实测是 **content-box**（全局 `html/body` 的 border-box
+     管不到组件内部的 `<img>` / 包装盒）⇒ `width: 100%` **再加左右 padding**
+     ⇒ 总宽比卡片内容区多 20rpx，右侧被**裁掉**（375px 下实测 right=385 > 375）。 */
+  box-sizing: border-box;
   min-height: 76rpx;
   padding: 0 20rpx;
   border-radius: var(--cb-radius-md);
@@ -851,16 +1377,19 @@ function onBack() {
   color: var(--cb-on-surface);
 }
 
-.textarea {
-  width: 100%;
-  height: 240rpx;
-  padding: 20rpx;
-  border-radius: var(--cb-radius-md);
-  background: var(--cb-surface-container-low);
-  border: 1rpx solid var(--cb-outline-variant);
-  font-size: var(--cb-font-body-md);
-  line-height: var(--cb-lh-body-md);
-  color: var(--cb-on-surface);
+/* 字段下方的说明 / 错误 */
+.field-hint {
+  font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
+  color: var(--cb-on-surface-variant);
+  word-break: break-word;
+}
+
+.field-error {
+  font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
+  color: var(--cb-error);
+  word-break: break-word;
 }
 
 .chips {
@@ -870,37 +1399,71 @@ function onBack() {
 }
 
 /* ---------- 时间行 ---------- */
-.row {
-  display: flex;
-  align-items: center;
+/* 设计稿 C04：日期 / 起止时间 两列卡 */
+.dt {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 12rpx;
+  min-width: 0;
 }
 
-.row__icon {
-  width: 36rpx;
-  height: 36rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.row__sep {
-  color: var(--cb-outline);
-  font-size: var(--cb-font-body-md);
-}
-
-.picker__field {
-  flex: 1;
-  min-height: 76rpx;
-  padding: 0 20rpx;
+.dt__cell {
+  min-width: 0;
+  padding: 18rpx 16rpx;
   border-radius: var(--cb-radius-md);
   background: var(--cb-surface-container-low);
-  border: 1rpx solid var(--cb-outline-variant);
+}
+
+/* ⚠️ **flex 放在这一层**（不是 `.dt__cell`）：
+   日期那格的外壳是 `<picker>`，uni-app H5 端会在里面塞一个**没有类名的 div**，
+   flex 写在 picker 上落不到内容 ⇒ 图标与文字竖排。
+   `.dt__row` 是我们自己写的元素，flex 一定生效。 */
+.dt__row {
   display: flex;
   align-items: center;
+  gap: 10rpx;
+  min-width: 0;
+  width: 100%;
+}
+
+.dt__icon {
+  /* ⚠️ **图标必须自带尺寸**（不能只靠 `.ic`）：uni-app 的 `<image>`
+     没写宽高时，内层 `<img>` 会用**默认的 320×240**，
+     加上 `.ic` 的 `flex-shrink: 0` ⇒ 撑破 36rpx 的盒子、盖住整行。
+     ⚠️ 36rpx = 18px，与设计稿的 `text-[18px]` 一致。 */
+  width: 36rpx;
+  height: 36rpx;
+  flex-shrink: 0;
+}
+
+.dt__texts {
+  display: flex;
+  flex-direction: column;
+  gap: 2rpx;
+  min-width: 0;
+  flex: 1;
+}
+
+.dt__label {
+  font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
+  color: var(--cb-outline);
+}
+
+.dt__value {
+  display: flex;
+  align-items: center;
+  gap: 6rpx;
   font-size: var(--cb-font-body-md);
   line-height: var(--cb-lh-body-md);
   color: var(--cb-on-surface);
+  min-width: 0;
+  /* ⚠️ 日期文案要待在图标**右侧同一行**，不能换行（设计稿 C04 是一行） */
+  white-space: nowrap;
+}
+
+.dt__sep {
+  color: var(--cb-outline);
 }
 
 /* ---------- 人数步进器 ---------- */
@@ -951,6 +1514,7 @@ function onBack() {
   display: flex;
   align-items: center;
   gap: 16rpx;
+  min-width: 0;
 }
 
 .fee__label {
@@ -962,40 +1526,412 @@ function onBack() {
 
 .input--fee {
   flex: 1;
+  min-width: 0;
 }
 
 /* ---------- AI 帮写 ---------- */
 .ai {
+  position: relative;
   display: flex;
-  align-items: center;
-  gap: 14rpx;
-  padding: 20rpx;
-  border-radius: var(--cb-radius-md);
-  background: var(--cb-primary-fixed);
+  flex-direction: column;
+  /* ⚠️ **统一间距**：容器里现在装着标题/提示词/按钮/预览/文案五个分区 */
+  gap: 20rpx;
+  padding: 28rpx;
+  border-radius: var(--cb-radius-lg);
+  /* ⚠️ **它现在是一张独立的卡**（不再套在 .card 里）⇒ 自己管宽度，
+     否则 flex 列里的内容长文案会把整页顶宽。 */
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  /* ⚠️ 设计稿：`bg-gradient-to-br from-surface-container-lowest
+     via-primary-fixed/20 to-secondary-fixed/30` —— 紫色卡片 */
+  background: linear-gradient(
+    135deg,
+    var(--cb-surface-container-lowest) 0%,
+    var(--cb-primary-fixed) 55%,
+    var(--cb-secondary-fixed) 100%
+  );
+  box-shadow: 0 4rpx 16rpx rgba(79, 70, 229, 0.08);
+  overflow: hidden;
 }
 
+/* ⚠️ 设计稿的环境光斑（ambient aura）—— 纯装饰，不许挡点击 */
+.ai::after {
+  content: "";
+  position: absolute;
+  right: -32rpx;
+  bottom: -32rpx;
+  width: 128rpx;
+  height: 128rpx;
+  border-radius: 999rpx;
+  background: var(--cb-secondary);
+  opacity: 0.15;
+  filter: blur(32rpx);
+  pointer-events: none;
+}
+
+.ai__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  min-width: 0;
+}
+
+.ai__title-row {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  min-width: 0;
+}
+
+/* ⚠️ 设计稿：图标在**渐变圆角方块**里（from-primary to-secondary） */
+.ai__icon-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56rpx;
+  height: 56rpx;
+  /* ⚠️ **改成整圆**（用户指定）：紫色方块与主按钮都用 --cb-radius-full */
+  border-radius: var(--cb-radius-full);
+  background-image: linear-gradient(
+    135deg,
+    var(--cb-primary) 0%,
+    var(--cb-secondary) 100%
+  );
+  box-shadow: 0 2rpx 8rpx rgba(79, 70, 229, 0.2);
+  flex-shrink: 0;
+}
+
+/* ⚠️ **20px 而不是 18px**：SVG 的墨迹在 24 的 viewBox 里只占 ~73%
+   （1.6–19.2 / 24）⇒ 设成 18px 时**画出来的星只有 ~13px**，
+   比设计稿那个实心星小一圈。20px ⇒ 墨迹 ≈ 14.6px，视觉上对得上。 */
 .ai__icon {
   width: 40rpx;
   height: 40rpx;
-}
-
-.ai__texts {
-  display: flex;
-  flex-direction: column;
-  gap: 4rpx;
+  flex-shrink: 0;
 }
 
 .ai__title {
-  font-size: var(--cb-font-label-md);
-  line-height: var(--cb-lh-label-md);
+  font-size: var(--cb-font-headline-sm);
+  line-height: var(--cb-lh-headline-sm);
   font-weight: 600;
-  color: var(--cb-on-primary-fixed-variant);
+  color: var(--cb-on-surface);
 }
 
-.ai__sub {
+.ai__badge {
+  flex-shrink: 0;
+  padding: 4rpx 14rpx;
+  border-radius: var(--cb-radius-full);
+  background: var(--cb-secondary-fixed);
+}
+
+.ai__badge-text {
+  font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
+  color: var(--cb-secondary);
+  font-weight: 600;
+}
+
+.ai__shuffle {
+  display: flex;
+  align-items: center;
+  gap: 4rpx;
+  flex-shrink: 0;
+  padding: 6rpx 4rpx;
+  border-radius: var(--cb-radius-full);
+  /* ⚠️ **设计稿是「图标 + 蓝紫文字」，没有胶囊底** ——
+     之前那层浅紫底在白色提示词面板上反而多出一块色。 */
+  background: transparent;
+}
+
+/* ⚠️ 设计稿 text-[13px] */
+.ai__shuffle-icon {
+  width: 26rpx;
+  height: 26rpx;
+  flex-shrink: 0;
+}
+
+.ai__shuffle-text {
+  font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
+  color: var(--cb-primary);
+  font-weight: 600;
+}
+
+/* ⚠️ 设计稿：提示词装在一块**独立面板**里（不是光秃秃一排胶囊） */
+.ai__hints-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  /* ⚠️ 设计稿：p-3（12px）+ rounded-xl（12px） */
+  padding: 24rpx;
+  /* ⚠️ **白色大圆角卡片**（设计稿），不是灰底小条 */
+  border-radius: var(--cb-radius-md);
+  background: var(--cb-surface-container-lowest);
+  min-width: 0;
+}
+
+.ai__hints-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  min-width: 0;
+}
+
+.ai__hints-label {
   font-size: var(--cb-font-label-sm);
   line-height: var(--cb-lh-label-sm);
   color: var(--cb-on-surface-variant);
+}
+
+/* 快捷提示词胶囊 —— ⚠️ **两列网格**（设计稿）：
+   一行塞 4 个会把每个胶囊挤成「新手友好」竖排单字，且留白不足。 */
+.ai__hints {
+  /* ⚠️ **常规 Chip/Tag 组**：flex + 自然换行，宽度由内容决定
+     （不要 grid 均分 —— 那会让每个胶囊撑满半行、右侧留大块空白）。 */
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16rpx;
+  width: 100%;
+  min-width: 0;
+}
+
+.ai__hint {
+  /* ⚠️ **宽度由内容决定**（w-fit），不是撑满 */
+  display: inline-flex;
+  align-items: center;
+  /* ⚠️ **× 紧跟文字右侧**（不是推到胶囊最右） */
+  gap: 6rpx;
+  width: fit-content;
+  max-width: 100%;
+  min-width: 0;
+  /* ⚠️ 常规 chip：px-3 py-1.5 + 胶囊圆角 */
+  padding: 12rpx 24rpx;
+  border-radius: var(--cb-radius-full);
+  /* ⚠️ **未选中**：浅底 + 描边 */
+  background: var(--cb-surface-container-lowest);
+  border: 1rpx solid var(--cb-outline-variant);
+}
+
+/* ⚠️ **选中**：浅紫底（主题色） */
+.ai__hint--on {
+  background: var(--cb-primary-fixed);
+  border-color: transparent;
+}
+
+.ai__hint-text {
+  font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
+  color: var(--cb-on-surface);
+  /* ⚠️ **长文案截断而不是换行崩**：flex:0 1 auto + min-width:0，
+     文字可以收缩，但**不会把胶囊顶宽、也不会把 × 挤出去**。 */
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai__hint-close {
+  /* ⚠️ **× 不许被文字挤掉** */
+  flex-shrink: 0;
+  font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
+  color: var(--cb-outline);
+  padding: 0 2rpx;
+}
+
+.ai__hint-empty {
+  font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
+  color: var(--cb-on-surface-variant);
+}
+
+.ai__gen {
+  width: 100%;
+  height: 96rpx;
+  border: none;
+  /* ⚠️ 设计稿：主按钮是 **primary → secondary 渐变** */
+  /* ⚠️ **改成整圆**（用户指定）：主按钮与标题方块一致 */
+  border-radius: var(--cb-radius-full);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10rpx;
+  /* ⚠️ 设计稿 px-4（16px） */
+  padding: 0 32rpx;
+  box-shadow: 0 4rpx 16rpx rgba(79, 70, 229, 0.25);
+}
+
+/* ⚠️ 设计稿 text-[20px] */
+.ai__gen-icon {
+  width: 40rpx;
+  height: 40rpx;
+  flex-shrink: 0;
+}
+
+.ai__gen[disabled] {
+  opacity: 0.5;
+}
+
+.ai__gen-text {
+  font-size: var(--cb-font-label-lg);
+  line-height: var(--cb-lh-label-lg);
+  font-weight: 600;
+  color: var(--cb-on-primary);
+}
+
+/* 生成结果预览 —— ⚠️ **不直接改用户的文案**，用户点「采用」才写回 */
+.ai__preview {
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+  /* ⚠️ 设计稿：p-3.5（14px）+ rounded-xl（12px） */
+  padding: 28rpx;
+  /* ⚠️ **白底大圆角卡片**（设计稿） */
+  border-radius: var(--cb-radius-md);
+  background: var(--cb-surface-container-lowest);
+  min-width: 0;
+}
+
+.ai__preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.ai__preview-label-row {
+  display: flex;
+  align-items: center;
+  gap: 6rpx;
+  min-width: 0;
+}
+
+.ai__preview-label {
+  font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
+  font-weight: 600;
+  color: var(--cb-on-surface-variant);
+}
+
+/* ⚠️ **图标统一线性风格、同尺寸、垂直居中** */
+/* ⚠️ 设计稿 text-[16px] */
+.ai__preview-icon {
+  width: 32rpx;
+  height: 32rpx;
+  flex-shrink: 0;
+}
+
+.ai__preview-tag {
+  font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
+  color: var(--cb-outline);
+}
+
+.ai__preview-title {
+  font-size: var(--cb-font-body-lg);
+  line-height: var(--cb-lh-body-lg);
+  font-weight: 600;
+  color: var(--cb-on-surface);
+  word-break: break-word;
+}
+
+/* ⚠️ **正文必须能换行** —— 否则长文案会把卡片撑破（窄屏溢出） */
+.ai__preview-desc {
+  font-size: var(--cb-font-body-sm);
+  line-height: var(--cb-lh-body-sm);
+  color: var(--cb-on-surface-variant);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.ai__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  margin-top: 4rpx;
+  min-width: 0;
+}
+
+/* ⚠️ 设计稿：次要动作在左、主动作在右 */
+.ai__actions-left {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  min-width: 0;
+}
+
+.ai__action {
+  display: flex;
+  align-items: center;
+  /* ⚠️ **图标与文字同尺寸、垂直居中** */
+  gap: 6rpx;
+  /* ⚠️ 设计稿 px-2.5 py-1.5（10px / 6px）+ rounded-lg（8px） */
+  padding: 12rpx 20rpx;
+  border-radius: var(--cb-radius-sm);
+  background: var(--cb-surface-container);
+  flex-shrink: 0;
+}
+
+/* ⚠️ 设计稿 text-[14px] */
+.ai__action-icon {
+  width: 28rpx;
+  height: 28rpx;
+  flex-shrink: 0;
+}
+
+.ai__action--primary {
+  background: var(--cb-primary-container);
+}
+
+.ai__action-text {
+  font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
+  color: var(--cb-on-surface);
+  font-weight: 600;
+}
+
+.ai__action--primary .ai__action-text {
+  color: var(--cb-on-primary);
+}
+
+/* ---------- 活动文案（容器内的白底分区） ---------- */
+.ai__desc {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  /* ⚠️ **白底圆角分区**，和上面的按钮统一间距；
+     不要再套一层带阴影的独立玻璃卡（那是「两张卡」的观感）。 */
+  padding: 20rpx;
+  border-radius: var(--cb-radius-md);
+  background: var(--cb-surface-container-lowest);
+  min-width: 0;
+}
+
+.ai__desc-label {
+  font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
+  color: var(--cb-on-surface-variant);
+}
+
+/* ⚠️ **输入区不再自带底/描边/圆角** —— 外面已经有白底分区了，
+   再套一层就是「卡片套卡片」。 */
+.ai__textarea {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  height: 220rpx;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-size: var(--cb-font-body-md);
+  line-height: var(--cb-lh-body-md);
+  color: var(--cb-on-surface);
 }
 
 /* ---------- 告知与错误 ---------- */
@@ -1009,15 +1945,37 @@ function onBack() {
 }
 
 .notice__icon {
-  width: 28rpx;
-  height: 28rpx;
+  /* ⚠️ **设计稿是 20px**（text-[20px]）⇒ 40rpx；
+     原来 28rpx 偏小，和标题那行不齐。 */
+  width: 40rpx;
+  height: 40rpx;
+  flex-shrink: 0;
+  /* ⚠️ 与首行文字**顶对齐**（设计稿的 mt-0.5） */
+  margin-top: 2rpx;
+}
+
+.notice__body {
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+  flex: 1;
+  min-width: 0;
+}
+
+.notice__title {
+  font-size: var(--cb-font-label-md);
+  line-height: var(--cb-lh-label-md);
+  font-weight: 600;
+  color: var(--cb-on-surface);
 }
 
 .notice__text {
   flex: 1;
+  min-width: 0;
   font-size: var(--cb-font-label-sm);
   line-height: var(--cb-lh-label-sm);
   color: var(--cb-on-surface-variant);
+  word-break: break-word;
 }
 
 .error {
@@ -1047,6 +2005,7 @@ function onBack() {
 .cta__icon {
   width: 36rpx;
   height: 36rpx;
+  flex-shrink: 0;
 }
 
 .cta__text {
@@ -1054,5 +2013,88 @@ function onBack() {
   line-height: var(--cb-lh-headline-sm);
   font-weight: 600;
   color: var(--cb-on-primary);
+}
+
+/* ---------- 底部固定发布栏 ---------- */
+.submitbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  padding: 16rpx var(--cb-space-lg);
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 16rpx);
+  background: var(--cb-surface-container-lowest);
+  box-shadow: 0 -4rpx 24rpx rgba(15, 23, 42, 0.06);
+  min-width: 0;
+}
+
+.submitbar__status {
+  display: flex;
+  flex-direction: column;
+  gap: 2rpx;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.submitbar__label {
+  font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
+  color: var(--cb-outline);
+}
+
+.submitbar__value {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+}
+
+.submitbar__dot {
+  width: 12rpx;
+  height: 12rpx;
+  border-radius: var(--cb-radius-full);
+  background: var(--cb-outline-variant);
+  flex-shrink: 0;
+}
+
+.submitbar__dot--ready {
+  background: var(--cb-tertiary-fixed-dim);
+}
+
+.submitbar__dot--busy {
+  background: var(--cb-primary);
+}
+
+.submitbar__value-text {
+  font-size: var(--cb-font-label-md);
+  line-height: var(--cb-lh-label-md);
+  font-weight: 600;
+  color: var(--cb-on-surface);
+}
+
+/* ⚠️ 按钮**占满剩余宽度**，别被状态区挤出去 */
+.submitbar__cta {
+  flex: 1;
+  min-width: 0;
+  margin-top: 0;
+  height: 96rpx;
+  gap: 8rpx;
+}
+
+/**
+ * ⚠️ **固定栏里的按钮文字要用小一号**（`label-lg` 14px，不是 `headline-sm` 18px）。
+ *
+ * 设计稿的按钮文字就是 `label-lg`；18px 时「发布活动（审核通过即刻上线）」
+ * 14 个汉字 ≈ 252px，加上图标与内边距**超过 375px 下按钮能分到的宽度** ⇒
+ * 文字**折成两行**，按钮变成一个矮胖块。
+ */
+.submitbar__cta .cta__text {
+  font-size: var(--cb-font-label-lg);
+  line-height: var(--cb-lh-label-lg);
+  white-space: nowrap;
 }
 </style>

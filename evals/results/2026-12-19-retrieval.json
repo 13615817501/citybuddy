@@ -1,0 +1,3456 @@
+{
+  "date": "2026-12-19",
+  "intentMode": "rules",
+  "intentSourceCounts": {
+    "rules": 28
+  },
+  "strategies": {
+    "structured": {
+      "scoring": [],
+      "filterOnly": true
+    },
+    "sparse": {
+      "scoring": ["sparse"],
+      "filter": false
+    },
+    "dense": {
+      "scoring": ["dense"],
+      "filter": false
+    },
+    "hybrid-structured-sparse": {
+      "scoring": ["sparse"],
+      "filter": true
+    },
+    "hybrid-all": {
+      "scoring": ["sparse", "dense"],
+      "filter": true
+    }
+  },
+  "results": {
+    "structured": {
+      "avgRecall": 0.9285714285714286,
+      "avgMrr": 0.6187925170068027,
+      "avgNdcg": 0.689454070995915,
+      "noMatchFalsePositive": 34,
+      "totalFalsePositives": 135
+    },
+    "sparse": {
+      "avgRecall": 0.65,
+      "avgMrr": 0.5170068027210883,
+      "avgNdcg": 0.5987418908254664,
+      "noMatchFalsePositive": 4,
+      "totalFalsePositives": 61
+    },
+    "dense": {
+      "avgRecall": 0.8928571428571429,
+      "avgMrr": 0.6531179138321994,
+      "avgNdcg": 0.6828960365112995,
+      "noMatchFalsePositive": 63,
+      "totalFalsePositives": 551
+    },
+    "hybrid-structured-sparse": {
+      "avgRecall": 0.9,
+      "avgMrr": 0.7571428571428571,
+      "avgNdcg": 0.8604146393390099,
+      "noMatchFalsePositive": 0,
+      "totalFalsePositives": 44
+    },
+    "hybrid-all": {
+      "avgRecall": 0.9,
+      "avgMrr": 0.7529761904761905,
+      "avgNdcg": 0.8587046414225453,
+      "noMatchFalsePositive": 0,
+      "totalFalsePositives": 44
+    }
+  },
+  "cases": {
+    "structured": [
+      {
+        "id": "q01",
+        "recall": 1,
+        "mrr": 0.25,
+        "ndcg": 0.43067655807339306,
+        "falsePositives": 4,
+        "hitRank": 4,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000003"
+        ],
+        "intent": {
+          "categories": ["SPORTS"],
+          "cityCode": "310000",
+          "budgetCents": 5000,
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q02",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 0,
+        "hitRank": 1,
+        "rankedIds": ["00000000-0000-4000-8000-000000000008"],
+        "intent": {
+          "categories": ["FOOD"],
+          "cityCode": "310000",
+          "district": "静安",
+          "districtCode": "310106",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q03",
+        "recall": 1,
+        "mrr": 0.3333333333333333,
+        "ndcg": 0.5,
+        "falsePositives": 2,
+        "hitRank": 3,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000003"
+        ],
+        "intent": {
+          "categories": ["SPORTS"],
+          "cityCode": "310000",
+          "categoryMode": "all",
+          "earliestHour": 18
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q04",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 0,
+        "hitRank": 1,
+        "rankedIds": ["00000000-0000-4000-8000-000000000013"],
+        "intent": {
+          "categories": ["CULTURE"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q05",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 3,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000008"
+        ],
+        "intent": {
+          "categories": ["FOOD"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q06",
+        "recall": 1,
+        "mrr": 0.25,
+        "ndcg": 0.43067655807339306,
+        "falsePositives": 4,
+        "hitRank": 4,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000017"
+        ],
+        "intent": {
+          "categories": ["OUTDOOR"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q07",
+        "recall": 1,
+        "mrr": 0.5,
+        "ndcg": 0.6309297535714575,
+        "falsePositives": 4,
+        "hitRank": 2,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000003"
+        ],
+        "intent": {
+          "categories": ["SPORTS"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q08",
+        "recall": 1,
+        "mrr": 0.3333333333333333,
+        "ndcg": 0.5,
+        "falsePositives": 4,
+        "hitRank": 3,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000017"
+        ],
+        "intent": {
+          "categories": ["OUTDOOR"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q09",
+        "recall": 1,
+        "mrr": 0.5,
+        "ndcg": 0.6309297535714575,
+        "falsePositives": 1,
+        "hitRank": 2,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000015"
+        ],
+        "intent": {
+          "categories": ["BOARDGAME"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q10",
+        "recall": 0,
+        "mrr": 0,
+        "ndcg": 0,
+        "falsePositives": 17,
+        "hitRank": null,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000015",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000017"
+        ],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q11",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 0.8449778036213867,
+        "falsePositives": 12,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000015",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000017"
+        ],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q12",
+        "recall": 1,
+        "mrr": 0.25,
+        "ndcg": 0.43067655807339306,
+        "falsePositives": 6,
+        "hitRank": 4,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000015"
+        ],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "categoryMode": "all",
+          "earliestHour": 18
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q13",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 1,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000003"
+        ],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "budgetCents": 3000,
+          "categoryMode": "all",
+          "earliestHour": 18
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q14",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 1,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000008"
+        ],
+        "intent": {
+          "categories": ["FOOD"],
+          "cityCode": "310000",
+          "budgetCents": 10000,
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q15",
+        "recall": 1,
+        "mrr": 0.2,
+        "ndcg": 0.38685280723454163,
+        "falsePositives": 4,
+        "hitRank": 5,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000003"
+        ],
+        "intent": {
+          "categories": ["SPORTS"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q16",
+        "recall": 1,
+        "mrr": 0.5,
+        "ndcg": 0.38685280723454163,
+        "falsePositives": 15,
+        "hitRank": 2,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000015",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000017"
+        ],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q17",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 0.9277589908435726,
+        "falsePositives": 5,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000017"
+        ],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "categoryMode": "all",
+          "latestHour": 17
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q18",
+        "recall": 1,
+        "mrr": 0.06666666666666667,
+        "ndcg": 0,
+        "falsePositives": 16,
+        "hitRank": 15,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000015",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000017"
+        ],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q19",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 0,
+        "hitRank": 1,
+        "rankedIds": ["00000000-0000-4000-8000-000000000013"],
+        "intent": {
+          "categories": ["CULTURE"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q20",
+        "recall": 1,
+        "mrr": 0.14285714285714285,
+        "ndcg": 0.20438239758848611,
+        "falsePositives": 15,
+        "hitRank": 7,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000015",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000017"
+        ],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q21",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 0,
+        "hitRank": 1,
+        "rankedIds": ["00000000-0000-4000-8000-000000000008"],
+        "intent": {
+          "categories": ["FOOD"],
+          "cityCode": "310000",
+          "budgetCents": 10000,
+          "district": "静安",
+          "districtCode": "310106",
+          "categoryMode": "all",
+          "latestHour": 17
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q22",
+        "recall": 0,
+        "mrr": 0,
+        "ndcg": 0,
+        "falsePositives": 17,
+        "hitRank": null,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000015",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000017"
+        ],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q23",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 4,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000017"
+        ],
+        "intent": {
+          "categories": ["OUTDOOR"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q24",
+        "recall": 1,
+        "mrr": 0,
+        "ndcg": 1,
+        "falsePositives": 0,
+        "hitRank": null,
+        "rankedIds": [],
+        "intent": {
+          "categories": ["FOOD", "BOARDGAME"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q25",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 0,
+        "hitRank": 1,
+        "rankedIds": ["00000000-0000-4000-8000-000000000013"],
+        "intent": {
+          "categories": ["CULTURE"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q26",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 0,
+        "hitRank": 1,
+        "rankedIds": ["00000000-0000-4000-8000-000000000021"],
+        "intent": {
+          "categories": ["SPORTS"],
+          "cityCode": "330100",
+          "district": "滨江",
+          "districtCode": "330108",
+          "categoryMode": "all",
+          "earliestHour": 18
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q27",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 0,
+        "hitRank": 1,
+        "rankedIds": ["00000000-0000-4000-8000-000000000022"],
+        "intent": {
+          "categories": ["FOOD"],
+          "cityCode": "330100",
+          "district": "西湖",
+          "districtCode": "330106",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q28",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 0,
+        "hitRank": 1,
+        "rankedIds": ["00000000-0000-4000-8000-000000000023"],
+        "intent": {
+          "categories": ["OUTDOOR"],
+          "cityCode": "330100",
+          "district": "余杭",
+          "districtCode": "330110",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      }
+    ],
+    "sparse": [
+      {
+        "id": "q01",
+        "recall": 1,
+        "mrr": 0.5,
+        "ndcg": 0.6309297535714575,
+        "falsePositives": 6,
+        "hitRank": 2,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000015",
+          "00000000-0000-4000-8000-000000000021",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000023"
+        ],
+        "intent": {
+          "categories": ["SPORTS"],
+          "cityCode": "310000",
+          "budgetCents": 5000,
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q02",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 6,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000022",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000012"
+        ],
+        "intent": {
+          "categories": ["FOOD"],
+          "cityCode": "310000",
+          "district": "静安",
+          "districtCode": "310106",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q03",
+        "recall": 1,
+        "mrr": 0.5,
+        "ndcg": 0.6309297535714575,
+        "falsePositives": 1,
+        "hitRank": 2,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000021",
+          "00000000-0000-4000-8000-000000000003"
+        ],
+        "intent": {
+          "categories": ["SPORTS"],
+          "cityCode": "310000",
+          "categoryMode": "all",
+          "earliestHour": 18
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q04",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 3,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000023",
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000001"
+        ],
+        "intent": {
+          "categories": ["CULTURE"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q05",
+        "recall": 0,
+        "mrr": 0,
+        "ndcg": 0,
+        "falsePositives": 5,
+        "hitRank": null,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000001"
+        ],
+        "intent": {
+          "categories": ["FOOD"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q06",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 0,
+        "hitRank": 1,
+        "rankedIds": ["00000000-0000-4000-8000-000000000011"],
+        "intent": {
+          "categories": ["OUTDOOR"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q07",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 4,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000015"
+        ],
+        "intent": {
+          "categories": ["SPORTS"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q08",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 3,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000023",
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000001"
+        ],
+        "intent": {
+          "categories": ["OUTDOOR"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q09",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 1,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000015",
+          "00000000-0000-4000-8000-000000000014"
+        ],
+        "intent": {
+          "categories": ["BOARDGAME"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q10",
+        "recall": 1,
+        "mrr": 0,
+        "ndcg": 1,
+        "falsePositives": 0,
+        "hitRank": null,
+        "rankedIds": [],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q11",
+        "recall": 0.2,
+        "mrr": 0.3333333333333333,
+        "ndcg": 0.16958010263680806,
+        "falsePositives": 2,
+        "hitRank": 3,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000023",
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000001"
+        ],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q12",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 0,
+        "hitRank": 1,
+        "rankedIds": ["00000000-0000-4000-8000-000000000009"],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "categoryMode": "all",
+          "earliestHour": 18
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q13",
+        "recall": 0,
+        "mrr": 0,
+        "ndcg": 0,
+        "falsePositives": 1,
+        "hitRank": null,
+        "rankedIds": ["00000000-0000-4000-8000-000000000007"],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "budgetCents": 3000,
+          "categoryMode": "all",
+          "earliestHour": 18
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q14",
+        "recall": 0,
+        "mrr": 0,
+        "ndcg": 0,
+        "falsePositives": 0,
+        "hitRank": null,
+        "rankedIds": [],
+        "intent": {
+          "categories": ["FOOD"],
+          "cityCode": "310000",
+          "budgetCents": 10000,
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q15",
+        "recall": 0,
+        "mrr": 0,
+        "ndcg": 0,
+        "falsePositives": 0,
+        "hitRank": null,
+        "rankedIds": [],
+        "intent": {
+          "categories": ["SPORTS"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q16",
+        "recall": 0,
+        "mrr": 0,
+        "ndcg": 0,
+        "falsePositives": 2,
+        "hitRank": null,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000001"
+        ],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q17",
+        "recall": 0,
+        "mrr": 0,
+        "ndcg": 0,
+        "falsePositives": 3,
+        "hitRank": null,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000023",
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000001"
+        ],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "categoryMode": "all",
+          "latestHour": 17
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q18",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 0,
+        "hitRank": 1,
+        "rankedIds": ["00000000-0000-4000-8000-000000000011"],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q19",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 0,
+        "hitRank": 1,
+        "rankedIds": ["00000000-0000-4000-8000-000000000013"],
+        "intent": {
+          "categories": ["CULTURE"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q20",
+        "recall": 0,
+        "mrr": 0,
+        "ndcg": 0,
+        "falsePositives": 0,
+        "hitRank": null,
+        "rankedIds": [],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q21",
+        "recall": 1,
+        "mrr": 0.14285714285714285,
+        "ndcg": 0.3333333333333333,
+        "falsePositives": 9,
+        "hitRank": 7,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000022",
+          "00000000-0000-4000-8000-000000000023",
+          "00000000-0000-4000-8000-000000000012"
+        ],
+        "intent": {
+          "categories": ["FOOD"],
+          "cityCode": "310000",
+          "budgetCents": 10000,
+          "district": "静安",
+          "districtCode": "310106",
+          "categoryMode": "all",
+          "latestHour": 17
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q22",
+        "recall": 1,
+        "mrr": 0,
+        "ndcg": 1,
+        "falsePositives": 0,
+        "hitRank": null,
+        "rankedIds": [],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q23",
+        "recall": 0,
+        "mrr": 0,
+        "ndcg": 0,
+        "falsePositives": 3,
+        "hitRank": null,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000023",
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000001"
+        ],
+        "intent": {
+          "categories": ["OUTDOOR"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q24",
+        "recall": 0,
+        "mrr": 0,
+        "ndcg": 0,
+        "falsePositives": 4,
+        "hitRank": null,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000015",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000016"
+        ],
+        "intent": {
+          "categories": ["FOOD", "BOARDGAME"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q25",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 0,
+        "hitRank": 1,
+        "rankedIds": ["00000000-0000-4000-8000-000000000013"],
+        "intent": {
+          "categories": ["CULTURE"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q26",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 3,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000021",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000001"
+        ],
+        "intent": {
+          "categories": ["SPORTS"],
+          "cityCode": "330100",
+          "district": "滨江",
+          "districtCode": "330108",
+          "categoryMode": "all",
+          "earliestHour": 18
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q27",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 2,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000022",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000013"
+        ],
+        "intent": {
+          "categories": ["FOOD"],
+          "cityCode": "330100",
+          "district": "西湖",
+          "districtCode": "330106",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q28",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 3,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000023",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000001"
+        ],
+        "intent": {
+          "categories": ["OUTDOOR"],
+          "cityCode": "330100",
+          "district": "余杭",
+          "districtCode": "330110",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      }
+    ],
+    "dense": [
+      {
+        "id": "q01",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 20,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000021",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000023",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000015",
+          "00000000-0000-4000-8000-000000000017",
+          "00000000-0000-4000-8000-000000000022",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000008"
+        ],
+        "intent": {
+          "categories": ["SPORTS"],
+          "cityCode": "310000",
+          "budgetCents": 5000,
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q02",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 20,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000022",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000017",
+          "00000000-0000-4000-8000-000000000023",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000015",
+          "00000000-0000-4000-8000-000000000021",
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000002"
+        ],
+        "intent": {
+          "categories": ["FOOD"],
+          "cityCode": "310000",
+          "district": "静安",
+          "districtCode": "310106",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q03",
+        "recall": 1,
+        "mrr": 0.5,
+        "ndcg": 0.6309297535714575,
+        "falsePositives": 20,
+        "hitRank": 2,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000021",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000023",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000017",
+          "00000000-0000-4000-8000-000000000022",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000015",
+          "00000000-0000-4000-8000-000000000007"
+        ],
+        "intent": {
+          "categories": ["SPORTS"],
+          "cityCode": "310000",
+          "categoryMode": "all",
+          "earliestHour": 18
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q04",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 20,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000023",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000022",
+          "00000000-0000-4000-8000-000000000017",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000015",
+          "00000000-0000-4000-8000-000000000021",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000007"
+        ],
+        "intent": {
+          "categories": ["CULTURE"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q05",
+        "recall": 1,
+        "mrr": 0.3333333333333333,
+        "ndcg": 0.5,
+        "falsePositives": 20,
+        "hitRank": 3,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000022",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000023",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000021",
+          "00000000-0000-4000-8000-000000000017",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000015",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000003"
+        ],
+        "intent": {
+          "categories": ["FOOD"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q06",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 20,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000023",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000017",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000022",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000021",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000015",
+          "00000000-0000-4000-8000-000000000007"
+        ],
+        "intent": {
+          "categories": ["OUTDOOR"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q07",
+        "recall": 1,
+        "mrr": 0.5,
+        "ndcg": 0.6309297535714575,
+        "falsePositives": 20,
+        "hitRank": 2,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000021",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000023",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000017",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000022",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000015",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000007"
+        ],
+        "intent": {
+          "categories": ["SPORTS"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q08",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 20,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000017",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000023",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000022",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000021",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000015",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000002"
+        ],
+        "intent": {
+          "categories": ["OUTDOOR"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q09",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 20,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000015",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000022",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000017",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000023",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000021",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000003"
+        ],
+        "intent": {
+          "categories": ["BOARDGAME"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q10",
+        "recall": 0,
+        "mrr": 0,
+        "ndcg": 0,
+        "falsePositives": 21,
+        "hitRank": null,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000021",
+          "00000000-0000-4000-8000-000000000023",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000022",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000017",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000015"
+        ],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q11",
+        "recall": 1,
+        "mrr": 0.5,
+        "ndcg": 0.4190186829331484,
+        "falsePositives": 16,
+        "hitRank": 2,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000023",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000021",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000022",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000017",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000015"
+        ],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q12",
+        "recall": 1,
+        "mrr": 0.25,
+        "ndcg": 0.43067655807339306,
+        "falsePositives": 20,
+        "hitRank": 4,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000023",
+          "00000000-0000-4000-8000-000000000022",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000021",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000017",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000015",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000007"
+        ],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "categoryMode": "all",
+          "earliestHour": 18
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q13",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 0.8772153153380493,
+        "falsePositives": 19,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000021",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000015",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000023",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000017",
+          "00000000-0000-4000-8000-000000000022"
+        ],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "budgetCents": 3000,
+          "categoryMode": "all",
+          "earliestHour": 18
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q14",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 19,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000015",
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000022",
+          "00000000-0000-4000-8000-000000000017",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000021",
+          "00000000-0000-4000-8000-000000000023",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000010"
+        ],
+        "intent": {
+          "categories": ["FOOD"],
+          "cityCode": "310000",
+          "budgetCents": 10000,
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q15",
+        "recall": 1,
+        "mrr": 0.1111111111111111,
+        "ndcg": 0.3010299956639812,
+        "falsePositives": 20,
+        "hitRank": 9,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000021",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000023",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000017",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000022",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000015",
+          "00000000-0000-4000-8000-000000000016"
+        ],
+        "intent": {
+          "categories": ["SPORTS"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q16",
+        "recall": 1,
+        "mrr": 0.14285714285714285,
+        "ndcg": 0.20438239758848611,
+        "falsePositives": 19,
+        "hitRank": 7,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000022",
+          "00000000-0000-4000-8000-000000000023",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000021",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000017",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000015"
+        ],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q17",
+        "recall": 1,
+        "mrr": 0.2,
+        "ndcg": 0.45215306116610465,
+        "falsePositives": 16,
+        "hitRank": 5,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000021",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000023",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000017",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000022",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000015",
+          "00000000-0000-4000-8000-000000000007"
+        ],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "categoryMode": "all",
+          "latestHour": 17
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q18",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 20,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000023",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000022",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000021",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000017",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000015"
+        ],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q19",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 20,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000022",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000017",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000015",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000021",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000023",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000007"
+        ],
+        "intent": {
+          "categories": ["CULTURE"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q20",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 0.6131471927654584,
+        "falsePositives": 19,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000023",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000022",
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000021",
+          "00000000-0000-4000-8000-000000000017",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000015"
+        ],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q21",
+        "recall": 1,
+        "mrr": 0.25,
+        "ndcg": 0.43067655807339306,
+        "falsePositives": 20,
+        "hitRank": 4,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000022",
+          "00000000-0000-4000-8000-000000000017",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000015",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000023",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000021",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000002"
+        ],
+        "intent": {
+          "categories": ["FOOD"],
+          "cityCode": "310000",
+          "budgetCents": 10000,
+          "district": "静安",
+          "districtCode": "310106",
+          "categoryMode": "all",
+          "latestHour": 17
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q22",
+        "recall": 0,
+        "mrr": 0,
+        "ndcg": 0,
+        "falsePositives": 21,
+        "hitRank": null,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000023",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000021",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000022",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000017",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000015"
+        ],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q23",
+        "recall": 1,
+        "mrr": 0.5,
+        "ndcg": 0.6309297535714575,
+        "falsePositives": 20,
+        "hitRank": 2,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000023",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000022",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000021",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000017",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000015"
+        ],
+        "intent": {
+          "categories": ["OUTDOOR"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q24",
+        "recall": 0,
+        "mrr": 0,
+        "ndcg": 0,
+        "falsePositives": 21,
+        "hitRank": null,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000015",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000022",
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000017",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000023",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000021",
+          "00000000-0000-4000-8000-000000000003"
+        ],
+        "intent": {
+          "categories": ["FOOD", "BOARDGAME"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q25",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 20,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000023",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000022",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000017",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000021",
+          "00000000-0000-4000-8000-000000000015",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000003"
+        ],
+        "intent": {
+          "categories": ["CULTURE"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q26",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 20,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000021",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000023",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000022",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000017",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000015"
+        ],
+        "intent": {
+          "categories": ["SPORTS"],
+          "cityCode": "330100",
+          "district": "滨江",
+          "districtCode": "330108",
+          "categoryMode": "all",
+          "earliestHour": 18
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q27",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 20,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000022",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000023",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000017",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000021",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000015"
+        ],
+        "intent": {
+          "categories": ["FOOD"],
+          "cityCode": "330100",
+          "district": "西湖",
+          "districtCode": "330106",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q28",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 20,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000023",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000017",
+          "00000000-0000-4000-8000-000000000022",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000020",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000021",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000015",
+          "00000000-0000-4000-8000-000000000002"
+        ],
+        "intent": {
+          "categories": ["OUTDOOR"],
+          "cityCode": "330100",
+          "district": "余杭",
+          "districtCode": "330110",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      }
+    ],
+    "hybrid-structured-sparse": [
+      {
+        "id": "q01",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 4,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000004"
+        ],
+        "intent": {
+          "categories": ["SPORTS"],
+          "cityCode": "310000",
+          "budgetCents": 5000,
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q02",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 0,
+        "hitRank": 1,
+        "rankedIds": ["00000000-0000-4000-8000-000000000008"],
+        "intent": {
+          "categories": ["FOOD"],
+          "cityCode": "310000",
+          "district": "静安",
+          "districtCode": "310106",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q03",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 2,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000002"
+        ],
+        "intent": {
+          "categories": ["SPORTS"],
+          "cityCode": "310000",
+          "categoryMode": "all",
+          "earliestHour": 18
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q04",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 0,
+        "hitRank": 1,
+        "rankedIds": ["00000000-0000-4000-8000-000000000013"],
+        "intent": {
+          "categories": ["CULTURE"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q05",
+        "recall": 1,
+        "mrr": 0.5,
+        "ndcg": 0.6309297535714575,
+        "falsePositives": 3,
+        "hitRank": 2,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000008"
+        ],
+        "intent": {
+          "categories": ["FOOD"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q06",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 4,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000017"
+        ],
+        "intent": {
+          "categories": ["OUTDOOR"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q07",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 4,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000003"
+        ],
+        "intent": {
+          "categories": ["SPORTS"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q08",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 4,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000017"
+        ],
+        "intent": {
+          "categories": ["OUTDOOR"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q09",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 1,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000015",
+          "00000000-0000-4000-8000-000000000014"
+        ],
+        "intent": {
+          "categories": ["BOARDGAME"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q10",
+        "recall": 1,
+        "mrr": 0,
+        "ndcg": 1,
+        "falsePositives": 0,
+        "hitRank": null,
+        "rankedIds": [],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q11",
+        "recall": 0.2,
+        "mrr": 1,
+        "ndcg": 0.3391602052736161,
+        "falsePositives": 0,
+        "hitRank": 1,
+        "rankedIds": ["00000000-0000-4000-8000-000000000001"],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q12",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 6,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000015"
+        ],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "categoryMode": "all",
+          "earliestHour": 18
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q13",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 1,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000003"
+        ],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "budgetCents": 3000,
+          "categoryMode": "all",
+          "earliestHour": 18
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q14",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 1,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000008"
+        ],
+        "intent": {
+          "categories": ["FOOD"],
+          "cityCode": "310000",
+          "budgetCents": 10000,
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q15",
+        "recall": 1,
+        "mrr": 0.2,
+        "ndcg": 0.38685280723454163,
+        "falsePositives": 4,
+        "hitRank": 5,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000003"
+        ],
+        "intent": {
+          "categories": ["SPORTS"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q16",
+        "recall": 0,
+        "mrr": 0,
+        "ndcg": 0,
+        "falsePositives": 1,
+        "hitRank": null,
+        "rankedIds": ["00000000-0000-4000-8000-000000000001"],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q17",
+        "recall": 1,
+        "mrr": 0.5,
+        "ndcg": 0.7346671354126629,
+        "falsePositives": 5,
+        "hitRank": 2,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000008",
+          "00000000-0000-4000-8000-000000000017"
+        ],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "categoryMode": "all",
+          "latestHour": 17
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q18",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 0,
+        "hitRank": 1,
+        "rankedIds": ["00000000-0000-4000-8000-000000000011"],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q19",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 0,
+        "hitRank": 1,
+        "rankedIds": ["00000000-0000-4000-8000-000000000013"],
+        "intent": {
+          "categories": ["CULTURE"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q20",
+        "recall": 0,
+        "mrr": 0,
+        "ndcg": 0,
+        "falsePositives": 0,
+        "hitRank": null,
+        "rankedIds": [],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q21",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 0,
+        "hitRank": 1,
+        "rankedIds": ["00000000-0000-4000-8000-000000000008"],
+        "intent": {
+          "categories": ["FOOD"],
+          "cityCode": "310000",
+          "budgetCents": 10000,
+          "district": "静安",
+          "districtCode": "310106",
+          "categoryMode": "all",
+          "latestHour": 17
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q22",
+        "recall": 1,
+        "mrr": 0,
+        "ndcg": 1,
+        "falsePositives": 0,
+        "hitRank": null,
+        "rankedIds": [],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q23",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 4,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000017"
+        ],
+        "intent": {
+          "categories": ["OUTDOOR"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q24",
+        "recall": 1,
+        "mrr": 0,
+        "ndcg": 1,
+        "falsePositives": 0,
+        "hitRank": null,
+        "rankedIds": [],
+        "intent": {
+          "categories": ["FOOD", "BOARDGAME"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q25",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 0,
+        "hitRank": 1,
+        "rankedIds": ["00000000-0000-4000-8000-000000000013"],
+        "intent": {
+          "categories": ["CULTURE"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q26",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 0,
+        "hitRank": 1,
+        "rankedIds": ["00000000-0000-4000-8000-000000000021"],
+        "intent": {
+          "categories": ["SPORTS"],
+          "cityCode": "330100",
+          "district": "滨江",
+          "districtCode": "330108",
+          "categoryMode": "all",
+          "earliestHour": 18
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q27",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 0,
+        "hitRank": 1,
+        "rankedIds": ["00000000-0000-4000-8000-000000000022"],
+        "intent": {
+          "categories": ["FOOD"],
+          "cityCode": "330100",
+          "district": "西湖",
+          "districtCode": "330106",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q28",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 0,
+        "hitRank": 1,
+        "rankedIds": ["00000000-0000-4000-8000-000000000023"],
+        "intent": {
+          "categories": ["OUTDOOR"],
+          "cityCode": "330100",
+          "district": "余杭",
+          "districtCode": "330110",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      }
+    ],
+    "hybrid-all": [
+      {
+        "id": "q01",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 4,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000002"
+        ],
+        "intent": {
+          "categories": ["SPORTS"],
+          "cityCode": "310000",
+          "budgetCents": 5000,
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q02",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 0,
+        "hitRank": 1,
+        "rankedIds": ["00000000-0000-4000-8000-000000000008"],
+        "intent": {
+          "categories": ["FOOD"],
+          "cityCode": "310000",
+          "district": "静安",
+          "districtCode": "310106",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q03",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 2,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000002"
+        ],
+        "intent": {
+          "categories": ["SPORTS"],
+          "cityCode": "310000",
+          "categoryMode": "all",
+          "earliestHour": 18
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q04",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 0,
+        "hitRank": 1,
+        "rankedIds": ["00000000-0000-4000-8000-000000000013"],
+        "intent": {
+          "categories": ["CULTURE"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q05",
+        "recall": 1,
+        "mrr": 0.3333333333333333,
+        "ndcg": 0.5,
+        "falsePositives": 3,
+        "hitRank": 3,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000008"
+        ],
+        "intent": {
+          "categories": ["FOOD"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q06",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 4,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000017",
+          "00000000-0000-4000-8000-000000000004"
+        ],
+        "intent": {
+          "categories": ["OUTDOOR"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q07",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 4,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000004"
+        ],
+        "intent": {
+          "categories": ["SPORTS"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q08",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 4,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000017",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000004"
+        ],
+        "intent": {
+          "categories": ["OUTDOOR"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q09",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 1,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000015",
+          "00000000-0000-4000-8000-000000000014"
+        ],
+        "intent": {
+          "categories": ["BOARDGAME"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q10",
+        "recall": 1,
+        "mrr": 0,
+        "ndcg": 1,
+        "falsePositives": 0,
+        "hitRank": null,
+        "rankedIds": [],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q11",
+        "recall": 0.2,
+        "mrr": 1,
+        "ndcg": 0.3391602052736161,
+        "falsePositives": 0,
+        "hitRank": 1,
+        "rankedIds": ["00000000-0000-4000-8000-000000000001"],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q12",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 6,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000015",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000007"
+        ],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "categoryMode": "all",
+          "earliestHour": 18
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q13",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 1,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000003"
+        ],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "budgetCents": 3000,
+          "categoryMode": "all",
+          "earliestHour": 18
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q14",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 1,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000009",
+          "00000000-0000-4000-8000-000000000008"
+        ],
+        "intent": {
+          "categories": ["FOOD"],
+          "cityCode": "310000",
+          "budgetCents": 10000,
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q15",
+        "recall": 1,
+        "mrr": 0.25,
+        "ndcg": 0.43067655807339306,
+        "falsePositives": 4,
+        "hitRank": 4,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000005",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000002"
+        ],
+        "intent": {
+          "categories": ["SPORTS"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q16",
+        "recall": 0,
+        "mrr": 0,
+        "ndcg": 0,
+        "falsePositives": 1,
+        "hitRank": null,
+        "rankedIds": ["00000000-0000-4000-8000-000000000001"],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q17",
+        "recall": 1,
+        "mrr": 0.5,
+        "ndcg": 0.7738931964842559,
+        "falsePositives": 5,
+        "hitRank": 2,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000016",
+          "00000000-0000-4000-8000-000000000017",
+          "00000000-0000-4000-8000-000000000013",
+          "00000000-0000-4000-8000-000000000014",
+          "00000000-0000-4000-8000-000000000008"
+        ],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "categoryMode": "all",
+          "latestHour": 17
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q18",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 0,
+        "hitRank": 1,
+        "rankedIds": ["00000000-0000-4000-8000-000000000011"],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q19",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 0,
+        "hitRank": 1,
+        "rankedIds": ["00000000-0000-4000-8000-000000000013"],
+        "intent": {
+          "categories": ["CULTURE"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q20",
+        "recall": 0,
+        "mrr": 0,
+        "ndcg": 0,
+        "falsePositives": 0,
+        "hitRank": null,
+        "rankedIds": [],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q21",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 0,
+        "hitRank": 1,
+        "rankedIds": ["00000000-0000-4000-8000-000000000008"],
+        "intent": {
+          "categories": ["FOOD"],
+          "cityCode": "310000",
+          "budgetCents": 10000,
+          "district": "静安",
+          "districtCode": "310106",
+          "categoryMode": "all",
+          "latestHour": 17
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q22",
+        "recall": 1,
+        "mrr": 0,
+        "ndcg": 1,
+        "falsePositives": 0,
+        "hitRank": null,
+        "rankedIds": [],
+        "intent": {
+          "categories": [],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q23",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 4,
+        "hitRank": 1,
+        "rankedIds": [
+          "00000000-0000-4000-8000-000000000010",
+          "00000000-0000-4000-8000-000000000011",
+          "00000000-0000-4000-8000-000000000012",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000017"
+        ],
+        "intent": {
+          "categories": ["OUTDOOR"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q24",
+        "recall": 1,
+        "mrr": 0,
+        "ndcg": 1,
+        "falsePositives": 0,
+        "hitRank": null,
+        "rankedIds": [],
+        "intent": {
+          "categories": ["FOOD", "BOARDGAME"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q25",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 0,
+        "hitRank": 1,
+        "rankedIds": ["00000000-0000-4000-8000-000000000013"],
+        "intent": {
+          "categories": ["CULTURE"],
+          "cityCode": "310000",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q26",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 0,
+        "hitRank": 1,
+        "rankedIds": ["00000000-0000-4000-8000-000000000021"],
+        "intent": {
+          "categories": ["SPORTS"],
+          "cityCode": "330100",
+          "district": "滨江",
+          "districtCode": "330108",
+          "categoryMode": "all",
+          "earliestHour": 18
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q27",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 0,
+        "hitRank": 1,
+        "rankedIds": ["00000000-0000-4000-8000-000000000022"],
+        "intent": {
+          "categories": ["FOOD"],
+          "cityCode": "330100",
+          "district": "西湖",
+          "districtCode": "330106",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      },
+      {
+        "id": "q28",
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1,
+        "falsePositives": 0,
+        "hitRank": 1,
+        "rankedIds": ["00000000-0000-4000-8000-000000000023"],
+        "intent": {
+          "categories": ["OUTDOOR"],
+          "cityCode": "330100",
+          "district": "余杭",
+          "districtCode": "330110",
+          "categoryMode": "all"
+        },
+        "intentSource": "rules",
+        "intentDegraded": false
+      }
+    ]
+  }
+}

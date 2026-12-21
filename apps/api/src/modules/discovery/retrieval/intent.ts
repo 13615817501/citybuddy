@@ -17,7 +17,7 @@
 
 import {
   DEFAULT_CITY_CODE,
-  districtCodeOf,
+  districtCodeOfInCity,
 } from "../../../common/geo/districts";
 
 export interface Intent {
@@ -251,6 +251,20 @@ function extractBudget(query: string): number | undefined {
  * @param query 用户原始输入
  * @param knownDistricts 库中已知的区域名（用于把「静安寺」映射到区域「静安」）
  * @param defaultCityCode 城市回落用的行政区划代码（用户没识别到城市时用）
+ *
+ * ## ⚠️ 区名只在**该城市内**匹配（0012）
+ *
+ * 上海有「浦东滨江」「徐汇滨江」（**地名**，不是行政区），
+ * 杭州有**行政区「滨江」（330108）**。
+ * 若按名字全局解析，「周末滨江羽毛球」（本指上海浦东）会被解析成杭州滨江，
+ * 而用户的 `cityCode` 仍是上海 ⇒ 结构过滤「城市 + 区域」同时生效
+ * ⇒ **上海的活动被全部滤掉**。
+ *
+ * 因此区名解析**必须限定在用户所在城市内** ⇒
+ * {@link districtCodeOfInCity}（**AI 路径与规则路径共用这一个函数** ——
+ * 两者若各写一份，用户会看到「AI 能识别、规则版识别不了」的诡异差异）。
+ *
+ * 查不到就**丢弃区约束、只按城市过滤**（沿用规格里已有的「区域取值非法」降级路径）。
  */
 export function extractIntentByRules(
   query: string,
@@ -262,9 +276,15 @@ export function extractIntentByRules(
   const budget = extractBudget(query);
   if (budget !== undefined) intent.budgetCents = budget;
 
-  const district = knownDistricts.find((d) => query.includes(d));
+  // 区名匹配：**先按城市过滤**，再在剩下的候选里找。
+  //
+  // ⚠️ 「先找后过滤」是错的：同名区会跨城命中（见函数注释）。
+  const cityDistricts = knownDistricts.filter(
+    (d) => districtCodeOfInCity(d, defaultCityCode) !== null,
+  );
+  const district = cityDistricts.find((d) => query.includes(d));
   if (district) {
-    const code = districtCodeOf(district);
+    const code = districtCodeOfInCity(district, defaultCityCode);
     if (code) {
       intent.district = district;
       intent.districtCode = code;

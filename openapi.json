@@ -1865,9 +1865,21 @@
     },
     "/geo/districts": {
       "get": {
-        "description": "平台当前支持的城市与其下属区域，扁平数组，城市在前。每项带唯一编码（GB/T 2260）与展示名；区域项的 cityCode 指向所属城市。",
+        "description": "平台当前支持的城市与其下属区域，扁平数组，城市在前。每项带唯一编码（GB/T 2260）与展示名；区域项的 cityCode 指向所属城市。可用 cityCode 参数只取某一个城市及其区域；不传则返回全部。指定平台不支持的城市时返回空列表。",
         "operationId": "GeoController_districts",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "cityCode",
+            "required": false,
+            "in": "query",
+            "description": "只取该城市及其区域；不传则返回平台支持的全部城市与区域。传了平台不支持的城市编码时返回空列表。",
+            "schema": {
+              "pattern": "/^\\d{6}$/",
+              "example": "330100",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "行政区划列表",
@@ -2557,8 +2569,9 @@
           },
           "district": {
             "type": "string",
+            "minLength": 1,
             "maxLength": 50,
-            "description": "区/县名（中文，可省略）—— 会归一成字典里的短名（「浦东新区」→「浦东」）再落库",
+            "description": "区/县名（中文，**必填**）—— 会归一成字典里的短名（「浦东新区」→「浦东」）再落库；必须属于所选城市（后端在**城市内**反查区编码，解析不出即拒绝发布）",
             "example": "浦东"
           },
           "address": {
@@ -2584,7 +2597,7 @@
           },
           "hostContactPhone": {
             "type": "string",
-            "description": "团长自填的手机号（该活动的联系方式，可省略）—— 不进合规规则层",
+            "description": "团长自填的手机号（该活动的联系方式，**必填**）—— 不进合规规则层",
             "pattern": "/^1[3-9]\\d{9}$/",
             "example": "13800138000"
           },
@@ -2626,7 +2639,15 @@
             "description": "费用（分）；AA 模式为人均"
           }
         },
-        "required": ["title", "category", "city", "scheduledAt", "capacity"]
+        "required": [
+          "title",
+          "category",
+          "city",
+          "district",
+          "hostContactPhone",
+          "scheduledAt",
+          "capacity"
+        ]
       },
       "CopywritingRequestDto": {
         "type": "object",
@@ -3775,8 +3796,9 @@
           },
           "district": {
             "type": "string",
+            "minLength": 1,
             "maxLength": 50,
-            "description": "区/县名（中文，可省略）—— 会归一成字典里的短名（「浦东新区」→「浦东」）再落库",
+            "description": "区/县名（中文，**必填**）—— 会归一成字典里的短名（「浦东新区」→「浦东」）再落库；必须属于所选城市（后端在**城市内**反查区编码，解析不出即拒绝发布）",
             "example": "浦东"
           },
           "address": {
@@ -3802,7 +3824,7 @@
           },
           "hostContactPhone": {
             "type": "string",
-            "description": "团长自填的手机号（该活动的联系方式，可省略）—— 不进合规规则层",
+            "description": "团长自填的手机号（该活动的联系方式，**必填**）—— 不进合规规则层",
             "pattern": "/^1[3-9]\\d{9}$/",
             "example": "13800138000"
           },
@@ -3859,6 +3881,8 @@
           "title",
           "category",
           "city",
+          "district",
+          "hostContactPhone",
           "scheduledAt",
           "capacity",
           "hostId"

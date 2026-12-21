@@ -380,7 +380,7 @@ export class DiscoveryService {
       // 限流路径：不调 AI，意图只能用规则版
       intent = extractIntentByRules(
         dto.query,
-        await this.knownDistricts(),
+        await this.knownDistricts(fallbackCityCode),
         fallbackCityCode,
       );
       intentSource = "rules";
@@ -592,7 +592,9 @@ export class DiscoveryService {
     deadline: number,
     fallbackCityCode: string,
   ): Promise<IntentResult> {
-    const knownDistricts = await this.knownDistricts();
+    // ⚠️ **按城市取白名单**（0012）—— 两座城的区名混在一起会让
+    // 上海用户说「滨江」时命中杭州滨江，把上海的活动全滤掉。
+    const knownDistricts = await this.knownDistricts(fallbackCityCode);
 
     try {
       const payload = await this.callAi(
@@ -692,8 +694,26 @@ export class DiscoveryService {
     }
   }
 
-  private async knownDistricts(): Promise<string[]> {
+  /**
+   * 库中已知的区域名 —— **按城市取**（0012）。
+   *
+   * ⚠️ **为什么必须按城市取**：
+   * 这份名单有两个用途 —— ① 给 AI 的 `known_districts` 白名单；
+   * ② 规则版的区名候选。多城市下若把两座城的区名混在一起：
+   * - 上海用户说「周末滨江羽毛球」⇒ 命中**杭州**的「滨江」⇒
+   *   `cityCode` 仍是上海而 `districtCode` 是杭州滨江
+   *   ⇒ 结构过滤「城市 + 区域」同时生效 ⇒ **上海的活动被全部滤掉**；
+   * - AI 也可能被诱导返回别的城市的区名。
+   *
+   * ⚠️ **白名单仍来自「库里有活动的区」而不是字典全集**（既有设计，保留）：
+   * 若用字典全集，AI 会返回**库里根本没有活动的区**（「建德」一条都没有）
+   * ⇒ 结构过滤把候选全滤掉 ⇒ **比现在更差**。
+   * 代价：**冷启动城市**（一个活动都没有）拿不到区粒度，只按城市过滤 ——
+   * 这是**正确**行为（库里没有该市的区，再细分也没意义）。
+   */
+  private async knownDistricts(cityCode: string): Promise<string[]> {
     const rows = await this.prisma.activity.findMany({
+      where: { cityCode },
       select: { district: true },
       distinct: ["district"],
     });

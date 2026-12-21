@@ -145,6 +145,26 @@ test("发局页：底栏入口可用、表单渲染、提交不带坐标", async
     .locator(".card", { hasText: "团长联系方式" })
     .locator("input")
     .fill("13800138000");
+  // ⚠️ **AA 模式下没填人均金额就不能提交**（`canSubmit` 会拦下）——
+  // 设计稿 C 端发局页「费用模式」默认 AA，且「选了要收费的模式却没填金额」是前端校验的一环。
+  // ⚠️ uni-app 把 class 落在 **uni-input 外层**，真正的 `<input>` 在 `.fee` 里
+  // ⇒ 选 `.fee input`，别用 `input.input--fee`（那是外层 wrapper 的类）。
+  await page
+    .locator(".card", { hasText: "费用模式" })
+    .locator(".fee input")
+    .fill("35");
+  // ⚠️ **活动区域必填**（0013）—— 不选区的话发布按钮是禁用的，
+  // 点了等于没点。城市默认取列表第一个（上海），区要自己选。
+  await page
+    .locator(".card", { hasText: "集合地点" })
+    .locator(".picker__field")
+    .click();
+  await page.waitForTimeout(600);
+  await page
+    .locator(".sheet__chips .cb-chip", { hasText: "黄浦" })
+    .first()
+    .click();
+  await page.waitForTimeout(500);
 
   // ④ 提交 → 请求体里**没有坐标**，但有集合特征与团长联系方式
   // ⚠️ **点按钮本身，不要点里面的文字** —— 文字节点被按钮盖住，
@@ -157,6 +177,10 @@ test("发局页：底栏入口可用、表单渲染、提交不带坐标", async
   expect(body.title).toBe("端到端发局");
   expect(body.meetingFeature).toBe("穿蓝色冲锋衣，3 号场门口");
   expect(body.hostContactPhone).toBe("13800138000");
+  // ⚠️ 区域**必填** ⇒ 请求体里必须有它（0013）
+  expect(body.district).toBe("黄浦");
+  // ⚠️ AA 模式下填了「35」→ 请求体里是分（3500）
+  expect(body.feeCents).toBe(3500);
   // ⚠️ **坐标不传** —— 本期地理粒度只到行政区划
   expect(body.latitude).toBeUndefined();
   expect(body.longitude).toBeUndefined();
@@ -167,6 +191,142 @@ test("发局页：底栏入口可用、表单渲染、提交不带坐标", async
   await page.waitForURL(/\/pages\/activity-detail\/index/, { timeout: 15_000 });
 
   expect(errors).toEqual([]);
+});
+
+/**
+ * 0013：**活动区域必填** —— 没选区就不能发布。
+ *
+ * ⚠️ 发布按钮此时是**禁用**的（`canSubmit` 为 false）⇒ 用户点不动，
+ * 所以断言的是「按钮禁用 + 状态是未完成 + **请求根本没发出去**」，
+ * 而不是「点了之后报什么错」。
+ */
+test("未选活动区域不能发布（区域必填）", async ({ page }) => {
+  let createBody: Record<string, unknown> | null = null;
+  await page.route(
+    (url) => url.pathname === "/api/v1/activities",
+    async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.fallback();
+        return;
+      }
+      createBody = JSON.parse(route.request().postData() ?? "{}");
+      await route.fulfill({
+        status: 201,
+        contentType: "application/json",
+        body: JSON.stringify({ id: "33333333-3333-4333-8333-333333333333" }),
+      });
+    },
+  );
+  await ciLogin(page);
+  await page.goto("/#/pages/create/index");
+  await page.waitForTimeout(1200);
+
+  // 其它必填项都填好，**只留区域没选**
+  await page
+    .locator(".card", { hasText: "活动主题" })
+    .locator("input")
+    .fill("端到端发局");
+  await page
+    .locator(".card", { hasText: "费用模式" })
+    .locator(".fee input")
+    .fill("35");
+  await page
+    .locator(".card", { hasText: "团长联系方式" })
+    .locator("input")
+    .fill("13800138000");
+  await page.waitForTimeout(400);
+
+  // 按钮禁用 + 状态未完成
+  await expect(page.locator(".submitbar__value-text")).toHaveText("未完成");
+  expect(
+    await page
+      .locator("uni-button.cta")
+      .first()
+      .evaluate((el) => el.hasAttribute("disabled")),
+  ).toBe(true);
+
+  // 打开区域选择器又没选 ⇒ **就地说明缺哪一项**
+  await page
+    .locator(".card", { hasText: "集合地点" })
+    .locator(".picker__field")
+    .click();
+  await page.waitForTimeout(500);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(400);
+  await expect(
+    page.locator(".card", { hasText: "集合地点" }).locator(".field-error"),
+  ).toContainText("活动区域");
+
+  // **请求根本没发出去**
+  expect(createBody).toBeNull();
+});
+
+/**
+ * 0013：**团长联系方式必填** —— 没填手机号就不能发布。
+ */
+test("未填团长联系方式不能发布（联系方式必填）", async ({ page }) => {
+  let createBody: Record<string, unknown> | null = null;
+  await page.route(
+    (url) => url.pathname === "/api/v1/activities",
+    async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.fallback();
+        return;
+      }
+      createBody = JSON.parse(route.request().postData() ?? "{}");
+      await route.fulfill({
+        status: 201,
+        contentType: "application/json",
+        body: JSON.stringify({ id: "33333333-3333-4333-8333-333333333333" }),
+      });
+    },
+  );
+  await ciLogin(page);
+  await page.goto("/#/pages/create/index");
+  await page.waitForTimeout(1200);
+
+  await page
+    .locator(".card", { hasText: "活动主题" })
+    .locator("input")
+    .fill("端到端发局");
+  await page
+    .locator(".card", { hasText: "费用模式" })
+    .locator(".fee input")
+    .fill("35");
+  // 选一个区域（浦东），**只留手机号没填**
+  await page
+    .locator(".card", { hasText: "集合地点" })
+    .locator(".picker__field")
+    .click();
+  await page.waitForTimeout(600);
+  await page
+    .locator(".sheet__chips .cb-chip", { hasText: "黄浦" })
+    .first()
+    .click();
+  await page.waitForTimeout(500);
+  await page.waitForTimeout(400);
+
+  await expect(page.locator(".submitbar__value-text")).toHaveText("未完成");
+  expect(
+    await page
+      .locator("uni-button.cta")
+      .first()
+      .evaluate((el) => el.hasAttribute("disabled")),
+  ).toBe(true);
+
+  // 失焦 ⇒ 红字说明「为必填项」
+  const phone = page
+    .locator(".card", { hasText: "团长联系方式" })
+    .locator("input");
+  await phone.click();
+  await phone.fill("138");
+  await phone.blur();
+  await page.waitForTimeout(400);
+  await expect(
+    page.locator(".card", { hasText: "团长联系方式" }).locator(".field-error"),
+  ).toContainText("手机号");
+
+  expect(createBody).toBeNull();
 });
 
 test("底栏「我的」不再置灰，点击跳个人中心（个人中心归 0008c-2）", async ({
@@ -332,6 +492,11 @@ test("团长没填联系方式 → 说明无法联系，不编造一个号码", 
   ).toBeVisible();
   // ⚠️ **不编造号码**
   await expect(page.locator(".contact__phone")).toHaveCount(0);
+  // ⚠️ **0013 历史兼容回归**：写侧收紧后，读侧仍要能正常渲染
+  // 「没有联系方式」的历史活动 —— 页面**不能**冒出 undefined/null 字样。
+  const bodyText = await page.locator("body").innerText();
+  expect(bodyText).not.toContain("undefined");
+  expect(bodyText).not.toContain("null");
 });
 
 test("举报团长：原因必填，提交后给出受理回执", async ({ page }) => {

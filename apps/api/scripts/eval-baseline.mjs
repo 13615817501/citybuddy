@@ -16,6 +16,7 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PrismaClient } from "@prisma/client";
+import { DEFAULT_CITY_CODE } from "../src/common/geo/districts";
 
 // 路径以脚本自身位置推算，不依赖 cwd
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
@@ -69,7 +70,13 @@ const STOPWORDS = new Set([
   "应该",
 ]);
 
-/** 从查询里抽出结构化意图（规则版） */
+/**
+ * 从查询里抽出结构化意图（规则版）。
+ *
+ * ⚠️ **区名只在 `knownDistricts` 里找，而这份名单已按城市切片**（0012）——
+ * 全局名单会让上海用户的「滨江」命中杭州的行政区「滨江」（330108），
+ * 于是硬过滤把上海的活动全滤掉。与生产链路（`extractIntentByRules`）同口径。
+ */
 function extractIntent(query, knownDistricts) {
   const lower = query.toLowerCase();
 
@@ -116,6 +123,29 @@ function extractFeatures(query) {
   return [...features];
 }
 
+/**
+ * 排序的**最后一道确定性 tie-break**（按活动 id 升序）。
+ *
+ * ⚠️ **为什么必须有它**：分数与报名人数都相同的两条活动，原先的顺序
+ * 完全由 Postgres 对 `ORDER BY scheduled_at` 的**并列行返回顺序**决定 ——
+ * 而那是**未定义**的（随物理行序变，插入/更新/删除都可能改）。
+ *
+ * 实测踩到（2026-12-19，0012 加杭州活动时）：q15「有没有便宜点的运动活动」
+ * 的第 10 名在 `003 徐汇滨江夜跑`（免费、报名 4）与 `018 黄浦拼球局`（¥30、报名 4）
+ * 之间翻面 —— 两者 `scheduled_at` 完全相同、`enrolled_count` 都是 4、二元组得分都是 0。
+ * 仅仅因为**往库里插了 5 条杭州活动**，q15 的 Recall 就从 1 变成 0。
+ *
+ * 这不是检索回归，是**评测器不可复现**：同一份数据、同一份代码，
+ * 换个插入历史就给出不同数字 —— 那这份基线就没法当尺子用。
+ * 加一道与数据无关的确定性 tie-break 后，结果只由「数据 + 代码」决定。
+ *
+ * ⚠️ 用 id 而不是别的字段：id 是**稳定且唯一**的，不引入任何新的排序语义
+ * （按费用/时间 tie-break 会悄悄改变「什么叫排得对」，那是另一件事）。
+ */
+function tieBreakId(x, y) {
+  return x.id < y.id ? -1 : x.id > y.id ? 1 : 0;
+}
+
 function scoreActivity(activity, features) {
   const haystack = [
     activity.title,
@@ -140,19 +170,44 @@ const activities = await prisma.activity.findMany({
   orderBy: { scheduledAt: "asc" },
 });
 
-const knownDistricts = [
-  ...new Set(activities.map((a) => a.district).filter(Boolean)),
-];
+/**
+ * 区名白名单 —— **按城市分组**（0012）。
+ *
+ * ⚠️ 原先是一份全局名单。多城市之后，上海用户的「滨江」会命中杭州的
+ * 行政区「滨江」，硬过滤就把上海的活动全滤掉了（评测集 q01 正是这个靶子）。
+ * 与生产链路（`discovery.service.ts` 的 `knownDistricts(cityCode)`）同口径。
+ */
+const districtsByCity = new Map();
+for (const a of activities) {
+  if (!a.district) continue;
+  const code = a.cityCode ?? DEFAULT_CITY_CODE;
+  const set = districtsByCity.get(code) ?? new Set();
+  set.add(a.district);
+  districtsByCity.set(code, set);
+}
+
 const now = new Date();
 
 const rows = [];
 
 for (const q of QUERIES) {
+  // ⚠️ **每条 query 按它自己的城市口径评测**（0012）：
+  // `cityCode` 缺省 = 产品默认城市（上海）—— 既有 25 条在「库里只有上海活动」时
+  // 行为逐字不变（候选池 = 全部活动），所以与 2026-11-15 存档基线仍可比。
+  const cityCode = q.cityCode ?? DEFAULT_CITY_CODE;
+  const knownDistricts = [...(districtsByCity.get(cityCode) ?? [])];
+  // 城市是**必选维度**（规格：「城市（city）必选」）⇒ 候选池先按城市切，
+  // 结构通道与语义补齐都只在这座城里进行 —— 否则另一座城的活动会从
+  // 语义补齐那条路漏进 top10（生产链路是 filter-then-rank，不会漏）。
+  const cityActivities = activities.filter(
+    (a) => (a.cityCode ?? DEFAULT_CITY_CODE) === cityCode,
+  );
+
   const intent = extractIntent(q.query, knownDistricts);
   const features = extractFeatures(q.query);
 
   // ---- 结构通道（硬约束）：只保留满足条件且状态可报名的活动
-  const hardFiltered = activities.filter((a) => {
+  const hardFiltered = cityActivities.filter((a) => {
     if (!["OPEN", "FULL"].includes(a.status)) return false;
     if (a.scheduledAt < now) return false;
     if (intent.category && a.category !== intent.category) return false;
@@ -163,7 +218,7 @@ for (const q of QUERIES) {
   });
 
   // ---- 语义通道（极粗糙）：二元组重合度
-  const scored = activities.map((a) => ({
+  const scored = cityActivities.map((a) => ({
     a,
     score: scoreActivity(a, features),
   }));
@@ -173,7 +228,8 @@ for (const q of QUERIES) {
     .sort(
       (x, y) =>
         scoreActivity(y, features) - scoreActivity(x, features) ||
-        y.enrolledCount - x.enrolledCount,
+        y.enrolledCount - x.enrolledCount ||
+        tieBreakId(x, y),
     )
     .slice(0, TOP_K);
 
@@ -182,7 +238,10 @@ for (const q of QUERIES) {
     const filler = scored
       .filter((x) => !seen.has(x.a.id))
       .sort(
-        (x, y) => y.score - x.score || y.a.enrolledCount - x.a.enrolledCount,
+        (x, y) =>
+          y.score - x.score ||
+          y.a.enrolledCount - x.a.enrolledCount ||
+          tieBreakId(x.a, y.a),
       )
       .slice(0, TOP_K - top.length);
     top.push(...filler.map((x) => x.a));

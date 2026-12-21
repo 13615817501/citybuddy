@@ -590,6 +590,10 @@ test.describe("敏感词库（T2 闭环）", () => {
           title: `周末打羽毛球，含${WORD}的标题`,
           category: "sports",
           city: "上海",
+          // ⚠️ 0013：活动区域与团长联系方式**必填** —— 不补会先被参数校验拦掉（422 VALIDATION_ERROR），
+          // 根本走不到敏感词那一层，测的就不是它要测的东西了。
+          district: "浦东",
+          hostContactPhone: "13800138000",
           scheduledAt: future.toISOString(),
           durationMinutes: 120,
           capacity: 8,
@@ -619,6 +623,10 @@ test.describe("敏感词库（T2 闭环）", () => {
           title: `周末打羽毛球，含${WORD}的标题`,
           category: "sports",
           city: "上海",
+          // ⚠️ 0013：活动区域与团长联系方式**必填** —— 不补会先被参数校验拦掉（422 VALIDATION_ERROR），
+          // 根本走不到敏感词那一层，测的就不是它要测的东西了。
+          district: "浦东",
+          hostContactPhone: "13800138000",
           scheduledAt: future.toISOString(),
           durationMinutes: 120,
           capacity: 8,
