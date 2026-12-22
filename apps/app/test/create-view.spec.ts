@@ -88,15 +88,9 @@ describe("phoneErrorText（团长联系方式必填，0013）", () => {
     expect(phoneErrorText(" 19912345678 ")).toBeNull();
   });
 
-  it("格式不对给出格式提示（与「没填」区分开）", () => {
-    expect(phoneErrorText("12345")).toBe(
-      "手机号格式不对（11 位，以 1 开头，第二位 3–9）",
-    );
-    expect(phoneErrorText("1380013800")).toBe(
-      "手机号格式不对（11 位，以 1 开头，第二位 3–9）",
-    );
-    expect(phoneErrorText("23800138000")).toBe(
-      "手机号格式不对（11 位，以 1 开头，第二位 3–9）",
-    );
+  it("格式不对给出简短的格式提示（与「没填」区分开，2026-12-21 精简文案）", () => {
+    expect(phoneErrorText("12345")).toBe("请输入正确的11位手机号");
+    expect(phoneErrorText("1380013800")).toBe("请输入正确的11位手机号");
+    expect(phoneErrorText("23800138000")).toBe("请输入正确的11位手机号");
   });
 });
