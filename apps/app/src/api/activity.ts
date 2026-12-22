@@ -89,6 +89,22 @@ export const activityApi = {
   hostedByMe() {
     return request<ActivityListDto>(paths.hostedByMe, { method: "GET" });
   },
+
+  /**
+   * 取消我发起的活动。
+   *
+   * ⚠️ **不发 body** —— 后端 `CancelActivityDto.reason` 是**可选**的，
+   * 而 `packages/shared` 的契约里没有对应 schema ⇒ 前端**不扩共享契约**，
+   * 也不必为了一个可选字段跑 `pnpm codegen`。
+   *
+   * ⚠️ **只有发起人能取消**，且**活动开始后不可取消**（后端 422
+   * `ACTIVITY_ALREADY_STARTED`）—— 前端会先拦一道，但**后端那道才是准的**。
+   */
+  cancel(activityId: string) {
+    return request<ActivityDto>(paths.cancelActivity(activityId), {
+      method: "POST",
+    });
+  },
 };
 
 /**

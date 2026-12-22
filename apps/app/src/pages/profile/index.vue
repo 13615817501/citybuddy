@@ -20,7 +20,8 @@ import type {
 import { activityApi } from "@/api/activity";
 import { enrollmentApi } from "@/api/enrollment";
 import { userApi } from "@/api/user";
-import { isUnauthorized } from "@/api/client";
+import { ApiError, isUnauthorized } from "@/api/client";
+import { activityStatusLabel } from "@/constants/activity-status";
 import { useUserStore } from "@/stores/user";
 import AppTabbar from "@/components/app-tabbar.vue";
 
@@ -160,6 +161,70 @@ function isActivityEnded(activity: ActivityDto): boolean {
 
 function goToActivityDetail(activityId: string) {
   uni.navigateTo({ url: `/pages/activity-detail/index?id=${activityId}` });
+}
+
+/**
+ * 活动**是否已经开始** —— 与后端 `cancel()` 的判定**完全一致**
+ * （`now >= scheduledAt` 就算「已开始」，见 `activity.service.ts` 的注释）。
+ *
+ * ⚠️ 两边不一致 ⇒ 会出现「页面说还能取消、点下去后端说已开始」的矛盾。
+ */
+function hasActivityStarted(activity: ActivityDto): boolean {
+  return new Date(activity.scheduledAt).getTime() <= Date.now();
+}
+
+/**
+ * 这个活动**能不能取消**（能不能点「取消活动」）。
+ *
+ * - **已取消 / 已下架 / 已结束** ⇒ 不能（后端也会拒）；
+ * - **已开始** ⇒ 不能，但**按钮仍然显示** —— 点它会明确告诉用户
+ *   「活动已开始，无法取消」，而不是让按钮凭空消失（用户会以为是 bug）。
+ */
+function canCancelActivity(activity: ActivityDto): boolean {
+  return !["cancelled", "offline", "completed"].includes(activity.status);
+}
+
+/** 取消我发起的活动（个人中心「我发起的」列表项右侧）。 */
+async function cancelActivity(activity: ActivityDto) {
+  // ① 已开始 ⇒ **不调接口**，直接说明（后端也会拒，但前端先拦一道更省事）
+  if (hasActivityStarted(activity)) {
+    uni.showToast({
+      title: "活动已开始，无法取消",
+      icon: "none",
+      mask: false,
+    });
+    return;
+  }
+
+  // ② 二次确认 —— 取消**不可恢复**，而且已经报名的人会白跑一趟
+  const confirmed = await new Promise<boolean>((resolve) => {
+    uni.showModal({
+      title: "取消活动",
+      content: "取消后不可恢复，已经报名的搭子会白跑一趟。确认取消？",
+      confirmText: "确认取消",
+      cancelText: "再想想",
+      success: (res) => resolve(!!res.confirm),
+      fail: () => resolve(false),
+    });
+  });
+  if (!confirmed) return;
+
+  try {
+    await activityApi.cancel(activity.id);
+    // ⚠️ **就地更新状态，不重新拉列表** ——
+    // 后端的「我发起的」列表**不含已取消**（`hostedByMe` 的既有过滤），
+    // 重新拉 ⇒ 这一行会**凭空消失**，用户看不到「已取消」，
+    // 像是活动被系统删了。就地更新才是真实结果。
+    activity.status = "cancelled";
+    uni.showToast({ title: "已取消", icon: "none", mask: false });
+  } catch (error) {
+    // 后端的错误码才是准的（ACTIVITY_ALREADY_STARTED / ACTIVITY_NOT_HOST / …）
+    const message =
+      error instanceof ApiError && error.code === "ACTIVITY_ALREADY_STARTED"
+        ? "活动已开始，无法取消"
+        : "取消失败，请稍后重试";
+    uni.showToast({ title: message, icon: "none", mask: false });
+  }
 }
 </script>
 
@@ -326,14 +391,27 @@ function goToActivityDetail(activityId: string) {
                 <text class="list-item__title">{{ activity.title }}</text>
                 <text class="list-item__status">
                   {{ new Date(activity.scheduledAt).toLocaleDateString() }}
+                  · {{ activityStatusLabel(activity.status) }}
                 </text>
               </view>
+              <!--
+                已结束 ⇒ 导出报名表；未开始 ⇒ 取消活动。
+                ⚠️ 两者**互斥**（已结束的活动早就开始了）⇒ 同一个位置放两个按钮，
+                不叠在一起。
+              -->
               <view
                 v-if="isActivityEnded(activity)"
                 class="list-item__action"
                 @click.stop="exportEnrollments(activity.id)"
               >
                 <text class="list-item__action-text">导出报名表</text>
+              </view>
+              <view
+                v-else-if="canCancelActivity(activity)"
+                class="list-item__action list-item__action--danger"
+                @click.stop="cancelActivity(activity)"
+              >
+                <text class="list-item__action-text">取消活动</text>
               </view>
             </view>
           </view>
@@ -584,6 +662,14 @@ function goToActivityDetail(activityId: string) {
   padding: 8rpx 16rpx;
   background: var(--cb-primary, #3525cd);
   border-radius: 12rpx;
+}
+
+/**
+ * 「取消活动」是**破坏性操作** —— 与「导出报名表」那种中性操作要**区分开**
+ * （颜色不同，用户一眼能分出「点下去会发生什么」）。
+ */
+.list-item__action--danger {
+  background: var(--cb-error);
 }
 
 .list-item__action-text {

@@ -65,6 +65,14 @@ export const paths = {
   myCreditRecords: "/users/me/credit-records",
   /** 我发起的活动列表 */
   hostedByMe: "/activities/hosted-by-me",
+  /**
+   * 取消我发起的活动 —— 只有发起人能取消，且**活动开始后不可取消**。
+   *
+   * ⚠️ 后端的 `CancelActivityDto` 里 `reason` 是**可选**的，
+   * 而 `packages/shared` 的契约里没有对应的 schema ⇒ 前端**不发 body**
+   * （不扩共享契约，也不必为了一个可选字段跑 codegen）。
+   */
+  cancelActivity: (id: string) => `/activities/${id}/cancel`,
   /** 导出报名表 CSV */
   enrollmentExport: (activityId: string) =>
     `/enrollments/activities/${activityId}/export`,
