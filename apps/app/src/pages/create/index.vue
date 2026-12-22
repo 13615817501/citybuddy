@@ -33,6 +33,7 @@ import {
 } from "@/utils/activity-view";
 import {
   friendlyDate as formatFriendlyDate,
+  adoptAiCopywriting,
   phoneErrorText,
 } from "@/utils/create-view";
 import {
@@ -462,12 +463,39 @@ async function onCopywriting() {
   }
 }
 
-/** 采用预览的文案 → 写回标题与正文。 */
+/**
+ * 采用预览的文案 → 写回**正文**。
+ *
+ * ⚠️ **标题不覆盖用户已填的内容**（2026-12-22 修）：
+ * 原实现这里同时写 `title` 与 `description` ⇒ 用户填的标题被**静默改掉**
+ * （而按钮字面上只说「采用此文案」）。
+ * 现在：**标题为空**才回填 AI 标题；**已有标题一律保留**，
+ * 要换成 AI 标题得**明确点「采用标题」**（{@link onAdoptAiTitle}）。
+ * 判定逻辑在 `create-view.ts` 的 `adoptAiCopywriting`（纯函数，可单测）。
+ */
 function onAdoptAi() {
   if (!aiPreview.value) return;
+  const adopted = adoptAiCopywriting(
+    { title: title.value, description: description.value },
+    aiPreview.value,
+  );
+  title.value = adopted.title;
+  description.value = adopted.description;
+  toast(
+    adopted.titleAdopted ? "已采用这段文案" : "已采用文案，标题保留你的原文",
+  );
+}
+
+/**
+ * **明确**采用 AI 的标题 —— 唯一会替换用户已填标题的入口。
+ *
+ * ⚠️ 这是**用户主动点的**（预览区里 AI 标题旁边），
+ * 所以替换是明示的、可预期的。
+ */
+function onAdoptAiTitle() {
+  if (!aiPreview.value) return;
   title.value = aiPreview.value.title;
-  description.value = aiPreview.value.description;
-  toast("已采用这段文案");
+  toast("已采用 AI 标题");
 }
 
 /** 换一组提示词（**只换词，不自动生成** —— 用户点了「生成」才调接口）。 */
@@ -1029,9 +1057,21 @@ function onBack() {
               />
               <text class="ai__preview-label">已生成文案预览</text>
             </view>
-            <text class="ai__preview-tag">可直接采用</text>
+            <text class="ai__preview-tag">标题仅为建议</text>
           </view>
-          <text class="ai__preview-title">{{ aiPreview.title }}</text>
+          <!--
+            ⚠️ **AI 标题是「建议」** —— 它**不会自动生效**（2026-12-22 修）。
+            用户填了标题就**保留用户的**；要换成 AI 的，得**明确点「采用标题」**。
+          -->
+          <view class="ai__preview-title-row">
+            <text class="ai__preview-title">{{ aiPreview.title }}</text>
+            <view
+              class="ai__action ai__action--compact cb-press"
+              @click="onAdoptAiTitle"
+            >
+              <text class="ai__action-text">采用标题</text>
+            </view>
+          </view>
           <text class="ai__preview-desc">{{ aiPreview.description }}</text>
           <!-- ⚠️ 设计稿：左边两个次要动作，**右边一个主动作** -->
           <view class="ai__actions">
@@ -1886,6 +1926,30 @@ function onBack() {
   font-weight: 600;
   color: var(--cb-on-surface);
   word-break: break-word;
+}
+
+/**
+ * 预览区的**标题行**：左边 AI 标题建议，右边「采用标题」入口（2026-12-22 修）。
+ *
+ * ⚠️ 标题可能很长 ⇒ 左边 `min-width: 0` + 换行，
+ * 右边按钮 `flex-shrink: 0`（不许被标题挤掉）。
+ */
+.ai__preview-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.ai__preview-title-row .ai__preview-title {
+  min-width: 0;
+  flex: 1;
+}
+
+/** 「采用标题」这种**次要**动作：比普通动作更小一点，别抢主动作。 */
+.ai__action--compact {
+  padding: 6rpx 12rpx;
+  flex-shrink: 0;
 }
 
 /* ⚠️ **正文必须能换行** —— 否则长文案会把卡片撑破（窄屏溢出） */
