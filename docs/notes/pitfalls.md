@@ -3316,3 +3316,52 @@ mock / seed 的时间锚点要**相对「现在」**，否则症状会伪装成�
 而不是立刻怀疑选择器写错。
 
 ---
+
+### 2026-12-22 · **uni-app H5 同路由换 query ⇒ 页面实例复用、`onLoad` 不再触发**
+
+**现象**：C 端活动详情页在**同一个标签页**里从活动 A 切到活动 B，
+页面显示的**还是 A**（标题、名单、**团长手机号**）。
+⚠️ 用户以为在看 B，却会**按 A 的号码去联系 B 的团长** —— 这是信息泄漏。
+
+**原因**：uni-app **H5** 的路由是 **vue-router 的 `createWebHashHistory`**
+（`manifest.json` 里 `router.mode = "hash"`）。
+**只有 query 变了、路由没变**时，vue-router **复用同一个组件实例**，
+而 uni-app 把页面的 `onLoad` / `onShow` 挂在**组件创建**路径上
+（uni-h5 的 `initHooks`）⇒ **一个都不再触发**。
+⇒ `onLoad` 里那句 `resetState()` 与 `activityId.value = id` 都不跑，
+`loadActivity()` 也不重发 ⇒ 页面停在旧数据。
+
+⚠️ **「`onShow` 会不会触发」不能赌** —— uni-h5 里 `onShow` 挂在
+`onBeforeActivate`（keep-alive 激活）上，**同路由换 query 不会触发激活**。
+⚠️ 也**不能**用 `getCurrentPages()[last].options` 当判据：
+那个 `options` 是**创建那一刻的快照**（`decodedQuery(route.query)` 求值一次就固定），
+**永远比不出变化**。
+
+**如何定位**（这条最值钱）：**在 uni-app 的产物里读源码**，别猜 ——
+`apps/app/node_modules/@dcloudio/uni-h5/dist/uni-h5.es.js` 里
+`setupPage` 的 `instance2.proxy.options = query` 是**一次性赋值**，
+`initHooks` 里的 `invokeHook(publicThis, ON_LOAD, query)` 只在
+**组件创建**时跑。两处代码合起来就是「同路由换 query ⇒ `onLoad` 不触发、
+`options` 不更新」。
+
+**如何修复**：**比对「当前路由的 id」与「已加载的 id」**，不一致就
+**先 `resetState()` 再重新加载**（清空是硬要求 ——
+否则新数据到达前会短暂显示上一个活动的**团长手机号**）。
+判据与触发分开：
+
+| 端         | 「变了」的信号                                    | 「当前 id」的来源                      |
+| ---------- | ------------------------------------------------- | -------------------------------------- |
+| H5         | `hashchange` / `popstate`（**浏览器**保证会派发） | `window.location.hash`（URL 是真相）   |
+| 小程序/App | `onShow`                                          | `getCurrentPages()` 当前页的 `options` |
+
+⚠️ **重载前必须先清空** ⇒ 否则「显示错内容」这个缺陷**又发生了**
+（只是换了个触发时机）。
+
+**教训**：⚠️ **页面生命周期与路由复用是两件事** ——
+「`onLoad` 只在实例创建时触发」是**文档里的常识**，
+但「**同路由换 query 不重建实例**」是**组合行为**，
+两者合起来才出这个坑。
+⚠️ 凡是「**按 URL 取数**」的页面，**都要回答同一个问题**：
+**URL 变了、页面被复用时，它显示的还是旧内容吗？**
+
+---

@@ -28,6 +28,8 @@ import { ApiError, isUnauthorized } from "@/api/client";
 import { useUserStore } from "@/stores/user";
 import { iconUrl } from "@/constants/icons";
 import { activityStatusLabel } from "@/constants/activity-status";
+import { ROUTE_PATH } from "@/utils/current-route";
+import { useRouteParamSync } from "@/composables/use-route-param-sync";
 import { formatActivityTime, hostInitial } from "@/utils/discovery-view";
 import {
   activityJoinability,
@@ -281,15 +283,25 @@ const guideMetaText = computed(() => {
 
 onLoad((options) => {
   const id = options?.id;
-  /**
-   * ⚠️ **先清干净上一个活动的状态** ——
-   * 同一个页面实例可能被复用来看**另一个**活动（从广场点第二张卡、
-   * 或小程序里 `redirectTo` 到同一路由）。
-   * 不清的话，上一个活动的「你已报名」「名额已满」会**错挂**在这个活动上
-   * （实测踩到：看 A 局报过名 → 点进 B 局，页面上写着「你已报名该活动」）。
-   */
+  loadActivityById(typeof id === "string" ? id : "");
+});
+
+/**
+ * 载入（或切到）某个活动。
+ *
+ * ⚠️ **先清干净上一个活动的状态**（design.md D2）——
+ * 同一个页面实例可能被复用来看**另一个**活动（从广场点第二张卡、
+ * 或同标签页打开另一个分享链接）。
+ * 不清的话，上一个活动的「你已报名」「名额已满」会**错挂**在这个活动上
+ * （实测踩到：看 A 局报过名 → 点进 B 局，页面上写着「你已报名该活动」）。
+ *
+ * ⚠️ **更严重的是团长手机号**：不清的话，新数据到达前那一小会儿，
+ * 页面显示的还是**上一个活动的号码** ⇒ 用户会按 A 的号码去联系 B 的团长
+ * ⇒ **信息泄漏**。所以**必须先 `resetState()` 再拉数据**。
+ */
+function loadActivityById(id: string) {
   resetState();
-  if (typeof id !== "string" || id === "") {
+  if (id === "") {
     pageState.value = "notFound";
     return;
   }
@@ -306,6 +318,19 @@ onLoad((options) => {
    * 未登录时**不请求**（省一次注定 401 的请求，也不暴露任何信息）。
    */
   if (store.token) void loadHostContact();
+}
+
+/**
+ * 「链接指向的活动」与「页面上已加载的活动」对不上时，**重新加载**。
+ *
+ * ⚠️ 判据与触发都收在 `useRouteParamSync` 里（跨端、复用同一套逻辑）——
+ * 为什么要「比对 id」而不是盯生命周期事件，见那个 composable 的注释。
+ */
+useRouteParamSync({
+  routePath: ROUTE_PATH.activityDetail,
+  paramName: "id",
+  loaded: activityId,
+  onChange: (id) => loadActivityById(id),
 });
 
 /** 把页面上的一切恢复到「还没加载」的状态。 */
