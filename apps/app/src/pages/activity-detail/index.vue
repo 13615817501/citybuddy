@@ -207,11 +207,25 @@ const alreadyEnrolled = computed(() => {
   return participants.value.some((item) => item.userId === myId);
 });
 
+/**
+ * 我是不是这个活动的**发起人**（团长）。
+ *
+ * ⚠️ **发起人不能报名自己的活动**（2026-12-22 修）：
+ * 团长自己占掉一个名额 ⇒ 报名表 / 履约统计 / 「还差几人成行」全被污染。
+ * 后端会拒（409 `HOST_CANNOT_ENROLL_SELF`），前端也要**先不给入口**。
+ */
+const isHost = computed(() => {
+  const myId = store.profile?.id;
+  if (!myId || !activity.value) return false;
+  return activity.value.hostId === myId;
+});
+
 /** 报名入口现在能不能点。 */
 const canEnroll = computed(
   () =>
     joinability.value.joinable &&
     !alreadyEnrolled.value &&
+    !isHost.value &&
     !enrollBlocked.value &&
     !submitting.value,
 );
@@ -224,6 +238,8 @@ const canEnroll = computed(
  */
 const ctaText = computed(() => {
   if (submitting.value) return "报名中…";
+  // ⚠️ **团长看到的是「这是你发起的活动」** —— 不能报名，也不该像在催他报名
+  if (isHost.value) return "这是你发起的活动";
   if (alreadyEnrolled.value) return "你已报名该活动";
   if (!joinability.value.joinable) return joinability.value.reason;
   if (enrollBlocked.value) return "暂不可报名";
@@ -1074,7 +1090,7 @@ function toast(title: string) {
         </view>
 
         <!-- 举报入口 —— 联系方式被滥用时，用户要有一个出口 -->
-        <view v-if="hostContactPhone && !reportDone" class="report">
+        <view v-if="hostContactPhone && !reportDone && !isHost" class="report">
           <view class="report__head">
             <image
               class="ic report__icon"
@@ -1106,7 +1122,8 @@ function toast(title: string) {
         </view>
 
         <!-- ⑥ 安全与实名保护指引（含报名表单） -->
-        <view class="panel">
+        <!-- ⚠️ **团长看不到报名表单** —— 他是发起人，不能报名自己（2026-12-22 修） -->
+        <view v-if="!isHost" class="panel">
           <view class="panel__head">
             <image
               class="ic panel__head-icon"
