@@ -94,6 +94,17 @@ const hostContactPhoneValid = computed(
  */
 const phoneTouched = ref(false);
 
+/**
+ * 团长联系方式**要不要显示红字 / 红边**。
+ *
+ * ⚠️ **红字与红边必须用同一个判定**（2026-12-21 修）——
+ * 之前模板里写的是 `phoneTouched && hostContactPhoneError`（条件重复在两处），
+ * 很容易一边改了另一边没改 ⇒ 「有红边没红字」或反过来。
+ */
+const showPhoneError = computed(
+  () => phoneTouched.value && hostContactPhoneError.value !== null,
+);
+
 /** 开始日期（YYYY-MM-DD）。 */
 const date = ref("");
 /** 开始时刻（HH:mm）。 */
@@ -831,19 +842,29 @@ function onBack() {
         </view>
         <input
           class="input"
+          :class="{ 'input--error': showPhoneError }"
           type="number"
           placeholder="报名成功后会展示给该活动的报名者"
           maxlength="11"
           v-model="hostContactPhone"
           @blur="phoneTouched = true"
         />
-        <text v-if="phoneTouched && hostContactPhoneError" class="field-error">
-          {{ hostContactPhoneError }}
-        </text>
-        <text v-else class="field-hint">
-          报名成功后才展示给该活动的报名者 ——
-          平台不提供站内聊天，只能靠它联系你。
-        </text>
+        <!--
+          ⚠️ **固定高度的提示槽位**（2026-12-21 修）：
+          说明与错误**同一时刻只显示一个**，且槽位高度固定 ⇒
+          错误出现 / 消失时**输入框与下方内容不位移**。
+
+          原来的写法：说明文案是**两行**、错误文案是**一行**，
+          两者用 `v-if / v-else` 互换 ⇒ 每次失焦都在「顶动」一下（布局抖动）。
+        -->
+        <view class="field-slot">
+          <text v-if="showPhoneError" class="field-error">
+            {{ hostContactPhoneError }}
+          </text>
+          <text v-else class="field-hint">
+            仅报名者可见 · 平台无站内聊天，请填可联系号码
+          </text>
+        </view>
       </view>
 
       <!-- 人数上限 —— 下限是**平台成局门槛**，到门槛就把减号置灰禁用 -->
@@ -1383,6 +1404,33 @@ function onBack() {
   line-height: var(--cb-lh-label-sm);
   color: var(--cb-on-surface-variant);
   word-break: break-word;
+}
+
+/**
+ * 提示槽位 —— **高度固定**，说明与错误在同一时刻只显示一个（2026-12-21 修）。
+ *
+ * ⚠️ **为什么要有槽位**：说明文案与错误文案用 `v-if / v-else` 互换时，
+ * 两者**行数不同**就会把下方内容顶动（布局抖动）。
+ * ⇒ 槽位给一个固定的最小高度（= 一行 label-sm 的高度），
+ * 两个文案都**不换行** ⇒ 任何时刻高度都一样。
+ */
+.field-slot {
+  min-height: 40rpx;
+}
+
+/* 槽位里的两行文案：**不换行**（超长就省略）——
+   换行会把槽位撑高 ⇒ 又变成抖动。 */
+.field-slot .field-hint,
+.field-slot .field-error {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 输入框的错误态 —— **只改边框颜色，不改高度**（不许把输入框顶动）。 */
+.input--error {
+  border-color: var(--cb-error);
 }
 
 .field-error {

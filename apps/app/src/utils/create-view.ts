@@ -99,7 +99,10 @@ export function phoneErrorText(value: string): string | null {
   const trimmed = value.trim();
   if (!trimmed) return "团长联系方式为必填项";
   if (!PHONE_PATTERN.test(trimmed)) {
-    return "手机号格式不对（11 位，以 1 开头，第二位 3–9）";
+    // ⚠️ **只说结论，不说规则**（2026-12-21 修）：
+    // 原文案「手机号格式不对（11 位，以 1 开头，第二位 3–9）」把规则塞进了红字里 ——
+    // 它既长（撑成两行 ⇒ 输入框与下方内容被顶动）又啰嗦（规则该写在 label 上，不是报错里）。
+    return "请输入正确的11位手机号";
   }
   return null;
 }
