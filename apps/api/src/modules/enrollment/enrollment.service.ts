@@ -88,14 +88,30 @@ export class EnrollmentService {
       });
     }
 
-    // 3. 紧急联系人：本次填了就用本次的，没填就复用账号上已保存的
+    // 3. **发起人不能报名自己的活动**（2026-12-22 修）
+    //
+    // ⚠️ **为什么这是硬规则**：团长自己占掉一个名额，
+    // 报名人数里就有一个是「不是来参加的人」—— 报名表、履约统计、
+    // 「还差几人成行」全都被污染了，而团长**永远不该出现在自己的名单里**。
+    //
+    // ⚠️ **放在「重复报名」之后、「紧急联系人」之前** ——
+    // 这样**活动不存在**时仍然由后面的事务抛 404（错误码顺序不变）。
+    const activity = await this.repository.findActivityHostAndEnds(activityId);
+    if (activity && activity.hostId === userId) {
+      throw new ConflictException({
+        code: "HOST_CANNOT_ENROLL_SELF",
+        message: "你是这个活动的发起人，不能报名自己的活动",
+      });
+    }
+
+    // 4. 紧急联系人：本次填了就用本次的，没填就复用账号上已保存的
     //    （主规格 E2「供后续报名复用」；见 design.md D4）
     const contact = await this.resolveEmergencyContact(userId, dto);
 
-    // 4. **先加密再落库** —— 明文不进 repository 的参数（design.md D6）
+    // 5. **先加密再落库** —— 明文不进 repository 的参数（design.md D6）
     const encrypted = this.emergencyContact.encryptContact(contact);
 
-    // 5. 报名 + 占名额 + 写账号级紧急联系人（同事务，资格判定与占名额在里面）
+    // 6. 报名 + 占名额 + 写账号级紧急联系人（同事务，资格判定与占名额在里面）
     try {
       const { enrollment } = await this.repository.enrollWithQuota(
         activityId,

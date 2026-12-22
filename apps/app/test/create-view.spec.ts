@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { friendlyDate, parseYmd, phoneErrorText } from "@/utils/create-view";
+import {
+  adoptAiCopywriting,
+  friendlyDate,
+  parseYmd,
+  phoneErrorText,
+} from "@/utils/create-view";
 
 /**
  * `friendlyDate`的展示层单测（2026-12-19随 UI对齐抽出）。
@@ -92,5 +97,36 @@ describe("phoneErrorText（团长联系方式必填，0013）", () => {
     expect(phoneErrorText("12345")).toBe("请输入正确的11位手机号");
     expect(phoneErrorText("1380013800")).toBe("请输入正确的11位手机号");
     expect(phoneErrorText("23800138000")).toBe("请输入正确的11位手机号");
+  });
+});
+
+describe("adoptAiCopywriting（采用 AI 文案，2026-12-22）", () => {
+  it("标题已填 ⇒ 标题不动，只回填正文", () => {
+    const r = adoptAiCopywriting(
+      { title: "我自己的标题", description: "我自己的正文" },
+      { title: "AI 生成的标题", description: "AI 生成的正文" },
+    );
+    expect(r.title).toBe("我自己的标题");
+    expect(r.description).toBe("AI 生成的正文");
+    expect(r.titleAdopted).toBe(false);
+  });
+
+  it("标题为空 ⇒ 可以回填 AI 标题", () => {
+    const r = adoptAiCopywriting(
+      { title: "", description: "" },
+      { title: "AI 生成的标题", description: "AI 生成的正文" },
+    );
+    expect(r.title).toBe("AI 生成的标题");
+    expect(r.description).toBe("AI 生成的正文");
+    expect(r.titleAdopted).toBe(true);
+  });
+
+  it("标题只有空白字符 ⇒ 视作「没填」，可以回填", () => {
+    const r = adoptAiCopywriting(
+      { title: "   ", description: "" },
+      { title: "AI 生成的标题", description: "AI 生成的正文" },
+    );
+    expect(r.title).toBe("AI 生成的标题");
+    expect(r.titleAdopted).toBe(true);
   });
 });

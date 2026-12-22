@@ -6,7 +6,14 @@
 
 ## 索引
 
-> **当前模块**：`0009b-portfolio-docs`（作品集文档）—— ✅ **已实现、已自测（2026-12-21）**，
+> **当前模块**：`0017-uniapp-same-route-query-reload`（同路由不同 query 复用页面实例）—— 🟡 **已 propose，待实现（2026-12-22）**。
+> 缺陷：uni-app H5 hash 路由在「同路由不同 query」时**复用页面实例、不重触发 `onLoad`** ⇒ 详情页同标签页 A 切 B 仍显示 A
+> （标题 / 名单 / **团长手机号** —— 用户会按 A 的号码联系 B 的团长）。方案见 proposal / design D1–D3。
+> 分支 `feat/0017-uniapp-same-route-query-reload`（`3c514bb`，未推送）；开工前先 `git merge main`（main = `8f4391c`）。
+> 详见 [`2026-12-22-0017-开工交接.md`](2026-12-22-0017-开工交接.md)。
+> ⚠️ **`0015-profile-enrollment-info`** 也已 propose（分支 `feat/0015-profile-enrollment-info`，`f134960`，未推送），**排在 0017 之后**。
+>
+> 🟢 **上一个模块 `0009b-portfolio-docs`**（作品集文档）—— ✅ **已实现、已自测（2026-12-21）**，
 > 新增能力 `portfolio-documentation`（5 条 Requirement，**只管「怎么被读懂」，不改任何业务行为**），
 > ✅ **已归档（2026-12-21）** —— `openspec/changes/archive/2026-12-21-0009b-portfolio-docs/`，
 > `portfolio-documentation` 的 5 条 Requirement 已并入主 specs（**主 specs 14 → 15 份**）。

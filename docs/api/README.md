@@ -36,39 +36,40 @@
 
 见 `packages/shared/src/contracts/common.ts` 的 `ErrorCode`。前端**按 code 分支**，不按 HTTP 状态猜。
 
-| 码                            | HTTP | 含义                                                         |
-| ----------------------------- | ---- | ------------------------------------------------------------ |
-| `UNAUTHORIZED`                | 401  | 未登录或令牌失效                                             |
-| `ROLE_REQUIRED`               | 403  | 角色不匹配 / 无权访问该资源                                  |
-| `VALIDATION_ERROR`            | 422  | 参数校验失败                                                 |
-| `STORAGE_SERVICE_UNAVAILABLE` | 503  | 对象存储不可用（封面图直传）                                 |
-| `WECHAT_AUTH_FAILED`          | 401  | 微信授权凭证无效 / 已过期 / 已用过                           |
-| `WECHAT_SERVICE_UNAVAILABLE`  | 503  | 微信授权服务不可用（上游错误或超时）                         |
-| `PHONE_IN_USE`                | 422  | 手机号已归属其他账号                                         |
-| `PREFERENCE_TAG_INVALID`      | 422  | 偏好标签不在约定集合内（拒绝，不静默丢弃）                   |
-| `EMERGENCY_CONTACT_NOT_FOUND` | 404  | 本人尚未填写紧急联系人                                       |
-| `ACTIVITY_NOT_FOUND`          | 404  | 活动不存在或已下架                                           |
-| `ACTIVITY_FULL`               | 409  | 名额已满                                                     |
-| `ACTIVITY_CANCELLED`          | 409  | 活动已取消                                                   |
-| `ACTIVITY_OFFLINE`            | 409  | 活动已被强制下架                                             |
-| `ACTIVITY_ALREADY_STARTED`    | 422  | 开始时间必须晚于当前时间 / 活动已开始，取消被拒              |
-| `ACTIVITY_NOT_HOST`           | 403  | 不是该活动的发起人（资源归属，非角色不匹配）                 |
-| `ACTIVITY_NOT_ENROLLED`       | 403  | **未报名**该活动（查看团长联系方式等「仅报名者可见」的资源） |
-| `ENROLLMENT_DUPLICATED`       | 409  | 重复报名                                                     |
-| `ENROLLMENT_NOT_FOUND`        | 404  | 报名记录不存在                                               |
-| `ENROLLMENT_CLOSED`           | 422  | 报名已截止（活动已开始）                                     |
-| `AGREEMENT_REQUIRED`          | 422  | 未勾选《线下活动安全免责协议》                               |
-| `EMERGENCY_CONTACT_REQUIRED`  | 422  | 缺紧急联系人姓名或电话（`details.missing` 指明缺哪项）       |
-| `MODERATION_REJECTED`         | 422  | 内容未通过合规检测                                           |
-| `ACTIVITY_NOT_ENDED`          | 422  | 活动尚未结束，不能评价                                       |
-| `ACTIVITY_NOT_DRAFT`          | 422  | 该活动不是草稿，不能执行「发布上线」（0007c）                |
-| `HOST_NOT_OFFICIAL`           | 422  | 选定的发布身份不是平台登记的官方身份（0007c）                |
-| `REVIEW_TARGET_NOT_ENROLLED`  | 422  | 评价目标未报名（含**已取消报名**的人）                       |
-| `REVIEW_NOT_FOUND`            | 404  | 评价记录不存在                                               |
-| `USER_BANNED`                 | 403  | 账号被封禁                                                   |
-| `USER_NOT_FOUND`              | 404  | 用户不存在                                                   |
-| `REPORT_NOT_FOUND`            | 404  | 举报记录不存在（运营侧处理时）                               |
-| `AI_UNAVAILABLE`              | 503  | AI 服务不可用（通常已降级，不会直接返回）                    |
+| 码                            | HTTP | 含义                                                           |
+| ----------------------------- | ---- | -------------------------------------------------------------- |
+| `UNAUTHORIZED`                | 401  | 未登录或令牌失效                                               |
+| `ROLE_REQUIRED`               | 403  | 角色不匹配 / 无权访问该资源                                    |
+| `VALIDATION_ERROR`            | 422  | 参数校验失败                                                   |
+| `STORAGE_SERVICE_UNAVAILABLE` | 503  | 对象存储不可用（封面图直传）                                   |
+| `WECHAT_AUTH_FAILED`          | 401  | 微信授权凭证无效 / 已过期 / 已用过                             |
+| `WECHAT_SERVICE_UNAVAILABLE`  | 503  | 微信授权服务不可用（上游错误或超时）                           |
+| `PHONE_IN_USE`                | 422  | 手机号已归属其他账号                                           |
+| `PREFERENCE_TAG_INVALID`      | 422  | 偏好标签不在约定集合内（拒绝，不静默丢弃）                     |
+| `EMERGENCY_CONTACT_NOT_FOUND` | 404  | 本人尚未填写紧急联系人                                         |
+| `ACTIVITY_NOT_FOUND`          | 404  | 活动不存在或已下架                                             |
+| `ACTIVITY_FULL`               | 409  | 名额已满                                                       |
+| `ACTIVITY_CANCELLED`          | 409  | 活动已取消                                                     |
+| `ACTIVITY_OFFLINE`            | 409  | 活动已被强制下架                                               |
+| `ACTIVITY_ALREADY_STARTED`    | 422  | 开始时间必须晚于当前时间 / 活动已开始，取消被拒                |
+| `ACTIVITY_NOT_HOST`           | 403  | 不是该活动的发起人（资源归属，非角色不匹配）                   |
+| `ACTIVITY_NOT_ENROLLED`       | 403  | **未报名**该活动（查看团长联系方式等「仅报名者可见」的资源）   |
+| `ENROLLMENT_DUPLICATED`       | 409  | 重复报名                                                       |
+| `HOST_CANNOT_ENROLL_SELF`     | 409  | **发起人报名自己的活动**（团长自己占名额会污染名单与成局统计） |
+| `ENROLLMENT_NOT_FOUND`        | 404  | 报名记录不存在                                                 |
+| `ENROLLMENT_CLOSED`           | 422  | 报名已截止（活动已开始）                                       |
+| `AGREEMENT_REQUIRED`          | 422  | 未勾选《线下活动安全免责协议》                                 |
+| `EMERGENCY_CONTACT_REQUIRED`  | 422  | 缺紧急联系人姓名或电话（`details.missing` 指明缺哪项）         |
+| `MODERATION_REJECTED`         | 422  | 内容未通过合规检测                                             |
+| `ACTIVITY_NOT_ENDED`          | 422  | 活动尚未结束，不能评价                                         |
+| `ACTIVITY_NOT_DRAFT`          | 422  | 该活动不是草稿，不能执行「发布上线」（0007c）                  |
+| `HOST_NOT_OFFICIAL`           | 422  | 选定的发布身份不是平台登记的官方身份（0007c）                  |
+| `REVIEW_TARGET_NOT_ENROLLED`  | 422  | 评价目标未报名（含**已取消报名**的人）                         |
+| `REVIEW_NOT_FOUND`            | 404  | 评价记录不存在                                                 |
+| `USER_BANNED`                 | 403  | 账号被封禁                                                     |
+| `USER_NOT_FOUND`              | 404  | 用户不存在                                                     |
+| `REPORT_NOT_FOUND`            | 404  | 举报记录不存在（运营侧处理时）                                 |
+| `AI_UNAVAILABLE`              | 503  | AI 服务不可用（通常已降级，不会直接返回）                      |
 
 > **发局必填项（0013）**：`district`（活动区域，**必须属于所选城市**）与
 > `hostContactPhone`（团长联系方式，`1[3-9]\d{9}`）**由可空改为必填** ——
