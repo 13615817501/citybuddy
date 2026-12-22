@@ -44,7 +44,8 @@
 
 ### D2：只加两个字段 —— **标题 + 开始时间**
 
-**决策**：`activityTitle`（`string | null`）+ `activityScheduledAt`（`string | null`）。
+**决策**：`activityTitle`（`string | null`）+ `activityStartsAt`（`string | null`），
+放在**新建的** `MyEnrollmentSchema` / `MyEnrollmentDto` 里（Owner 2026-12-22 拍板）。
 
 **为什么**：列表要解决的是「**这是哪个局、什么时候**」。
 标题能认出是哪个局，时间能认出是不是还没开始 —— 这两个就够定位了。
@@ -78,17 +79,18 @@
 **代价**：从个人中心进详情页后**不能直接「返回」到个人中心**吗？—— 能：
 `navigateTo` 会压栈，个人中心还在栈里，返回即回个人中心 ✓。
 
-### D5：契约**纯新增**，走 `dto-drift` + `pnpm codegen`
+### D5：契约**新增专用类型**，走 `dto-drift` + `pnpm codegen`
 
-**决策**：`EnrollmentSchema` 加两个**可选语义**的字段（nullable，但**必填键** ——
-Zod 里 `.nullable()`，不是 `.optional()`：键必须在，只是值可能为 `null`）。
+**决策**：**新建** `MyEnrollmentSchema` / `MyEnrollmentDto`（**`EnrollmentSchema` 一字不改** ——
+Owner 2026-12-22 拍板：**报名创建/详情响应不该带活动标题/时间**）。
+两个字段用 **nullable**（`.nullable()`，不是 `.optional()`：键必须在，只是值可能为 `null`）。
 
 **为什么**：`nullable` 而不是 `optional` ⇒ **每个响应都有这两个键**
 （值可以是 `null`）⇒ 前端不必写 `'activityTitle' in e` 的判断，
 而且「键缺失」永远是契约漂移（会被 `dto-drift` 逮住）。
 
-**兼容**：纯新增 ⇒ 老客户端忽略未知字段；`openapi.json` 与 api-client 由
-`pnpm codegen` 重新生成（**不手改**）。
+**兼容**：纯新增（**新端点形状**）⇒ 老客户端只认老的 `EnrollmentDto`，不受影响；
+`openapi.json` 与 api-client 由 `pnpm codegen` 重新生成（**不手改**）。
 
 ### D6：一个查询里 join 出活动信息，禁止 N+1
 
@@ -120,6 +122,9 @@ Zod 里 `.nullable()`，不是 `.optional()`：键必须在，只是值可能为
 
 ## Open Questions
 
-- 「我的报名」接口是否要**单独一个响应类型**（不复用 `EnrollmentDto`）？
-  ⇒ 待实现时定：若共用会让「报名创建响应」也带上活动标题（无害但多余），
-  可以拆一个 `MyEnrollmentDto`；**先按复用做，遇到不对再拆**（YAGNI）。
+- ~~「我的报名」接口是否要单独一个响应类型？~~ ⇒ **已定（Owner 2026-12-22）**：
+  **拆** —— 新建 `MyEnrollmentSchema` / `MyEnrollmentDto`，
+  `EnrollmentSchema` / `EnrollmentDto` **一字不改**（design D5）。
+- ~~「活动已删除」的占位文案？~~ ⇒ **已定（Owner 2026-12-22）**：
+  **「该活动已下架或不存在」** —— 标题/时间为 `null`，**不编造、不用 id 前 8 位**；
+  列表项**仍可点击**，但**详情页要���空态**（不展示任何旧内容）。

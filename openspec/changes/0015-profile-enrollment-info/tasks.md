@@ -7,22 +7,24 @@
 > ⚠️ **本轮只产出规格与计划**（proposal / design / specs / tasks）——
 > **不写业务代码**。实现另开执行轮次。
 
-## 0. 实现前必须先确认的两件事
+## 0. 实现前必须先确认的两件事（✅ 2026-12-22 Owner 已拍板）
 
-- [ ] 0.1 **确认 `EnrollmentSchema` 的复用面**（design Risks 第 1 条）：
-      `EnrollmentSchema` 同时用于「报名列表」与「报名创建响应」⇒
-      新字段会不会让**报名创建响应**也带上活动标题？
-      ⇒ 若需要，拆一个 `MyEnrollmentSchema` / `MyEnrollmentDto`（design Open Questions）。
-- [ ] 0.2 **确认 C 端「活动已删除」的占位文案**（design Risks 第 2 条）：
-      `activityTitle` 为 `null` 时个人中心显示什么？**不编造标题**。
+- [x] 0.1 **拆 `MyEnrollmentDto`** —— **报名创建/详情响应不带活动标题/时间**；
+      `GET /enrollments/mine` 才带 `activityTitle` / `activityStartsAt`；
+      `EnrollmentSchema` / `EnrollmentDto` **一字不改**（design D5）。
+- [x] 0.2 **「活动已删除」的占位文案 = 「该活动已下架或不存在」** ——
+      标题/时间为 `null`，**不编造、不用 id 前 8 位**；
+      列表项**仍可点击**，但**详情页要给空态**（不展示任何旧内容）。
 
 ## 1. 契约（`packages/shared`）
 
 - [ ] 1.1 `packages/shared/src/contracts/enrollment.ts`：
-      `EnrollmentSchema` 增加 `activityTitle: z.string().nullable()` 与
-      `activityScheduledAt: z.string().nullable()`
+      **新建** `MyEnrollmentSchema`（**`EnrollmentSchema` 一字不改**），
+      带 `activityTitle: z.string().nullable()` 与
+      `activityStartsAt: z.string().nullable()`
       （⚠️ **nullable 而非 optional** —— 键必须在，值才可能是 `null`；design D5）。
-      **验证**：`z.infer` 出来的类型带上两个字段，且**不是**可选键。
+      **验证**：`z.infer` 出来的类型带上两个字段，且**不是**可选键；
+      `EnrollmentSchema` 的 `z.infer` **没有**这两个字段（防「顺手复用」）。
 
 - [ ] 1.2 契约文档同步：`packages/shared` 的契约注释 + `docs/api/README.md` 里
       「我的报名」的字段表补两项。
@@ -39,16 +41,20 @@
       活动不存在时给 `null`（**不是空字符串**）。
       **验证**：单测覆盖「活动被删 ⇒ 字段为 null」。
 
-- [ ] 2.3 `dto/enrollment.dto.ts`：DTO **双写**这两个字段（class-validator + Swagger 注解）。
+- [ ] 2.3 `dto/enrollment.dto.ts`：**新建** `MyEnrollmentDto`（**`EnrollmentDto` 一字不改**），
+      双写这两个字段（class-validator + Swagger 注解）。
       **验证**：`apps/api/test/dto-drift.spec.ts` 加一条断言
-      （契约字段 == DTO 字段），**故意改坏一处确认它会红**。
+      （`MyEnrollmentSchema` 字段 == `MyEnrollmentDto` 字段），
+      **故意改坏一处确认它会红**。
 
 ## 3. 前端（`apps/app`）
 
 - [ ] 3.1 `apps/app/src/pages/profile/index.vue`：「我参与的」列表项显示
       **活动标题 + 开始时间**（不再是 `activityId.slice(0, 8)`）；
-      `activityTitle` 为 `null` 时显示占位（**不编造**）。
-      **验证**：e2e 断言页面里出现活动标题、**不出现** id 前 8 位。
+      `activityTitle` 为 `null` 时显示占位「**该活动已下架或不存在**」
+      （**不编造、不用 id 前 8 位**）。
+      **验证**：e2e 断言页面里出现活动标题、**不出现** id 前 8 位；
+      另加一条：活动不存在时显示那句占位、且**不出现** id 前 8 位。
 
 - [ ] 3.2 同上：列表项**整行可点击** → `uni.navigateTo('/pages/activity-detail/index?id=…')`。
       **验证**：e2e 点击后落到该活动的详情页（URL 与页面内容都对得上）。

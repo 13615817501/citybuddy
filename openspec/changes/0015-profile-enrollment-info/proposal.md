@@ -28,19 +28,26 @@ pending                 ← 英文状态枚举直出
 
 ## What Changes
 
-1. **契约（`packages/shared`）**：`EnrollmentSchema` **新增两个字段**
-   （**additive**，老客户端忽略未知字段即可）：
+1. **契约（`packages/shared`）**：**新增一个专用响应类型** `MyEnrollmentSchema`
+   （**Owner 2026-12-22 拍板：拆，不复用 `EnrollmentSchema`**）：
    - `activityTitle: string | null` —— 活动**当前**标题；
-   - `activityScheduledAt: string | null` —— 活动开始时间（ISO8601）。
+   - `activityStartsAt: string | null` —— 活动开始时间（ISO8601）。
+     ⚠️ **报名创建/详情响应不带这两个字段** —— 复用 `EnrollmentSchema` 会让
+     「报名成功」的响应里也冒出活动标题/时间（**纯属多余**，且是另一个语义）。
+     ⇒ 新建 `MyEnrollmentSchema` / `MyEnrollmentDto`，**只有 `GET /enrollments/mine` 用它**。
      ⚠️ **不加封面图/地点/费用**：列表只负责「定位」，不负责「展示卡片」；
      每多一个字段就多一处要跟着改（DTO、读模型、契约、drift、前端）。
 2. **后端（`apps/api`）**：`GET /enrollments/mine` 的**读模型**一次 join 活动表
-   带出标题与开始时间 —— **禁止 N+1**（逐条取详情）。
+   带出标题与开始时间 —— **禁止 N+1**（逐条取详情），
+   并映射成新的 `MyEnrollmentDto`（**不是** `EnrollmentDto`）。
    活动已被删除时字段给 `null`（`null` 是「拿不到」，不是「空标题」）。
 3. **前端（`apps/app`）**：
    - 「我参与的」列表项显示**活动标题**（不再是 id 前 8 位），时间为辅；
    - 列表项**可点击**跳到 `/pages/activity-detail/index?id=…`；
-   - 状态显示**中文**（现在 `pending` 是英文枚举直出）。
+   - 状态显示**中文**（现在 `pending` 是英文枚举直出）；
+   - ⚠️ **活动已不存在时**（`activityTitle` 为 `null`）显示占位
+     「**该活动已下架或不存在**」—— **不编造标题、不用 id 前 8 位**；
+     仍**可点击**（点了详情页给**空态**，不展示任何旧内容）。
 4. **规格**：
    - `enrollment` **新增** Requirement「我的报名列表带上活动信息」（ADDED）；
    - `c-end-profile` **修改** Requirement「我的活动区分参与的与发起的」
@@ -75,10 +82,10 @@ pending                 ← 英文状态枚举直出
 
 **契约 / 共享包**
 
-| 文件                                          | 改动                                                                        |
-| --------------------------------------------- | --------------------------------------------------------------------------- |
-| `packages/shared/src/contracts/enrollment.ts` | `EnrollmentSchema` 新增 `activityTitle` / `activityScheduledAt`（nullable） |
-| `packages/api-client`                         | `pnpm codegen` 重新生成（**不手改**）                                       |
+| 文件                                          | 改动                                                                                                           |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `packages/shared/src/contracts/enrollment.ts` | **新增** `MyEnrollmentSchema`（`EnrollmentSchema` **不动**）：`activityTitle` / `activityStartsAt`（nullable） |
+| `packages/api-client`                         | `pnpm codegen` 重新生成（**不手改**）                                                                          |
 
 **后端**
 
@@ -103,8 +110,9 @@ pending                 ← 英文状态枚举直出
 | `docs/portfolio/README.md`             | §2.4 的「已知毛刺」去掉（修完就不该再挂着） |
 | `docs/notes/pitfalls.md`               | 踩到的坑当场记                              |
 
-**破坏性变更**：无 —— 契约是**纯新增字段**（additive），
-旧客户端忽略未知字段即可；接口路径与既有字段不变。
+**破坏性变更**：无 —— 契约是**纯新增类型**（additive），
+`EnrollmentSchema` / `EnrollmentDto` **一字不改**；
+接口路径与既有字段不变，老客户端忽略新端点的返回即可。
 
 **不影响**：数据库 schema（**无迁移** —— 标题与时间在活动表里，读模型 join 出来即可）、
 检索逻辑、评价与信用分、0009b 的文档与截图。
