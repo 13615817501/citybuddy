@@ -89,6 +89,20 @@ hostContactPhone / showSuccess 等），**再**加载。
 
 ## Open Questions
 
-- 小程序端是否同症状？（本轮**不猜**，另开核查）
-- 「当前路由的 id」用 `getCurrentPages()` 还是 `onShow` + 事件监听？
-  ⇒ 实现时以**跨端可用的那个**为准；两条都可行时选**更少依赖内部实现**的。
+> **实现时已定**（2026-12-22，见 `tasks.md` 1.1 与 4.1）：
+
+- **「当前路由的 id」用 `getCurrentPages()` 还是 `onShow` + 事件监听？**
+  ⇒ **两者都不单独用**。判据是「**比对 id**」（D1 不变），但
+  **「当前 id」的实时来源分端取**：
+  **H5 = `window.location.hash`**；**小程序 = `getCurrentPages()` 当前页的 `options`**。
+  ⚠️ **实测修正了 D1 的一个假设**：`getCurrentPages()[last].options`
+  是**页面创建那一刻的快照**（uni-h5 的 `setupPage` 里
+  `decodedQuery(route.query)` 求值一次就固定）⇒ **改 URL 后它不更新**
+  ⇒ 拿它当判据**永远比不出变化** ⇒ H5 必须读 URL。
+  「**变了**」的信号：H5 = `hashchange` / `popstate`（**浏览器**保证会派发，
+  不是 uni 的内部实现）；小程序 = `onShow`（兜底）。
+- **小程序端是否同症状？**
+  ⇒ ⚠️ **未验**（本轮全部复现与验证都在 H5）。
+  小程序端**没有 hash 路由**、`navigateTo` 到同一路由**会新建页面实例**
+  ⇒ **大概率不同症状**，但「大概率」**不是结论** ⇒ **不写没有依据的结论**。
+  **怎么验**（四步）见 `tasks.md` 第 4 组。
