@@ -314,6 +314,8 @@ describe("EnrollmentService —— 报名错误码与紧急联系人复用", () 
       /** 账号上已保存的紧急联系人（明文）；null = 从没存过 */
       saved?: { name: string; phone: string } | null;
       repositoryError?: string;
+      /** 活动发起人；默认不是本人（= 正常报名路径） */
+      hostId?: string;
     } = {},
   ): Harness {
     const crypto = makeCrypto();
@@ -367,6 +369,11 @@ describe("EnrollmentService —— 报名错误码与紧急联系人复用", () 
 
     const repository = {
       findByActivityAndUser: jest.fn().mockResolvedValue(null),
+      // ⚠️ **发起人校验**用这个（2026-12-22）：hostId 与报名人相同 ⇒ 拒绝自报名
+      findActivityHostAndEnds: jest.fn().mockResolvedValue({
+        hostId: options.hostId ?? "host-of-somebody-else",
+        endsAt: new Date(Date.now() + 3600_000),
+      }),
       enrollWithQuota,
       listByUser: jest.fn().mockResolvedValue([]),
     } as unknown as EnrollmentRepository;
@@ -384,6 +391,25 @@ describe("EnrollmentService —— 报名错误码与紧急联系人复用", () 
       emergencyContact,
     };
   }
+
+  it("发起人报名自己的活动 → 409 HOST_CANNOT_ENROLL_SELF", async () => {
+    const { service, enrollWithQuota } = makeService({
+      hostId: USER_ID, // 发起人 = 报名人
+      saved: { name: "张阿姨", phone: "13800138000" },
+    });
+
+    const error = await service
+      .enroll("a-1", USER_ID, { agreementAccepted: true } as never)
+      .catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ConflictException);
+    expect(errorShape(error)).toEqual({
+      status: 409,
+      code: "HOST_CANNOT_ENROLL_SELF",
+    });
+    // ⚠️ **不能占名额** —— 被拒在事务之前
+    expect(enrollWithQuota).not.toHaveBeenCalled();
+  });
 
   it("未勾选免责协议 → 422 AGREEMENT_REQUIRED", async () => {
     const { service, enrollWithQuota } = makeService();
