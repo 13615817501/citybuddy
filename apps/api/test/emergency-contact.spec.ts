@@ -426,3 +426,39 @@ describe("EnrollmentRepository —— 报名与账号级紧急联系人原子写
     expect(tx.userEmergencyContact.upsert).not.toHaveBeenCalled();
   });
 });
+
+describe("decryptContactName —— 密文解不开时降级成 null（不抛）", () => {
+  /**
+   * ⚠️ **这是 0015 顺手撞出来的既有缺陷**（不是 0015 引入的）：
+   * 密钥轮换 / 密文损坏时，`decryptContactName` 原来直接抛
+   * ⇒ `GET /enrollments/mine` 整个 500 ⇒ 个人中心**整页**显示
+   * 「服务暂时不可用」，连带**其它正常**的报名也一起看不到。
+   *
+   * ⇒ 口径与 `hostContactPhone` 一致：**解不开 = 「尚未提供」= `null`**。
+   */
+  it("密文解不开 → 返回 null，**不抛**", () => {
+    const { service } = makeService();
+
+    // ⚠️ 用一个**别的密钥**加密出来的密文（当前 key 解不开）
+    const otherKey = Buffer.from(
+      "ffffffffffffffffffffffffffffffff",
+      "utf8",
+    ).toString("base64");
+    const otherCrypto = new SecretCryptoService({
+      get: (key: string) =>
+        key === "app.phoneEncryptionKey" ? otherKey : undefined,
+    } as unknown as ConfigService);
+    const cipher = otherCrypto.encryptEmergencyContact("妈妈");
+
+    expect(() => service.decryptContactName(cipher)).not.toThrow();
+    expect(service.decryptContactName(cipher)).toBeNull();
+  });
+
+  it("密文解得开 → 照常返回明文（没把正常路径也降级掉）", () => {
+    const { service, crypto } = makeService();
+
+    const cipher = crypto.encryptEmergencyContact("妈妈");
+
+    expect(service.decryptContactName(cipher)).toBe("妈妈");
+  });
+});

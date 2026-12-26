@@ -197,10 +197,27 @@ export class EnrollmentRepository {
     });
   }
 
-  async listByUser(userId: string): Promise<EnrollmentRow[]> {
+  /**
+   * 「我参与的活动」读模型 —— **一次查询 join 出活动标题与开始时间**。
+   *
+   * ## 为什么 join（design.md D6）
+   *
+   * 个人中心要显示「这是哪个局、什么时候」⇒ 需要活动的**当前**标题与开始时间
+   * （取当前值，不做报名时的快照 —— 快照会让列表显示过时的名字，点进去对不上）。
+   *
+   * ⚠️ **禁止 N+1**：逐条取详情 = 1 + N 次查询；个人中心一次可能十几条
+   * ⇒ 十几次往返。**一次 join 拿全**（规格里写死了「查询次数不随记录数增长」）。
+   *
+   * ⚠️ **活动被删时两列都是 `null`** —— Prisma 的 `include` 对**缺失的关联**给出 `null`
+   * （不是抛错、不是空字符串）⇒ 「拿不到标题」与「标题是空的」**分得开**。
+   */
+  async listByUser(userId: string): Promise<MyEnrollmentRow[]> {
     return this.prisma.enrollment.findMany({
       where: { userId },
-      include: { user: { select: { nickname: true } } },
+      include: {
+        user: { select: { nickname: true } },
+        activity: { select: { title: true, scheduledAt: true } },
+      },
       orderBy: { createdAt: "desc" },
     });
   }
@@ -296,6 +313,18 @@ function isUniqueConstraintViolation(error: unknown): boolean {
 
 export type EnrollmentRow = Prisma.EnrollmentGetPayload<{
   include: { user: { select: { nickname: true } } };
+}>;
+
+/**
+ * 「我参与的活动」读模型的行类型 —— **额外带了活动标题与开始时间**。
+ *
+ * ⚠️ **`activity` 可能整个是 `null`**（活动被删了）⇒ 两列都给 `null`。
+ */
+export type MyEnrollmentRow = Prisma.EnrollmentGetPayload<{
+  include: {
+    user: { select: { nickname: true } };
+    activity: { select: { title: true; scheduledAt: true } };
+  };
 }>;
 
 /**

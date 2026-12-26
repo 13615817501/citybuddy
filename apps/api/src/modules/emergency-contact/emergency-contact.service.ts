@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
+import { Logger } from "@nestjs/common";
 import type { EmergencyContact } from "@citybuddy/shared";
 import { SecretCryptoService } from "../../common/crypto/secret-crypto.service";
 import { EmergencyContactRepository } from "./emergency-contact.repository";
@@ -14,6 +15,8 @@ import { EmergencyContactRepository } from "./emergency-contact.repository";
  */
 @Injectable()
 export class EmergencyContactService {
+  private readonly logger = new Logger(EmergencyContactService.name);
+
   constructor(
     private readonly repository: EmergencyContactRepository,
     private readonly crypto: SecretCryptoService,
@@ -127,9 +130,27 @@ export class EmergencyContactService {
    *
    * **只解密需要的那个字段**：报名记录里的电话**在任何视角下都不给明文**，
    * 连本人视角也一样（主规格 E2），所以没必要解密它。
+   *
+   * ⚠️ **解不开时返回 `null`，不抛**（2026-12-26 修）——
+   * 密文解不开有两种原因：**密钥轮换**、密文损坏。
+   * ⚠️ **一行解不开，不该让整个列表挂掉** ——
+   * 之前这里直接抛 ⇒ `GET /enrollments/mine` 整个 500 ⇒
+   * 个人中心**整页**显示「服务暂时不可用」，
+   * 连带「我参与的」里其它**正常**的报名也一起看不到。
+   * ⇒ 口径与 `hostContactPhone` 一致：**解不开 = 「尚未提供」= `null`**
+   * （见 `activity.service.ts` 的 `host-contact-decrypt-failed`）。
    */
-  decryptContactName(cipher: string): string {
-    return this.crypto.decryptEmergencyContact(cipher);
+  decryptContactName(cipher: string): string | null {
+    try {
+      return this.crypto.decryptEmergencyContact(cipher);
+    } catch (error: unknown) {
+      // ⚠️ **日志里不写密文**，只写原因（够运维定位）。
+      this.logger.error(
+        `enrollment-contact-name-decrypt-failed ` +
+          `reason=${error instanceof Error ? error.message : String(error)}`,
+      );
+      return null;
+    }
   }
 
   private decrypt(name: string, phone: string): EmergencyContact {

@@ -522,6 +522,38 @@ C 端的「AI 智能寻局」页（设计稿 C03）只用到**两个已有端点
 - **已取消的报名不在名单里**（名单是「当前参加的人」，不是报名历史）；
 - 活动不存在 → 404 `ACTIVITY_NOT_FOUND`（与「名单为空」区分开）。
 
+### 我的报名列表（0015）
+
+`GET /api/v1/enrollments/mine` →
+
+```json
+[
+  {
+    "id": "…",
+    "activityId": "…",
+    "userId": "…",
+    "userNickname": "搭子",
+    "status": "confirmed",
+    "activityTitle": "周六羽毛球新手局",
+    "activityStartsAt": "2026-12-26T09:00:00.000Z",
+    "emergencyContactName": "张三",
+    "emergencyContactPhone": "******",
+    "agreementAcceptedAt": "…",
+    "createdAt": "…"
+  }
+]
+```
+
+- ⚠️ **只有这个端点带活动信息** —— 报名创建 / 详情响应**不带**
+  `activityTitle` / `activityStartsAt`（那是「报名结果」的语义，
+  不是「我参与的列表」的语义）⇒ 用的是**专用**的 `MyEnrollmentDto`。
+- `activityTitle` / `activityStartsAt` 是 **`null`** 的含义 = **活动已被删除**
+  （**不是**空标题、**不是**缺失键）⇒ 前端显示占位「该活动已下架或不存在」，
+  **不编造标题、也不用 id 前 8 位**。
+- 标题取**当前值**（不是报名时的快照）⇒ 团长改了标题，
+  列表跟详情页**对得上**。
+- **一次查询** join 出活动表 ⇒ 查询次数**不随报名条数增长**（无 N+1）。
+
 ## 封面图直传（对象存储）
 
 发局带封面图分三步，**文件不经过业务后端**（大文件流经后端会打爆带宽）：

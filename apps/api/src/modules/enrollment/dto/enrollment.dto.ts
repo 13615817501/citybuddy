@@ -82,6 +82,75 @@ export class EnrollmentDto {
 }
 
 /**
+ * 「我参与的活动」列表项 —— **只有 `GET /enrollments/mine` 用它**。
+ *
+ * ## 为什么单独建一个（Owner 2026-12-22 拍板）
+ *
+ * `EnrollmentDto` 被「报名列表」**和**「报名创建/详情响应」**共用**
+ * ⇒ 把活动标题/时间塞进去，会让**报名成功响应**里也冒出这两个字段
+ * （纯属多余，而且是另一个语义）⇒ **拆开**，`EnrollmentDto` 一字不改。
+ *
+ * ⚠️ **`activityTitle` / `activityStartsAt` 是 `nullable` 而不是 `optional`** ——
+ * 每个响应都带这两个键（值可以是 `null`）；「键缺失」是契约漂移，
+ * 会被 `dto-drift` 测试逮住。
+ *
+ * **类名必须叫 `MyEnrollmentDto`** —— api-client 的生成器拿 schema 名当类型名。
+ */
+export class MyEnrollmentDto {
+  @ApiProperty({ description: "报名记录 ID", format: "uuid" })
+  id!: string;
+
+  @ApiProperty({ description: "活动 ID", format: "uuid" })
+  activityId!: string;
+
+  @ApiProperty({ description: "报名人 ID", format: "uuid" })
+  userId!: string;
+
+  @ApiProperty({ description: "报名人昵称" })
+  userNickname!: string;
+
+  @ApiProperty({
+    description: "报名状态",
+    enum: ["pending", "confirmed", "cancelled", "attended"],
+  })
+  status!: string;
+
+  @ApiProperty({
+    description:
+      "活动**当前**标题（取当前值，不做报名时的快照）—— 活动已被删除时为 null",
+    nullable: true,
+    type: String,
+  })
+  activityTitle!: string | null;
+
+  @ApiProperty({
+    description: "活动开始时间（ISO8601）—— 活动已被删除时为 null",
+    nullable: true,
+    type: String,
+  })
+  activityStartsAt!: string | null;
+
+  @ApiProperty({
+    description:
+      "紧急联系人姓名 —— **仅本人视角可见**，其它视角为 null（紧急联系人只对本人与平台可见）",
+    nullable: true,
+  })
+  emergencyContactName!: string | null;
+
+  @ApiProperty({
+    description: "紧急联系人电话 —— **永远返回掩码**，不返回明文",
+    example: "******",
+  })
+  emergencyContactPhone!: string;
+
+  @ApiProperty({ description: "勾选免责协议的时间（ISO8601）" })
+  agreementAcceptedAt!: string;
+
+  @ApiProperty({ description: "创建时间（ISO8601）" })
+  createdAt!: string;
+}
+
+/**
  * 报名人名单项 —— 活动详情页的「已报名搭子头像」。
  *
  * ⚠️ **刻意不含**紧急联系人姓名 / 电话：

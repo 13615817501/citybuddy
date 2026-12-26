@@ -5,7 +5,9 @@ import { CoverUploadUrlResponseDto } from "../src/modules/activity/dto/activity.
 import { toActivity } from "../src/modules/activity/activity.service";
 import { EnrollmentDto } from "../src/modules/enrollment/dto/enrollment.dto";
 import { ActivityParticipantDto } from "../src/modules/enrollment/dto/enrollment.dto";
+import { MyEnrollmentDto } from "../src/modules/enrollment/dto/enrollment.dto";
 import { toEnrollment } from "../src/modules/enrollment/enrollment.service";
+import { toMyEnrollment } from "../src/modules/enrollment/enrollment.service";
 import { EmergencyContactDto } from "../src/modules/emergency-contact/dto/emergency-contact.dto";
 import { UserProfileDto } from "../src/modules/auth/dto/user.dto";
 import { toUser } from "../src/modules/auth/user.mapper";
@@ -229,6 +231,68 @@ describe("DTO 与实际返回值不漂移", () => {
     expect(Object.keys(toEnrollment(row as never)).sort()).toEqual(
       dtoProperties(EnrollmentDto),
     );
+  });
+
+  it("我的报名：toMyEnrollment 返回的字段与 MyEnrollmentDto 声明的一致", () => {
+    /**
+     * ⚠️ **这一条是 0015 的守卫** ——
+     * `GET /enrollments/mine` 换成了**专用**的 `MyEnrollmentDto`
+     * （比 `EnrollmentDto` 多 `activityTitle` / `activityStartsAt`）。
+     * 契约与 DTO 一旦漂了，**前端拿不到字段**而两边都不报错 ⇒ 要有守卫。
+     */
+    const row = {
+      id: "e-1",
+      activityId: "a-1",
+      userId: "u-1",
+      user: { nickname: "搭子" },
+      status: "CONFIRMED",
+      activity: {
+        title: "周六羽毛球局",
+        scheduledAt: new Date("2026-12-01T09:00:00Z"),
+      },
+      emergencyContactName: "张三",
+      emergencyContactPhone: "13800000000",
+      agreementAcceptedAt: new Date("2026-11-01T09:00:00Z"),
+      createdAt: new Date("2026-11-01T09:00:00Z"),
+    };
+
+    expect(Object.keys(toMyEnrollment(row as never)).sort()).toEqual(
+      dtoProperties(MyEnrollmentDto),
+    );
+  });
+
+  it("我的报名：活动被删除时标题与时间为 null（不是空字符串）", () => {
+    /**
+     * ⚠️ **`null` 与「空字符串」必须分得开** ——
+     * `null` = 活动已被删除（前端显示「该活动已下架或不存在」），
+     * 空字符串会被前端当成「有标题但是空的」。
+     */
+    const row = {
+      id: "e-1",
+      activityId: "a-1",
+      userId: "u-1",
+      user: { nickname: "搭子" },
+      status: "CONFIRMED",
+      activity: null,
+      emergencyContactName: "张三",
+      emergencyContactPhone: "13800000000",
+      agreementAcceptedAt: new Date("2026-11-01T09:00:00Z"),
+      createdAt: new Date("2026-11-01T09:00:00Z"),
+    };
+
+    const result = toMyEnrollment(row as never);
+    expect(result.activityTitle).toBeNull();
+    expect(result.activityStartsAt).toBeNull();
+  });
+
+  it("报名详情：EnrollmentDto 一字未加活动字段（不复用报名列表的类型）", () => {
+    /**
+     * ⚠️ **Owner 拍板：报名创建/详情响应不该带活动标题/时间** ——
+     * 那是「报名结果」的语义，不是「我参与的列表」的语义。
+     * ⇒ 这条断言锁住「别顺手往 `EnrollmentDto` 上加字段」。
+     */
+    expect(dtoProperties(EnrollmentDto)).not.toContain("activityTitle");
+    expect(dtoProperties(EnrollmentDto)).not.toContain("activityStartsAt");
   });
 
   it("紧急联系人：返回的字段与 EmergencyContactDto 声明的一致", () => {
