@@ -1714,6 +1714,53 @@ export interface MeProfileDto {
   preferenceSubTags: string[];
 }
 
+export interface MyEnrollmentDto {
+  /**
+   * 报名记录 ID
+   */
+  id: string;
+  /**
+   * 活动 ID
+   */
+  activityId: string;
+  /**
+   * 报名人 ID
+   */
+  userId: string;
+  /**
+   * 报名人昵称
+   */
+  userNickname: string;
+  /**
+   * 报名状态
+   */
+  status: "pending" | "confirmed" | "cancelled" | "attended";
+  /**
+   * 活动**当前**标题（取当前值，不做报名时的快照）—— 活动已被删除时为 null
+   */
+  activityTitle: string | null;
+  /**
+   * 活动开始时间（ISO8601）—— 活动已被删除时为 null
+   */
+  activityStartsAt: string | null;
+  /**
+   * 紧急联系人姓名 —— **仅本人视角可见**，其它视角为 null（紧急联系人只对本人与平台可见）
+   */
+  emergencyContactName: string | null;
+  /**
+   * 紧急联系人电话 —— **永远返回掩码**，不返回明文
+   */
+  emergencyContactPhone: string;
+  /**
+   * 勾选免责协议的时间（ISO8601）
+   */
+  agreementAcceptedAt: string;
+  /**
+   * 创建时间（ISO8601）
+   */
+  createdAt: string;
+}
+
 export interface OfficialActivityStatsDto {
   /**
    * 进行中的官方局：带官方标记、可报名、且尚未结束

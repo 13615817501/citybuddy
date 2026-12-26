@@ -5,13 +5,18 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from "@nestjs/common";
-import type { ActivityParticipant, Enrollment } from "@citybuddy/shared";
+import type {
+  ActivityParticipant,
+  Enrollment,
+  MyEnrollment,
+} from "@citybuddy/shared";
 import { EmergencyContactService } from "../emergency-contact/emergency-contact.service";
 import { StorageService } from "../storage/storage.service";
 import {
   EnrollmentRepository,
   type EnrollmentParticipantRow,
   type EnrollmentRow,
+  type MyEnrollmentRow,
 } from "./enrollment.repository";
 import type { CreateEnrollmentDto } from "./dto/enrollment.dto";
 
@@ -52,6 +57,26 @@ export function toEnrollment(
     emergencyContactPhone: EMERGENCY_CONTACT_PHONE_MASK,
     agreementAcceptedAt: row.agreementAcceptedAt.toISOString(),
     createdAt: row.createdAt.toISOString(),
+  };
+}
+
+/**
+ * 「我参与的活动」列表项的映射 —— **在 `toEnrollment` 之上多带两列**。
+ *
+ * ⚠️ **活动被删时两列都是 `null`**（不是空字符串）⇒
+ * 「拿不到标题」与「标题是空的」**分得开** ⇒
+ * 前端据此显示占位「该活动已下架或不存在」，**不编造、不用 id 前 8 位**。
+ */
+export function toMyEnrollment(
+  row: MyEnrollmentRow,
+  opts: { emergencyContactName?: string | null } = {},
+): MyEnrollment {
+  return {
+    ...toEnrollment(row, opts),
+    activityTitle: row.activity?.title ?? null,
+    activityStartsAt: row.activity
+      ? row.activity.scheduledAt.toISOString()
+      : null,
   };
 }
 
@@ -232,10 +257,18 @@ export class EnrollmentService {
    * 姓名是**报名当时的快照**（密文存在报名记录里），不是账号上「当前」那个 ——
    * 用户后来改了紧急联系人，历史报名记录不会跟着变（design.md D2）。
    */
-  async listMine(userId: string): Promise<Enrollment[]> {
+  /**
+   * 「我参与的活动」列表 —— **带活动标题与开始时间**。
+   *
+   * ⚠️ **只有这个端点带活动信息** —— 报名创建/详情响应**不带**
+   * （Owner 2026-12-22 拍板：拆 `MyEnrollmentDto`，不复用 `EnrollmentDto`）。
+   *
+   * ⚠️ **一次查询拿全**（读模型里 join 活动表）—— 不逐条取详情（N+1）。
+   */
+  async listMine(userId: string): Promise<MyEnrollment[]> {
     const rows = await this.repository.listByUser(userId);
     return rows.map((row) =>
-      toEnrollment(row, {
+      toMyEnrollment(row, {
         emergencyContactName: this.emergencyContact.decryptContactName(
           row.emergencyContactName,
         ),

@@ -716,7 +716,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/EnrollmentDto"
+                    "$ref": "#/components/schemas/MyEnrollmentDto"
                   }
                 }
               }
@@ -2996,6 +2996,76 @@
           "creditScore",
           "preferenceSubTags",
           "status",
+          "createdAt"
+        ]
+      },
+      "MyEnrollmentDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "报名记录 ID",
+            "format": "uuid"
+          },
+          "activityId": {
+            "type": "string",
+            "description": "活动 ID",
+            "format": "uuid"
+          },
+          "userId": {
+            "type": "string",
+            "description": "报名人 ID",
+            "format": "uuid"
+          },
+          "userNickname": {
+            "type": "string",
+            "description": "报名人昵称"
+          },
+          "status": {
+            "type": "string",
+            "description": "报名状态",
+            "enum": ["pending", "confirmed", "cancelled", "attended"]
+          },
+          "activityTitle": {
+            "type": "string",
+            "nullable": true,
+            "description": "活动**当前**标题（取当前值，不做报名时的快照）—— 活动已被删除时为 null"
+          },
+          "activityStartsAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "活动开始时间（ISO8601）—— 活动已被删除时为 null"
+          },
+          "emergencyContactName": {
+            "type": "string",
+            "nullable": true,
+            "description": "紧急联系人姓名 —— **仅本人视角可见**，其它视角为 null（紧急联系人只对本人与平台可见）"
+          },
+          "emergencyContactPhone": {
+            "type": "string",
+            "description": "紧急联系人电话 —— **永远返回掩码**，不返回明文",
+            "example": "******"
+          },
+          "agreementAcceptedAt": {
+            "type": "string",
+            "description": "勾选免责协议的时间（ISO8601）"
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "创建时间（ISO8601）"
+          }
+        },
+        "required": [
+          "id",
+          "activityId",
+          "userId",
+          "userNickname",
+          "status",
+          "activityTitle",
+          "activityStartsAt",
+          "emergencyContactName",
+          "emergencyContactPhone",
+          "agreementAcceptedAt",
           "createdAt"
         ]
       },

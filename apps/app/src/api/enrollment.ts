@@ -11,6 +11,7 @@ import type {
   CreateEnrollmentDto,
   EnrollmentDto,
   EnrollmentExportDto,
+  MyEnrollmentDto,
 } from "@citybuddy/api-client";
 import { request } from "./client";
 
@@ -56,9 +57,16 @@ export const enrollmentApi = {
 
   /**
    * 我参与的活动列表。
+   *
+   * ⚠️ **用 `MyEnrollmentDto` 而不是 `EnrollmentDto`** ——
+   * 只有这个端点带活动标题与开始时间（0015 / Owner 拍板：拆类型，
+   * 不复用 `EnrollmentDto`）⇒ 报名创建/详情响应**不带**这两个字段。
+   *
+   * ⚠️ `activityTitle` / `activityStartsAt` 可能是 `null` ——
+   * 那是「活动已被删除」，前端显示占位「该活动已下架或不存在」。
    */
   listMine() {
-    return request<EnrollmentDto[]>(paths.myEnrollments, { method: "GET" });
+    return request<MyEnrollmentDto[]>(paths.myEnrollments, { method: "GET" });
   },
 
   /**
