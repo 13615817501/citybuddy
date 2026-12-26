@@ -6,7 +6,27 @@
 
 ## 索引
 
-> **当前模块**：`0017-uniapp-same-route-query-reload`（同路由不同 query 复用页面实例）—— ✅ **已实现、已自测、已归档（2026-12-22）**。
+> **当前模块**：`0015-profile-enrollment-info`（个人中心「我参与的」显示活动标题并可跳进详情）——
+> ✅ **已实现、已自测**，**PR #22 已开、CI 16/16 绿**，⚠️ **未合并、未归档**（等你确认）。
+> 缺陷：`GET /enrollments/mine` 只返回 `activityId` ⇒ 那一栏渲染成 `活动 728185bc...`
+> 且**点不进去**（作品集首页长期挂着「已知毛刺」）。
+> **修法**：拆出**专用**的 `MyEnrollmentDto`（带 `activityTitle` / `activityStartsAt`，
+> 活动被删时为 `null` ⇒ 占位「该活动已下架或不存在」）、一次 join 查出（无 N+1）、
+> 列表项**整行可点击**、状态显示**中文**。
+> ⚠️ 顺带修了一个**既有缺陷**：一行报名记录的紧急联系人密文解不开 ⇒ 整个列表 500
+> （已逐行降级，单独成一个 commit）。
+> 分支 `feat/0015-profile-enrollment-info`（已推送）。
+> 详见 [`2026-12-26-0015-0019-对比度-收尾交接.md`](2026-12-26-0015-0019-对比度-收尾交接.md)。
+>
+> ⚠️ **另有两条在飞**（都没合并）：
+> **PR #23** `fix/host-contact-contrast`（绿色「团长联系方式」对比度 **1.07:1 ⇒ 标题几乎看不见**
+>
+> - 种子活动时间锚点的 2 小时窗口 bug），CI 16/16 绿；
+>   **0019**（取消后「再次发起」）**已 propose**（分支 `feat/0019-recreate-cancelled-activity` 已推送，
+>   **只有规格与计划**）；**0020**（报名者取消报名）**未开始**（只读确认已完成，见交接单第 4 节）。
+>
+> 🟢 **上一个模块 `0017-uniapp-same-route-query-reload`**（同路由不同 query 复用页面实例）——
+> ✅ **已实现、已自测、已归档（2026-12-22）**，**PR #21 已合并**（`cc91f84`）。
 > 缺陷：uni-app H5 hash 路由在「同路由不同 query」时**复用页面实例、不重触发 `onLoad`** ⇒ 详情页同标签页 A 切 B 仍显示 A
 > （标题 / 名单 / **团长手机号** —— 用户会按 A 的号码联系 B 的团长）。
 > **修法**：**比对当前路由 id 与已加载 id**，不一致就**先清空再重载**（不赌 `onShow` / `hashchange` 的时机）；
@@ -16,10 +36,8 @@
 > ⚠️ **小程序端未验**（本轮复现与验证都在 H5；「怎么验」见 `tasks.md` 第 4 组）。
 > 归档：`openspec/changes/archive/2026-12-22-0017-uniapp-same-route-query-reload/`
 > （两份 delta 已并入主 specs：`c-end-activity-detail` + `activity-feedback`）。
-> 分支 `feat/0017-uniapp-same-route-query-reload`（**未推送**）。
 > 详见 [`2026-12-22-0017-uniapp-same-route-query-reload-收尾交接.md`](2026-12-22-0017-uniapp-same-route-query-reload-收尾交接.md)
 > （开工前的过程见 [`2026-12-22-0017-开工交接.md`](2026-12-22-0017-开工交接.md)）。
-> ⚠️ **`0015-profile-enrollment-info`** 也已 propose（分支 `feat/0015-profile-enrollment-info`，`f134960`，未推送），**排在 0017 之后**。
 >
 > 🟢 **上一个模块 `0009b-portfolio-docs`**（作品集文档）—— ✅ **已实现、已自测（2026-12-21）**，
 > 新增能力 `portfolio-documentation`（5 条 Requirement，**只管「怎么被读懂」，不改任何业务行为**），
