@@ -1,0 +1,3 @@
+schema: spec-driven
+created: 2026-12-22
+goal: 把「团长不能报名自己的局」写进 enrollment 主规格，并落到实现

@@ -1,0 +1,3 @@
+schema: spec-driven
+created: 2026-12-22
+goal: 详情页在 query 变化时重新加载数据（或强制重建实例），保证展示的活动与 URL 一致

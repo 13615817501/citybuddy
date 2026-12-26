@@ -272,6 +272,11 @@ describe("EnrollmentService —— 报名路径加密", () => {
     const listByUser = jest.fn().mockResolvedValue(options.rows ?? []);
     const repository = {
       findByActivityAndUser: jest.fn().mockResolvedValue(null),
+      // ⚠️ **发起人校验**（2026-12-22）：hostId ≠ 报名人 ⇒ 走正常报名路径
+      findActivityHostAndEnds: jest.fn().mockResolvedValue({
+        hostId: "host-of-somebody-else",
+        endsAt: new Date(Date.now() + 3600_000),
+      }),
       enrollWithQuota,
       listByUser,
     } as unknown as EnrollmentRepository;

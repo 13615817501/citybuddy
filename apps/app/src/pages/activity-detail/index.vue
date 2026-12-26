@@ -28,6 +28,8 @@ import { ApiError, isUnauthorized } from "@/api/client";
 import { useUserStore } from "@/stores/user";
 import { iconUrl } from "@/constants/icons";
 import { activityStatusLabel } from "@/constants/activity-status";
+import { ROUTE_PATH } from "@/utils/current-route";
+import { useRouteParamSync } from "@/composables/use-route-param-sync";
 import { formatActivityTime, hostInitial } from "@/utils/discovery-view";
 import {
   activityJoinability,
@@ -91,8 +93,24 @@ const showSuccess = ref(false);
  * 两种都按「尚未提供」处理 —— 页面说明当前无法通过平台联系团长，**不编造**。
  */
 const hostContactPhone = ref<string | null>(null);
-/** 「取过了吗」—— 用来区分「还没取」与「取到了但是没有」。 */
-const hostContactLoaded = ref(false);
+/**
+ * 团长联系方式的**可见状态**（三态，不是两个布尔）。
+ *
+ * ⚠️ **为什么不能只用「取过了吗」这一个布尔**：
+ * 「没报名的人」与「已报名、但活动没联系方式」必须分开 ——
+ * 前者**不该看到任何提示**（那是已报名者的信息），
+ * 后者**该看到**「当前无法通过平台联系团长」（规格要求：说明，而不是编造）。
+ * 用一个布尔表达不了这个区别 ⇒ 拿一个布尔时，
+ * 「已报名但没联系方式」会退化成「什么都不显示」，
+ * 「没报名」又会退化成「看到联系不上的说明」。
+ *
+ * - `unknown`      —— 还没取 / 取失败（网络、500）⇒ **什么都不显示**（不编造，也不断言「联系不上」）
+ * - `not-enrolled` —— 未报名（后端 403 `ACTIVITY_NOT_ENROLLED`）⇒ 联系方式与说明**都不显示**
+ * - `enrolled`     —— 已报名 ⇒ 有号码显示号码；没号码显示「当前无法通过平台联系团长」
+ */
+const hostContactState = ref<"unknown" | "not-enrolled" | "enrolled">(
+  "unknown",
+);
 /** 举报理由（举报团长时填）。 */
 const reportReason = ref("");
 const reporting = ref(false);
@@ -191,11 +209,25 @@ const alreadyEnrolled = computed(() => {
   return participants.value.some((item) => item.userId === myId);
 });
 
+/**
+ * 我是不是这个活动的**发起人**（团长）。
+ *
+ * ⚠️ **发起人不能报名自己的活动**（2026-12-22 修）：
+ * 团长自己占掉一个名额 ⇒ 报名表 / 履约统计 / 「还差几人成行」全被污染。
+ * 后端会拒（409 `HOST_CANNOT_ENROLL_SELF`），前端也要**先不给入口**。
+ */
+const isHost = computed(() => {
+  const myId = store.profile?.id;
+  if (!myId || !activity.value) return false;
+  return activity.value.hostId === myId;
+});
+
 /** 报名入口现在能不能点。 */
 const canEnroll = computed(
   () =>
     joinability.value.joinable &&
     !alreadyEnrolled.value &&
+    !isHost.value &&
     !enrollBlocked.value &&
     !submitting.value,
 );
@@ -208,6 +240,8 @@ const canEnroll = computed(
  */
 const ctaText = computed(() => {
   if (submitting.value) return "报名中…";
+  // ⚠️ **团长看到的是「这是你发起的活动」** —— 不能报名，也不该像在催他报名
+  if (isHost.value) return "这是你发起的活动";
   if (alreadyEnrolled.value) return "你已报名该活动";
   if (!joinability.value.joinable) return joinability.value.reason;
   if (enrollBlocked.value) return "暂不可报名";
@@ -249,15 +283,25 @@ const guideMetaText = computed(() => {
 
 onLoad((options) => {
   const id = options?.id;
-  /**
-   * ⚠️ **先清干净上一个活动的状态** ——
-   * 同一个页面实例可能被复用来看**另一个**活动（从广场点第二张卡、
-   * 或小程序里 `redirectTo` 到同一路由）。
-   * 不清的话，上一个活动的「你已报名」「名额已满」会**错挂**在这个活动上
-   * （实测踩到：看 A 局报过名 → 点进 B 局，页面上写着「你已报名该活动」）。
-   */
+  loadActivityById(typeof id === "string" ? id : "");
+});
+
+/**
+ * 载入（或切到）某个活动。
+ *
+ * ⚠️ **先清干净上一个活动的状态**（design.md D2）——
+ * 同一个页面实例可能被复用来看**另一个**活动（从广场点第二张卡、
+ * 或同标签页打开另一个分享链接）。
+ * 不清的话，上一个活动的「你已报名」「名额已满」会**错挂**在这个活动上
+ * （实测踩到：看 A 局报过名 → 点进 B 局，页面上写着「你已报名该活动」）。
+ *
+ * ⚠️ **更严重的是团长手机号**：不清的话，新数据到达前那一小会儿，
+ * 页面显示的还是**上一个活动的号码** ⇒ 用户会按 A 的号码去联系 B 的团长
+ * ⇒ **信息泄漏**。所以**必须先 `resetState()` 再拉数据**。
+ */
+function loadActivityById(id: string) {
   resetState();
-  if (typeof id !== "string" || id === "") {
+  if (id === "") {
     pageState.value = "notFound";
     return;
   }
@@ -265,6 +309,28 @@ onLoad((options) => {
   void loadActivity();
   void loadParticipants();
   void loadEmergencyContact();
+  /**
+   * ⚠️ **已报名者进详情页也要能看到团长联系方式**（2026-12-21 修）。
+   * 报名关系是**持久的** —— 报名之后从广场/个人中心再进来，联系方式必须还在。
+   * 之前只在「报名成功那一刻」取一次 ⇒ 离开页面再回来，联系方式与
+   * 「无法联系团长」的说明**双双消失**（页面看起来像「从没报名过」）。
+   *
+   * 未登录时**不请求**（省一次注定 401 的请求，也不暴露任何信息）。
+   */
+  if (store.token) void loadHostContact();
+}
+
+/**
+ * 「链接指向的活动」与「页面上已加载的活动」对不上时，**重新加载**。
+ *
+ * ⚠️ 判据与触发都收在 `useRouteParamSync` 里（跨端、复用同一套逻辑）——
+ * 为什么要「比对 id」而不是盯生命周期事件，见那个 composable 的注释。
+ */
+useRouteParamSync({
+  routePath: ROUTE_PATH.activityDetail,
+  paramName: "id",
+  loaded: activityId,
+  onChange: (id) => loadActivityById(id),
 });
 
 /** 把页面上的一切恢复到「还没加载」的状态。 */
@@ -282,7 +348,7 @@ function resetState() {
   enrolled.value = null;
   showSuccess.value = false;
   hostContactPhone.value = null;
-  hostContactLoaded.value = false;
+  hostContactState.value = "unknown";
   reportReason.value = "";
   reporting.value = false;
   reportDone.value = false;
@@ -519,26 +585,29 @@ function onCloseSuccess() {
  * 取团长的联系方式 —— **只有已报名者取得到**。
  *
  * ⚠️ **403 不是错误** —— 未报名的人看不到团长联系方式，
- * 那是**正常状态**（不是「取失败了」）。
- * ⚠️ **不编造** —— 取不到就保持 `null`，页面显示「当前无法通过平台联系团长」。
+ * 那是**正常状态**（不是「取失败了」），而且**不能因此显示任何提示**
+ * （「联系不上团长」是给已报名者看的信息）。
+ * ⚠️ **不编造** —— 取不到就保持 `null`，已报名者看到「当前无法通过平台联系团长」。
+ *
+ * ⚠️ **必须在 `onLoad` 时也调一次** —— 报名关系是**持久的**：
+ * 报名之后从广场/个人中心再进详情页，联系方式**必须还在**。
+ * 只在「报名成功那一刻」取一次 ⇒ 离开页面再回来就消失了（2026-12-21 实测的 bug）。
  */
 async function loadHostContact() {
   if (!activityId.value) return;
   try {
     const result = await activityApi.hostContact(activityId.value);
     hostContactPhone.value = result.phone;
+    hostContactState.value = "enrolled";
   } catch (error: unknown) {
-    // 403 = 没报名 → 没有联系方式；其它错误同样按「没有」处理，
-    // 但**不弹错误**（这是页面的一个区块，不是页面的主操作）。
-    if (!isUnauthorized(error) && error instanceof ApiError) {
-      // 403 ACTIVITY_NOT_ENROLLED 是预期状态，其他码才值得记一下
-      if (error.code !== "ACTIVITY_NOT_ENROLLED") {
-        errorText.value = "";
-      }
+    if (error instanceof ApiError && error.code === "ACTIVITY_NOT_ENROLLED") {
+      // 没报名 ⇒ 联系方式与「无法联系」说明**都不显示**
+      hostContactState.value = "not-enrolled";
+    } else {
+      // 其它错误（网络 / 500 / 未登录 401）⇒ **什么都不显示**
+      hostContactState.value = "unknown";
     }
     hostContactPhone.value = null;
-  } finally {
-    hostContactLoaded.value = true;
   }
 }
 
@@ -1008,8 +1077,78 @@ function toast(title: string) {
           >
         </view>
 
+        <!--
+          团长联系方式 —— **只有已报名者能取到**（独立端点，不在活动详情里）。
+          ⚠️ **取不到就说「联系不上」**，不编造、也不显示微信号二维码
+          （PRD §6 的硬约束）。
+
+          ⚠️ **这一块住在「活动详情页」里，不在「报名成功弹层」里**（2026-12-21 修）：
+          报名关系是**持久的** —— 报名成功后离开页面再回来，联系方式必须还在。
+          放在弹层里 ⇒ 弹层一关，联系方式连同「无法联系团长」的说明一起消失，
+          页面看起来像「从没报名过」。
+        -->
+        <view v-if="hostContactPhone" class="contact">
+          <view class="contact__head">
+            <image
+              class="ic contact__icon"
+              :src="iconUrl('phone')"
+              mode="aspectFit"
+            />
+            <text class="contact__label">团长联系方式</text>
+          </view>
+          <text class="contact__phone">{{ hostContactPhone }}</text>
+          <text class="contact__hint">请通过电话与团长联系线下集合</text>
+        </view>
+
+        <!--
+          ⚠️ **只对「已报名」的人说这句话**：
+          未报名的人**不该**看到「联系不上团长」—— 那是已报名者才关心的事，
+          而且它会泄露「这个活动有没有留联系方式」。
+        -->
+        <view
+          v-else-if="hostContactState === 'enrolled'"
+          class="notice notice--pending"
+        >
+          <text class="notice__text"
+            >当前无法通过平台联系团长，请按下方集合指引线下集合。</text
+          >
+        </view>
+
+        <!-- 举报入口 —— 联系方式被滥用时，用户要有一个出口 -->
+        <view v-if="hostContactPhone && !reportDone && !isHost" class="report">
+          <view class="report__head">
+            <image
+              class="ic report__icon"
+              :src="iconUrl('report')"
+              mode="aspectFit"
+            />
+            <text class="report__label">遇到骚扰？举报团长</text>
+          </view>
+          <textarea
+            class="report__input"
+            placeholder="请说明发生了什么（例：团长用这个号码反复骚扰我）"
+            maxlength="500"
+            v-model="reportReason"
+          />
+          <view class="report__submit cb-press" @click="onReport">
+            <text class="report__submit-text">{{
+              reporting ? "提交中…" : "提交举报"
+            }}</text>
+          </view>
+        </view>
+
+        <view v-if="reportDone" class="notice">
+          <image
+            class="ic notice__icon"
+            :src="iconUrl('checkCircle')"
+            mode="aspectFit"
+          />
+          <text class="notice__text">举报已提交，我们会尽快核实处理。</text>
+        </view>
+
         <!-- ⑥ 安全与实名保护指引（含报名表单） -->
-        <view class="panel">
+        <!-- ⚠️ **团长看不到报名表单** —— 他是发起人，不能报名自己（2026-12-22 修） -->
+        <view v-if="!isHost" class="panel">
           <view class="panel__head">
             <image
               class="ic panel__head-icon"
@@ -1192,62 +1331,6 @@ function toast(title: string) {
               />
               <text class="guide__copy-text">复制集合特征</text>
             </view>
-          </view>
-
-          <!--
-            团长联系方式 —— **只有已报名者能取到**（独立端点，不在活动详情里）。
-            ⚠️ **取不到就说「联系不上」**，不编造、也不显示微信号二维码
-            （PRD §6 的硬约束）。
-          -->
-          <view v-if="hostContactPhone" class="contact">
-            <view class="contact__head">
-              <image
-                class="ic contact__icon"
-                :src="iconUrl('phone')"
-                mode="aspectFit"
-              />
-              <text class="contact__label">团长联系方式</text>
-            </view>
-            <text class="contact__phone">{{ hostContactPhone }}</text>
-            <text class="contact__hint">请通过电话与团长联系线下集合</text>
-          </view>
-
-          <view v-else-if="hostContactLoaded" class="notice notice--pending">
-            <text class="notice__text"
-              >当前无法通过平台联系团长，请按下方集合指引线下集合。</text
-            >
-          </view>
-
-          <!-- 举报入口 —— 联系方式被滥用时，用户要有一个出口 -->
-          <view v-if="hostContactPhone && !reportDone" class="report">
-            <view class="report__head">
-              <image
-                class="ic report__icon"
-                :src="iconUrl('report')"
-                mode="aspectFit"
-              />
-              <text class="report__label">遇到骚扰？举报团长</text>
-            </view>
-            <textarea
-              class="report__input"
-              placeholder="请说明发生了什么（例：团长用这个号码反复骚扰我）"
-              maxlength="500"
-              v-model="reportReason"
-            />
-            <view class="report__submit cb-press" @click="onReport">
-              <text class="report__submit-text">{{
-                reporting ? "提交中…" : "提交举报"
-              }}</text>
-            </view>
-          </view>
-
-          <view v-else-if="reportDone" class="notice">
-            <image
-              class="ic notice__icon"
-              :src="iconUrl('checkCircle')"
-              mode="aspectFit"
-            />
-            <text class="notice__text">举报已提交，我们会尽快核实处理。</text>
           </view>
 
           <view class="notice">

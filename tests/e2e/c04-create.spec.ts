@@ -531,6 +531,15 @@ test("举报团长：原因必填，提交后给出受理回执", async ({ page 
   await page.locator(".actionbar__cta").click();
   await page.waitForTimeout(2000);
 
+  /**
+   * ⚠️ **先关掉「报名成功」弹层**（2026-12-21 的修复：团长联系方式与举报入口
+   * 从「报名成功弹层」移到了**活动详情页主体** —— 报名关系是持久的，
+   * 弹层一关联系方式就没了，那是个 bug）。
+   * 真实用户路径也是「报名成功 → 完成并返回活动 → 在详情页举报」。
+   */
+  await page.locator(".modal__done").click();
+  await expect(page.locator(".modal")).toHaveCount(0);
+
   // 举报入口在**看到手机号之后**才出现（没有联系方式就没什么可举报的）
   await expect(page.getByText("遇到骚扰？举报团长")).toBeVisible();
 

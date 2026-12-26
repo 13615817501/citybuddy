@@ -33,6 +33,7 @@ import {
 } from "@/utils/activity-view";
 import {
   friendlyDate as formatFriendlyDate,
+  adoptAiCopywriting,
   phoneErrorText,
 } from "@/utils/create-view";
 import {
@@ -93,6 +94,17 @@ const hostContactPhoneValid = computed(
  * 与 {@link feeTouched} 同一套「不拿没让用户填的字段吓唬人」的逻辑。
  */
 const phoneTouched = ref(false);
+
+/**
+ * 团长联系方式**要不要显示红字 / 红边**。
+ *
+ * ⚠️ **红字与红边必须用同一个判定**（2026-12-21 修）——
+ * 之前模板里写的是 `phoneTouched && hostContactPhoneError`（条件重复在两处），
+ * 很容易一边改了另一边没改 ⇒ 「有红边没红字」或反过来。
+ */
+const showPhoneError = computed(
+  () => phoneTouched.value && hostContactPhoneError.value !== null,
+);
 
 /** 开始日期（YYYY-MM-DD）。 */
 const date = ref("");
@@ -451,12 +463,39 @@ async function onCopywriting() {
   }
 }
 
-/** 采用预览的文案 → 写回标题与正文。 */
+/**
+ * 采用预览的文案 → 写回**正文**。
+ *
+ * ⚠️ **标题不覆盖用户已填的内容**（2026-12-22 修）：
+ * 原实现这里同时写 `title` 与 `description` ⇒ 用户填的标题被**静默改掉**
+ * （而按钮字面上只说「采用此文案」）。
+ * 现在：**标题为空**才回填 AI 标题；**已有标题一律保留**，
+ * 要换成 AI 标题得**明确点「采用标题」**（{@link onAdoptAiTitle}）。
+ * 判定逻辑在 `create-view.ts` 的 `adoptAiCopywriting`（纯函数，可单测）。
+ */
 function onAdoptAi() {
   if (!aiPreview.value) return;
+  const adopted = adoptAiCopywriting(
+    { title: title.value, description: description.value },
+    aiPreview.value,
+  );
+  title.value = adopted.title;
+  description.value = adopted.description;
+  toast(
+    adopted.titleAdopted ? "已采用这段文案" : "已采用文案，标题保留你的原文",
+  );
+}
+
+/**
+ * **明确**采用 AI 的标题 —— 唯一会替换用户已填标题的入口。
+ *
+ * ⚠️ 这是**用户主动点的**（预览区里 AI 标题旁边），
+ * 所以替换是明示的、可预期的。
+ */
+function onAdoptAiTitle() {
+  if (!aiPreview.value) return;
   title.value = aiPreview.value.title;
-  description.value = aiPreview.value.description;
-  toast("已采用这段文案");
+  toast("已采用 AI 标题");
 }
 
 /** 换一组提示词（**只换词，不自动生成** —— 用户点了「生成」才调接口）。 */
@@ -831,19 +870,29 @@ function onBack() {
         </view>
         <input
           class="input"
+          :class="{ 'input--error': showPhoneError }"
           type="number"
           placeholder="报名成功后会展示给该活动的报名者"
           maxlength="11"
           v-model="hostContactPhone"
           @blur="phoneTouched = true"
         />
-        <text v-if="phoneTouched && hostContactPhoneError" class="field-error">
-          {{ hostContactPhoneError }}
-        </text>
-        <text v-else class="field-hint">
-          报名成功后才展示给该活动的报名者 ——
-          平台不提供站内聊天，只能靠它联系你。
-        </text>
+        <!--
+          ⚠️ **固定高度的提示槽位**（2026-12-21 修）：
+          说明与错误**同一时刻只显示一个**，且槽位高度固定 ⇒
+          错误出现 / 消失时**输入框与下方内容不位移**。
+
+          原来的写法：说明文案是**两行**、错误文案是**一行**，
+          两者用 `v-if / v-else` 互换 ⇒ 每次失焦都在「顶动」一下（布局抖动）。
+        -->
+        <view class="field-slot">
+          <text v-if="showPhoneError" class="field-error">
+            {{ hostContactPhoneError }}
+          </text>
+          <text v-else class="field-hint">
+            仅报名者可见 · 平台无站内聊天，请填可联系号码
+          </text>
+        </view>
       </view>
 
       <!-- 人数上限 —— 下限是**平台成局门槛**，到门槛就把减号置灰禁用 -->
@@ -1008,9 +1057,21 @@ function onBack() {
               />
               <text class="ai__preview-label">已生成文案预览</text>
             </view>
-            <text class="ai__preview-tag">可直接采用</text>
+            <text class="ai__preview-tag">标题仅为建议</text>
           </view>
-          <text class="ai__preview-title">{{ aiPreview.title }}</text>
+          <!--
+            ⚠️ **AI 标题是「建议」** —— 它**不会自动生效**（2026-12-22 修）。
+            用户填了标题就**保留用户的**；要换成 AI 的，得**明确点「采用标题」**。
+          -->
+          <view class="ai__preview-title-row">
+            <text class="ai__preview-title">{{ aiPreview.title }}</text>
+            <view
+              class="ai__action ai__action--compact cb-press"
+              @click="onAdoptAiTitle"
+            >
+              <text class="ai__action-text">采用标题</text>
+            </view>
+          </view>
           <text class="ai__preview-desc">{{ aiPreview.description }}</text>
           <!-- ⚠️ 设计稿：左边两个次要动作，**右边一个主动作** -->
           <view class="ai__actions">
@@ -1383,6 +1444,33 @@ function onBack() {
   line-height: var(--cb-lh-label-sm);
   color: var(--cb-on-surface-variant);
   word-break: break-word;
+}
+
+/**
+ * 提示槽位 —— **高度固定**，说明与错误在同一时刻只显示一个（2026-12-21 修）。
+ *
+ * ⚠️ **为什么要有槽位**：说明文案与错误文案用 `v-if / v-else` 互换时，
+ * 两者**行数不同**就会把下方内容顶动（布局抖动）。
+ * ⇒ 槽位给一个固定的最小高度（= 一行 label-sm 的高度），
+ * 两个文案都**不换行** ⇒ 任何时刻高度都一样。
+ */
+.field-slot {
+  min-height: 40rpx;
+}
+
+/* 槽位里的两行文案：**不换行**（超长就省略）——
+   换行会把槽位撑高 ⇒ 又变成抖动。 */
+.field-slot .field-hint,
+.field-slot .field-error {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 输入框的错误态 —— **只改边框颜色，不改高度**（不许把输入框顶动）。 */
+.input--error {
+  border-color: var(--cb-error);
 }
 
 .field-error {
@@ -1838,6 +1926,30 @@ function onBack() {
   font-weight: 600;
   color: var(--cb-on-surface);
   word-break: break-word;
+}
+
+/**
+ * 预览区的**标题行**：左边 AI 标题建议，右边「采用标题」入口（2026-12-22 修）。
+ *
+ * ⚠️ 标题可能很长 ⇒ 左边 `min-width: 0` + 换行，
+ * 右边按钮 `flex-shrink: 0`（不许被标题挤掉）。
+ */
+.ai__preview-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.ai__preview-title-row .ai__preview-title {
+  min-width: 0;
+  flex: 1;
+}
+
+/** 「采用标题」这种**次要**动作：比普通动作更小一点，别抢主动作。 */
+.ai__action--compact {
+  padding: 6rpx 12rpx;
+  flex-shrink: 0;
 }
 
 /* ⚠️ **正文必须能换行** —— 否则长文案会把卡片撑破（窄屏溢出） */

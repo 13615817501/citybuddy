@@ -99,7 +99,38 @@ export function phoneErrorText(value: string): string | null {
   const trimmed = value.trim();
   if (!trimmed) return "团长联系方式为必填项";
   if (!PHONE_PATTERN.test(trimmed)) {
-    return "手机号格式不对（11 位，以 1 开头，第二位 3–9）";
+    // ⚠️ **只说结论，不说规则**（2026-12-21 修）：
+    // 原文案「手机号格式不对（11 位，以 1 开头，第二位 3–9）」把规则塞进了红字里 ——
+    // 它既长（撑成两行 ⇒ 输入框与下方内容被顶动）又啰嗦（规则该写在 label 上，不是报错里）。
+    return "请输入正确的11位手机号";
   }
   return null;
+}
+
+/**
+ * 「采用 AI 文案」时**该写回什么**（纯函数，好单测）。
+ *
+ * ⚠️ **标题不能被静默覆盖**（2026-12-22 修）：
+ * 用户自己写的标题是**他们的输入**，AI 只该**建议**。
+ * 原实现点一次「采用此文案」就把 `title` 和 `description` **一起**换掉 ——
+ * 用户填的标题**无声无息**被改掉了（而他点的按钮字面上只说「采用此文案」）。
+ *
+ * 规则：
+ * - 标题**本来就是空的** ⇒ 可以直接回填 AI 标题（**没什么可覆盖的**）；
+ * - 标题**已有内容** ⇒ 一律保留；要换成 AI 标题得**明确点「采用标题」**。
+ *
+ * @param current  用户当前填的标题与正文
+ * @param preview  AI 的预览结果
+ * @returns 写回后的标题与正文 + 「标题是否被 AI 顶替」（用于给不同的反馈）
+ */
+export function adoptAiCopywriting(
+  current: { title: string; description: string },
+  preview: { title: string; description: string },
+): { title: string; description: string; titleAdopted: boolean } {
+  const titleWasEmpty = current.title.trim() === "";
+  return {
+    title: titleWasEmpty ? preview.title : current.title,
+    description: preview.description,
+    titleAdopted: titleWasEmpty,
+  };
 }
