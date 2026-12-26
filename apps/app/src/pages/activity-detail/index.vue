@@ -2569,18 +2569,35 @@ function toast(title: string) {
   height: 30rpx;
 }
 
+/*
+ * ⚠️ **文字颜色用 `--cb-on-tertiary-fixed`，不是 `--cb-on-tertiary-container`**。
+ *
+ * 这一块的底色是 `--cb-tertiary-fixed`（#6ffbbe，浅薄荷绿）⇒
+ * 配对的「on」token 是 `--cb-on-tertiary-fixed`（#002113），
+ * 对比度 **13.22:1**（WCAG AAA）。
+ *
+ * ⚠️ **之前用的是 `--cb-on-tertiary-container`（#67f4b7）** ——
+ * 那个 token 属于 `--cb-tertiary-container`（#006e4b 深绿）那一族，
+ * 放在**浅绿底**上对比度只有 **1.07:1** ⇒
+ * 「团长联系方式」这几个字**几乎看不见**（2026-12-26 修）。
+ * ⇒ 教训：**token 的名字是配对关系**（`on-X` 配 `X`），
+ * 跨族用就是「浅底浅字」—— 见 `apps/app/test/contrast.spec.ts` 的机械守卫。
+ */
 .contact__label {
   font-size: var(--cb-font-label-md);
   line-height: var(--cb-lh-label-md);
   font-weight: 600;
-  color: var(--cb-on-tertiary-container);
+  color: var(--cb-on-tertiary-fixed);
 }
 
 .contact__phone {
   font-size: var(--cb-font-headline-lg);
   line-height: var(--cb-lh-headline-lg);
   font-weight: 700;
-  color: var(--cb-tertiary-container);
+  /* ⚠️ 原本是 `--cb-tertiary-container`（#006e4b）—— 那是个**容器色**，
+   * 拿它当文字色是**跨族**（对比度 4.87:1，只刚过 AA）。
+   * 换成配对的 `on-tertiary-fixed` ⇒ **13.22:1**（AAA）。 */
+  color: var(--cb-on-tertiary-fixed);
 }
 
 .contact__hint {
