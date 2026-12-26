@@ -21,6 +21,8 @@ import { enrollmentApi } from "@/api/enrollment";
 import { reviewApi } from "@/api/review";
 import { isUnauthorized } from "@/api/client";
 import { useUserStore } from "@/stores/user";
+import { ROUTE_PATH } from "@/utils/current-route";
+import { useRouteParamSync } from "@/composables/use-route-param-sync";
 
 const store = useUserStore();
 
@@ -91,12 +93,56 @@ async function loadData() {
 
 onLoad((options) => {
   if (options?.activityId) {
-    activityId.value = options.activityId;
-    loadData();
+    loadActivityById(options.activityId);
   } else {
     failed.value = true;
     errorText.value = "缺少活动 ID";
   }
+});
+
+/**
+ * 载入（或切到）某个活动的评价页。
+ *
+ * ⚠️ **先把上一个活动的状态清空** ——
+ * 页面实例被复用时（见 0017），上一个活动的**参加者名单**与
+ * **已填的星级/短评**会**错挂**在这个活动上。
+ *
+ * ⚠️ **更严重的是提交**：评价提交用的是 `activityId.value`
+ * ⇒ 不清就改 id，**会把评价提交到上一个活动去**。
+ */
+function loadActivityById(id: string) {
+  resetState();
+  if (id === "") {
+    failed.value = true;
+    errorText.value = "缺少活动 ID";
+    return;
+  }
+  activityId.value = id;
+  void loadData();
+}
+
+/** 把页面上的一切恢复到「还没加载」的状态。 */
+function resetState() {
+  activity.value = null;
+  participants.value = [];
+  existingReviews.value = [];
+  reviewStates.value = new Map();
+  loading.value = true;
+  failed.value = false;
+  errorText.value = "";
+}
+
+/**
+ * 「链接指向的活动」与「页面上已加载的活动」对不上时，**重新加载**。
+ *
+ * ⚠️ 这一页**也**是「按 URL 取数」的页面 ⇒ 同样会被
+ * 「同路由换 query 复用实例」打到（0017 的 tasks 3.1）。
+ */
+useRouteParamSync({
+  routePath: ROUTE_PATH.reviewSubmit,
+  paramName: "activityId",
+  loaded: activityId,
+  onChange: (id) => loadActivityById(id),
 });
 
 function getState(userId: string): ReviewState | undefined {
