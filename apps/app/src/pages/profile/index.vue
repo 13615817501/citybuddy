@@ -13,8 +13,8 @@ import { computed, ref } from "vue";
 import { onLoad } from "@dcloudio/uni-app";
 import type {
   ActivityDto,
-  EnrollmentDto,
   MeProfileDto,
+  MyEnrollmentDto,
   PendingReviewActivityListDto,
 } from "@citybuddy/api-client";
 import { activityApi } from "@/api/activity";
@@ -22,6 +22,7 @@ import { enrollmentApi } from "@/api/enrollment";
 import { userApi } from "@/api/user";
 import { ApiError, isUnauthorized } from "@/api/client";
 import { activityStatusLabel } from "@/constants/activity-status";
+import { toMyEnrollmentViewItems } from "@/utils/enrollment-view";
 import { useUserStore } from "@/stores/user";
 import AppTabbar from "@/components/app-tabbar.vue";
 
@@ -30,7 +31,7 @@ const store = useUserStore();
 // ── 数据 ──
 const profile = ref<MeProfileDto | null>(null);
 const pendingReviews = ref<PendingReviewActivityListDto>({ items: [] });
-const myEnrollments = ref<EnrollmentDto[]>([]);
+const myEnrollments = ref<MyEnrollmentDto[]>([]);
 const hostedActivities = ref<ActivityDto[]>([]);
 
 const loading = ref(true);
@@ -76,9 +77,14 @@ onLoad(() => {
 // ── 计算属性 ──
 const pendingCount = computed(() => pendingReviews.value.items.length);
 
-/** 我参与的活动（只展示未取消的） */
+/**
+ * 我参与的活动（只展示未取消的）。
+ *
+ * ⚠️ **展示规则收在 `toMyEnrollmentViewItems` 里**（可单测）——
+ * 标题取「当前值」、活动被删时给占位文案、状态是中文。
+ */
 const participatedItems = computed(() =>
-  myEnrollments.value.filter((e) => e.status !== "cancelled"),
+  toMyEnrollmentViewItems(myEnrollments.value),
 );
 
 /** 评价均分展示：null 时显示「暂无评价」 */
@@ -356,19 +362,24 @@ async function cancelActivity(activity: ActivityDto) {
             </view>
             <view
               v-for="item in participatedItems"
-              :key="item.id"
+              :key="item.activityId"
               class="list-item"
             >
-              <view class="list-item__info">
-                <text class="list-item__title"
-                  >活动 {{ item.activityId.slice(0, 8) }}...</text
-                >
-                <text class="list-item__status">{{
-                  item.status === "confirmed"
-                    ? "已确认"
-                    : item.status === "attended"
-                      ? "已参加"
-                      : item.status
+              <!--
+                ⚠️ **整行可点击** → 活动详情页（0015）。
+                ⚠️ **活动已被删除时仍可点击** —— 详情页会给空态，
+                不展示任何旧内容（比「点了没反应」好）。
+              -->
+              <view
+                class="list-item__info"
+                @click="goToActivityDetail(item.activityId)"
+              >
+                <text class="list-item__title">{{ item.title }}</text>
+                <text v-if="item.startsAtText" class="list-item__status">
+                  {{ item.startsAtText }} · {{ item.statusText }}
+                </text>
+                <text v-else class="list-item__status">{{
+                  item.statusText
                 }}</text>
               </view>
             </view>

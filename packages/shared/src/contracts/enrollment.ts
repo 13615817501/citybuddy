@@ -33,6 +33,51 @@ export const EnrollmentSchema = z.object({
 });
 export type Enrollment = z.infer<typeof EnrollmentSchema>;
 
+/**
+ * 「我参与的活动」列表项 —— **只有 `GET /enrollments/mine` 用它**。
+ *
+ * ## 为什么单独建一个类型（Owner 2026-12-22 拍板）
+ *
+ * `EnrollmentSchema` 被「报名列表」**和**「报名创建/详情响应」**共用**
+ * ⇒ 把活动标题/时间塞进去，会让**报名成功响应**里也冒出这两个字段
+ * （纯属多余，而且是另一个语义：那是「报名结果」，不是「我参与的列表」）。
+ * ⇒ **拆开**，`EnrollmentSchema` 一字不改。
+ *
+ * ## 字段
+ *
+ * - `activityTitle` —— 活动**当前**标题（design D1：取当前值，不做报名时的快照
+ *   —— 快照会让列表显示**过时**的名字，点进去对不上）；
+ * - `activityStartsAt` —— 活动开始时间。
+ *
+ * ## ⚠️ 为什么是 `nullable` 而不是 `optional`
+ *
+ * `nullable` ⇒ **每个响应都有这两个键**（值可以是 `null`）⇒
+ * 前端不必写 `'activityTitle' in e` 的判断；
+ * 而「键缺失」永远是**契约漂移**，会被 `dto-drift` 测试逮住。
+ *
+ * `null` 的含义 = **活动已被删除**（不是「空标题」）⇒
+ * 前端显示占位「该活动已下架或不存在」，**不编造、不用 id 前 8 位**。
+ */
+export const MyEnrollmentSchema = z.object({
+  id: z.string().uuid(),
+  activityId: z.string().uuid(),
+  userId: z.string().uuid(),
+  userNickname: z.string().min(1).max(50),
+  status: z.enum(EnrollmentStatus),
+  /** 活动**当前**标题；活动已被删除时为 `null` */
+  activityTitle: z.string().nullable(),
+  /** 活动开始时间（ISO8601）；活动已被删除时为 `null` */
+  activityStartsAt: z.string().nullable(),
+  /** 紧急联系人姓名 —— **仅本人视角返回** */
+  emergencyContactName: z.string().min(1).max(30).nullable().default(null),
+  /** 加密存储，不回传明文 —— 任何视角都只返回掩码 */
+  emergencyContactPhone: z.string().min(1).max(20),
+  /** 已勾选《线下活动安全免责协议》的时间 */
+  agreementAcceptedAt: z.string(),
+  createdAt: z.string(),
+});
+export type MyEnrollment = z.infer<typeof MyEnrollmentSchema>;
+
 /** 报名请求。 */
 export const CreateEnrollmentSchema = z.object({
   /**

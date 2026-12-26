@@ -821,3 +821,110 @@ describe("EnrollmentService —— 按活动列报名人", () => {
     expect(Object.keys(participants[0])).not.toContain("emergencyContactName");
   });
 });
+
+// ---------------------------------------------------------------------------
+// 「我参与的活动」读模型（0015）—— 一次查询带出活动标题与开始时间
+// ---------------------------------------------------------------------------
+
+describe("EnrollmentRepository —— 按用户取报名（我的报名列表）", () => {
+  function makeRepository() {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const prisma = {
+      enrollment: { findMany },
+    } as unknown as PrismaService;
+
+    return { repository: new EnrollmentRepository(prisma), findMany };
+  }
+
+  it("**一次查询**里 join 出活动标题与开始时间（不是逐条取详情）", async () => {
+    const { repository, findMany } = makeRepository();
+
+    await repository.listByUser(USER_ID);
+
+    // ⚠️ **只查一次** —— N+1 会被这条断言逮住
+    expect(findMany).toHaveBeenCalledTimes(1);
+
+    const [args] = findMany.mock.calls[0];
+    expect(args.where).toEqual({ userId: USER_ID });
+    expect(args.include.activity.select).toEqual({
+      title: true,
+      scheduledAt: true,
+    });
+  });
+
+  it("按报名时间倒序（最近报的在前）", async () => {
+    const { repository, findMany } = makeRepository();
+
+    await repository.listByUser(USER_ID);
+
+    const [args] = findMany.mock.calls[0];
+    expect(args.orderBy).toEqual({ createdAt: "desc" });
+  });
+});
+
+describe("EnrollmentService —— 我的报名列表带上活动信息", () => {
+  function makeService(rows: unknown[]) {
+    const listByUser = jest.fn().mockResolvedValue(rows);
+    const repository = { listByUser } as unknown as EnrollmentRepository;
+    const emergencyContact = {
+      decryptContactName: jest.fn().mockReturnValue("张三"),
+    } as unknown as EmergencyContactService;
+    const storage = {} as StorageService;
+
+    return {
+      service: new EnrollmentService(repository, emergencyContact, storage),
+      listByUser,
+    };
+  }
+
+  function makeRow(activity: unknown) {
+    return {
+      id: "e-1",
+      activityId: "a-1",
+      userId: USER_ID,
+      user: { nickname: "搭子" },
+      status: "CONFIRMED",
+      activity,
+      emergencyContactName: "v1.a.b.c",
+      emergencyContactPhone: "v1.d.e.f",
+      agreementAcceptedAt: new Date("2026-11-01T09:00:00Z"),
+      createdAt: new Date("2026-11-01T09:00:00Z"),
+    };
+  }
+
+  it("带上活动的**当前**标题与开始时间", async () => {
+    const { service } = makeService([
+      makeRow({
+        title: "周六羽毛球局",
+        scheduledAt: new Date("2026-12-01T09:00:00Z"),
+      }),
+    ]);
+
+    const result = await service.listMine(USER_ID);
+
+    expect(result).toHaveLength(1);
+    expect(result[0].activityTitle).toBe("周六羽毛球局");
+    expect(result[0].activityStartsAt).toBe("2026-12-01T09:00:00.000Z");
+  });
+
+  it("活动已被删除 → 标题与时间是 **null**（不是空字符串）", async () => {
+    const { service } = makeService([makeRow(null)]);
+
+    const result = await service.listMine(USER_ID);
+
+    expect(result[0].activityTitle).toBeNull();
+    expect(result[0].activityStartsAt).toBeNull();
+  });
+
+  it("**只查一次**（查询次数不随报名条数增长）", async () => {
+    const { service, listByUser } = makeService([
+      makeRow({ title: "A", scheduledAt: new Date() }),
+      makeRow({ title: "B", scheduledAt: new Date() }),
+      makeRow({ title: "C", scheduledAt: new Date() }),
+    ]);
+
+    await service.listMine(USER_ID);
+
+    expect(listByUser).toHaveBeenCalledTimes(1);
+  });
+});

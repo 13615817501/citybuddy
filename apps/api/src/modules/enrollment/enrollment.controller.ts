@@ -12,6 +12,7 @@ import {
   CreateEnrollmentDto,
   EnrollmentDto,
   EnrollmentExportDto,
+  MyEnrollmentDto,
 } from "./dto/enrollment.dto";
 import { EnrollmentService } from "./enrollment.service";
 import { Roles } from "../../common/decorators/roles.decorator";
@@ -49,7 +50,7 @@ export class EnrollmentController {
 
   @Get("mine")
   @ApiOperation({ summary: "我参与的活动" })
-  @ApiOkResponse({ description: "报名列表", type: [EnrollmentDto] })
+  @ApiOkResponse({ description: "报名列表", type: [MyEnrollmentDto] })
   listMine(@CurrentUser() user: AuthUser) {
     return this.enrollmentService.listMine(user.id);
   }
