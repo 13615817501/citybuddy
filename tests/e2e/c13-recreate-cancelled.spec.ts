@@ -1,5 +1,5 @@
 import { expect, test, request as playwrightRequest } from "@playwright/test";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 /**
  * C13 「取消活动后可以再次发起」（2026-12-27 · 0019）。
@@ -197,13 +197,19 @@ async function pickDifferentFutureDate(page: Page): Promise<void> {
 /**
  * 在时间选择器里把某一次（开始/结束）的**小时**改成一个不同值。
  *
- * ⚠️ **不赌内部 DOM 结构**（2026-12-27 收敛）——只做两件最稳的事：
- * ① **优先试原生 `<input type=time>`**（存在就直接填 + 派发 change/input）；
- * ② 否则在自定义面板里**只点目标小时项 + 确认**，**分钟沿用 backing** ——
+ * ⚠️ **不赌内部 DOM 结构**（2026-12-27 收敛）——只做最稳的几件事：
+ * ① **点 picker 本身**（⚠️ 时间选择器里**没有** `.dt__row`——那在外层格子里，
+ *    只有日期选择器才有 ⇒ 点 `.dt__row` 会点空，面板永远不开）；
+ * ② 优先试原生 `<input type=time>`（存在就直接填 + 派发 change/input）；
+ * ③ 否则在自定义面板里**只点目标小时项 + 确认**，**分钟沿用 backing** ——
  *    不同时赌 hour/minute 两个点击（点小时就足以让值变化 ⇒ change 触发）。
  *
  * ⚠️ **必须让值真的变**：uni 的 picker 只在值变时派发 change ⇒
  * 选同一个小时不会触发提交放行。`targetHour` 给一个与 backing 不同的小时。
+ *
+ * ⚠️ **每次都验结果**（`innerText` 里有没有 `HH:mm`）—— 面板可能开在**别的**
+ * 选择器上（uni 会把打开的面板挪到 body 末尾 ⇒ 取**最后一个可见**的容器）。
+ * 验不过就重来 ⇒ 不会「以为填好了其实没填」。
  *
  * @param page Playwright page
  * @param which       `"start"`（开始）或 `"end"`（结束）
@@ -216,19 +222,27 @@ async function setClock(
 ): Promise<void> {
   // 「活动时间」卡里 3 个 uni-picker：0=日期、1=开始时刻、2=结束时刻
   const idx = which === "start" ? 1 : 2;
-  for (let attempt = 0; attempt < 6; attempt += 1) {
+  for (let attempt = 0; attempt < 8; attempt += 1) {
     const picker = page
       .locator(".card", { hasText: "活动时间" })
       .locator("uni-picker")
       .nth(idx);
-    await picker.scrollIntoViewIfNeeded();
+    // ⚠️ **滚到视口中间** —— 顶部有固定顶栏（z-index 50），
+    // 若元素贴在视口顶端，点下去会被顶栏截走（点不到 picker）。
     await picker
-      .locator(".dt__row")
-      .click({ force: true, timeout: 8000 })
+      .evaluate((el) => el.scrollIntoView({ block: "center" }))
       .catch(() => {});
-    await page.waitForTimeout(700);
+    // ⚠️ **按坐标点，不走 `locator.click()`** —— 后者会**自己再滚一次**
+    // （滚回元素「刚好可见」的位置 ⇒ 可能又贴到顶栏底下 ⇒ 点空）。
+    const box = await picker.boundingBox().catch(() => null);
+    if (box) {
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    } else {
+      await picker.click({ force: true, timeout: 8000 }).catch(() => {});
+    }
+    await page.waitForTimeout(800);
 
-    // ① 原生 `<input type=time>`（start是第 0 个、end 是第 1 个）
+    // ① 原生 `<input type=time>`（start 是第 0 个、end 是第 1 个）
     const timeInputs = page.locator("uni-picker input[type=time]");
     if (await timeInputs.count()) {
       const nth = which === "start" ? 0 : 1;
@@ -240,7 +254,7 @@ async function setClock(
         await native.dispatchEvent("change").catch(() => {});
         await native.dispatchEvent("input").catch(() => {});
         await page.waitForTimeout(500);
-        return;
+        if (await clockFilled(picker)) return;
       }
     }
 
@@ -249,9 +263,11 @@ async function setClock(
       const containers = Array.from(
         document.querySelectorAll(".uni-picker-container"),
       );
-      const visible = containers.find(
-        (c) => getComputedStyle(c).display !== "none",
-      );
+      // ⚠️ **取最后一个可见的容器** —— uni 把刚打开的面板挪到 body 末尾，
+      // 之前打开的面板可能还开着 ⇒ 取「第一个」会点到**别的**选择器上。
+      const visible = containers
+        .filter((c) => getComputedStyle(c).display !== "none")
+        .pop();
       if (!visible) return "no-panel";
       const item = Array.from(
         visible.querySelectorAll(".uni-picker-item"),
@@ -264,13 +280,26 @@ async function setClock(
       return "ok";
     }, targetHour);
     if (done === "ok") {
-      await page.waitForTimeout(600);
-      return;
+      await page.waitForTimeout(700);
+      // ⚠️ **验结果**：picker 里得真的出现 `HH:mm` ⇒ 才是「填上了」
+      if (await clockFilled(picker)) return;
     }
   }
-  expect(false, "时间选择器：原生输入框没有、面板也打不开 —— 选不了时刻").toBe(
-    true,
-  );
+  expect(
+    false,
+    "时间选择器：面板打不开 / 目标小时项找不到 / 填了没生效 —— 选不了时刻",
+  ).toBe(true);
+}
+
+/**
+ * 这个时间选择器**是不是已经填上时刻**了（显示里出现了 `HH:mm`）。
+ *
+ * ⚠️ 用 `innerText` 而不是 `getByText` —— uni 把文字包在 `<uni-text><span>` 里，
+ * `getByText` 会**命中两个**节点（strict mode violation）。
+ */
+async function clockFilled(picker: Locator): Promise<boolean> {
+  const text = (await picker.innerText()).trim();
+  return /\d{1,2}:\d{2}/.test(text);
 }
 
 /**
@@ -278,6 +307,10 @@ async function setClock(
  *
  * ⚠️ 悬浮提示 `position: fixed` **不占文档流** ⇒ 出现/消失都不改变布局。
  * 这里用「活动主题」输入框的 top 位置当前后对比，位移 ≤1px 即视为未动。
+ *
+ * ⚠️ **要算「文档坐标」而不是「视口坐标」** —— 测试中间会滚动页面
+ * （把选择器滚进视野）⇒ 视口坐标本来就会变 ⇒ 只有文档坐标才反映
+ * 「布局有没有被顶动」。
  */
 async function readTitleTop(page: Page): Promise<number> {
   const el = page
@@ -286,7 +319,8 @@ async function readTitleTop(page: Page): Promise<number> {
     .first();
   await expect(el).toBeVisible({ timeout: 20_000 });
   const box = await el.boundingBox();
-  return Math.round(box?.y ?? -1);
+  const scrollY = await page.evaluate(() => window.scrollY);
+  return Math.round((box?.y ?? 0) + scrollY);
 }
 
 test.describe("C13 取消活动后可以再次发起", () => {
