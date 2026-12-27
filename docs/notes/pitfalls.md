@@ -3521,6 +3521,43 @@ Error: Unsupported state or unable to authenticate data
 
 ---
 
+### 2026-12-27 · **`github.com:443` 挂了但 `api.github.com` 还活着** —— 用 API 推，且能让 SHA 一模一样
+
+**现象**：推分支时 GitHub 的 **git 主机**（`github.com:443`）连不上：
+
+```
+fatal: unable to access 'https://github.com/13615817501/citybuddy.git/':
+  Failed to connect to github.com port 443 after 23269 ms
+```
+
+⇒ `git push` 全废；但 **`api.github.com` 一直是通的**（`gh api`、`gh pr` 都正常）。
+
+**为什么两条路会不一样**：git 走的是 Git 自己的 smart-HTTP 端点（另一个域名/集群），
+REST 走 `api.github.com` ⇒ 前者挂、后者不挂，是**常态**不是意外。
+
+**怎么办**：**用 GitHub 的 Git Data API 推**（`POST /git/blobs` → `/git/trees`
+→ `/git/commits` → `PATCH /git/refs/heads/<branch>`），⚠️ **不是**「重新提交一次」
+（那会产生**另一个** commit ⇒ 本地与远端分叉）。
+
+**⚠️ 关键：让 API 造出来的 commit 与本地那个**同一个 SHA** ——
+commit 的 SHA 是 `(tree, parent, author, committer, message)` 的哈希 ⇒
+**把这五样原样喂给 API**，出来的 SHA 就一样（本地与远端仍然一致）。
+做法：直接从 `git cat-file commit HEAD` 里**抠出原始 commit 对象**的字段
+（连时间戳的原始格式一起），而不是自己拼 message/日期。
+
+**坑**：
+
+- `git commit` 的 author/committer 时间要**原样**（ISO → epoch → `+0800` 偏移），
+  差一秒 SHA 就不同；
+- blob/tree 的 SHA 天然一致（内容一样 ⇒ 哈希一样）⇒ **可以拿它们当「拼对了没」的校验**；
+- ⚠️ Windows 的命令行有 **8191 字符**上限 ⇒ 文件内容**不能**用 `-f content=...` 传
+  ⇒ 用 node 脚本读文件 + `fetch` 直接打 API。
+
+**教训**：⚠️ **git host 与 API host 是两套基础设施** ——
+「push 失败」不等于「不能推」⇒ 先试 API，再想别的办法。
+
+---
+
 ### 2026-12-27 · **Playwright 的路由匹配器里没有 `url.method`** —— 拦截器形同虚设
 
 **现象**：想在 e2e 里断言「发局请求**不带 id**」（证明不会复活原活动），
