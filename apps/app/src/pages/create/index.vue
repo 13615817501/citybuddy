@@ -38,6 +38,7 @@ import {
   friendlyDate as formatFriendlyDate,
   adoptAiCopywriting,
   phoneErrorText,
+  startTimeInFuture,
 } from "@/utils/create-view";
 import {
   CancelledError,
@@ -232,6 +233,14 @@ onLoad((options) => {
   // 用户改不了 URL 里的内容。
   const from = options?.from;
   if (typeof from === "string" && from !== "") {
+    // ⚠️ **「重新发起」⇒ 时间整组清空**（2026-12-27 改）：
+    // 「日期」与「起止时间」**初始为空、不回填原时间** —— 旧时间多半已过，
+    // 照抄会撞「不能创建已开始的活动」⇒ 必须**自己重新选**。
+    // 显示走 `friendlyDate` / 空占位，picker 的**实际 value** 用它自己的备选值
+    // （`pickerDate` 等）⇒ 字段看着是空的、picker 又能开。
+    date.value = "";
+    startClock.value = "";
+    endClock.value = "";
     void prefillFromActivity(from);
   }
 });
@@ -245,19 +254,36 @@ onLoad((options) => {
 const recreateFromId = ref<string | null>(null);
 
 /**
- * 「用户自己动过日期没有」—— **「重新发起」时必须是 true** 才能提交。
+ * 悬浮提示「已预填上次活动信息」是否被用户**手动关掉**（点 ×）。
  *
- * ⚠️ **为什么要这一道** —— 旧活动的开始时间**多半已经过去了**，
- * 照抄会直接撞「不能创建已开始的活动」⇒ 那个时间**必须重新想**。
- * ⇒ 光「不预填」不够（页面的默认日期也能直接提交）⇒
- * **要求用户主动选一次**才算「强制重选」。
+ * ⚠️ **时间选好之后提示自己会淡出**；这是给「还没选时间、但想来一发时」
+ * 的用户一个**主动关掉**的口子（悬浮层不该一直挡视线）。
  */
-const dateTouched = ref(false);
+const noticeClosed = ref(false);
 
-/** 日期选择器的 change —— 用户**主动**选过 ⇒ `dateTouched = true`。 */
+/**
+ * ⚠️ **悬浮提示是否显示**：
+ * - 只有「重新发起」进来才显示（普通发局页不显示）；
+ * - **没手动关掉** 且 **还没选好日期** 时保持显示（**不做 3 秒自动消失**）；
+ * - 用户**重新选了开始时间** ⇒ `date` 有了值 ⇒ 自动淡出。
+ */
+const showRecreateNotice = computed(
+  () => recreateFromId.value !== null && !noticeClosed.value && !date.value,
+);
+
+/** 日期选择器的**备选值** —— ⚠️ 永不把「空」喂给 H5 的 `<picker mode="date">`
+ * （值为空就不渲染面板 ⇒ 打不开），但**显示层照常走 `friendlyDate`**：
+ * 没选就是「选择日期」。⇒ 字段**看起来是空的**、picker 又能开。 */
+const pickerDate = computed(() => date.value || ymd(nextSaturday()));
+/** 同款备选值：开始时刻。 */
+const pickerStartClock = computed(() => startClock.value || "19:30");
+/** 同款备选值：结束时刻。 */
+const pickerEndClock = computed(() => endClock.value || "22:00");
+
+/** 日期选择器的 change —— 用户**主动**选了一次 ⇒ 记下这个日期。
+ * （选好日期后，悬浮提示自动淡出、`startTimeInFuture` 校验放行。） */
 function onDateChange(value: string) {
   date.value = value;
-  dateTouched.value = true;
 }
 
 /**
@@ -265,14 +291,14 @@ function onDateChange(value: string) {
  *
  * ## 预填什么（design D3 的白名单）
  *
- * 主题、描述、类目、区域、详细地址、集合特征、人数上限、费用模式与金额、**时长**。
+ * 主题、描述、类目、区域、详细地址、集合特征、人数上限、费用模式与金额。
  *
  * ## ⚠️ 为什么不预填这几样
  *
  * - **活动 id** —— 新活动是新 id（而且原活动**保持已取消**不变）；
- * - **开始时间** —— **强制重选**：旧时间多半已经过去了，
- *   照抄会直接撞「不能创建已开始的活动」⇒ 这里把**日期清空**，
- *   用户必须自己选一天；
+ * - **开始时间（日期 + 起止时刻，含由它们推导的时长）** —— **强制重选**：
+ *   旧时间多半已经过去了，照抄会直接撞「不能创建已开始的活动」
+ *   ⇒ 三个时间字段**初始为空**，用户**必须自己重新选**；
  * - **团长联系方式** —— 读模型里**没有**这个字段（它在创建契约里，库里是密文）
  *   ⇒ **回填不了** ⇒ 团长必须重新填；
  * - **封面图** —— 读模型只给 `coverUrl`（现算的公开地址），**不是**对象存储的 key
@@ -353,21 +379,9 @@ async function prefillFromActivity(activityId: string) {
       String(activity.feeCents / 100),
     );
   }
-  // ⚠️ **时长回填、时刻不填** —— 结束时刻 = 页面默认的开始时刻 + 原来的时长
-  // ⇒ 用户选好新的开始时刻后，这一局的**长度**还是原来那个。
-  fillIfUntouched(
-    () => endClock.value,
-    INITIAL.endClock,
-    (v) => (endClock.value = v),
-    addMinutes(startClock.value, activity.durationMinutes),
-  );
-  // ⚠️ **时间不预填、但也不能是「空」** ——
-  // 「空日期」会让 H5 的 `<picker mode="date">` **根本打不开**
-  // （uni-app 的自定义滚动选择器没有值就没法渲染，H5 端会退化成
-  // 一个填不了的自定义面板 ⇒ 用户**永远选不了日期** ⇒ 表单永远发不出去）。
-  // ⇒ 这里保留**页面自己的默认日期**（下一个周六，必然在未来），
-  //   再用 `dateTouched` 强制用户**自己重新选一次**（见下）。
-  dateTouched.value = false;
+  // ⚠️ **时间整组不回填** —— 日期与起止时刻（含由它们推导的**时长**）一律不预填，
+  // 用户**必须自己重新选**（「强制重选」）。`onLoad` 里已把这些字段清空，
+  // `canSubmit` 里的 `startTimeInFuture` 会拦住「没选 / 选了已过去的时间」。
 }
 
 /**
@@ -389,16 +403,6 @@ function fillIfUntouched<T>(
 ) {
   if (current() !== initial) return;
   set(value);
-}
-
-/** 把「HH:mm」往后推 n 分钟 —— 超过 24 点则**夹到 23:59**（不回到 0 点）。 */
-function addMinutes(clock: string, minutes: number): string {
-  const [hour, minute] = clock.split(":").map(Number);
-  const total = hour * 60 + minute + minutes;
-  const clamped = Math.min(total, 23 * 60 + 59);
-  const h = String(Math.floor(clamped / 60)).padStart(2, "0");
-  const m = String(clamped % 60).padStart(2, "0");
-  return `${h}:${m}`;
 }
 
 async function loadDistricts() {
@@ -476,10 +480,14 @@ function toMinutes(clock: string): number | null {
   return hour * 60 + minute;
 }
 
-/** 开始时刻（ISO8601）—— 本地时区。 */
+/** 开始时刻（ISO8601）—— 本地时区。
+ * ⚠️ 日期或时刻还没合法值时就返回空串（不 `toISOString()` ——
+ * `Invalid Date` 会抛 `RangeError`，AI 帮写会在**没选时间**时直接崩一条 toast）。 */
 function scheduledAtIso(): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date.value)) return "";
   const [year, month, day] = date.value.split("-").map(Number);
   const [hour, minute] = startClock.value.split(":").map(Number);
+  if (Number.isNaN(hour) || Number.isNaN(minute)) return "";
   return new Date(year, month - 1, day, hour, minute, 0, 0).toISOString();
 }
 
@@ -543,11 +551,12 @@ const feeCents = computed<number | null>(() => {
 const canSubmit = computed(() => {
   if (submitting.value) return false;
   if (!title.value.trim()) return false;
-  if (!date.value) return false;
-  // ⚠️ **「重新发起」时必须**主动选过一次日期**（0019）——
-  // 旧活动的开始时间多半已经过去 ⇒ 时间**必须重新想**。
-  if (recreateFromId.value && !dateTouched.value) return false;
-  if (!startClock.value || !endClock.value) return false;
+  // ⚠️ **开始时间必填 + 不早于当前**（2026-12-27 改，替代旧 `date` / `dateTouched` 双门槛）：
+  // `startTimeInFuture` 同时检查「日期与起止时刻都非空」和「开始时刻晚于此刻」——
+  // 「重新发起」时三个时间字段**初始为空** ⇒ 没选好就贴在这里（不能绕过）；
+  // 选了**已经过去**的时间也贴在这里（不早于当前）。
+  if (!startTimeInFuture(date.value, startClock.value, endClock.value))
+    return false;
   if (capacity.value < minCapacity || capacity.value > maxCapacity)
     return false;
   // ⚠️ 选了要收费的模式却没填（或填错）金额 → 不能发出去。
@@ -885,23 +894,29 @@ function onBack() {
       </view>
 
       <!--
-        ⚠️ **「重新发起」的提示**（2026-12-27 · 0019）——
+        ⚠️ **「重新发起」的悬浮提示**（2026-12-27 改）——
         用户是从「我发起的」里一个**已取消**的活动点进来的，
-        必须**说清楚**这里提交的是**一个新活动**（不是「恢复原来那个」）：
-        否则用户会以为原来的报名、原来的时间都还在。
+        必须**说清楚**这里提交的是**一个新活动**（不是「恢复原来那个」）。
+        ⚠️ **`position: fixed` 不占文档流** ⇒ 提示出现/消失都**不改变页面布局**
+        （不抖、不留空槽）。「重新发起」进来就显示；用户**重新选好开始时间**
+        或点 **×** 后**淡出**；**不做 3 秒自动消失**（时间还没选前保持可见）。
+        普通发局页 `recreateFromId` 为空 ⇒ 不显示。
       -->
-      <view v-if="recreateFromId" class="card cb-glass cb-notice">
-        <view class="cb-notice__row">
+      <transition name="cb-fade">
+        <view v-if="showRecreateNotice" class="cb-float-notice">
           <image
-            class="ic cb-notice__icon"
+            class="cb-notice__icon"
             :src="iconUrl('info')"
             mode="aspectFit"
           />
           <text class="cb-notice__text">
             已为你预填上一个活动的信息，请重新选择开始时间；提交后会创建一个新的活动（原活动仍为已取消）。
           </text>
+          <view class="cb-notice__close" @click="noticeClosed = true">
+            <text class="cb-notice__close-x">×</text>
+          </view>
         </view>
-      </view>
+      </transition>
 
       <!-- 封面图 -->
       <view class="card cb-glass">
@@ -987,7 +1002,7 @@ function onBack() {
           <picker
             class="dt__cell"
             mode="date"
-            :value="date"
+            :value="pickerDate"
             @change="onDateChange($event.detail.value)"
           >
             <view class="dt__row">
@@ -998,7 +1013,11 @@ function onBack() {
               />
               <view class="dt__texts">
                 <text class="dt__label">日期</text>
-                <text class="dt__value">{{ friendlyDate }}</text>
+                <!-- ⚠️ **显示走 `friendlyDate`**：没选就是占位「选择日期」
+                     （字段**看起来是空的**），picker 的 value 用备选值所以能开。 -->
+                <text class="dt__value" :class="{ dt__placeholder: !date }">{{
+                  friendlyDate
+                }}</text>
               </view>
             </view>
           </picker>
@@ -1014,18 +1033,22 @@ function onBack() {
                 <view class="dt__value">
                   <picker
                     mode="time"
-                    :value="startClock"
+                    :value="pickerStartClock"
                     @change="startClock = $event.detail.value"
                   >
-                    <text>{{ startClock }}</text>
+                    <text :class="{ dt__placeholder: !startClock }">{{
+                      startClock || "开始"
+                    }}</text>
                   </picker>
                   <text class="dt__sep">-</text>
                   <picker
                     mode="time"
-                    :value="endClock"
+                    :value="pickerEndClock"
                     @change="endClock = $event.detail.value"
                   >
-                    <text>{{ endClock }}</text>
+                    <text :class="{ dt__placeholder: !endClock }">{{
+                      endClock || "结束"
+                    }}</text>
                   </picker>
                 </view>
               </view>
@@ -1537,15 +1560,26 @@ function onBack() {
   box-sizing: border-box;
 }
 
-/* 「重新发起」的提示条（0019）—— 说清楚「提交的是新活动」 */
-.cb-notice {
-  border-left: 6rpx solid var(--cb-primary);
-}
-
-.cb-notice__row {
+/* ⚠️ **「重新发起」的悬浮提示**（2026-12-27 改）——
+   `position: fixed` 不占文档流 ⇒ 提示出现/消失都**不改变页面布局**（不抖、不留空槽）。
+   悬浮在顶栏下方安全区里，左右各留 16rpx；z-index 高于内容、低于固定顶栏(50)。 */
+.cb-float-notice {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 132rpx);
+  left: var(--cb-space-lg);
+  right: var(--cb-space-lg);
+  z-index: 45;
   display: flex;
   align-items: flex-start;
   gap: 12rpx;
+  padding: 20rpx 16rpx;
+  border-radius: var(--cb-radius-md);
+  border-left: 6rpx solid var(--cb-primary);
+  background: var(--cb-surface-container-lowest);
+  box-shadow: 0 8rpx 24rpx rgba(15, 23, 42, 0.16);
+  /* 不抢点击焦点 · 悬浮层若挡在输入框上方，点 × / 滚走都能让开 */
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .cb-notice__icon {
@@ -1561,6 +1595,44 @@ function onBack() {
   font-size: var(--cb-font-body-sm);
   line-height: var(--cb-lh-body-sm);
   color: var(--cb-on-surface-variant);
+  word-break: break-word;
+}
+
+/* 关闭（×）按钮 —— 用户没选时间时也可以主动关掉悬浮层 */
+.cb-notice__close {
+  flex-shrink: 0;
+  width: 40rpx;
+  height: 40rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--cb-radius-full);
+  background: var(--cb-surface-container);
+}
+
+.cb-notice__close-x {
+  font-size: var(--cb-font-body-lg);
+  line-height: 1;
+  color: var(--cb-outline);
+}
+
+/* 淡入/淡出 */
+.cb-fade-enter-active,
+.cb-fade-leave-active {
+  transition:
+    opacity 0.25s ease,
+    transform 0.25s ease;
+}
+
+.cb-fade-enter-from,
+.cb-fade-leave-to {
+  opacity: 0;
+  transform: translateY(-8rpx);
+}
+
+/* 时间字段没选时的占位样式（弱化，区分「占位」与「已选」） */
+.dt__placeholder {
+  color: var(--cb-outline);
 }
 
 .card__label {

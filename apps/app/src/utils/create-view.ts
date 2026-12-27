@@ -87,6 +87,34 @@ export function friendlyDate(value: string, now: Date = new Date()): string {
 }
 
 /**
+ * 发局页的**开始时间能否提交**（纯函数，好单测）—— 「重新发起」的强制重选校验。
+ *
+ * ⚠️ **满足两件事才算可提交**：
+ * - **必填**：日期与起止时刻**都非空**（`YYYY-MM-DD` + `HH:mm` + `HH:mm`）；
+ * - **不早于当前**：`日期 + 开始时刻` 组成的**开始时刻**必须**晚于**此刻 ——
+ *   否则就是「已经开始/已过去」的活动，后端会拒（也不能发一个刚开过的局）。
+ *
+ * @param date `YYYY-MM-DD`（发局页的 `date`）
+ * @param startClock `HH:mm`（开始时刻）
+ * @param endClock   `HH:mm`（结束时刻；要求**非空**但不参与「晚于当前」判定）
+ * @param now        「现在」，默认取系统当前时间（**测试时显式传入**）
+ */
+export function startTimeInFuture(
+  date: string,
+  startClock: string,
+  endClock: string,
+  now: Date = new Date(),
+): boolean {
+  if (!date || !startClock || !endClock) return false;
+  const [y, m, d] = date.split("-").map(Number);
+  const [hh, mm] = startClock.split(":").map(Number);
+  if (!y || !m || !d || Number.isNaN(hh) || Number.isNaN(mm)) return false;
+  const at = new Date(y, m - 1, d, hh, mm, 0, 0);
+  if (Number.isNaN(at.getTime())) return false;
+  return at.getTime() > now.getTime();
+}
+
+/**
  * 团长联系方式的校验结果（null = 合法）。
  *
  * ⚠️ **区分「没填」与「格式不对」**（0013 起它是发局必填项）——

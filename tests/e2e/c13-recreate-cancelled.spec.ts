@@ -158,7 +158,7 @@ async function pickDifferentFutureDate(page: Page): Promise<void> {
       await native.fill(targetDate, { timeout: 8000 });
       // ⚠️ **必须再派发一次 change / input** ——
       // `fill()` 只改 DOM 的 value，**不会**触发 uni-app picker 的监听
-      // ⇒ 页面的 `date` / `dateTouched` 都不会变（实测：填了但按钮还是禁用）。
+      // ⇒ 页面的 `date` 也不会变（实测：填了但按钮还是禁用）。
       await native.dispatchEvent("change");
       await native.dispatchEvent("input");
       await page.waitForTimeout(500);
@@ -192,6 +192,101 @@ async function pickDifferentFutureDate(page: Page): Promise<void> {
   expect(false, "日期选择器既没有原生输入框、面板也打不开 —— 选不了时间").toBe(
     true,
   );
+}
+
+/**
+ * 在时间选择器里把某一次（开始/结束）的**小时**改成一个不同值。
+ *
+ * ⚠️ **不赌内部 DOM 结构**（2026-12-27 收敛）——只做两件最稳的事：
+ * ① **优先试原生 `<input type=time>`**（存在就直接填 + 派发 change/input）；
+ * ② 否则在自定义面板里**只点目标小时项 + 确认**，**分钟沿用 backing** ——
+ *    不同时赌 hour/minute 两个点击（点小时就足以让值变化 ⇒ change 触发）。
+ *
+ * ⚠️ **必须让值真的变**：uni 的 picker 只在值变时派发 change ⇒
+ * 选同一个小时不会触发提交放行。`targetHour` 给一个与 backing 不同的小时。
+ *
+ * @param page Playwright page
+ * @param which       `"start"`（开始）或 `"end"`（结束）
+ * @param targetHour  目标**小时**（两位，如 `"20"`）；分钟沿用 picker 的 backing 值。
+ */
+async function setClock(
+  page: Page,
+  which: "start" | "end",
+  targetHour: string,
+): Promise<void> {
+  // 「活动时间」卡里 3 个 uni-picker：0=日期、1=开始时刻、2=结束时刻
+  const idx = which === "start" ? 1 : 2;
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const picker = page
+      .locator(".card", { hasText: "活动时间" })
+      .locator("uni-picker")
+      .nth(idx);
+    await picker.scrollIntoViewIfNeeded();
+    await picker
+      .locator(".dt__row")
+      .click({ force: true, timeout: 8000 })
+      .catch(() => {});
+    await page.waitForTimeout(700);
+
+    // ① 原生 `<input type=time>`（start是第 0 个、end 是第 1 个）
+    const timeInputs = page.locator("uni-picker input[type=time]");
+    if (await timeInputs.count()) {
+      const nth = which === "start" ? 0 : 1;
+      const native = timeInputs.nth(nth);
+      if (await native.count()) {
+        await native
+          .fill(`${targetHour}:00`, { timeout: 8000 })
+          .catch(() => {});
+        await native.dispatchEvent("change").catch(() => {});
+        await native.dispatchEvent("input").catch(() => {});
+        await page.waitForTimeout(500);
+        return;
+      }
+    }
+
+    // ② 自定义面板 —— 只点目标**小时**项 + 确认（分钟沿用 backing）
+    const done = await page.evaluate((hour) => {
+      const containers = Array.from(
+        document.querySelectorAll(".uni-picker-container"),
+      );
+      const visible = containers.find(
+        (c) => getComputedStyle(c).display !== "none",
+      );
+      if (!visible) return "no-panel";
+      const item = Array.from(
+        visible.querySelectorAll(".uni-picker-item"),
+      ).find((el) => el.textContent?.trim() === hour);
+      if (!item) return "no-item";
+      item.scrollIntoView();
+      (item as HTMLElement).click();
+      const btn = visible.querySelector(".uni-picker-action-confirm");
+      (btn as HTMLElement | null)?.click();
+      return "ok";
+    }, targetHour);
+    if (done === "ok") {
+      await page.waitForTimeout(600);
+      return;
+    }
+  }
+  expect(false, "时间选择器：原生输入框没有、面板也打不开 —— 选不了时刻").toBe(
+    true,
+  );
+}
+
+/**
+ * 记录「页面**没有位移**」用的稳定锚点（选时间前后应相等）。
+ *
+ * ⚠️ 悬浮提示 `position: fixed` **不占文档流** ⇒ 出现/消失都不改变布局。
+ * 这里用「活动主题」输入框的 top 位置当前后对比，位移 ≤1px 即视为未动。
+ */
+async function readTitleTop(page: Page): Promise<number> {
+  const el = page
+    .locator(".card", { hasText: "活动主题" })
+    .locator("input")
+    .first();
+  await expect(el).toBeVisible({ timeout: 20_000 });
+  const box = await el.boundingBox();
+  return Math.round(box?.y ?? -1);
 }
 
 test.describe("C13 取消活动后可以再次发起", () => {
@@ -296,16 +391,29 @@ test.describe("C13 取消活动后可以再次发起", () => {
       page.locator(".card", { hasText: "集合特征" }).locator("input").first(),
     ).toHaveValue("穿黑色外套", { timeout: 30_000 });
 
-    // ② ⚠️ **时间不预填、且必须重新选** ——
-    // 原活动的开始时间**没被带过来**（页面上是发局页自己的默认日期），
-    // 且**没重新选过之前不能提交**（时间强制重选）。
+    // ② ⚠️ **时间初始为空 + 必须自己重新选**（2026-12-27 改）——
+    // 之前是「页面默认 next-Saturday + `dateTouched` 门槛」；
+    // 现在是**日期与起止时刻都初始为空**（不回填原活动时间）。
+    // ⚠️ 显示层占位：日期没选是「选择日期」，起止没选是「开始」/「结束」。
+    const timeCard = page.locator(".card", { hasText: "活动时间" });
+    await expect(page.getByText("选择日期").first()).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(
+      timeCard.getByText("开始", { exact: true }).first(),
+    ).toBeVisible();
+    await expect(
+      timeCard.getByText("结束", { exact: true }).first(),
+    ).toBeVisible();
+
+    // ③ **不选时间 ⇒ 提交被拦**（CTA 禁用，不能绕过）。
     // ⚠️ **按属性断言「禁用」** —— uni-app 把 `disabled` 渲染成
     // `<uni-button disabled="true">`，而 Playwright 的 `toBeDisabled()`
     // 只认原生表单元素的 `disabled` **属性** ⇒ 对 `<uni-button>` 会误报「enabled」。
     const cta = page.locator("uni-button.cta").first();
     await expect(cta).toHaveAttribute("disabled", "true");
 
-    // ③ **手机号是空的**（读模型里没有 ⇒ 回填不了 ⇒ 团长必须重填）
+    // ④ **手机号是空的**（读模型里没有 ⇒ 回填不了 ⇒ 团长必须重填）
     await expect(
       page
         .locator(".card", { hasText: "团长联系方式" })
@@ -313,12 +421,19 @@ test.describe("C13 取消活动后可以再次发起", () => {
         .first(),
     ).toHaveValue("", { timeout: 15_000 });
 
-    // ④ 说清楚「提交的是**新**活动」+「要重新选时间」
-    // ⚠️ **按纯文本匹配** —— Vue 模板里的 `**` 是**字面星号**（不渲染成粗体）
-    await expect(page.getByText("创建一个新的活动").first()).toBeVisible({
+    // ⑤ 悬浮提示**不做 3 秒自动消失** —— 时间还没选前保持可见（position: fixed 不占流）。
+    // ⚠️ 等 **3.3s** 再断言它**还在** ⇒ 钉死「不是 3 秒 toast」。
+    await expect(page.getByText("请重新选择开始时间").first()).toBeVisible({
       timeout: 30_000,
     });
+    await page.waitForTimeout(3300);
     await expect(page.getByText("请重新选择开始时间").first()).toBeVisible({
+      timeout: 20_000,
+    });
+
+    // ⑥ 说清楚「提交的是**新**活动」
+    // ⚠️ **按纯文本匹配** —— Vue 模板里的 `**` 是**字面星号**（不渲染成粗体）
+    await expect(page.getByText("创建一个新的活动").first()).toBeVisible({
       timeout: 30_000,
     });
   });
@@ -382,19 +497,38 @@ test.describe("C13 取消活动后可以再次发起", () => {
       .first()
       .fill("13800138099", { timeout: 30_000 });
 
-    // ② 选一个**将来**的日期（时间强制重选 ⇒ 用户自己选）
-    // ⚠️ **必须选一个和当前值不同的** —— uni 的 picker 只在值**变了**时
-    // 才派发 change ⇒ 选同一个年份不会触发 `dateTouched`。
+    // ② ⚠️ **页面无位移**的前置锚点：把「活动主题」输入框的 top 记下来，
+    // 悬浮提示（position: fixed）出现/消失都**不该**改变它。
+    const beforeTop = await readTitleTop(page);
+
+    // ③ 选一个**将来**的日期 + 起止时刻（时间初始为空 ⇒ 全都要自己选）
+    // ⚠️ **必须让值真的变** —— uni 的 picker 只在值变时派发 change。
     await pickDifferentFutureDate(page);
     await expect(page.getByText("选择日期")).toHaveCount(0, {
       timeout: 15_000,
     });
+    // 起止时刻初始为空 ⇒ 此时 CTA 仍不可用（缺时刻）
+    const cta = page.locator("uni-button.cta").first();
+    await expect(cta).toHaveAttribute("disabled", "true");
+    // 选两个不同的时刻（点目标小时项 + 确认，分钟沿用 backing）
+    await setClock(page, "start", "20");
+    await setClock(page, "end", "23");
 
-    // ③ 提交
-    await page.locator("uni-button.cta").first().click();
+    // ④ 选好时间后：CTA **可用**、悬浮提示**消失**、页面**无位移**
+    await expect(cta).not.toHaveAttribute("disabled", "true", {
+      timeout: 15_000,
+    });
+    await expect(page.getByText("请重新选择开始时间").first()).toHaveCount(0, {
+      timeout: 15_000,
+    });
+    const afterTop = await readTitleTop(page);
+    expect(Math.abs(afterTop - beforeTop)).toBeLessThanOrEqual(1);
+
+    // ⑤ 提交
+    await cta.click();
     await page.waitForURL(/activity-detail/, { timeout: 40_000 });
 
-    // ④ 请求体里**没有 id** ⇒ 它只能是**新建**，不可能复活原活动
+    // ⑥ 请求体里**没有 id** ⇒ 它只能是**新建**，不可能复活原活动
     expect(createBody).not.toBeNull();
     expect(Object.keys(createBody ?? {})).not.toContain("id");
     const newId = page.url().match(/id=([0-9a-f-]+)/)?.[1];
