@@ -71,16 +71,24 @@
 
 ### D3：预填白名单 —— **能回填的**与**回填不了的**要分清
 
-**决策**：预填 `title` `description` `category` `tags` `city`/`cityCode`
-`district`/`districtCode` `address` `meetingFeature` `venueNotes`
-`equipmentNotes` `capacity` `feeMode`/`feeCents` `durationMinutes`；
+**决策**：预填 `title` `description` `category` `districtCode` `address`
+`meetingFeature` `capacity` `feeMode`/`feeCents` `durationMinutes`；
 **不回填** `scheduledAt`、活动 id、`hostContactPhone`、封面图。
+
+⚠️ **「标签」「场地设施说明」「装备清单」也不预填**（2026-12-27 实测修正）——
+**C 端发局页根本没有这三个输入项**（见 `pages/create/index.vue` 顶部注释 ⑤：
+「本轮不做输入位」）⇒ 预填**没有落点**，提交时也不带它们
+⇒ **不预填也不会丢**（原来就收不到）。
+
+⚠️ **「城市」不单独预填** —— 发局页的城市是**从所选区域推导**的
+（`districtCode` 一填，城市自然就对了）⇒ 预填 `districtCode` 就够了。
 
 **为什么不回填时间**（Owner 明确）：
 
 - 取消的原因**常常就是时间**（撞档、天气、凑不齐人）⇒ 照抄旧时间多半还是不行；
 - ⚠️ **更硬的一条**：旧时间**多半已经过去了** ⇒ 后端会直接拒
   （「不能创建已开始的活动」）⇒ 用户看到的是一个**没法发的表单**。
+  ⇒ 实现上把**日期清空**（清空后表单不能提交 ⇒ 用户**必须**自己选一天）。
 
 **为什么回填时长**（`durationMinutes`）：它是「**几点到几点**」的**时长**，
 不是**时刻** ⇒ 与「重新选开始时刻」不冲突：

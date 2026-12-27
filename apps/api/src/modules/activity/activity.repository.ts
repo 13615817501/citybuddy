@@ -112,15 +112,26 @@ export class ActivityRepository {
   }
 
   /**
-   * 我发起的活动 —— 不含已取消，按创建时间倒序。
+   * 我发起的活动 —— 按创建时间倒序。
    * 包含已结束的活动（「我发起的」展示全部历史）。
+   *
+   * ⚠️ **含已取消的活动**（2026-12-26 改，0019）——
+   * 之前这里带 `status: { not: "CANCELLED" }` ⇒ **已取消的局从列表里凭空消失**：
+   * 用户取消后那一瞬间前端是「就地更新状态、还看得见」，
+   * 但**刷新一次**（或重进个人中心）这一行就**不见了** ⇒
+   * 像是被系统删了，而实际上它是**被自己取消的**。
+   * ⇒ 现在**保留**它，让列表显示「已取消」+ 给一个「重新发起」的出路
+   * （C 端列表的动作位见 `pages/profile/index.vue`）。
+   *
+   * ⚠️ **只影响这一个列表** —— 本查询**只有一个调用方**（`hosted-by-me` 端点）；
+   * 「成局次数」(`hostedCount`) 自己带 `status != 'CANCELLED'`，**口径不变**
+   * （已取消的局本来就不算「成局」）。
    */
   async findHostedByMe(
     hostId: string,
   ): Promise<{ rows: ActivityRow[]; total: number }> {
     const where: Prisma.ActivityWhereInput = {
       hostId,
-      status: { not: "CANCELLED" },
     };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.activity.findMany({

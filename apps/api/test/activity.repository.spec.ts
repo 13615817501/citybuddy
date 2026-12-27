@@ -116,4 +116,24 @@ describe("ActivityRepository", () => {
       `http://localhost:9000/citybuddy/${coverKey}`,
     );
   });
+
+  it("「我发起的」**含已取消的活动** —— where 里**不再**排除 CANCELLED", async () => {
+    /**
+     * ⚠️ **2026-12-27 改（0019）** ——
+     * 之前这里带 `status: { not: "CANCELLED" }` ⇒
+     * 用户取消后**刷新一次**，那一行就**凭空消失**（像被系统删了）。
+     * ⇒ 现在保留它，让列表显示「已取消」+ 给一条「重新发起」的出路。
+     *
+     * ⚠️ **口径核对**：`hostedCount`（成局次数）**自己**带
+     * `status != 'CANCELLED'`（在 `user.service.ts` 里）⇒ **不受影响**。
+     */
+    await repository.findHostedByMe("host-1");
+
+    const args = findMany.mock.calls[0][0] as {
+      where: { hostId?: string; status?: unknown };
+    };
+    expect(args.where.hostId).toBe("host-1");
+    // ⚠️ **不再有 status 过滤** ⇒ 已取消的会出现在列表里
+    expect(args.where.status).toBeUndefined();
+  });
 });

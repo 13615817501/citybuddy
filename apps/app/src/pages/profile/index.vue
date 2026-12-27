@@ -23,6 +23,7 @@ import { userApi } from "@/api/user";
 import { ApiError, isUnauthorized } from "@/api/client";
 import { activityStatusLabel } from "@/constants/activity-status";
 import { toMyEnrollmentViewItems } from "@/utils/enrollment-view";
+import { hostedActionOf, RECREATE_FROM_PARAM } from "@/utils/hosted-action";
 import { useUserStore } from "@/stores/user";
 import AppTabbar from "@/components/app-tabbar.vue";
 
@@ -157,16 +158,37 @@ async function exportEnrollments(activityId: string) {
 }
 
 /**
- * 判断活动是否已结束（可导出报名表）。
+ * ⚠️ **「已结束」与「能不能取消」的判定都搬走了**（2026-12-27 · 0019）——
+ * 现在统一走 `utils/hosted-action.ts` 的 `hostedActionOf()`
+ * （**三选一**且顺序要紧 ⇒ 有单测）。
+ * 原来这两个函数各判各的，加第三个动作（重新发起）时就会**互相打架**。
  */
-function isActivityEnded(activity: ActivityDto): boolean {
-  const endsAt = new Date(activity.scheduledAt);
-  endsAt.setMinutes(endsAt.getMinutes() + activity.durationMinutes);
-  return endsAt <= new Date();
-}
 
 function goToActivityDetail(activityId: string) {
   uni.navigateTo({ url: `/pages/activity-detail/index?id=${activityId}` });
+}
+
+/**
+ * 「重新发起」—— 跳发局页，**只带活动 id**（design D2）。
+ *
+ * ⚠️ **不是「恢复原活动」** —— 发局页会**新建**一个活动（新 id、空名单），
+ * 原活动保持「已取消」不变。
+ * ⚠️ **URL 里只带 id**，不带别的字段 ⇒ 预填的值**由服务端给**
+ * （发局页再取一次活动的当前值），用户也**改不了** URL 里的内容。
+ *
+ * ⚠️ **用 `redirectTo` 而不是 `navigateTo`**（2026-12-27 实测）——
+ * 发局页被 `navigateTo` **推入**时（页面栈里还有个人中心），
+ * H5 的**日期选择器打不开**（自定义面板不渲染 ⇒ 用户**选不了时间**
+ * ⇒ 表单永远发不出去）；
+ * 而底部导航进发局页本来就是 `redirectTo`（见 `onTabbarNavigate`），
+ * 实测 `redirectTo` 进去时选择器**正常** ⇒ 这里跟它保持一致。
+ * ⚠️ 发局页的返回键已经处理了「没有上一页」的情况
+ * （`navigateBack` 失败 ⇒ 回广场），所以这样跳不会让用户回不去。
+ */
+function recreateActivity(activityId: string) {
+  uni.redirectTo({
+    url: `/pages/create/index?${RECREATE_FROM_PARAM}=${activityId}`,
+  });
 }
 
 /**
@@ -180,15 +202,12 @@ function hasActivityStarted(activity: ActivityDto): boolean {
 }
 
 /**
- * 这个活动**能不能取消**（能不能点「取消活动」）。
- *
- * - **已取消 / 已下架 / 已结束** ⇒ 不能（后端也会拒）；
- * - **已开始** ⇒ 不能，但**按钮仍然显示** —— 点它会明确告诉用户
- *   「活动已开始，无法取消」，而不是让按钮凭空消失（用户会以为是 bug）。
+ * ⚠️ **「能不能取消」的判定也搬走了**（0019）——
+ * 现在由 `hostedActionOf()` 决定这一行显示哪个动作。
+ * ⚠️ **「已开始但未结束」的语义仍在**：`cancelActivity()` 里那道拦截保留 ——
+ * 那一档仍然显示「取消活动」按钮（点它明确告诉用户「活动已开始，无法取消」，
+ * 而不是让按钮凭空消失）。
  */
-function canCancelActivity(activity: ActivityDto): boolean {
-  return !["cancelled", "offline", "completed"].includes(activity.status);
-}
 
 /** 取消我发起的活动（个人中心「我发起的」列表项右侧）。 */
 async function cancelActivity(activity: ActivityDto) {
@@ -217,10 +236,13 @@ async function cancelActivity(activity: ActivityDto) {
 
   try {
     await activityApi.cancel(activity.id);
-    // ⚠️ **就地更新状态，不重新拉列表** ——
-    // 后端的「我发起的」列表**不含已取消**（`hostedByMe` 的既有过滤），
+    // ⚠️ **就地更新状态，不重新拉列表**（2026-12-27 · 0019 复核过）——
+    // 之前这里是**必须**就地更新：后端的「我发起的」列表**不含已取消**，
     // 重新拉 ⇒ 这一行会**凭空消失**，用户看不到「已取消」，
-    // 像是活动被系统删了。就地更新才是真实结果。
+    // 像是活动被系统删了。
+    // ⇒ 现在后端**保留**已取消的活动了（0019 改了那个过滤），
+    // 重新拉**也**看得见 ⇒ 但就地更新仍然更好：
+    // **少一次请求**，而且用户**立刻**看到状态变了。
     activity.status = "cancelled";
     uni.showToast({ title: "已取消", icon: "none", mask: false });
   } catch (error) {
@@ -406,19 +428,27 @@ async function cancelActivity(activity: ActivityDto) {
                 </text>
               </view>
               <!--
-                已结束 ⇒ 导出报名表；未开始 ⇒ 取消活动。
-                ⚠️ 两者**互斥**（已结束的活动早就开始了）⇒ 同一个位置放两个按钮，
-                不叠在一起。
+                动作位**三选一**（2026-12-27 · 0019）：
+                **已取消 ⇒ 重新发起** / 已结束 ⇒ 导出报名表 / 其它 ⇒ 取消活动。
+                ⚠️ 规则与顺序都在 `utils/hosted-action.ts` 里（有单测）——
+                顺序错了就是 bug（「已取消」必须**优先于**「已结束」）。
               -->
               <view
-                v-if="isActivityEnded(activity)"
+                v-if="hostedActionOf(activity) === 'recreate'"
+                class="list-item__action"
+                @click.stop="recreateActivity(activity.id)"
+              >
+                <text class="list-item__action-text">重新发起</text>
+              </view>
+              <view
+                v-else-if="hostedActionOf(activity) === 'export'"
                 class="list-item__action"
                 @click.stop="exportEnrollments(activity.id)"
               >
                 <text class="list-item__action-text">导出报名表</text>
               </view>
               <view
-                v-else-if="canCancelActivity(activity)"
+                v-else-if="hostedActionOf(activity) === 'cancel'"
                 class="list-item__action list-item__action--danger"
                 @click.stop="cancelActivity(activity)"
               >
