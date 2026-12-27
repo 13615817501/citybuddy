@@ -305,12 +305,13 @@ async function clockFilled(picker: Locator): Promise<boolean> {
 /**
  * 记录「页面**没有位移**」用的稳定锚点（选时间前后应相等）。
  *
- * ⚠️ 悬浮提示 `position: fixed` **不占文档流** ⇒ 出现/消失都不改变布局。
- * 这里用「活动主题」输入框的 top 位置当前后对比，位移 ≤1px 即视为未动。
+ * ⚠️ **要量「相对 `.content` 的偏移」，不能量视口/文档坐标** ——
+ * uni-app H5 的滚动容器是**内层元素**（`window.scrollY` 恒为 0）⇒
+ * 「rect.top + window.scrollY」其实是**视口坐标** ⇒ 测试中间一滚动
+ * （把选择器滚进视野）就**凭空差十几像素**（实测 11px）⇒ **假失败**。
+ * ⇒ 改成「相对 `.content` 的距离」：两者的 rect **一起动** ⇒ 只剩布局变化。
  *
- * ⚠️ **要算「文档坐标」而不是「视口坐标」** —— 测试中间会滚动页面
- * （把选择器滚进视野）⇒ 视口坐标本来就会变 ⇒ 只有文档坐标才反映
- * 「布局有没有被顶动」。
+ * ⚠️ 悬浮提示 `position: fixed` **不占文档流** ⇒ 出现/消失都**不该**改变它。
  */
 async function readTitleTop(page: Page): Promise<number> {
   const el = page
@@ -318,9 +319,13 @@ async function readTitleTop(page: Page): Promise<number> {
     .locator("input")
     .first();
   await expect(el).toBeVisible({ timeout: 20_000 });
-  const box = await el.boundingBox();
-  const scrollY = await page.evaluate(() => window.scrollY);
-  return Math.round((box?.y ?? 0) + scrollY);
+  return el.evaluate((node) => {
+    const anchor = document.querySelector(".content");
+    if (!anchor) return -1;
+    return Math.round(
+      node.getBoundingClientRect().top - anchor.getBoundingClientRect().top,
+    );
+  });
 }
 
 test.describe("C13 取消活动后可以再次发起", () => {
@@ -541,6 +546,13 @@ test.describe("C13 取消活动后可以再次发起", () => {
     await expect(page.getByText("选择日期")).toHaveCount(0, {
       timeout: 15_000,
     });
+    // ⚠️ **中间锚点**：选好日期 ⇒ 悬浮提示淡出 ⇒ 这一步**也**不该有位移。
+    // （分开量是为了在挂了的时候能一眼看出「是提示消失顶动的，还是选时刻顶动的」）
+    const afterDateTop = await readTitleTop(page);
+    expect(
+      Math.abs(afterDateTop - beforeTop),
+      "悬浮提示消失后页面发生了位移",
+    ).toBeLessThanOrEqual(1);
     // 起止时刻初始为空 ⇒ 此时 CTA 仍不可用（缺时刻）
     const cta = page.locator("uni-button.cta").first();
     await expect(cta).toHaveAttribute("disabled", "true");
@@ -556,7 +568,10 @@ test.describe("C13 取消活动后可以再次发起", () => {
       timeout: 15_000,
     });
     const afterTop = await readTitleTop(page);
-    expect(Math.abs(afterTop - beforeTop)).toBeLessThanOrEqual(1);
+    expect(
+      Math.abs(afterTop - beforeTop),
+      "选好起止时刻后页面发生了位移",
+    ).toBeLessThanOrEqual(1);
 
     // ⑤ 提交
     await cta.click();
