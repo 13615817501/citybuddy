@@ -15,7 +15,7 @@
     "dev:app": "pnpm --filter @citybuddy/app dev:h5",
     "dev:ai": "cd apps/ai-service && uv run uvicorn app.main:app --reload --port 8765",
     "build": "pnpm -r build",
-    "lint": "pnpm -r lint && node scripts/check-dev-scripts.mjs && node scripts/check-plan-status.mjs",
+    "lint": "pnpm -r lint && node scripts/check-dev-scripts.mjs && node scripts/check-plan-status.mjs && node scripts/check-eval-artifacts.mjs",
     "typecheck": "pnpm --filter @citybuddy/shared build && pnpm -r typecheck",
     "test": "pnpm --filter @citybuddy/shared build && pnpm -r test",
     "test:e2e": "playwright test -c tests/e2e/playwright.config.ts",
