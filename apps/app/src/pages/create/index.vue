@@ -18,7 +18,10 @@
  */
 import { computed, ref } from "vue";
 import { onLoad } from "@dcloudio/uni-app";
-import type { AdministrativeDivisionDto } from "@citybuddy/api-client";
+import type {
+  ActivityDto,
+  AdministrativeDivisionDto,
+} from "@citybuddy/api-client";
 // 人数下限来自跨端契约（**不在前端另写一个 3**）：平台成局门槛
 import { MinActivityCapacity } from "@citybuddy/shared";
 import { activityApi } from "@/api/activity";
@@ -35,6 +38,7 @@ import {
   friendlyDate as formatFriendlyDate,
   adoptAiCopywriting,
   phoneErrorText,
+  startTimeInFuture,
 } from "@/utils/create-view";
 import {
   CancelledError,
@@ -48,20 +52,40 @@ const store = useUserStore();
 
 // ---------------------------------------------------------------- 表单状态
 
-const title = ref("");
-const category = ref<string>("sports");
-const districtCode = ref<string | null>(null);
-const address = ref("");
-const meetingFeature = ref("");
+/**
+ * 表单字段的**初始值** —— 用来判断「用户动过没有」。
+ *
+ * ⚠️ **为什么比「是不是空」更准** —— `capacity` 的初值是 `4`（不是空），
+ * `category` 的初值是 `"sports"` ⇒ 用「空不空」判会**永远不预填**。
+ * 而「**还等于初值**」正好等于「**用户没动过它**」⇒ 预填**不覆盖用户的选择**。
+ */
+const INITIAL = {
+  title: "",
+  description: "",
+  category: "sports",
+  districtCode: null as string | null,
+  address: "",
+  meetingFeature: "",
+  capacity: 4,
+  feeMode: "aa" as "free" | "aa" | "fixed",
+  feeInput: "",
+  endClock: "22:00",
+};
+
+const title = ref(INITIAL.title);
+const category = ref<string>(INITIAL.category);
+const districtCode = ref<string | null>(INITIAL.districtCode);
+const address = ref(INITIAL.address);
+const meetingFeature = ref(INITIAL.meetingFeature);
 const hostContactPhone = ref("");
-const capacity = ref(4);
+const capacity = ref(INITIAL.capacity);
 /** 人数上下限 —— 下限是平台成局门槛（契约里的 `MinActivityCapacity`），不在前端另写一个 3 */
 const minCapacity = MinActivityCapacity;
 const maxCapacity = 500;
-const feeMode = ref<"free" | "aa" | "fixed">("aa");
+const feeMode = ref<"free" | "aa" | "fixed">(INITIAL.feeMode);
 /** 费用金额的**输入原文**（字符串）—— 保留原文才能让用户看到自己输入的「1.」 */
-const feeInput = ref("");
-const description = ref("");
+const feeInput = ref(INITIAL.feeInput);
+const description = ref(INITIAL.description);
 
 /**
  * 标题长度上限 —— **按契约的 60**（`title: z.string().min(1).max(60)`）。
@@ -111,7 +135,7 @@ const date = ref("");
 /** 开始时刻（HH:mm）。 */
 const startClock = ref("19:30");
 /** 结束时刻（HH:mm）。 */
-const endClock = ref("22:00");
+const endClock = ref(INITIAL.endClock);
 
 /** 封面图：本地预览路径 + 上传后拿到的对象标识。 */
 const coverPreview = ref<string | null>(null);
@@ -197,13 +221,189 @@ function ymd(date: Date): string {
 
 const friendlyDate = computed(() => formatFriendlyDate(date.value));
 
-onLoad(() => {
+onLoad((options) => {
   date.value = ymd(nextSaturday());
   // ⚠️ 快捷提示词**默认给第一组**，用户可删可换 —— 不是空的
   aiHints.value = [...AI_HINT_GROUPS[0]];
   aiSelectedHints.value = [...AI_HINT_GROUPS[0]];
   void loadDistricts();
+  // ⚠️ **「重新发起」入口**（2026-12-27 · 0019）——
+  // 从已取消的活动进来 ⇒ 预填它**没变的**那些字段。
+  // ⚠️ **只带活动 id**（design D2）：预填的值**由服务端给**，
+  // 用户改不了 URL 里的内容。
+  const from = options?.from;
+  if (typeof from === "string" && from !== "") {
+    // ⚠️ **「重新发起」⇒ 时间整组清空**（2026-12-27 改）：
+    // 「日期」与「起止时间」**初始为空、不回填原时间** —— 旧时间多半已过，
+    // 照抄会撞「不能创建已开始的活动」⇒ 必须**自己重新选**。
+    // 显示走 `friendlyDate` / 空占位，picker 的**实际 value** 用它自己的备选值
+    // （`pickerDate` 等）⇒ 字段看着是空的、picker 又能开。
+    date.value = "";
+    startClock.value = "";
+    endClock.value = "";
+    void prefillFromActivity(from);
+  }
 });
+
+/**
+ * 「重新发起」的来源活动 id（**空** = 不是从「重新发起」进来的）。
+ *
+ * ⚠️ **只用来显示那句提示**（「将创建一个新的活动」）——
+ * **不参与提交**（新活动是新 id）。
+ */
+const recreateFromId = ref<string | null>(null);
+
+/**
+ * 悬浮提示「已预填上次活动信息」是否被用户**手动关掉**（点 ×）。
+ *
+ * ⚠️ **时间选好之后提示自己会淡出**；这是给「还没选时间、但想来一发时」
+ * 的用户一个**主动关掉**的口子（悬浮层不该一直挡视线）。
+ */
+const noticeClosed = ref(false);
+
+/**
+ * ⚠️ **悬浮提示是否显示**：
+ * - 只有「重新发起」进来才显示（普通发局页不显示）；
+ * - **没手动关掉** 且 **还没选好日期** 时保持显示（**不做 3 秒自动消失**）；
+ * - 用户**重新选了开始时间** ⇒ `date` 有了值 ⇒ 自动淡出。
+ */
+const showRecreateNotice = computed(
+  () => recreateFromId.value !== null && !noticeClosed.value && !date.value,
+);
+
+/** 日期选择器的**备选值** —— ⚠️ 永不把「空」喂给 H5 的 `<picker mode="date">`
+ * （值为空就不渲染面板 ⇒ 打不开），但**显示层照常走 `friendlyDate`**：
+ * 没选就是「选择日期」。⇒ 字段**看起来是空的**、picker 又能开。 */
+const pickerDate = computed(() => date.value || ymd(nextSaturday()));
+/** 同款备选值：开始时刻。 */
+const pickerStartClock = computed(() => startClock.value || "19:30");
+/** 同款备选值：结束时刻。 */
+const pickerEndClock = computed(() => endClock.value || "22:00");
+
+/** 日期选择器的 change —— 用户**主动**选了一次 ⇒ 记下这个日期。
+ * （选好日期后，悬浮提示自动淡出、`startTimeInFuture` 校验放行。） */
+function onDateChange(value: string) {
+  date.value = value;
+}
+
+/**
+ * 从一个已有活动预填表单（2026-12-27 · 0019）。
+ *
+ * ## 预填什么（design D3 的白名单）
+ *
+ * 主题、描述、类目、区域、详细地址、集合特征、人数上限、费用模式与金额。
+ *
+ * ## ⚠️ 为什么不预填这几样
+ *
+ * - **活动 id** —— 新活动是新 id（而且原活动**保持已取消**不变）；
+ * - **开始时间（日期 + 起止时刻，含由它们推导的时长）** —— **强制重选**：
+ *   旧时间多半已经过去了，照抄会直接撞「不能创建已开始的活动」
+ *   ⇒ 三个时间字段**初始为空**，用户**必须自己重新选**；
+ * - **团长联系方式** —— 读模型里**没有**这个字段（它在创建契约里，库里是密文）
+ *   ⇒ **回填不了** ⇒ 团长必须重新填；
+ * - **封面图** —— 读模型只给 `coverUrl`（现算的公开地址），**不是**对象存储的 key
+ *   ⇒ 回填不了 ⇒ 要么重新上传，要么不带；
+ * - **标签 / 场地设施说明 / 装备清单** —— ⚠️ **C 端发局页根本没有这三个输入位**
+ *   （见本文件顶部注释 ⑤）⇒ 既不预填、也**不会丢**
+ *   （原来就收不到这些信息）。
+ *
+ * ## ⚠️ 预填**不覆盖用户动过的字段**
+ *
+ * 取活动是**异步**的 ⇒ 用户可能已经在手写了 ⇒
+ * 只在「**该字段还等于初值**」（= 用户没动过）时才填。
+ */
+async function prefillFromActivity(activityId: string) {
+  let activity: ActivityDto;
+  try {
+    activity = await activityApi.get(activityId);
+  } catch {
+    // ⚠️ **取不到就放弃预填** —— 发局页照常能用（用户从头填）。
+    // 活动被删了、或没网 ⇒ 不该把用户堵在这里。
+    return;
+  }
+  recreateFromId.value = activityId;
+
+  fillIfUntouched(
+    () => title.value,
+    INITIAL.title,
+    (v) => (title.value = v),
+    activity.title,
+  );
+  fillIfUntouched(
+    () => description.value,
+    INITIAL.description,
+    (v) => (description.value = v),
+    activity.description ?? "",
+  );
+  fillIfUntouched(
+    () => category.value,
+    INITIAL.category,
+    (v) => (category.value = v),
+    activity.category,
+  );
+  fillIfUntouched(
+    () => districtCode.value,
+    INITIAL.districtCode,
+    (v) => (districtCode.value = v),
+    activity.districtCode,
+  );
+  fillIfUntouched(
+    () => address.value,
+    INITIAL.address,
+    (v) => (address.value = v),
+    activity.address ?? "",
+  );
+  fillIfUntouched(
+    () => meetingFeature.value,
+    INITIAL.meetingFeature,
+    (v) => (meetingFeature.value = v),
+    activity.meetingFeature ?? "",
+  );
+  fillIfUntouched(
+    () => capacity.value,
+    INITIAL.capacity,
+    (v) => (capacity.value = v),
+    activity.capacity,
+  );
+  fillIfUntouched(
+    () => feeMode.value,
+    INITIAL.feeMode,
+    (v) => (feeMode.value = v),
+    activity.feeMode,
+  );
+  if (activity.feeCents !== null && activity.feeCents !== undefined) {
+    fillIfUntouched(
+      () => feeInput.value,
+      INITIAL.feeInput,
+      (v) => (feeInput.value = v),
+      String(activity.feeCents / 100),
+    );
+  }
+  // ⚠️ **时间整组不回填** —— 日期与起止时刻（含由它们推导的**时长**）一律不预填，
+  // 用户**必须自己重新选**（「强制重选」）。`onLoad` 里已把这些字段清空，
+  // `canSubmit` 里的 `startTimeInFuture` 会拦住「没选 / 选了已过去的时间」。
+}
+
+/**
+ * 只在「该字段**还等于初值**」时填 —— 即「**用户没动过它**」。
+ *
+ * ⚠️ **为什么不是「是不是空」** —— `capacity` 初值 `4`、`category` 初值 `"sports"`
+ * 都不是空 ⇒ 用「空不空」判会**永远不预填**。
+ *
+ * @param current 读当前值
+ * @param initial 该字段的**初值**
+ * @param set 写值
+ * @param value 要预填的值
+ */
+function fillIfUntouched<T>(
+  current: () => T,
+  initial: T,
+  set: (value: T) => void,
+  value: T,
+) {
+  if (current() !== initial) return;
+  set(value);
+}
 
 async function loadDistricts() {
   try {
@@ -280,10 +480,14 @@ function toMinutes(clock: string): number | null {
   return hour * 60 + minute;
 }
 
-/** 开始时刻（ISO8601）—— 本地时区。 */
+/** 开始时刻（ISO8601）—— 本地时区。
+ * ⚠️ 日期或时刻还没合法值时就返回空串（不 `toISOString()` ——
+ * `Invalid Date` 会抛 `RangeError`，AI 帮写会在**没选时间**时直接崩一条 toast）。 */
 function scheduledAtIso(): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date.value)) return "";
   const [year, month, day] = date.value.split("-").map(Number);
   const [hour, minute] = startClock.value.split(":").map(Number);
+  if (Number.isNaN(hour) || Number.isNaN(minute)) return "";
   return new Date(year, month - 1, day, hour, minute, 0, 0).toISOString();
 }
 
@@ -347,8 +551,12 @@ const feeCents = computed<number | null>(() => {
 const canSubmit = computed(() => {
   if (submitting.value) return false;
   if (!title.value.trim()) return false;
-  if (!date.value) return false;
-  if (!startClock.value || !endClock.value) return false;
+  // ⚠️ **开始时间必填 + 不早于当前**（2026-12-27 改，替代旧 `date` / `dateTouched` 双门槛）：
+  // `startTimeInFuture` 同时检查「日期与起止时刻都非空」和「开始时刻晚于此刻」——
+  // 「重新发起」时三个时间字段**初始为空** ⇒ 没选好就贴在这里（不能绕过）；
+  // 选了**已经过去**的时间也贴在这里（不早于当前）。
+  if (!startTimeInFuture(date.value, startClock.value, endClock.value))
+    return false;
   if (capacity.value < minCapacity || capacity.value > maxCapacity)
     return false;
   // ⚠️ 选了要收费的模式却没填（或填错）金额 → 不能发出去。
@@ -685,6 +893,31 @@ function onBack() {
         <text class="hero__sub">真实搭子面对面组队，零距离感受城市烟火气</text>
       </view>
 
+      <!--
+        ⚠️ **「重新发起」的悬浮提示**（2026-12-27 改）——
+        用户是从「我发起的」里一个**已取消**的活动点进来的，
+        必须**说清楚**这里提交的是**一个新活动**（不是「恢复原来那个」）。
+        ⚠️ **`position: fixed` 不占文档流** ⇒ 提示出现/消失都**不改变页面布局**
+        （不抖、不留空槽）。「重新发起」进来就显示；用户**重新选好开始时间**
+        或点 **×** 后**淡出**；**不做 3 秒自动消失**（时间还没选前保持可见）。
+        普通发局页 `recreateFromId` 为空 ⇒ 不显示。
+      -->
+      <transition name="cb-fade">
+        <view v-if="showRecreateNotice" class="cb-float-notice">
+          <image
+            class="cb-notice__icon"
+            :src="iconUrl('info')"
+            mode="aspectFit"
+          />
+          <text class="cb-notice__text">
+            已为你预填上一个活动的信息，请重新选择开始时间；提交后会创建一个新的活动（原活动仍为已取消）。
+          </text>
+          <view class="cb-notice__close" @click="noticeClosed = true">
+            <text class="cb-notice__close-x">×</text>
+          </view>
+        </view>
+      </transition>
+
       <!-- 封面图 -->
       <view class="card cb-glass">
         <view class="card__label">主题封面</view>
@@ -769,8 +1002,8 @@ function onBack() {
           <picker
             class="dt__cell"
             mode="date"
-            :value="date"
-            @change="date = $event.detail.value"
+            :value="pickerDate"
+            @change="onDateChange($event.detail.value)"
           >
             <view class="dt__row">
               <image
@@ -780,7 +1013,11 @@ function onBack() {
               />
               <view class="dt__texts">
                 <text class="dt__label">日期</text>
-                <text class="dt__value">{{ friendlyDate }}</text>
+                <!-- ⚠️ **显示走 `friendlyDate`**：没选就是占位「选择日期」
+                     （字段**看起来是空的**），picker 的 value 用备选值所以能开。 -->
+                <text class="dt__value" :class="{ dt__placeholder: !date }">{{
+                  friendlyDate
+                }}</text>
               </view>
             </view>
           </picker>
@@ -796,18 +1033,22 @@ function onBack() {
                 <view class="dt__value">
                   <picker
                     mode="time"
-                    :value="startClock"
+                    :value="pickerStartClock"
                     @change="startClock = $event.detail.value"
                   >
-                    <text>{{ startClock }}</text>
+                    <text :class="{ dt__placeholder: !startClock }">{{
+                      startClock || "开始"
+                    }}</text>
                   </picker>
                   <text class="dt__sep">-</text>
                   <picker
                     mode="time"
-                    :value="endClock"
+                    :value="pickerEndClock"
                     @change="endClock = $event.detail.value"
                   >
-                    <text>{{ endClock }}</text>
+                    <text :class="{ dt__placeholder: !endClock }">{{
+                      endClock || "结束"
+                    }}</text>
                   </picker>
                 </view>
               </view>
@@ -1317,6 +1558,81 @@ function onBack() {
   max-width: 100%;
   min-width: 0;
   box-sizing: border-box;
+}
+
+/* ⚠️ **「重新发起」的悬浮提示**（2026-12-27 改）——
+   `position: fixed` 不占文档流 ⇒ 提示出现/消失都**不改变页面布局**（不抖、不留空槽）。
+   悬浮在顶栏下方安全区里，左右各留 16rpx；z-index 高于内容、低于固定顶栏(50)。 */
+.cb-float-notice {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 132rpx);
+  left: var(--cb-space-lg);
+  right: var(--cb-space-lg);
+  z-index: 45;
+  display: flex;
+  align-items: flex-start;
+  gap: 12rpx;
+  padding: 20rpx 16rpx;
+  border-radius: var(--cb-radius-md);
+  border-left: 6rpx solid var(--cb-primary);
+  background: var(--cb-surface-container-lowest);
+  box-shadow: 0 8rpx 24rpx rgba(15, 23, 42, 0.16);
+  /* 不抢点击焦点 · 悬浮层若挡在输入框上方，点 × / 滚走都能让开 */
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.cb-notice__icon {
+  width: 32rpx;
+  height: 32rpx;
+  flex-shrink: 0;
+  margin-top: 2rpx;
+}
+
+.cb-notice__text {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--cb-font-body-sm);
+  line-height: var(--cb-lh-body-sm);
+  color: var(--cb-on-surface-variant);
+  word-break: break-word;
+}
+
+/* 关闭（×）按钮 —— 用户没选时间时也可以主动关掉悬浮层 */
+.cb-notice__close {
+  flex-shrink: 0;
+  width: 40rpx;
+  height: 40rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--cb-radius-full);
+  background: var(--cb-surface-container);
+}
+
+.cb-notice__close-x {
+  font-size: var(--cb-font-body-lg);
+  line-height: 1;
+  color: var(--cb-outline);
+}
+
+/* 淡入/淡出 */
+.cb-fade-enter-active,
+.cb-fade-leave-active {
+  transition:
+    opacity 0.25s ease,
+    transform 0.25s ease;
+}
+
+.cb-fade-enter-from,
+.cb-fade-leave-to {
+  opacity: 0;
+  transform: translateY(-8rpx);
+}
+
+/* 时间字段没选时的占位样式（弱化，区分「占位」与「已选」） */
+.dt__placeholder {
+  color: var(--cb-outline);
 }
 
 .card__label {

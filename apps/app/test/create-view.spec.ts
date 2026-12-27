@@ -4,6 +4,7 @@ import {
   friendlyDate,
   parseYmd,
   phoneErrorText,
+  startTimeInFuture,
 } from "@/utils/create-view";
 
 /**
@@ -128,5 +129,46 @@ describe("adoptAiCopywriting（采用 AI 文案，2026-12-22）", () => {
     );
     expect(r.title).toBe("AI 生成的标题");
     expect(r.titleAdopted).toBe(true);
+  });
+});
+
+/** `startTimeInFuture` —— 「重新发起」强制重选的提交校验（2026-12-27 改）。 */
+describe("startTimeInFuture", () => {
+  // ⚠️ 固定「现在」：`2026-12-27 12:00`，否则跑测试那天变了断言就崩。
+  const NOW = new Date(2026, 11, 27, 12, 0, 0);
+
+  it("日期/起止时刻都没填 ⇒ 不可提交（必填）", () => {
+    expect(startTimeInFuture("", "19:30", "22:00", NOW)).toBe(false);
+    expect(startTimeInFuture("2027-01-01", "", "22:00", NOW)).toBe(false);
+    expect(startTimeInFuture("2027-01-01", "19:30", "", NOW)).toBe(false);
+    expect(startTimeInFuture("", "", "", NOW)).toBe(false);
+  });
+
+  it("日期或时刻格式不合法 ⇒ 不可提交", () => {
+    expect(startTimeInFuture("2027/1/1", "19:30", "22:00", NOW)).toBe(false);
+    expect(startTimeInFuture("2027-01-01", "ab:cd", "22:00", NOW)).toBe(false);
+  });
+
+  it("将来的日期 ⇒ 可提交", () => {
+    expect(startTimeInFuture("2027-01-01", "09:00", "11:00", NOW)).toBe(true);
+  });
+
+  it("开始时刻早在「现在」之前 ⇒ 不可提交（不早于当前）", () => {
+    // 2026-12-27 08:00 早于 NOW(12:00) ⇒ 已经开始/过去 ⇒ 拒
+    expect(startTimeInFuture("2026-12-27", "08:00", "10:00", NOW)).toBe(false);
+  });
+
+  it("同一天但开始时刻还没到 ⇒ 可提交", () => {
+    // 2026-12-27 14:00 晚于 NOW(12:00) ⇒ 今天晚些时候 ⇒ 可
+    expect(startTimeInFuture("2026-12-27", "14:00", "16:00", NOW)).toBe(true);
+  });
+
+  it("恰好等于「现在」的开头时刻 ⇒ 不可提交（不早于当前，含等号）", () => {
+    expect(startTimeInFuture("2026-12-27", "12:00", "14:00", NOW)).toBe(false);
+  });
+
+  it("结束时刻为空不可提交，但不参与「晚于当前」判定", () => {
+    // 结束时刻空 ⇒ 必填不满足 ⇒ 拒
+    expect(startTimeInFuture("2027-01-01", "09:00", "", NOW)).toBe(false);
   });
 });
