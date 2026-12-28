@@ -14,6 +14,9 @@ import { ResolveReportButton } from "./resolve-button";
  * ⚠️ 默认筛「待处理」（规格：默认筛选待处理）。
  */
 
+/** 「全部」在 URL 里的哨兵值 —— 后端**不传** `status` 就是全量。 */
+const ALL = "ALL";
+
 interface ReportRow {
   id: string;
   targetType: string;
@@ -25,12 +28,32 @@ interface ReportRow {
   reporter: { nickname: string };
 }
 
+/**
+ * 状态 Tab —— **「全部」排第一**。
+ *
+ * ⚠️ **「全部」必须带一个 URL 上可见的哨兵**（`status=ALL`）：
+ * 以前它的链接是 `/reports`（**不带** `status`），而页面把「没有 status 参数」
+ * 解释成「默认待处理」⇒ 点「全部」其实又回到待处理，**看起来点了没反应**。
+ * ⇒ 现在「全部」= `/reports?status=ALL`，页面把它翻译成「请求不带 status」。
+ */
 const FILTERS = [
+  { value: ALL, label: "全部" },
   { value: "PENDING", label: "待处理" },
   { value: "RESOLVED", label: "已处理" },
   { value: "REJECTED", label: "已驳回" },
-  { value: "", label: "全部" },
 ];
+
+/**
+ * 空态文案**跟着当前 Tab 走** ——
+ * 以前不管筛什么都说「暂无待处理举报」，在「已处理」Tab 下是**假话**。
+ * ⚠️ 「待处理」那句是主规格 `b-end-admin-console` 写死的文案 ⇒ 原样保留。
+ */
+const EMPTY_TEXT: Record<string, string> = {
+  [ALL]: "暂无举报",
+  PENDING: "暂无待处理举报",
+  RESOLVED: "暂无已处理举报",
+  REJECTED: "暂无已驳回举报",
+};
 
 const TARGET_TYPE_LABELS: Record<string, string> = {
   ACTIVITY: "活动",
@@ -43,7 +66,13 @@ export default async function ReportsPage({
   searchParams: Promise<{ status?: string }>;
 }) {
   const params = await searchParams;
+  /**
+   * ⚠️ **默认仍是「待处理」**（规格：默认筛选待处理）——
+   * 直接访问 `/reports`（没有 status 参数）落到待处理，
+   * 「全部」靠**显式**的 `status=ALL` 才进得去（见 `ALL`）。
+   */
   const status = params.status ?? "PENDING";
+  const isAll = status === ALL;
 
   let rows: ReportRow[] = [];
   let failed = false;
@@ -51,7 +80,8 @@ export default async function ReportsPage({
   try {
     rows = await apiFetch<ReportRow[]>(
       adminPaths.reports +
-        (status ? `?status=${encodeURIComponent(status)}` : ""),
+        // ⚠️ 「全部」⇒ **不传** `status`（后端不传即全量）
+        (isAll ? "" : `?status=${encodeURIComponent(status)}`),
     );
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) redirect("/login");
@@ -91,7 +121,7 @@ export default async function ReportsPage({
       {/* 状态 Tab —— 点击即把视口归位到表格顶部 */}
       <FilterTabs
         items={FILTERS.map((f) => ({
-          href: f.value ? `/reports?status=${f.value}` : "/reports",
+          href: `/reports?status=${f.value}`,
           label: f.label,
           active: status === f.value,
         }))}
@@ -172,7 +202,9 @@ export default async function ReportsPage({
         </Table>
 
         {rows.length === 0 ? (
-          <TableEmpty>{failed ? "加载失败" : "暂无待处理举报"}</TableEmpty>
+          <TableEmpty>
+            {failed ? "加载失败" : (EMPTY_TEXT[status] ?? "暂无举报")}
+          </TableEmpty>
         ) : null}
       </TableCard>
     </>

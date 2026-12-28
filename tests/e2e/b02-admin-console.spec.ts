@@ -548,6 +548,69 @@ test.describe("举报处理", () => {
     const hasResolve = await resolve.isVisible().catch(() => false);
     expect(hasEmpty || hasResolve).toBeTruthy();
   });
+
+  /**
+   * 「全部」Tab 真的能看全量（以前点了没反应）。
+   *
+   * ⚠️ **根因**：以前「全部」的链接是 `/reports`（**不带** `status`），
+   * 而页面把「没有 status 参数」解释成「默认待处理」⇒
+   * 点「全部」又回到待处理 ⇒ 看起来点了没反应。
+   * ⇒ 现在「全部」= `/reports?status=ALL`。
+   *
+   * ⚠️ B 端是 **Next.js 服务端组件** ⇒ 列表是**服务端**拉的，
+   * 浏览器侧拦截不到那个请求 ⇒ 只能断言**可观察的界面行为**：
+   * Tab 顺序（全部在第一）+ URL + 空态文案跟着 Tab 走。
+   */
+  test("「全部」Tab：排在第一、点了进得去、空态文案跟着 Tab 走", async ({
+    page,
+    context,
+  }) => {
+    await injectAdminSession(context);
+    await page.goto(ADMIN_URL + "/reports");
+    await expect(page.getByText("举报受理与处置")).toBeVisible({
+      timeout: 30_000,
+    });
+
+    // Tab 顺序：**全部在第一**
+    const allTab = page.getByRole("button", { name: "全部", exact: true });
+    await expect(allTab).toBeVisible();
+    // 「全部」是**第一个** Tab（相对「待处理」而言）
+    const allBox = await allTab.boundingBox();
+    const pendingTab = page.getByRole("button", {
+      name: "待处理",
+      exact: true,
+    });
+    const pendingBox = await pendingTab.boundingBox();
+    expect(allBox, "应当拿到「全部」Tab 的位置").toBeTruthy();
+    expect(pendingBox, "应当拿到「待处理」Tab 的位置").toBeTruthy();
+    expect(allBox!.x, "「全部」应当排在「待处理」前面").toBeLessThan(
+      pendingBox!.x,
+    );
+
+    // 点「全部」⇒ URL 带哨兵 `status=ALL`
+    await allTab.click();
+    await page.waitForURL(/status=ALL/, { timeout: 20_000 });
+
+    // 空态文案**跟着 Tab 走** —— 在「全部」下不该再说「暂无待处理举报」
+    await expect(page.getByText("暂无待处理举报")).toHaveCount(0);
+    const allEmpty = page.getByText("暂无举报", { exact: true });
+    const anyRow = page.getByRole("button", { name: "处理" }).first();
+    const hasAllEmpty = await allEmpty.isVisible().catch(() => false);
+    const hasRow = await anyRow.isVisible().catch(() => false);
+    // 二选一必须成立（种子数据不保证有举报）
+    expect(hasAllEmpty || hasRow).toBeTruthy();
+
+    // 回到默认 ⇒ 默认仍是「待处理」（规格：默认筛选待处理）
+    await page.goto(ADMIN_URL + "/reports");
+    const pendingEmpty = page.getByText("暂无待处理举报");
+    const pendingRow = page.getByRole("button", { name: "处理" }).first();
+    const hasPendingEmpty = await pendingEmpty.isVisible().catch(() => false);
+    const hasPendingRow = await pendingRow.isVisible().catch(() => false);
+    // 二选一必须成立（种子数据不保证有举报）
+    expect(hasPendingEmpty || hasPendingRow).toBeTruthy();
+    // ⚠️ 默认 Tab 上**不该**出现「全部」的文案
+    await expect(page.getByText("暂无举报", { exact: true })).toHaveCount(0);
+  });
 });
 
 test.describe("敏感词库（T2 闭环）", () => {

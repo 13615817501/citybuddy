@@ -160,6 +160,10 @@ test("广场页：落点、浏览、类目筛选、展示区域而非距离", as
   await expect(page.getByText("探索同城局")).toBeVisible();
   await expect(page.getByText("周六滨江羽毛球新手局").first()).toBeVisible();
 
+  // ---- ①' **排序说明只读** —— 不留「智能排序」这个点了没反应的控件
+  await expect(page.getByText("按开始时间排序").first()).toBeVisible();
+  await expect(page.getByText("智能排序")).toHaveCount(0);
+
   // ---- ② **展示区域**，不展示距离
   // 封面左上那个 pill 是**区域**（设计稿那里写的是「距离 1.2km」）
   await expect(page.getByText("浦东").first()).toBeVisible();
