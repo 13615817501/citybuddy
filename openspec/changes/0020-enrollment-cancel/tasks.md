@@ -27,7 +27,7 @@
       验证：`openapi.json` 里有该路径的 `delete` 段（含 bearer security）。
 - [x] 2.2 在 `EnrollmentRepository` 加事务方法 `cancelWithQuotaRelease(activityId, userId)`：
       一条带护栏的 `UPDATE activity SET enrolled_count = enrolled_count - 1
-  WHERE status NOT IN ('CANCELLED','OFFLINE') AND scheduled_at > :now AND enrolled_count > 0`
+WHERE status NOT IN ('CANCELLED','OFFLINE') AND scheduled_at > :now AND enrolled_count > 0`
       释放名额；再有护栏地把 `FULL` 回退为 `OPEN`（`status = 'FULL'`）；全程同一个 `$transaction`。
       ⚠️ **顺序纠正（见 design.md D3.1）**：**先**用
       `UPDATE enrollment ... WHERE status <> 'CANCELLED'` **CAS 抢占取消权**，
@@ -64,6 +64,20 @@
       验证：e2e 断言取消后 CTA 回到「立即确认报名 (免费预约)」且名额减一。
 - [x] 4.4 「开始后 / 活动已取消 / 已下架 / 报名已取消」**不显示**该入口。
       验证：`enrollment-cancel.spec.ts` 单测 + e2e 断言开始后无入口。
+- [x] 4.5 **（补 · 用户 2026-12-28 反馈）详情页入口的视觉层级收口**：
+      「取消报名」改成**主 CTA 下方的小号危险文字按钮**（红色小字、无实心底块），
+      **不与主 CTA 同宽、不压在它上方**；主 CTA「你已报名该活动」保持视觉主位。
+      ⚠️ **只改样式与位置**，接口调用与显示条件一律不动。
+      验证：`c-end-activity-detail` 规格补了「视觉层级」的场景；单测不动（判定未变）。
+- [x] 4.6 **（补）个人中心「我参与的」列表的取消报名入口**：
+      仅对**未开始 + pending/confirmed** 的报名项显示（`canCancelMyEnrollment()`，
+      规则与服务端同源）；点击弹二次确认（文案说明**只取消本人的报名、不取消整场活动**，
+      与「我发起的」那栏的「取消活动」区分）；成功后按 0015 口径该项从列表消失；
+      按钮 `@click.stop` **不冒泡**触发整行跳转。
+      验证：`apps/app/test/enrollment-view.spec.ts` 新增 7 例（未开始可取消 / 已开始不显示 /
+      **恰好开始时刻**不显示 / attended 不显示 / 活动已删除不显示 / 列表项带出 canCancel）。
+- [x] 4.7 **（补）列表取消的错误提示**复用取消专用话术表
+      （`enrollmentCancelErrorMessage`）—— 不与报名的「报名已截止」混用。
 
 ## 5. 测试（e2e）
 
@@ -77,6 +91,10 @@
 - [x] 5.4 全量回归：`pnpm lint`、`pnpm typecheck`、`pnpm test`（api / app / shared）、
       `pnpm spec:validate` 均绿；C 端全量 e2e **110 passed / 2 skipped / 0 failed**（本机与 CI 一致）。
       验证：**PR #31 CI 8/8 全绿**。
+- [x] 5.5 **（补）个人中心列表取消入口的 e2e**：`tests/e2e/c15-profile-cancel-enrollment.spec.ts` ——
+      可取消状态显示按钮 / 点击二次确认（文案与「取消活动」区分）/ 取消成功后项消失 /
+      **已开始不显示** / 确认框点「再想想」**不发请求**。
+      验证：**交 CI 跑**（PR #31 的 E2E job）。
 
 ## 6. 文档
 

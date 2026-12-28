@@ -15,11 +15,15 @@
 3. C 端：`apps/app/src/api/enrollment.ts` 的 `cancel()` → `utils/activity-view.ts` 的
    `enrollmentCancelVisible()` / `enrollmentCancelErrorMessage()` → 详情页入口 + 二次确认
    → `apps/app/test/enrollment-cancel.spec.ts`（11 个用例）
-4. e2e：`tests/e2e/c14-enrollment-cancel.spec.ts`（7 个用例）→ 交 CI
+   → **（2026-12-29 追加）** 详情页按钮**视觉收口**（主 CTA **下方**的小号危险文字按钮）
+   - **「我参与的」列表的取消入口**（`utils/enrollment-view.ts` 的 `canCancelMyEnrollment()`
+   - `pages/profile/index.vue`）→ `apps/app/test/enrollment-view.spec.ts`（+6 例）
+4. e2e：`tests/e2e/c14-enrollment-cancel.spec.ts`（7 个用例）
+   - **（2026-12-29 追加）** `tests/e2e/c15-profile-cancel-enrollment.spec.ts`（3 个用例）→ 交 CI
 5. 文档：`docs/api/README.md`、`docs/plan/roadmap.md`（缺口台账加一行）、
-   `docs/notes/pitfalls.md`（三条新坑）→ `/opsx:sync` → 归档
+   `docs/notes/pitfalls.md`（**五条**新坑）→ `/opsx:sync` → 归档
 
-## 2. 4 条别改回去
+## 2. 6 条别改回去
 
 1. **取消侧的顺序不许改回「先减名额、再置已取消」**（真踩过的坑，靠设计评审拦下）：
    那会**双释放** —— 两个并发取消都读到「报名还没取消」，各减一次；
@@ -34,6 +38,14 @@
 4. **取消的话术表与报名的话术表分开**（预防性，未踩但易踩）：
    「活动已开始，不能取消报名」**不能**显示成「报名已截止」—— 那是报名侧的话，
    用户会以为是自己报名报错了。
+5. **次级动作的视觉权重不许涨**（真踩过 —— 用户 2026-12-29 反馈「主次颠倒」）：
+   详情页的「取消报名」是**主 CTA 下方的小号危险文字按钮**（红色小字、无底色），
+   **不许**改回「压在主 CTA 上方的描边药丸」——
+   底栏是竖排 flex，**DOM 顺序 = 位置**，所以它必须**渲染在 CTA 之后**。
+6. **「取消报名」与「取消活动」文案不许混**（预防性，未踩但易踩）：
+   前者只取消**自己的那一次报名**，后者取消**整场活动**；
+   二次确认里必须明说「不会取消整场活动」——
+   两个都是红色按钮，只靠颜色用户分不出分量。
 
 ## 3. 易错点
 
@@ -45,6 +57,8 @@
   不是 bug —— 别去改列表过滤。
 - **`Date.now()` 而非 `new Date()`**：时间边界要能被 jest 冻住
   （「恰好等于开始时刻」那条用例靠这个）。
+- **列表里的取消入口**：判定在 `canCancelMyEnrollment()`（纯函数，有单测）——
+  **未开始 + pending/confirmed** 才显示；按钮 `@click.stop` **不冒泡**触发整行跳转。
 
 ## 4. 环境 / 启动坑
 
