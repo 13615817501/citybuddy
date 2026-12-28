@@ -35,6 +35,8 @@ import {
   activityJoinability,
   activityLocationText,
   activityTypeLabel,
+  enrollmentCancelErrorMessage,
+  enrollmentCancelVisible,
   formatClock,
   formatEndClock,
   emergencyContactMissingText,
@@ -82,6 +84,11 @@ const enrollBlocked = ref(false);
 /** 报名成功的结果。 */
 const enrolled = ref<EnrollmentDto | null>(null);
 const showSuccess = ref(false);
+
+/** 取消报名进行中（防重复提交）。 */
+const cancelling = ref(false);
+/** 取消失败的话术。 */
+const cancelError = ref("");
 
 /**
  * 团长的联系方式 —— **只有已报名者能取到**。
@@ -253,6 +260,25 @@ const emptySeats = computed(() => {
   if (!activity.value) return 0;
   return Math.max(0, activity.value.capacity - activity.value.enrolledCount);
 });
+
+/**
+ * 「取消报名」入口**该不该显示**（0020）。
+ *
+ * ⚠️ **与服务端判定同源**（`scheduledAt > now`）——
+ * 两边不一致 ⇒ 用户点得到按钮、点下去却被拒。
+ *
+ * ⚠️ **报名已取消的人这里自动是 `false`** —— `alreadyEnrolled` 依据的是
+ * **名单**（名单不含已取消的报名）⇒ 取消过一次 ⇒ 入口消失（幂等）。
+ */
+const canCancel = computed(
+  () =>
+    !!activity.value &&
+    enrollmentCancelVisible(
+      activity.value,
+      alreadyEnrolled.value,
+      isHost.value,
+    ),
+);
 
 /**
  * 「集合特征与指引」区块里的**集合特征**（团长自填）。
@@ -563,6 +589,71 @@ function handleEnrollError(error: unknown) {
     enrollBlocked.value = true;
   }
   toast(message);
+}
+
+/**
+ * 取消报名（0020）。
+ *
+ * ⚠️ **二次确认**：取消之后名额会释放给别人 —— 误点一下就让别人占了自己的位子，
+ * 所以要点一次才生效（与「取消活动」同一道防线）。
+ *
+ * ⚠️ **成功后必须刷新三处**：
+ *  · 活动详情（人数减一、名额回到可报名）；
+ *  · 名单（不再包含本人 ⇒ `alreadyEnrolled` 变 false ⇒ CTA 回到「立即确认报名」）；
+ *  · 团长联系方式（不再报名 ⇒ 403 `ACTIVITY_NOT_ENROLLED` ⇒ 联系方式收起来）。
+ */
+async function onCancel() {
+  if (!activity.value || cancelling.value) return;
+
+  const confirmed = await new Promise<boolean>((resolve) => {
+    uni.showModal({
+      title: "取消报名",
+      content: "取消后名额会释放给其他搭子，确定取消本次报名吗？",
+      confirmText: "确认取消",
+      cancelText: "再想想",
+      success: (res) => resolve(!!res.confirm),
+      fail: () => resolve(false),
+    });
+  });
+  if (!confirmed) return;
+
+  cancelling.value = true;
+  cancelError.value = "";
+  try {
+    await enrollmentApi.cancel(activityId.value);
+    toast("已取消报名");
+    // 报名成功弹层不该还开着（取消之后那套「集合指引」已经失效了）
+    showSuccess.value = false;
+    enrolled.value = null;
+    await Promise.all([loadActivity(), loadParticipants()]);
+    await loadHostContact();
+  } catch (error) {
+    handleCancelError(error);
+  } finally {
+    cancelling.value = false;
+  }
+}
+
+/**
+ * 取消失败的**逐码话术** —— 与报名失败**分开**（0020）。
+ *
+ * ⚠️ 「活动已开始，不能取消报名」不能显示成「报名已截止」——
+ * 那是报名侧的话，用户会以为是自己报名报错了。
+ */
+function handleCancelError(error: unknown) {
+  if (isUnauthorized(error)) {
+    store.clear();
+    toast("登录已过期，请重新登录");
+    setTimeout(() => uni.redirectTo({ url: "/pages/auth/index" }), 800);
+    return;
+  }
+  const code = error instanceof ApiError ? error.code : undefined;
+  const message = enrollmentCancelErrorMessage(code);
+  cancelError.value = message;
+  toast(message);
+  // ⚠️ 取消失败后**刷新一次活动** ——
+  // 「活动已开始」这类拒绝意味着页面上的入口已经过期了（本地时钟或数据滞后）。
+  void loadActivity();
 }
 
 /** 复制集合特征 —— 让搭子能直接转发给同伴。 */
@@ -1252,6 +1343,18 @@ function toast(title: string) {
           <text class="actionbar__side-text">分享活动</text>
         </view>
         <view class="actionbar__main">
+          <!--
+            「取消报名」入口（0020）——
+            ⚠️ **只在「我已报名 + 活动开始前」显示**（`canCancel`），
+            判定与服务端**同源**（`scheduledAt > now`）：
+            活动已开始（含恰好开始时刻）/ 活动已取消下架 / 报名已取消 ⇒ 一律不显示，
+            避免给一个点了必定失败的按钮。
+          -->
+          <view v-if="canCancel" class="actionbar__cancel" @click="onCancel">
+            <text class="actionbar__cancel-text">{{
+              cancelling ? "取消中…" : "取消报名"
+            }}</text>
+          </view>
           <!--
             ⚠️ **这里不放红色的提示文案**（用户 2026-11-19 拍板去掉）——
             不能报名时，**原因直接写进按钮文案**（见 \`ctaText\`），
@@ -2359,6 +2462,30 @@ function toast(title: string) {
 
 .actionbar__cta::after {
   border: none;
+}
+
+/* ---------------- 取消报名入口（0020） ---------------- */
+
+/**
+ * 取消报名 —— **次级动作**，所以是描边小字，不是又一颗主按钮。
+ *
+ * ⚠️ 视觉权重必须低于「立即确认报名」：已报名的人看到的是
+ * 「你已报名该活动」+ 一个可撤销的入口，不是两个抢注意力的大按钮。
+ */
+.actionbar__cancel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 40rpx;
+  padding: 0 var(--cb-space-lg);
+  border-radius: 999rpx;
+  border: 1rpx solid var(--cb-outline-variant);
+}
+
+.actionbar__cancel-text {
+  font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
+  color: var(--cb-on-surface-variant);
 }
 
 /* ---------------- 报名成功弹层 ---------------- */

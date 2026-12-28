@@ -56,6 +56,23 @@ export const enrollmentApi = {
   },
 
   /**
+   * 取消报名 —— **本人**取消自己对该活动的报名（0020）。
+   *
+   * ⚠️ **与报名同路径不同方法** —— 路径常量复用 `paths.enrollmentByActivity`，
+   * **不许在这里手写裸路径**（跨端路径的唯一事实源在 `@citybuddy/api-client`）。
+   *
+   * ⚠️ **后端会拒的几种情况**（这里不预判，按码给话术）：
+   * 活动已开始 → `ENROLLMENT_CANCEL_CLOSED`；
+   * 重复取消 → `ENROLLMENT_CANCELLED`（幂等）；
+   * 未报名 → `ENROLLMENT_NOT_FOUND`。
+   */
+  cancel(activityId: string) {
+    return request<EnrollmentDto>(paths.enrollmentByActivity(activityId), {
+      method: "DELETE",
+    });
+  },
+
+  /**
    * 我参与的活动列表。
    *
    * ⚠️ **用 `MyEnrollmentDto` 而不是 `EnrollmentDto`** ——
