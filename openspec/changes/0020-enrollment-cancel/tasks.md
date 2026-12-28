@@ -27,7 +27,7 @@
       验证：`openapi.json` 里有该路径的 `delete` 段（含 bearer security）。
 - [x] 2.2 在 `EnrollmentRepository` 加事务方法 `cancelWithQuotaRelease(activityId, userId)`：
       一条带护栏的 `UPDATE activity SET enrolled_count = enrolled_count - 1
-    WHERE status NOT IN ('CANCELLED','OFFLINE') AND scheduled_at > :now AND enrolled_count > 0`
+  WHERE status NOT IN ('CANCELLED','OFFLINE') AND scheduled_at > :now AND enrolled_count > 0`
       释放名额；再有护栏地把 `FULL` 回退为 `OPEN`（`status = 'FULL'`）；全程同一个 `$transaction`。
       ⚠️ **顺序纠正（见 design.md D3.1）**：**先**用
       `UPDATE enrollment ... WHERE status <> 'CANCELLED'` **CAS 抢占取消权**，
@@ -75,7 +75,8 @@
       未报名取消（`ENROLLMENT_NOT_FOUND`）。
       验证：同一 spec 的拒绝与幂等用例。⚠️ 时间**相对「现在」**（「几秒后开始」），不写死日期。
 - [x] 5.4 全量回归：`pnpm lint`、`pnpm typecheck`、`pnpm test`（api / app / shared）、
-      `openspec validate --all --strict` 均绿；C 端全量 e2e 交 CI。验证：贴出真实输出。
+      `pnpm spec:validate` 均绿；C 端全量 e2e **110 passed / 2 skipped / 0 failed**（本机与 CI 一致）。
+      验证：**PR #31 CI 8/8 全绿**。
 
 ## 6. 文档
 

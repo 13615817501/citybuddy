@@ -1,10 +1,10 @@
 # 0020-enrollment-cancel 收尾交接（2026-12-28）
 
 **状态**：分支 `feat/0020-enrollment-cancel`（从 `origin/main` @ `12280d0` 切出），实现完成、
-单测全绿，**e2e 交 CI 跑**，工作区有未提交改动，未推送、未开 PR。
-**下一步第一件事**：跑 `pnpm lint && pnpm typecheck && pnpm test` 全绿后，
-`/opsx:sync 0020`（把两份 spec delta 合进主 specs）→ 归档 → 分 commit 提交、推分支、开 PR
-（**等 CI 绿后由用户确认合并，不要自行合并**）。
+单测与 e2e 全绿，工作区干净，**已推送**，**PR #31 已开、CI 8/8 全绿**。
+**下一步第一件事**：**等用户确认后合并 PR #31**（**不要自行合并**）⇒ 合并后
+`/opsx:sync 0020`（把两份 spec delta 合进主 specs）→ `/opsx:archive 0020`；
+再开 **0021（封面补传）propose**。
 
 ## 1. 执行顺序
 
