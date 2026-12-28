@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi, afterEach } from "vitest";
 import type { MyEnrollmentDto } from "@citybuddy/api-client";
 import {
   MY_ENROLLMENT_PLACEHOLDER,
+  canCancelMyEnrollment,
   toMyEnrollmentViewItems,
 } from "@/utils/enrollment-view";
 import { enrollmentStatusLabel } from "@/constants/enrollment-status";
@@ -96,5 +97,88 @@ describe("toMyEnrollmentViewItems", () => {
     const [item] = toMyEnrollmentViewItems([makeRow()]);
 
     expect(item.startsAtText).toMatch(/^2026\/12\/26 \d{2}:\d{2}$/);
+  });
+});
+
+/**
+ * 「取消报名」入口的可见性（0020）。
+ *
+ * ⚠️ **时间一律相对「现在」** —— 写死的日期会过期，
+ * 到那天这些用例就全变成「活动已结束 ⇒ 不显示」，看着像功能坏了。
+ */
+describe("canCancelMyEnrollment —— 「我参与的」列表里的取消入口", () => {
+  const HOUR = 3600_000;
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** 未开始 / 已开始 的活动时间（相对现在）。 */
+  function startsAt(offsetMs: number): string {
+    return new Date(Date.now() + offsetMs).toISOString();
+  }
+
+  it("未开始 + pending / confirmed ⇒ **可以取消**", () => {
+    for (const status of ["pending", "confirmed"] as const) {
+      expect(
+        canCancelMyEnrollment(
+          makeRow({ status, activityStartsAt: startsAt(HOUR) }),
+        ),
+      ).toBe(true);
+    }
+  });
+
+  it("**活动已开始** ⇒ 不显示入口（点了必定被拒）", () => {
+    expect(
+      canCancelMyEnrollment(
+        makeRow({ status: "confirmed", activityStartsAt: startsAt(-HOUR) }),
+      ),
+    ).toBe(false);
+  });
+
+  it("**恰好等于开始时刻** ⇒ 不显示（与服务端同口径）", () => {
+    const at = new Date("2026-12-01T09:00:00Z");
+    vi.spyOn(Date, "now").mockReturnValue(at.getTime());
+    expect(
+      canCancelMyEnrollment(
+        makeRow({ status: "confirmed", activityStartsAt: at.toISOString() }),
+      ),
+    ).toBe(false);
+  });
+
+  it("状态是 **attended**（已参加）⇒ 不显示", () => {
+    expect(
+      canCancelMyEnrollment(
+        makeRow({ status: "attended", activityStartsAt: startsAt(HOUR) }),
+      ),
+    ).toBe(false);
+  });
+
+  it("**活动已被删除**（没有开始时间）⇒ 不显示（取消只会换来 404）", () => {
+    expect(
+      canCancelMyEnrollment(
+        makeRow({ status: "confirmed", activityStartsAt: null }),
+      ),
+    ).toBe(false);
+  });
+
+  it("列表项把「能不能取消」带出来（页面据此渲染入口）", () => {
+    const [cancellable] = toMyEnrollmentViewItems([
+      makeRow({
+        id: "e-1",
+        status: "confirmed",
+        activityStartsAt: startsAt(HOUR),
+      }),
+    ]);
+    const [started] = toMyEnrollmentViewItems([
+      makeRow({
+        id: "e-2",
+        status: "confirmed",
+        activityStartsAt: startsAt(-HOUR),
+      }),
+    ]);
+
+    expect(cancellable.canCancel).toBe(true);
+    expect(started.canCancel).toBe(false);
   });
 });

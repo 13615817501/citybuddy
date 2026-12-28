@@ -1344,18 +1344,6 @@ function toast(title: string) {
         </view>
         <view class="actionbar__main">
           <!--
-            「取消报名」入口（0020）——
-            ⚠️ **只在「我已报名 + 活动开始前」显示**（`canCancel`），
-            判定与服务端**同源**（`scheduledAt > now`）：
-            活动已开始（含恰好开始时刻）/ 活动已取消下架 / 报名已取消 ⇒ 一律不显示，
-            避免给一个点了必定失败的按钮。
-          -->
-          <view v-if="canCancel" class="actionbar__cancel" @click="onCancel">
-            <text class="actionbar__cancel-text">{{
-              cancelling ? "取消中…" : "取消报名"
-            }}</text>
-          </view>
-          <!--
             ⚠️ **这里不放红色的提示文案**（用户 2026-11-19 拍板去掉）——
             不能报名时，**原因直接写进按钮文案**（见 \`ctaText\`），
             不在按钮上方再挂一行红字。
@@ -1373,6 +1361,21 @@ function toast(title: string) {
               mode="aspectFit"
             />
           </button>
+          <!--
+            「取消报名」入口（0020）——
+            ⚠️ **小号危险文字按钮，放在主 CTA 的下方**（不是上方）：
+            主 CTA「你已报名该活动」必须**保持视觉主位** ——
+            取消是**低频、可撤销的辅助动作**，不能和主 CTA 同宽、压在它上面。
+            ⚠️ **只在「我已报名 + 活动开始前」显示**（`canCancel`），
+            判定与服务端**同源**（`scheduledAt > now`）：
+            活动已开始（含恰好开始时刻）/ 活动已取消下架 / 报名已取消 ⇒ 一律不显示，
+            避免给一个点了必定失败的按钮。
+          -->
+          <view v-if="canCancel" class="actionbar__cancel" @click="onCancel">
+            <text class="actionbar__cancel-text">{{
+              cancelling ? "取消中…" : "取消报名"
+            }}</text>
+          </view>
         </view>
       </view>
 
@@ -2467,25 +2470,25 @@ function toast(title: string) {
 /* ---------------- 取消报名入口（0020） ---------------- */
 
 /**
- * 取消报名 —— **次级动作**，所以是描边小字，不是又一颗主按钮。
+ * 取消报名 —— **小号危险文字按钮**，在主 CTA **下方**。
  *
- * ⚠️ 视觉权重必须低于「立即确认报名」：已报名的人看到的是
- * 「你已报名该活动」+ 一个可撤销的入口，不是两个抢注意力的大按钮。
+ * ⚠️ **视觉权重必须低于主 CTA**：已报名的人看到的是
+ * 「你已报名该活动」+ 一个可撤销的小字入口，不是两个抢注意力的大按钮。
+ * ⇒ 不描边、不填色、不与主 CTA 同宽（主 CTA 是整块填充的胶囊）。
  */
 .actionbar__cancel {
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 40rpx;
-  padding: 0 var(--cb-space-lg);
-  border-radius: 999rpx;
-  border: 1rpx solid var(--cb-outline-variant);
+  /* 与主 CTA 之间留一点呼吸；不占整条 bar 的高度 */
+  padding: var(--cb-space-xs) 0 0;
 }
 
 .actionbar__cancel-text {
   font-size: var(--cb-font-label-sm);
   line-height: var(--cb-lh-label-sm);
-  color: var(--cb-on-surface-variant);
+  /* 危险动作 ⇒ 用错误色（与「取消活动」同一个色，用户一眼认出是危险操作） */
+  color: var(--cb-error);
 }
 
 /* ---------------- 报名成功弹层 ---------------- */
