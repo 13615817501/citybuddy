@@ -3682,3 +3682,38 @@ SQL 里的字面量**不会编译报错**，它只是「永远不命中」，
 再用 `git diff` 确认「哪些产物该变、哪些不该变」。
 
 ---
+
+### 2026-12-28 · **github.com:443 连不上 ⇒ 用 Git Data API 推**，且**SHA 能与本地完全一致**
+
+**现象**：`git push` 报 `Recv failure: Connection was reset` / `Failed to connect to
+github.com port 443`，但 `gh api`（走 `api.github.com`）**一切正常** ⇒
+**只有 github.com 被挡了**，不是 token 也不是权限问题。
+
+**怎么办**：用 Git Data API 复刻对象 —— `POST /git/blobs` → `POST /git/trees`
+（`base_tree` = 父提交的 tree）→ `POST /git/commits` → `PATCH /git/refs/heads/<分支>`
+（force）。对象在本地都算得出来（`git rev-parse <sha>^{tree}`、`git ls-tree`）。
+
+**⚠️ 想让远端 SHA 与本地一字不差，得先知道 GitHub 的两处归一化**（实测）：
+
+1. **时区一律折成 `+0000`**（epoch 取 UTC 瞬时）；
+2. **消息去掉末尾换行**。
+
+⇒ 本地 commit 是 `+0800` + 带末尾换行，直接建出来**SHA 必然不同**。
+**正确做法**：按 GitHub 的形状**在本地重建一遍**
+（`git hash-object -t commit -w --stdin`），再让 API 建同样的对象 ——
+两边 SHA 就**完全一致**，`git status` 干净、后续 `git fetch`/`push` 照常。
+
+**两个自己踩的坑**：
+
+- ⚠️ **git 的对象哈希带类型头**：`sha1("commit <len>\0" + 内容)` ——
+  忘了那个头，算出来的 SHA 永远对不上（而且「看起来只差一点」）。
+- ⚠️ **中文路径要 `git -c core.quotePath=false`** ——
+  默认会把 `docs/handoff/2026-12-28-0020-...-收尾交接.md` 转义成
+  `"docs/handoff/2026-12-28-0020-\346\224\266..."`，后面的 `rev-parse <sha>:<path>`
+  就找不到文件了。
+
+**教训**：⚠️ **网络不通时先确认「哪一段不通」** ——
+`api.github.com` 通、`github.com` 不通 ⇒ 协议层的问题，不是账号的问题，
+**别干等重试**（本项目 2026-12-28 遇到过两次）。
+
+---
