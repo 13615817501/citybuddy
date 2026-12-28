@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Param, Post } from "@nestjs/common";
 import {
   ApiBearerAuth,
   ApiOkResponse,
@@ -34,6 +34,33 @@ export class EnrollmentController {
     @Body() dto: CreateEnrollmentDto,
   ) {
     return this.enrollmentService.enroll(activityId, user.id, dto);
+  }
+
+  /**
+   * 取消报名 —— **本人**取消自己对该活动的报名（0020）。
+   *
+   * ⚠️ **与报名 `POST` 同路径不同方法**（design.md D1）：
+   * 取消的对象是「某用户对某活动的一次报名」，自然键就是 `(activityId, userId)`，
+   * 而报名记录本来就保留（状态置 `cancelled`，不是删行）⇒
+   * `DELETE` 在这里是「取消生效」的惯用表达。
+   *
+   * ⚠️ **活动开始后（含恰好开始时刻）不可取消** → 422 `ENROLLMENT_CANCEL_CLOSED`；
+   * 重复取消是幂等的 → 409 `ENROLLMENT_CANCELLED`（**不重复释放名额**）。
+   */
+  @Delete("activities/:activityId")
+  @ApiOperation({
+    summary: "取消报名（本人，活动开始前）",
+    description:
+      "取消本人在该活动上的报名并释放名额（同一事务内原子完成）。" +
+      "活动开始后（含恰好开始时刻）不可取消 —— 422 ENROLLMENT_CANCEL_CLOSED；" +
+      "重复取消幂等 —— 409 ENROLLMENT_CANCELLED；未报名 —— 404 ENROLLMENT_NOT_FOUND。",
+  })
+  @ApiOkResponse({ description: "已取消的报名记录", type: EnrollmentDto })
+  cancel(
+    @CurrentUser() user: AuthUser,
+    @Param("activityId") activityId: string,
+  ) {
+    return this.enrollmentService.cancel(activityId, user.id);
   }
 
   /**

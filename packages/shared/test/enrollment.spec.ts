@@ -100,4 +100,12 @@ describe("ErrorCode —— 报名相关的码都在", () => {
       "EMERGENCY_CONTACT_REQUIRED",
     );
   });
+
+  it("取消报名的三个码都在（幂等已取消 / 开始后不可取消 / 并发说不清）", () => {
+    expect(ErrorCode.ENROLLMENT_CANCELLED).toBe("ENROLLMENT_CANCELLED");
+    expect(ErrorCode.ENROLLMENT_CANCEL_CLOSED).toBe("ENROLLMENT_CANCEL_CLOSED");
+    expect(ErrorCode.ENROLLMENT_CANCEL_CONFLICT).toBe(
+      "ENROLLMENT_CANCEL_CONFLICT",
+    );
+  });
 });

@@ -30,6 +30,16 @@ export const paths = {
   /** 取封面图的预签名上传地址（文件直传对象存储，不经后端） */
   coverUploadUrl: "/activities/cover-upload-url",
   enrollments: "/enrollments",
+  /**
+   * 某活动上的报名 —— **同路径不同方法**：
+   *
+   * - `POST`   报名
+   * - `GET`    该活动的报名人名单
+   * - `DELETE` **取消**本人的报名（0020；活动开始前才允许）
+   *
+   * ⚠️ **取消不需要另开一条路径** —— 取消的对象就是「我对这个活动的报名」，
+   * 自然键是 `(activityId, userId)`，与报名同路径不同方法最贴近 REST 直觉。
+   */
   enrollmentByActivity: (activityId: string) =>
     `/enrollments/activities/${activityId}`,
   myEnrollments: "/enrollments/mine",

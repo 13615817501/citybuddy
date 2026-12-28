@@ -190,6 +190,179 @@ export class EnrollmentRepository {
     return "ACTIVITY_FULL";
   }
 
+  /**
+   * 取消报名 + 释放名额 —— **必须在同一事务内**（0020）。
+   *
+   * ⚠️ **与报名侧对称的护栏思路，但方向相反**（design.md D3）：
+   *
+   * ```sql
+   * UPDATE activity
+   *    SET enrolled_count = enrolled_count - 1
+   *  WHERE id = :id
+   *    AND status NOT IN ('CANCELLED','OFFLINE')  -- 只对「正常」活动释放
+   *    AND scheduled_at > :now                    -- 开始前才允许取消
+   *    AND enrolled_count > 0                     -- 防超减：不会减成负数
+   * ```
+   *
+   * `enrolled_count > 0` 这条护栏是报名侧 `enrolled_count < capacity`（防超占）
+   * 的**镜像**（防超减）。
+   *
+   * ## ⚠️ **为什么顺序是「先抢取消权、再释放名额」**
+   *
+   * 反过来（先减名额、再把报名置 `cancelled`）会**双释放**：
+   * 两个并发的取消请求都读到「报名还没取消」，都减一次名额 ——
+   * `enrolled_count > 0` 挡不住这个（人数 5 → 3，而只取消了一人）。
+   *
+   * 所以**先**用一条带护栏的 `UPDATE enrollment ... WHERE status <> 'CANCELLED'`
+   * **CAS 抢占取消权**：只有把报名改成 `CANCELLED` 成功的那一个请求
+   * 才有资格去动名额。抢不到的那一个拿到 `ENROLLMENT_CANCELLED`（幂等）。
+   *
+   * 事务内任何一步失败都会**整体回滚**（包括那一步「置为已取消」），
+   * 所以不会出现「报名已取消但名额没释放」的半截状态。
+   */
+  async cancelWithQuotaRelease(
+    activityId: string,
+    userId: string,
+  ): Promise<EnrollmentRow> {
+    return this.prisma.$transaction(async (tx) => {
+      // ⚠️ 用 `Date.now()` —— 边界测试要能冻住「恰好等于开始时刻」（与报名侧同口径）
+      const nowMs = Date.now();
+      const now = new Date(nowMs);
+
+      // ---- 前置读：**只用于区分原因**，不作为放行依据（design.md D4）----
+      const activity = await tx.activity.findUnique({
+        where: { id: activityId },
+        select: {
+          capacity: true,
+          enrolledCount: true,
+          status: true,
+          scheduledAt: true,
+        },
+      });
+      if (!activity) {
+        throw new Error("ACTIVITY_NOT_FOUND");
+      }
+      // 取消 / 下架**优先于**时间判定（与报名侧 reasonOf 的口径一致）
+      if (activity.status === "CANCELLED") {
+        throw new Error("ACTIVITY_CANCELLED");
+      }
+      if (activity.status === "OFFLINE") {
+        throw new Error("ACTIVITY_OFFLINE");
+      }
+      // 开始时刻已过（含恰好等于）⇒ 不可取消
+      if (activity.scheduledAt.getTime() <= nowMs) {
+        throw new Error("ENROLLMENT_CANCEL_CLOSED");
+      }
+
+      const enrollment = await tx.enrollment.findUnique({
+        where: { activityId_userId: { activityId, userId } },
+        include: { user: { select: { nickname: true } } },
+      });
+      if (!enrollment) {
+        throw new Error("ENROLLMENT_NOT_FOUND");
+      }
+      // 已取消 ⇒ 幂等拒绝（**不重复释放名额**）
+      if (enrollment.status === "CANCELLED") {
+        throw new Error("ENROLLMENT_CANCELLED");
+      }
+
+      // ---- ① 抢占取消权（CAS）—— 只有赢家才去动名额 ----
+      const claimed = await tx.enrollment.updateMany({
+        where: {
+          activityId,
+          userId,
+          // 护栏：已经取消的不再处理 ⇒ 并发重复取消只会有一个赢家
+          status: { not: "CANCELLED" },
+        },
+        data: { status: "CANCELLED" },
+      });
+      if (claimed.count === 0) {
+        // 并发的另一个请求已经取消掉了 ⇒ 幂等
+        throw new Error("ENROLLMENT_CANCELLED");
+      }
+
+      // ---- ② 释放名额 —— 一条带护栏的语句（与报名侧对称）----
+      const released = await tx.activity.updateMany({
+        where: {
+          id: activityId,
+          // 只对「正常」活动释放：已取消 / 已下架不碰
+          status: { notIn: ["CANCELLED", "OFFLINE"] },
+          // 开始前才允许取消
+          scheduledAt: { gt: now },
+          // 防超减
+          enrolledCount: { gt: 0 },
+        },
+        data: { enrolledCount: { decrement: 1 } },
+      });
+      if (released.count === 0) {
+        const reason = await this.cancelReasonOf(tx, activityId, nowMs);
+        if (reason !== "ENROLLMENT_QUOTA_ALREADY_RELEASED") {
+          throw new Error(reason);
+        }
+        // 名额计数已经是 0（历史数据漂移 / 别处已释放过）⇒
+        // **不减也不报错**：用户的取消照样生效（报名置已取消），
+        // 只是这一次不再动计数（减了会变成负数）。
+      }
+
+      // ---- ③ 满员回退 FULL → OPEN ----
+      // ⚠️ **要带 status 护栏**：否则「并发里活动被取消」会被这句悄悄覆盖回 OPEN。
+      // ⚠️ 也要带 `enrolled_count < capacity`：只有真的还有空位才回到可报名。
+      await tx.activity.updateMany({
+        where: {
+          id: activityId,
+          status: "FULL",
+          enrolledCount: { lt: activity.capacity },
+        },
+        data: { status: "OPEN" },
+      });
+
+      const updated = await tx.enrollment.findUnique({
+        where: { id: enrollment.id },
+        include: { user: { select: { nickname: true } } },
+      });
+      if (!updated) {
+        // 报名行刚被本事务改过，不可能消失 —— 真消失了就是数据被外部删了
+        throw new Error("ENROLLMENT_NOT_FOUND");
+      }
+      return updated;
+    });
+  }
+
+  /**
+   * 释放名额没命中时的原因 —— 与报名侧的 `reasonOf` 同款（重新读一次）。
+   *
+   * 「重新读」只用于**给原因**，判定本身由护栏语句负责。
+   */
+  private async cancelReasonOf(
+    tx: Prisma.TransactionClient,
+    activityId: string,
+    nowMs: number,
+  ): Promise<string> {
+    const current = await tx.activity.findUnique({
+      where: { id: activityId },
+      select: { status: true, scheduledAt: true, enrolledCount: true },
+    });
+    if (!current) {
+      return "ACTIVITY_NOT_FOUND";
+    }
+    if (current.status === "CANCELLED") {
+      return "ACTIVITY_CANCELLED";
+    }
+    if (current.status === "OFFLINE") {
+      return "ACTIVITY_OFFLINE";
+    }
+    if (current.scheduledAt.getTime() <= nowMs) {
+      return "ENROLLMENT_CANCEL_CLOSED";
+    }
+    if (current.enrolledCount <= 0) {
+      // 计数已经是 0 —— 名额**早就不在这个报名身上**了（不是并发问题）
+      return "ENROLLMENT_QUOTA_ALREADY_RELEASED";
+    }
+    // 理论上到不了这里（护栏的四个条件都被上面覆盖了）；
+    // 兜底给一个**说得清**的码 —— 宁可让用户重试，也不谎报「活动已取消」
+    return "ENROLLMENT_CANCEL_CONFLICT";
+  }
+
   async findById(id: string): Promise<EnrollmentRow | null> {
     return this.prisma.enrollment.findUnique({
       where: { id },
