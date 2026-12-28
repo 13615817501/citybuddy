@@ -6,15 +6,19 @@
 
 ## 索引
 
-> **当前状态**（2026-12-28）：**仓库已 Public**、默认分支 **`main`**、**main = `6a50ae1`**、
+> **当前状态**（2026-12-28 晚）：**仓库已 Public**、默认分支 **`main`**、
+> **远端 `main` = `12280d0`**（PR #29 合并 0020 proposal `351a871` + PR #28 合并三个小 fix `9469c17`）、
 > **LICENSE = MIT**（GitHub 已识别）、远端**只剩 1 个分支**（`main`）+ 3 个 `archive/*` tag、**CI 已恢复**。
 > 近期四条线**全部合并完毕**：PR #22（0015）· PR #23（对比度）· PR #24（0019「取消后再次发起」）·
-> PR #25（开源准备：LICENSE / 脱敏 / 守卫）—— **没有在飞的 PR**。
-> ⚠️ **`openspec/changes/0020-enrollment-cancel/` 还没提交**（6 个文件停在本地未跟踪）⇒
-> 下个会话从最新 main 切 `feat/0020-enrollment-cancel` 接续。
-> 📌 **建议顺序**：**三个小 fix 打包** → **0020 apply** → **0021（封面补传）propose**。
+> PR #25（开源准备：LICENSE / 脱敏 / 守卫）· PR #26 #27（交接单）· PR #28（三个小 fix）·
+> PR #29（0020 报名取消 —— **只提 proposal，不含业务代码**）—— **没有在飞的 PR**。
+> ✅ **`openspec/changes/0020-enrollment-cancel/` 已提交并合入**（6 个文件在仓库里）。
+> 📌 **建议顺序**：**0020 apply**（切 `feat/0020-enrollment-cancel` 从最新 main，先读 proposal/design/tasks
+> 确认方案再 `/opsx:apply 0020`）→ 之后再开 **0021（封面补传）**。
+> ⚠️ **本地 `main` 与远端不是同一个 sha**（内容等价）—— `github.com:443` 连不上导致 `git fetch` 拉不到对象；
+> 网络恢复后跑一次 `git fetch origin && git reset --hard origin/main` 对齐（见 pitfalls 2026-12-28 那条）。
 > 详见 [`2026-12-28-0019-开源准备收尾交接.md`](2026-12-28-0019-开源准备收尾交接.md)。
->
+
 > 🟢 **已归档的上一批**：`0015-profile-enrollment-info`（个人中心「我参与的」显示活动标题并可跳进详情）
 > —— ✅ **已实现、已自测、已归档、已合并**（PR #22）。缺陷：`GET /enrollments/mine` 只返回 `activityId`
 > ⇒ 那一栏渲染成 `活动 728185bc...` 且**点不进去**（作品集首页长期挂着「已知毛刺」）。

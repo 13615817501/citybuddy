@@ -3616,3 +3616,45 @@ PrismaClientKnownRequestError: Invalid `this.prisma.user.upsert()` invocation
 幂等的是**最终状态**（同一个账号），不是**并发调用**（upsert 会撞约束）。
 
 ---
+
+### 2026-12-28 · `github.com:443` 连不上 ⇒ 改走 Git Database API（SHA 可与本地完全一致）
+
+**现象**：`git push` / `git fetch` 反复失败 ——
+`Failed to connect to github.com port 443 after 21055 ms`、
+`Empty reply from server`、`Recv failure: Connection was reset`。
+换 IP（`http.curloptResolve`）、加 `-c http.schannelCheckRevoke=false`、
+加 `-c http.lowSpeedLimit=1 -c http.lowSpeedTime=600`、重试十几次 —— 全都不通。
+但**同一个网络下** `gh`（走 `api.github.com`）与 `codeload.github.com` 都正常。
+
+**原因**：`github.com`（git 协议那条路，git 边缘节点）与 `api.github.com`
+**是两套基础设施**（不同的 IP 段）⇒ 前者不通不代表后者不通，
+「push 失败」≠「不能推」。另一条线索：`curl --ssl-no-revoke` 直连时
+报 `CRYPT_E_REVOCATION_OFFLINE`（吊销服务器离线）⇒ 本机到 GitHub 的 TLS 链路本身很脆。
+
+**如何定位**：
+① `curl --ssl-no-revoke --resolve github.com:443:<ip> https://github.com/` 逐个 IP 探 ——
+连 `api.github.com` 200、`codeload.github.com` 301，只有 `github.com` 的边缘节点超时
+⇒ 立刻判定是**边缘节点**的问题，不是本机断网、不是仓库权限；
+② `GIT_CURL_VERBOSE=1` 看 git 实际在连哪个 IP（`http.curloptResolve` 其实是**生效**的 ——
+它能改连的 IP，但那个 IP 同样不通）⇒ 排除「参数写错了」这个可能。
+
+**如何修复**：改用 **GitHub 的 Git Database API**（`api.github.com`，`gh auth token` + fetch）：
+逐个上传 blob → tree（带 `base_tree`）→ commit → 建 ref。
+⚠️ 关键点：**git 对象是内容寻址的** —— 只要 tree / parent / author / committer
+（含 **UTC 偏移**）/ message **逐字节相同**，**算出来的 SHA 与本地完全一致**
+⇒ 本地分支与远端**不分叉**（实测 4 个 commit 的 SHA 全部相等）。
+
+三个自己踩的坑：
+① `date` 字段要给**墙钟时间 + 原偏移**（`2026-12-28T19:38:41+08:00`），
+不是 epoch 的 UTC 分量 —— 偏移算错会把时间挪 8 小时（曾把 12-28 挪成 2027-01-17）；
+② GitHub **原样保留** `+0800` 这类偏移，不用改成 UTC；
+③ ⚠️ **GitHub 自己创建的 merge commit 带 `gpgsig`（它给合并提交签名）**
+⇒ **无法在本地逐字节复现**（header 多一个签名段，SHA 怎么试都对不上）。
+⇒ 对策：**不必复现** —— 本地 main 对齐到「**内容等价**」的提交
+（merge 的 tree == 被合入分支 tip 的 tree），后续照常开 PR；
+GitHub 那边自己会生成带签名的 merge commit。
+真正的对齐留给网络恢复后的一次 `git fetch` + `git reset --hard origin/main`。
+
+**教训**：⚠️ **「git 连不上」和「GitHub 不可用」是两回事** ——
+分清是**哪条链路**（`github.com` vs `api.github.com`）、**哪个 IP**，
+再决定是重试还是换路；**别把网络问题当成「推不上去」然后干等**。
