@@ -6,8 +6,10 @@ import type { Page } from "@playwright/test";
  *
  * **验证的是「渲染契约」与「不编数据」**：
  *   ① 登录后落到找局页（`0008a-1` 的 D8 预告过的落点改动）；
- *   ② **初始检索词只取服务端的细分标签** —— 勾了 1 个就只出现 1 个，
+ *   ② **输入框默认留空**；账号偏好只能**点「按我的偏好」chip**填进去，
+ *      且只取服务端的细分标签 —— 勾了 1 个就只出现 1 个，
  *      不按类目反推摊成 4 个（`0008a-1` 刚修过的坑，必须钉住）；
+ *      点 chip **不自动搜索**、空提交**被拦下**（提示 + 不发请求）；
  *   ③ 结果卡片带**契合度**与**匹配理由**，理由就是后端给的那一句；
  *   ④ **意图回显只显示后端给了的维度**（类别 / 地点 / 预算），
  *      不显示契约里没有的「难度」「距离」；
@@ -168,7 +170,7 @@ test("找局页：落点、初始检索词不摊开、结果带理由、意图�
 
   await login(page);
 
-  // ---- ② 初始检索词：只取**服务端的细分标签**
+  // ---- ② 输入框默认留空；账号偏好只能**点 chip**填进去
   const token = await readToken(page);
   expect(token, "登录后应当拿到令牌").toBeTruthy();
 
@@ -179,20 +181,49 @@ test("找局页：落点、初始检索词不摊开、结果带理由、意图�
   });
   expect(saved.ok()).toBeTruthy();
 
-  // 重新进找局页（让预填重新算一遍）
+  // 重新进找局页（让 chip 上的偏好重新算一遍）
   await gotoDiscovery(page);
 
-  const prefilled = await page.locator("textarea").inputValue();
-  expect(prefilled, "预填里应当出现用户保存的那一个细分标签").toContain(
+  // ⚠️ **默认留空** —— 进页面就有一个塞好的查询，用户不知道那是什么、
+  // 不知道能不能改，placeholder 也因此不显示
+  const textarea = page.locator("textarea");
+  expect(await textarea.inputValue(), "输入框默认应当是空的（不预填）").toBe(
+    "",
+  );
+  await expect(textarea).toHaveAttribute(
+    "placeholder",
+    /说说你想找什么样的活动/,
+  );
+
+  // 点「按我的偏好」chip ⇒ 才把账号里存的那**一个**细分标签填进去
+  const preferenceChip = page.getByText("按我的偏好").first();
+  await preferenceChip.waitFor({ state: "visible", timeout: 15_000 });
+  await preferenceChip.click();
+  await page.waitForTimeout(300);
+
+  const filled = await textarea.inputValue();
+  expect(filled, "点 chip 后应当出现用户保存的那一个细分标签").toContain(
     "羽毛球搭子",
   );
   // ⚠️ **不许按类目反推摊开**（sports 下还有网球双打 / 夜跑小队 / 极限飞盘）
   for (const sibling of ["网球双打", "夜跑小队", "极限飞盘"]) {
     expect(
-      prefilled,
-      `预填里不该出现同类的其它细分标签：${sibling}`,
+      filled,
+      `chip 填的内容里不该出现同类的其它细分标签：${sibling}`,
     ).not.toContain(sibling);
   }
+
+  // ⚠️ **点 chip 不自动搜索** —— 没有发过请求
+  let discoveryCalls = 0;
+  await page.route("**/api/v1/discovery", async (route) => {
+    discoveryCalls += 1;
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ items: [], summary: "", degraded: false }),
+    });
+  });
+  expect(discoveryCalls, "点 chip 不该触发搜索").toBe(0);
 
   // ---- ③④⑤⑥ mock 掉 AI 链路，断言页面的渲染契约
   await mockDiscovery(page);
@@ -240,6 +271,28 @@ test("找局页：落点、初始检索词不摊开、结果带理由、意图�
   await expect(page.getByText("AI 匹配召回局")).toBeVisible();
 
   expect(errors, "页面不应有运行时错误").toEqual([]);
+});
+
+test("找局页：空提交被拦下 —— 给提示、不发请求", async ({ page }) => {
+  await login(page);
+  await gotoDiscovery(page);
+
+  let calls = 0;
+  await page.route("**/api/v1/discovery", async (route) => {
+    calls += 1;
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ items: [], summary: "", degraded: false }),
+    });
+  });
+
+  // 默认就是空的 ⇒ 直接点「全城寻局」
+  await page.locator("uni-button.cta").first().click();
+  await page.waitForTimeout(1000);
+
+  await expect(page.getByText("先说说你想找什么样的活动")).toBeVisible();
+  expect(calls, "空提交不该发出搜索请求").toBe(0);
 });
 
 test("降级时明确告知「已按条件为你筛选」，不显示成没有活动", async ({

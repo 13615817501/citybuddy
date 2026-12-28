@@ -9,6 +9,7 @@
  * ⚠️ **初始检索词只从服务端的 `preferenceSubTags` 读**，
  * 绝不按 `preferenceTags`（类目）反推 —— 反推会把「点了 1 个」摊成「4 个都选中」
  * （`0008a-1` 踩过的坑）。
+ * ⚠️ 输入框**默认留空** —— 偏好只在「按我的偏好」chip 的文本里（点它才填进去）。
  */
 import { computed, ref } from "vue";
 import { onLoad } from "@dcloudio/uni-app";
@@ -73,29 +74,47 @@ const chips = computed(() => intentChips(intent.value));
  *   · 「新手友好」→ 无结构维度，但进 query 文本帮语义通道命中
  * ⚠️ **不放**「2km内」「仅限女生」—— 契约里既没有距离维度也没有性别维度，
  * 点了什么都不会变，用户会以为是自己没找到。
+ *
+ * ⚠️ **「按我的偏好」chip 是账号偏好的唯一入口** ——
+ * 输入框**默认留空**（不再预填），用户想用账号里存好的
+ * 细分标签 + 常住区 ⇒ 点它**填进输入框**（不自动搜索）。
+ * label 与 text 分开：label 是给人看的（「按我的偏好」），
+ * text 才是填进输入框的内容。
  */
 const quickChips = computed(() => {
   const district = store.profile?.district?.trim();
-  return ["周六下午", district || "就近", "50元内", "新手友好"];
+  const chips = [
+    { label: "周六下午", text: "周六下午" },
+    { label: district || "就近", text: district || "就近" },
+    { label: "50元内", text: "50元内" },
+    { label: "新手友好", text: "新手友好" },
+  ];
+  // ⚠️ **账号上什么都没有就不给这枚 chip** —— 空句填进去等于没填
+  const preference = buildInitialQuery(store.profile);
+  if (preference) {
+    chips.unshift({ label: "按我的偏好", text: preference });
+  }
+  return chips;
 });
 
 onLoad(async () => {
   await refreshProfile();
   /**
-   * 预填（**不自动搜索** —— 用户得看得见、改得动，再按搜索）。
+   * ⚠️ **输入框默认留空 —— 不预填**。
    *
-   * ⚠️ **别用服务端回显覆盖用户刚做的选择** ——
-   * `refreshProfile()` 是**异步**的，用户可能已经在输入框里写东西了；
-   * 这里一落地就把 `query` 整个换掉 → **用户刚写的字被抹掉**
-   * （界面回到预填的样子，用户以为自己没点上）。
+   * 以前这里会 `query.value = buildInitialQuery(store.profile)`（把账号上存的
+   * 细分标签 + 常住区拼成一句塞进去），看着贴心的代价是：
+   *   · 用户一进页面就看到一个**不是自己写的**查询 ⇒ 不知道它是啥、
+   *     不知道删不删、也不确定它对不对；
+   *   · 输入框有内容 ⇒ **placeholder 不显示** ⇒ 用户根本不知道这里能填什么；
+   *   · 一眼看过去像「已经搜过了」⇒ 其实还没发过请求。
+   * → 改为：**默认空 + 明确 placeholder**，
+   *   想用账号里的偏好 ⇒ 点「按我的偏好」chip（见 `quickChips`）填进去。
    *
-   * → 用户动过输入框就不预填。
-   * （同一个坑 `0008a-1` 在偏好页踩过一次 —— `0008a-1` 的 D10.1 与
-   * 「别用服务端回显覆盖用户刚做的选择」都写着这条。）
+   * ⚠️ `refreshProfile()` 只**刷新账号资料**（给 chip 提供偏好），
+   * **不碰 `query`** —— 服务端回显一旦覆盖用户刚输入的内容，
+   * 用户就以为自己没点上（`0008a-1` 的 D10.1 踩过一次）。
    */
-  if (query.value.trim() === "") {
-    query.value = buildInitialQuery(store.profile);
-  }
 });
 
 /**
@@ -130,7 +149,7 @@ async function refreshProfile() {
   }
 }
 
-/** 追加快捷意图 —— **不覆盖**用户已输入的内容。 */
+/** 追加快捷意图 —— **不覆盖**用户已输入的内容，且**不自动搜索**。 */
 function onQuickChip(text: string) {
   const current = query.value.trim();
   if (current.includes(text)) return;
@@ -365,12 +384,16 @@ function toast(title: string) {
           </view>
         </view>
 
+        <!--
+          ⚠️ **默认留空 + 明确 placeholder** ——
+          有内容时 placeholder 不显示，所以这句话是用户**唯一**能看到的提示。
+        -->
         <textarea
           v-model="query"
           class="composer__input"
           style="height: 132rpx"
           :maxlength="200"
-          placeholder="输入你想做的事、时间偏好、预算或特殊需求..."
+          placeholder="说说你想找什么样的活动，例如「周末在浦东打羽毛球，预算 50 元以内」"
         />
 
         <view class="composer__foot">
@@ -397,17 +420,17 @@ function toast(title: string) {
             :src="iconUrl('psychology')"
             mode="aspectFit"
           />
-          <text class="quick__title">热门意图快捷填充</text>
+          <text class="quick__title">热门意图快捷填充（点一下填进输入框）</text>
         </view>
         <scroll-view class="quick__row" scroll-x :show-scrollbar="false">
           <view class="quick__row-inner">
             <view
               v-for="chip in quickChips"
-              :key="chip"
+              :key="chip.label"
               class="quick__chip cb-press"
-              @click="onQuickChip(chip)"
+              @click="onQuickChip(chip.text)"
             >
-              <text class="quick__chip-text">{{ chip }}</text>
+              <text class="quick__chip-text">{{ chip.label }}</text>
             </view>
           </view>
         </scroll-view>
