@@ -162,7 +162,7 @@ test("找局页：顶栏左侧的 home 按钮真跳广场页（设计稿 C03 有
   await expect(page.getByText("探索同城局")).toBeVisible();
 });
 
-test("找局页：落点、初始检索词不摊开、结果带理由、意图回显、降级可见、转筛选", async ({
+test("找局页：落点、输入框默认留空、偏好走 chip 点填、结果带理由、意图回显、降级可见、转筛选", async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -190,10 +190,14 @@ test("找局页：落点、初始检索词不摊开、结果带理由、意图�
   expect(await textarea.inputValue(), "输入框默认应当是空的（不预填）").toBe(
     "",
   );
-  await expect(textarea).toHaveAttribute(
-    "placeholder",
-    /说说你想找什么样的活动/,
-  );
+  // ⚠️ **别用原生 `placeholder` 属性断言** ——
+  // uni-app 的 H5 端把 placeholder 渲染成**输入框旁边的独立元素**
+  // （不是 `<textarea placeholder="…">`）⇒ `toHaveAttribute` 拿到的是 null。
+  // 按**文字**断言（输入框为空时它才可见 —— 这正是要验的行为）。
+  await expect(
+    page.getByText(/说说你想找什么样的活动/),
+    "输入框为空 ⇒ placeholder 应当可见",
+  ).toBeVisible();
 
   // 点「按我的偏好」chip ⇒ 才把账号里存的那**一个**细分标签填进去
   const preferenceChip = page.getByText("按我的偏好").first();
