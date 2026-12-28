@@ -3616,3 +3616,69 @@ PrismaClientKnownRequestError: Invalid `this.prisma.user.upsert()` invocation
 幂等的是**最终状态**（同一个账号），不是**并发调用**（upsert 会撞约束）。
 
 ---
+
+### 2026-12-28 · **「先减名额、再置已取消」会双释放** —— 取消侧必须**先 CAS 抢占取消权**
+
+**现象**：给报名加「取消」能力时，design 稿写的是
+「先 `UPDATE activity ... decrement` 命中后，把这条报名置 `cancelled`」。
+单线程跑**完全正常**（单测全绿、e2e 全绿）⇒ 错得很有迷惑性。
+
+**为什么危险**：两个**并发**的取消请求都读到「报名还没取消」，于是**都减一次名额** ——
+而 `enrolled_count > 0` 这条护栏**挡不住这个**（它只防「减成负数」）：
+人数 5 → 3，而实际只取消了一人 ⇒ 名额凭空多出两个。
+
+**如何修复**：**顺序反过来** —— 先用一条带护栏的语句**抢占取消权**，
+**只有抢到的那个请求**才有资格去动名额：
+
+```sql
+UPDATE enrollment SET status = 'CANCELLED'
+ WHERE activity_id = ? AND user_id = ? AND status <> 'CANCELLED'
+```
+
+抢不到的那个拿到「已取消」（幂等），**名额一动不动**。
+事务内任何一步失败都整体回滚 ⇒ 不会出现「报名已取消但名额没释放」的半截状态。
+
+**教训**：⚠️ **「护栏能防超占」不等于「护栏能防双减」** ——
+`> 0` 防的是**越界**，`= 1` 防的才是**重复**。
+凡是「同一行可能被并发改两次」的场景，**先 CAS 抢占、再动资源**。
+
+---
+
+### 2026-12-28 · **枚举值要查库，别信 design 稿** —— `ActivityStatus` 里**没有 `ACTIVE`**
+
+**现象**：design 稿把护栏写成 `status IN ('ACTIVE','FULL')`，
+实现照抄 ⇒ 那条语句**永远不命中**（库里根本没有 `ACTIVE` 这个值）。
+
+**原因**：真实枚举是 `DRAFT / OPEN / FULL / ONGOING / COMPLETED / CANCELLED / OFFLINE` ——
+可报名态是 **`OPEN`**，不是 `ACTIVE`（那是别的项目的叫法）。
+design 稿是**给人看的意图**，不是**可执行的契约**。
+
+**如何修复**：护栏照**报名侧的字面同款**写 ——
+`status NOT IN ('CANCELLED','OFFLINE')`，满员回退是 `FULL → OPEN`。
+并且**把 design 稿一起改掉**（文档与代码不许漂）。
+
+**教训**：⚠️ **写护栏之前先 `grep` 一下真实枚举** ——
+SQL 里的字面量**不会编译报错**，它只是「永远不命中」，
+症状是「功能看起来没生效」而不是「报错了」，最难查。
+
+---
+
+### 2026-12-28 · **「不需要 codegen」只管 DTO schema，管不到新端点**
+
+**现象**：proposal 里写「`packages/shared` 无需加字段 ⇒ 不需要跑 `pnpm codegen`」，
+于是新端点加完**没重跑 codegen** ⇒ `openapi.json`（**入库的契约产物**）里
+**没有**这个端点 ⇒ 仓库里的契约与实现漂移。
+
+**原因**：`pnpm codegen` 做两件事 ——
+① 从 Nest Swagger 导出 `openapi.json`（**端点在这一步进契约**）；
+② 从 `openapi.json` 的 `components.schemas` 生成 api-client 的**类型**。
+「不需要 schema 变更」只否定了 ② 的**产物变化**，**否不掉 ①**。
+
+**如何修复**：新端点照样跑 `pnpm codegen`；复用既有 DTO ⇒
+生成类型**零漂移**（这才是该验证的东西：`git diff` 里 `types.ts` 一行都不动）。
+
+**教训**：⚠️ **契约先行不是「加字段才 codegen」** ——
+**端点也是契约**。凡是动了对外接口面，就重跑 codegen，
+再用 `git diff` 确认「哪些产物该变、哪些不该变」。
+
+---
