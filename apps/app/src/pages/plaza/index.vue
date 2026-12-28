@@ -268,10 +268,16 @@ function onOfficialBanner() {
   });
 }
 
-/** 「智能排序」—— 契约里**没有排序参数**（写死按开始时间升序）。 */
-function onSmartSort() {
-  toast("当前按开始时间排序，智能排序即将上线");
-}
+/**
+ * ⚠️ **排序说明只读**（原「智能排序」按钮已撤）。
+ *
+ * 契约里**没有排序参数** —— `GET /activities` 写死按 `scheduledAt` 升序，
+ * 前端拿不到也传不了排序依据。
+ * ⇒ 以前那个「智能排序」按钮点了只弹「智能排序即将上线」，
+ *   是个**看起来能点、其实没反应的控件**（`0008b` 的红线）。
+ * → 改成**只读文字**「按开始时间排序」：告诉用户当前顺序，但不假装能改。
+ *   真排序 ⇒ 另开 change（先给契约加排序参数）。
+ */
 
 /** 顶栏左侧：回到顶部（列表很长时有用）。 */
 function onScrollTop() {
@@ -474,13 +480,13 @@ function toast(title: string) {
           <view v-if="cityText" class="section__city">
             <text class="section__city-text">{{ cityText }} · 实时</text>
           </view>
-          <view class="section__sort cb-press" @click="onSmartSort">
-            <text class="section__sort-text">智能排序</text>
-            <image
-              class="ic section__sort-icon"
-              :src="iconUrl('tune')"
-              mode="aspectFit"
-            />
+          <!--
+            ⚠️ **只读文字，不是控件** ——
+            契约里没有排序参数（后端写死 `scheduledAt` 升序），
+            这里只告诉用户当前顺序，不假装能改。
+          -->
+          <view class="section__sort">
+            <text class="section__sort-text">按开始时间排序</text>
           </view>
         </view>
 
@@ -840,6 +846,7 @@ function toast(title: string) {
   color: var(--cb-primary);
 }
 
+/* ⚠️ **只读的排序说明** —— 不是按钮（没有可点击样式、没有图标） */
 .section__sort {
   margin-left: auto;
   display: flex;
@@ -851,11 +858,6 @@ function toast(title: string) {
   font-size: var(--cb-font-label-sm);
   line-height: var(--cb-lh-label-sm);
   color: var(--cb-on-surface-variant);
-}
-
-.section__sort-icon {
-  width: 26rpx;
-  height: 26rpx;
 }
 
 .results {
