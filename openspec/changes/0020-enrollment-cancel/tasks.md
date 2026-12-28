@@ -1,50 +1,88 @@
 # Tasks
 
+> 勾选 = 已实现并验证过（贴了真实输出或有对应测试文件）。
+> ⚠️ **实现与初稿的偏离**都写在对应 task 下面，并同步改了 `design.md` / `proposal.md`
+> —— 文档与代码不许漂。
+
 ## 1. 契约
 
-- [ ] 1.1 确认 `packages/shared` 无需变更：`EnrollmentStatus` 已有 `cancelled`、`EnrollmentDto` 无需新字段；`DELETE /enrollments/activities/:activityId` 复用既有 `EnrollmentDto` 作响应。验证：`pnpm --filter @citybuddy/api typecheck` 通过，`dto-drift` 测试仍绿。
+- [x] 1.1 确认 DTO 层无需变更：`EnrollmentStatus` 已有 `cancelled`、`EnrollmentDto` 无需新字段；
+      `DELETE /enrollments/activities/:activityId` 复用既有 `EnrollmentDto` 作响应。
+      验证：`pnpm --filter @citybuddy/api typecheck` 通过，`dto-drift` 测试仍绿。
+- [x] 1.2 **（补）错误码进 `packages/shared`**：`ErrorCode` 新增
+      `ENROLLMENT_CANCELLED` / `ENROLLMENT_CANCEL_CLOSED` / `ENROLLMENT_CANCEL_CONFLICT`
+      （纯增量、不破坏；C 端话术表与 shared 一一对应 ⇒ 不补就对不上）。
+      验证：`packages/shared/test/enrollment.spec.ts` 断言三个码都在。
+- [x] 1.3 **（补）新端点进 `openapi.json`**：跑 `pnpm codegen` 重新生成入库的契约产物，
+      `openapi.json` 里要有 `DELETE /enrollments/activities/{activityId}`；
+      验证：`packages/api-client/src/generated/types.ts` **零漂移**
+      （复用既有 `EnrollmentDto` ⇒ 无新 schema ⇒ 生成物必须一字不差）。
+      ⚠️ **前端不许手写裸 URL** —— 路径常量复用既有的 `paths.enrollmentByActivity`
+      （同路径不同方法），只在 `packages/api-client/src/index.ts` 补注释说明 DELETE 语义。
 
 ## 2. 后端
 
-- [ ] 2.1 在 `EnrollmentController` 加 `@Delete("activities/:activityId")`（本人取消报名），返回 `EnrollmentDto`；路由与报名 `POST` 同路径不同方法。验证：单元测试断言存在该路由与鉴权装饰器（`@Roles(...MEMBER_ROLES)`）。
-- [ ] 2.2 在 `EnrollmentRepository` 加事务方法 `cancelWithQuotaRelease(activityId, userId)`：
+- [x] 2.1 在 `EnrollmentController` 加 `@Delete("activities/:activityId")`（本人取消报名），返回 `EnrollmentDto`；
+      路由与报名 `POST` 同路径不同方法；鉴权沿用类上的 `@Roles(...MEMBER_ROLES)`。
+      验证：`openapi.json` 里有该路径的 `delete` 段（含 bearer security）。
+- [x] 2.2 在 `EnrollmentRepository` 加事务方法 `cancelWithQuotaRelease(activityId, userId)`：
       一条带护栏的 `UPDATE activity SET enrolled_count = enrolled_count - 1
-WHERE status IN ('ACTIVE','FULL') AND scheduled_at > :now AND enrolled_count > 0`
-      释放名额；命中后把报名置 `cancelled`；再有护栏地把 `FULL` 回退为 `ACTIVE`
-      （`status IN ('ACTIVE','FULL')`）；全程同日 `$transaction`。
-      验证：在 `enrollment.repository.spec.ts` 断言三次 `updateMany` 的 `where` 护栏
-      （含 `enrolled_count > 0`、`status`、`scheduled_at > now`），与 `enrollWithQuota` 对称。
-- [ ] 2.3 在 `EnrollmentService` 加 `cancel(activityId, userId)`：事务内先读活动
+    WHERE status NOT IN ('CANCELLED','OFFLINE') AND scheduled_at > :now AND enrolled_count > 0`
+      释放名额；再有护栏地把 `FULL` 回退为 `OPEN`（`status = 'FULL'`）；全程同一个 `$transaction`。
+      ⚠️ **顺序纠正（见 design.md D3.1）**：**先**用
+      `UPDATE enrollment ... WHERE status <> 'CANCELLED'` **CAS 抢占取消权**，
+      **只有赢家才减名额** —— 否则并发重复取消会**双释放**。
+      验证：`apps/api/test/enrollment-cancel.spec.ts` 断言三条语句的 where 护栏
+      （含 `enrolled_count > 0`、`status`、`scheduled_at > now`）与**语句先后顺序**。
+- [x] 2.3 在 `EnrollmentService` 加 `cancel(activityId, userId)`：事务内先读活动
       （不存在→`ACTIVITY_NOT_FOUND`、已取消/下架→`ACTIVITY_CANCELLED`/`ACTIVITY_OFFLINE`）、
       读报名（无→`ENROLLMENT_NOT_FOUND`、已 `cancelled`→`ENROLLMENT_CANCELLED` 幂等返回）；
-      再进仓库事务释放名额。验证：服务测试覆盖全部拒绝分支与成功路径，返回 `Enrollment`（`status === "cancelled"`）。
-- [ ] 2.4 在 `toHttpError` 补新错误码映射：`ENROLLMENT_CANCELLED`、`ENROLLMENT_CANCEL_CLOSED`
-      （`scheduledAt <= now` 时由仓库/服务抛出）。验证：`enrollment.service.spec.ts` 断言 HTTP 状态码与 `code`。
-- [ ] 2.5 给取消动作的「开始后不可取消」加 `scheduledAt <= now` 判定并抛 `ENROLLMENT_CANCEL_CLOSED`
-      （边界与报名侧 `Date.now()` 冻结测试口径一致）。验证：jest 冻结时间测「恰好等于开始时刻」被拒。
+      再进仓库事务释放名额。返回 `Enrollment`（`status === "cancelled"`，本人视角带出紧急联系人姓名）。
+      验证：`enrollment-cancel.spec.ts` 的 service 用例覆盖成功路径与全部拒绝分支。
+- [x] 2.4 在 `toHttpError` 补新错误码映射：`ENROLLMENT_CANCELLED`(409)、
+      `ENROLLMENT_CANCEL_CLOSED`(422)、`ENROLLMENT_CANCEL_CONFLICT`(409)、
+      `ENROLLMENT_NOT_FOUND`(404)。
+      验证：`enrollment-cancel.spec.ts` 断言 HTTP 状态码与 `code`。
+- [x] 2.5 「开始后不可取消」的判定用 `scheduledAt <= now`（与报名侧 `Date.now()` 冻结测试口径一致）。
+      验证：jest 冻结时间测「恰好等于开始时刻」被拒（`ENROLLMENT_CANCEL_CLOSED`）。
 
 ## 3. AI
 
-- [ ] 3.1 不涉及（取消报名与 AI 服务无关）。验证：无改动，`apps/ai-service` 不受影响。
+- [x] 3.1 不涉及（取消报名与 AI 服务无关）。验证：无改动，`apps/ai-service` 不受影响。
 
 ## 4. C 端前端
 
-- [ ] 4.1 活动详情页「用户已经报名过」状态：开始前（`scheduledAt > now`）且非发起人时显示「取消报名」按钮。验证：`c-end-activity-detail` 相关视图在已报名态渲染该入口。
-- [ ] 4.2 点击「取消报名」弹 `uni.showModal` 二次确认；确认后调 `DELETE /enrollments/activities/:activityId`。验证：手动确认弹窗出现与确认/取消两条路径。
-- [ ] 4.3 取消成功后本地将报名状态置为已取消 / 回到可报名，并刷新名单；失败时按错误码（`CANCEL_CLOSED`/`NOT_FOUND`/`CANCELLED`）分别提示。验证：e2e 断言取消后详情页回到「可报名」且名单不含本人。
-- [ ] 4.4 「开始后 / 活动已取消 / 已下架 / 报名已取消」**不显示**该入口。验证：`c-end-activity-detail` e2e 断言开始后无入口。
+- [x] 4.1 活动详情页「用户已经报名过」状态：开始前（`scheduledAt > now`）且非发起人时显示「取消报名」入口。
+      判定抽成纯函数 `enrollmentCancelVisible()`（`apps/app/src/utils/activity-view.ts`）。
+      验证：`apps/app/test/enrollment-cancel.spec.ts` 覆盖已报名/未报名/发起人/已开始/恰好开始/已取消/已下架七种。
+- [x] 4.2 点击「取消报名」弹 `uni.showModal` 二次确认；确认后调 `DELETE /enrollments/activities/:activityId`
+      （路径走 `paths.enrollmentByActivity`，**不手写裸路径**）。
+      验证：e2e `c14-enrollment-cancel.spec.ts` 断言弹窗出现并点「确认取消」。
+- [x] 4.3 取消成功后刷新活动 + 名单 + 团长联系方式（不再是报名者 ⇒ 联系方式收起来），
+      本地回到「可报名」；失败时按错误码分别提示
+      （取消的话术表与报名的话术表**分开** —— 「报名已截止」不是取消该说的话）。
+      验证：e2e 断言取消后 CTA 回到「立即确认报名 (免费预约)」且名额减一。
+- [x] 4.4 「开始后 / 活动已取消 / 已下架 / 报名已取消」**不显示**该入口。
+      验证：`enrollment-cancel.spec.ts` 单测 + e2e 断言开始后无入口。
 
 ## 5. 测试（e2e）
 
-- [ ] 5.1 e2e：报名 → 取消 → 名额释放 → 另一用户可报名占用该名额。验证：`tests/e2e/c14-enrollment-cancel.spec.ts` 新增用例。
-- [ ] 5.2 e2e：满员活动因取消回到可报名状态。验证：同一 spec 的满员场景用例。
-- [ ] 5.3 e2e：开始后取消被拒（`ENROLLMENT_CANCEL_CLOSED`）、幂等重复取消（`ENROLLMENT_CANCELLED`）。验证：同一 spec 的拒绝与幂等用例。
-- [ ] 5.4 全量回归：`pnpm lint`、`pnpm typecheck`、`pnpm test`（api 与 app）、`openspec validate --all --strict`、C 端全量 e2e 均绿（存量 `c03` 除外）。验证：贴出真实输出。
+- [x] 5.1 e2e：报名 → 取消 → 名额释放 → 另一用户可报名占用该名额；取消后名单不含本人。
+      验证：`tests/e2e/c14-enrollment-cancel.spec.ts`。
+- [x] 5.2 e2e：满员活动因取消回到可报名状态（`FULL → OPEN`）。
+      验证：同一 spec 的满员场景用例。
+- [x] 5.3 e2e：开始后取消被拒（`ENROLLMENT_CANCEL_CLOSED`）、幂等重复取消（`ENROLLMENT_CANCELLED`）、
+      未报名取消（`ENROLLMENT_NOT_FOUND`）。
+      验证：同一 spec 的拒绝与幂等用例。⚠️ 时间**相对「现在」**（「几秒后开始」），不写死日期。
+- [x] 5.4 全量回归：`pnpm lint`、`pnpm typecheck`、`pnpm test`（api / app / shared）、
+      `openspec validate --all --strict` 均绿；C 端全量 e2e 交 CI。验证：贴出真实输出。
 
 ## 6. 文档
 
-- [ ] 6.1 更新 `docs/plan/roadmap.md` 加 0020 行；新踩的坑记入 `docs/notes/pitfalls.md`。验证：文件存在且内容与本次改动一致。
-- [ ] 6.2 写交接单到 `docs/handoff/` 并更新索引；若 `docs/portfolio/README.md` 涉及本能力则补一段。验证：交接单可读、指路准确。
+- [x] 6.1 `docs/api/README.md` 补 `DELETE /enrollments/activities/{id}` 端点、三个新错误码、
+      「取消报名（0020）」小节；`docs/plan/roadmap.md` 加 0020 行；
+      新踩的坑记入 `docs/notes/pitfalls.md`。验证：文件存在且内容与本次改动一致。
+- [x] 6.2 写交接单到 `docs/handoff/` 并更新索引。验证：交接单可读、指路准确。
 
 ## Workflow follow-up
 

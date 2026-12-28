@@ -17,7 +17,7 @@
 **Goals:**
 
 - 让报名者能在**活动开始前**取消自己的报名，名额**原子地**释放且可被他人复用。
-- 满员活动因取消回到可报名时，`FULL` 状态正确回退到 `ACTIVE`，**不覆盖**「已取消/已下架」。
+- 满员活动因取消回到可报名时，`FULL` 状态正确回退到 `OPEN`，**不覆盖**「已取消/已下架」。
 - 与报名侧共享同一套并发护栏，杜绝双释放 / 漏释放。
 - 取消对本人、团长、其他报名者**立即可见**（名单、详情、导出都因读侧过滤而自动生效）。
 
@@ -68,20 +68,42 @@
 UPDATE activity
    SET enrolled_count = enrolled_count - 1
  WHERE id = :id
-   AND status IN ('ACTIVE','FULL')     -- 只对「正常」活动释放；取消/下架不碰
-   AND scheduled_at > :now              -- 开始前才允许取消（D2）
-   AND enrolled_count > 0               -- 下限护栏：不会减少成负数
+   AND status NOT IN ('CANCELLED','OFFLINE')  -- 只对「正常」活动释放
+   AND scheduled_at > :now                    -- 开始前才允许取消（D2）
+   AND enrolled_count > 0                     -- 下限护栏：不会减少成负数
 ```
+
+> ⚠️ **枚举值以库里为准**：活动的 `ActivityStatus` 是
+> `DRAFT/OPEN/FULL/ONGOING/COMPLETED/CANCELLED/OFFLINE` ——
+> **没有 `ACTIVE`**。所以「正常活动」写成 `status NOT IN ('CANCELLED','OFFLINE')`
+> （与报名侧**字面同款**），满员回退是 `FULL → OPEN`。
+> （本节初稿写的 `status IN ('ACTIVE','FULL')` 是不存在的值，已按真实枚举更正。）
 
 **为什么不「先查后写」**：与报名侧同一个理由——`READ COMMITTED` 下并发无效，会 lost update。
 一条 `UPDATE ... WHERE enrolled_count > 0` 天然是 CAS：有人并发取消时按新版本重判 `WHERE`，
 抢不到的更新 0 行。`enrolled_count > 0` 这条护栏**必须**带——它保证取消永远不会把人数减成负数，
 这是与报名侧「`enrolled_count < capacity` 防超占」对称的「防超减」。
 
-**取消与状态回退放在同一事务**：先 `UPDATE ... decrement`，命中后把这条报名置 `cancelled`，
-再视余额把 `FULL` 回退成 `ACTIVE`。回退同样**要带 status 护栏**（`status IN ('ACTIVE','FULL')`），
-否则「并发里活动被取消」会被回退语句悄悄覆盖回去——与 `enrollWithQuota` 里那个
-「满员转 full 也要带取消护栏」是同一个坑。
+#### ⚠️ D3.1 顺序：**先抢取消权、再释放名额**（实现时纠正了初稿）
+
+初稿写的是「先减名额、再把报名置 `cancelled`」。**这个顺序会双释放**：
+两个并发的取消请求都读到「报名还没取消」，都减一次名额 ——
+`enrolled_count > 0` 护栏挡不住这个（人数 5 → 3，而只取消了一人），
+直接违反 proposal 的「不重复释放名额」。
+
+所以实际顺序是：
+
+1. **先 CAS 抢占取消权**：`UPDATE enrollment SET status='CANCELLED'
+WHERE activity_id=? AND user_id=? AND status <> 'CANCELLED'` ——
+   **只有把报名改成「已取消」成功的那一个请求**才有资格去动名额；
+   抢不到的那个拿到 `ENROLLMENT_CANCELLED`（幂等）。
+2. 再释放名额（上面那条带护栏的 `UPDATE`）。
+3. 再回退 `FULL → OPEN`（**要带 status 护栏** `status='FULL'`，
+   否则「并发里活动被取消」会被回退语句悄悄覆盖回去 —— 与 `enrollWithQuota`
+   里那个「满员转 full 也要带取消护栏」是同一个坑）。
+
+**取消与状态回退放在同一事务**：事务内任何一步失败都会**整体回滚**
+（包括那一步「置为已取消」），所以不会出现「报名已取消但名额没释放」的半截状态。
 
 ### D4. 幂等与各种拒绝一律先读后报
 
@@ -110,19 +132,20 @@ UPDATE activity
 
 - **[并发取消 + 并发报名的名额一致性]** → 释放用带 `enrolled_count > 0` 护栏的单条 `UPDATE`，
   与报名侧 `enrollWithQuota` 同款 CAS；事务内完成「减一 + 状态 + 回退」，天然原子。
-- **[满员回退误覆盖「已取消/已下架」]** → 回退 `FULL→ACTIVE` 的 `UPDATE` 带
-  `status IN ('ACTIVE','FULL')` 护栏（与 `enrollWithQuota` 的满员转 full 同款）。
+- **[满员回退误覆盖「已取消/已下架」]** → 回退 `FULL→OPEN` 的 `UPDATE` 带
+  `status = 'FULL'` 护栏（与 `enrollWithQuota` 的满员转 full 同款）。
+- **[并发重复取消双释放名额]** → 先 CAS 抢占取消权、只有赢家才减名额（D3.1）。
 - **[数据一致性依赖事务]_在开启事务前已完成 `scheduledAt` 与状态的初判 → 护栏在事务内**
   → 全部判定都放事务里的 `UPDATE ... WHERE`，前置读只用于「区分原因」（同 `reasonOf`），
   判定不作为放行唯一依据。
 - **[前端显示与服务端判定口径漂移]** → 前端可见性规则与 D2 同源（`scheduledAt > now`），
   并把「开始后隐藏入口」写进 `c-end-activity-detail` 规格；e2e 覆盖「开始后无入口」。
-- **[取消把 activity 的 enrolledCount 减到 0 时遗留 FULL=false 但 ACTIVE]**
-  → 本就不算问题：`ACTIVE` + 名额空就是「还没报满」的正常态，无需特判。
+- **[取消把 activity 的 enrolledCount 减到 0 时遗留 FULL=false 但 OPEN]**
+  → 本就不算问题：`OPEN` + 名额空就是「还没报满」的正常态，无需特判。
 
 ## Migration Plan
 
-- **数据模型**：`Enrollment.status` 已有 `cancelled` 枚举、`activity.enrolled_count` 是既有列、`status` 枚举含 `FULL`/`ACTIVE`/`CANCELLED`/`OFFLINE`——**无需任何迁移**。本 change 只加一个写路径 + 一段护栏逻辑。
+- **数据模型**：`Enrollment.status` 已有 `cancelled` 枚举、`activity.enrolled_count` 是既有列、`ActivityStatus` 枚举含 `FULL`/`OPEN`/`CANCELLED`/`OFFLINE`——**无需任何迁移**。本 change 只加一个写路径 + 一段护栏逻辑。
 - **部署**：后端加端点（无 schema 变更）；前端加入口。后端先发，前端后发，二者之间旧前端不显入口、不破坏。
 - **回滚**：撤前端入口即可让用户看不到取消（后端端点仍在但无人调用）；后端端点可安全保留（无副作用、可幂等拒绝）。无数据迁移可回滚，风险点仅在并发正确性，由 `enrollWithQuota` 同款护栏兜底。
 
