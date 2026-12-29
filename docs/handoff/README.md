@@ -12,12 +12,16 @@
 > **并已归档**（`openspec/changes/archive/2026-12-29-0020-enrollment-cancel`；
 > 3 条 Requirement 并入 `enrollment` / `c-end-activity-detail` / `c-end-profile`，
 > **主 specs 仍 15 份**、`openspec validate --all --strict` **15/15**、**在飞 change 0**）——
-> **没有在飞的 PR**。
+> **在飞 PR：#33（0014 种子封面资产，CI 全绿，未合并）**。
 > 本轮交付：新增 `DELETE /enrollments/activities/{id}`（本人取消报名、活动开始前才允许、释放名额、满员回退），
 > C 端详情页「取消报名」与报名状态**同一组**（底栏右侧：状态胶囊 + 旁边的小号红字），
 > **「我参与的」列表项也有取消入口**（仅未开始 + 待确认/已确认，文案与「取消活动」区分），
 > 官方标识文案统一为「**官方活动**」（不再暗示系统里没有的个人认证）。
-> 📌 **下一步**：开 **0021（封面补传）propose**（先只 propose，不写业务代码）。
+> ✅ **0014（种子封面资产）已实现、已归档、PR #33 已开且 CI 全绿**（8 个 job，e2e 114 passed；**未合并**）——
+> 种子封面**随代码入库**（`seed-assets/`，脚本生成、无真人/无引流内容）、一键启动自动装配、
+> **幂等**（确定性对象 key，重跑不产生孤儿对象）、**只更新不删行**、**装配失败不挡启动**（落渐变占位图）。
+> **契约与 Prisma schema 都不变** ⇒ 跨端零漂移。详见 [`2026-12-29-0014-seed-cover-assets-收尾交接.md`](2026-12-29-0014-seed-cover-assets-收尾交接.md)。
+> 📌 **下一步**：**0014 合并进 main 之后**，开 **0021（封面补传）propose**（先只 propose，不写业务代码）。
 > 详见 [`2026-12-28-0020-enrollment-cancel-收尾交接.md`](2026-12-28-0020-enrollment-cancel-收尾交接.md)。
 >
 > 🟢 **已归档的上一批**：`0015-profile-enrollment-info`（个人中心「我参与的」显示活动标题并可跳进详情）
