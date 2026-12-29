@@ -1,10 +1,12 @@
 # 0020-enrollment-cancel 收尾交接（2026-12-28）
 
 **状态**：分支 `feat/0020-enrollment-cancel`（从 `origin/main` @ `12280d0` 切出），实现完成、
-单测与 e2e 全绿，工作区干净，**已推送**，**PR #31 已开、CI 8/8 全绿**。
-**下一步第一件事**：**等用户确认后合并 PR #31**（**不要自行合并**）⇒ 合并后
-`/opsx:sync 0020`（把两份 spec delta 合进主 specs）→ `/opsx:archive 0020`；
-再开 **0021（封面补传）propose**。
+单测与 e2e 全绿，**已推送**，**PR #31 已开、CI 8/8 全绿**，
+**已归档**（2026-12-29 → `openspec/changes/archive/2026-12-29-0020-enrollment-cancel`；
+3 条 Requirement 并入 `enrollment` / `c-end-activity-detail` / `c-end-profile`，
+**主 specs 仍 15 份**，`openspec validate --all --strict` **15/15**）。
+**下一步第一件事**：**等用户确认后合并 PR #31**（**不要自行合并**）⇒
+合并后 `git checkout main && git pull --ff-only`；再开 **0021（封面补传）propose**。
 
 ## 1. 执行顺序
 
