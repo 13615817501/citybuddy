@@ -11,8 +11,12 @@ import { loadRootEnv } from "../src/scripts/load-env";
  * （对象存储不可用、桶策略没生效、key 拼错）⇒ 页面上就是一张裂图。
  * 只查库等于「查一个我们自己写的字段」，证明不了任何事。
  *
+ * ⚠️ **为什么放在 `prisma/` 而不是 `scripts/`**：`scripts/` 下的 TS 不进
+ * typecheck 的 program（`tsconfig.json` 只 include `src` / `test` / `prisma`）
+ * ⇒ 放那儿就**没有类型检查**。放 `prisma/` 才有（且与其它种子脚本住一起）。
+ *
  * 用法：
- *   pnpm --filter @citybuddy/api exec tsx scripts/verify-seed-covers.ts
+ *   pnpm --filter @citybuddy/api exec tsx prisma/verify-seed-covers.ts
  */
 
 loadRootEnv();

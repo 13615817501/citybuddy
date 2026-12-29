@@ -257,7 +257,7 @@ clone 之后不需要手工补图。
 
 ```bash
 pnpm db:seed:covers                                   # 装配（幂等，可反复跑）
-pnpm --filter @citybuddy/api exec tsx scripts/verify-seed-covers.ts   # 校验：库里有 cover_key 且对象可读
+pnpm db:verify:covers                                          # 校验：库里有 cover_key 且对象可读
 ```
 
 - **容器路径**：`db-init` 在 `seed.ts` 之后自动跑一遍装配

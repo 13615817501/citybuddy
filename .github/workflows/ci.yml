@@ -175,7 +175,7 @@ jobs:
       - name: 装配种子封面（幂等）
         run: pnpm db:seed:covers
       - name: 校验种子封面可读
-        run: pnpm --filter @citybuddy/api exec tsx scripts/verify-seed-covers.ts
+        run: pnpm --filter @citybuddy/api exec tsx prisma/verify-seed-covers.ts
       - run: pnpm exec playwright install --with-deps chromium
       # H5 的 Vite 用 `import.meta.env.VITE_*` 读配置 ——
       # uni-app 插件有自己的 env 处理逻辑，process.env 里的 VITE_ 不一定能透传进去。

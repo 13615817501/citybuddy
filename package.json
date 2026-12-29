@@ -26,6 +26,7 @@
     "db:studio": "prisma studio --schema apps/api/prisma/schema.prisma",
     "db:seed": "tsx apps/api/prisma/seed.ts",
     "db:seed:covers": "tsx apps/api/prisma/seed-cover-assets.ts",
+    "db:verify:covers": "tsx apps/api/prisma/verify-seed-covers.ts",
     "db:backfill-phone": "tsx apps/api/prisma/backfill-phone.ts",
     "db:backfill-emergency-contact": "tsx apps/api/prisma/backfill-emergency-contact.ts",
     "db:cleanup-test-users": "tsx apps/api/prisma/cleanup-test-users.ts",
