@@ -28,6 +28,7 @@ import { ApiError, isUnauthorized } from "@/api/client";
 import { useUserStore } from "@/stores/user";
 import { iconUrl } from "@/constants/icons";
 import { activityStatusLabel } from "@/constants/activity-status";
+import { enrollmentStatusLabel } from "@/constants/enrollment-status";
 import { ROUTE_PATH } from "@/utils/current-route";
 import { useRouteParamSync } from "@/composables/use-route-param-sync";
 import { formatActivityTime, hostInitial } from "@/utils/discovery-view";
@@ -35,6 +36,8 @@ import {
   activityJoinability,
   activityLocationText,
   activityTypeLabel,
+  enrollmentCancelErrorMessage,
+  enrollmentCancelVisible,
   formatClock,
   formatEndClock,
   emergencyContactMissingText,
@@ -82,6 +85,11 @@ const enrollBlocked = ref(false);
 /** 报名成功的结果。 */
 const enrolled = ref<EnrollmentDto | null>(null);
 const showSuccess = ref(false);
+
+/** 取消报名进行中（防重复提交）。 */
+const cancelling = ref(false);
+/** 取消失败的话术。 */
+const cancelError = ref("");
 
 /**
  * 团长的联系方式 —— **只有已报名者能取到**。
@@ -233,6 +241,31 @@ const canEnroll = computed(
 );
 
 /**
+ * 底栏现在显示的是**状态条**（不是按钮）吗？
+ *
+ * ⚠️ **只针对「我已报名」这一态**（2026-12-29 用户反馈：
+ * 灰色的「你已报名该活动」看着像**禁用按钮**）。
+ * 其余态（发起人 / 名额满 / 已截止 / 暂不可报名）**仍是按钮** ——
+ * 那些文案本身就是「为什么不能报名」，用按钮形态反而说得通。
+ */
+const enrolledState = computed(() => alreadyEnrolled.value && !isHost.value);
+
+/**
+ * 底栏状态胶囊的文案：「已报名 · 待确认」。
+ *
+ * ⚠️ **状态取自己的那一条报名** —— 名单里还有别人的报名，
+ * 别人的「已确认」不是我的状态（名单按报名时间排序，可能排在前面）。
+ * ⚠️ 找不到自己那条 ⇒ 只说「已报名」（**不编**状态）。
+ */
+const enrolledStatusText = computed(() => {
+  const myId = store.profile?.id;
+  const mine = participants.value.find((item) => item.userId === myId);
+  if (!mine) return "已报名";
+  const label = enrollmentStatusLabel(mine.status);
+  return label === "状态未知" ? "已报名" : `已报名 · ${label}`;
+});
+
+/**
  * 报名按钮的文案。
  *
  * ⚠️ **不能报名时，原因直接写在按钮上** —— 之前是在按钮上方挂一行**红字**
@@ -253,6 +286,25 @@ const emptySeats = computed(() => {
   if (!activity.value) return 0;
   return Math.max(0, activity.value.capacity - activity.value.enrolledCount);
 });
+
+/**
+ * 「取消报名」入口**该不该显示**（0020）。
+ *
+ * ⚠️ **与服务端判定同源**（`scheduledAt > now`）——
+ * 两边不一致 ⇒ 用户点得到按钮、点下去却被拒。
+ *
+ * ⚠️ **报名已取消的人这里自动是 `false`** —— `alreadyEnrolled` 依据的是
+ * **名单**（名单不含已取消的报名）⇒ 取消过一次 ⇒ 入口消失（幂等）。
+ */
+const canCancel = computed(
+  () =>
+    !!activity.value &&
+    enrollmentCancelVisible(
+      activity.value,
+      alreadyEnrolled.value,
+      isHost.value,
+    ),
+);
 
 /**
  * 「集合特征与指引」区块里的**集合特征**（团长自填）。
@@ -565,6 +617,71 @@ function handleEnrollError(error: unknown) {
   toast(message);
 }
 
+/**
+ * 取消报名（0020）。
+ *
+ * ⚠️ **二次确认**：取消之后名额会释放给别人 —— 误点一下就让别人占了自己的位子，
+ * 所以要点一次才生效（与「取消活动」同一道防线）。
+ *
+ * ⚠️ **成功后必须刷新三处**：
+ *  · 活动详情（人数减一、名额回到可报名）；
+ *  · 名单（不再包含本人 ⇒ `alreadyEnrolled` 变 false ⇒ CTA 回到「立即确认报名」）；
+ *  · 团长联系方式（不再报名 ⇒ 403 `ACTIVITY_NOT_ENROLLED` ⇒ 联系方式收起来）。
+ */
+async function onCancel() {
+  if (!activity.value || cancelling.value) return;
+
+  const confirmed = await new Promise<boolean>((resolve) => {
+    uni.showModal({
+      title: "取消报名",
+      content: "取消后名额会释放给其他搭子，确定取消本次报名吗？",
+      confirmText: "确认取消",
+      cancelText: "再想想",
+      success: (res) => resolve(!!res.confirm),
+      fail: () => resolve(false),
+    });
+  });
+  if (!confirmed) return;
+
+  cancelling.value = true;
+  cancelError.value = "";
+  try {
+    await enrollmentApi.cancel(activityId.value);
+    toast("已取消报名");
+    // 报名成功弹层不该还开着（取消之后那套「集合指引」已经失效了）
+    showSuccess.value = false;
+    enrolled.value = null;
+    await Promise.all([loadActivity(), loadParticipants()]);
+    await loadHostContact();
+  } catch (error) {
+    handleCancelError(error);
+  } finally {
+    cancelling.value = false;
+  }
+}
+
+/**
+ * 取消失败的**逐码话术** —— 与报名失败**分开**（0020）。
+ *
+ * ⚠️ 「活动已开始，不能取消报名」不能显示成「报名已截止」——
+ * 那是报名侧的话，用户会以为是自己报名报错了。
+ */
+function handleCancelError(error: unknown) {
+  if (isUnauthorized(error)) {
+    store.clear();
+    toast("登录已过期，请重新登录");
+    setTimeout(() => uni.redirectTo({ url: "/pages/auth/index" }), 800);
+    return;
+  }
+  const code = error instanceof ApiError ? error.code : undefined;
+  const message = enrollmentCancelErrorMessage(code);
+  cancelError.value = message;
+  toast(message);
+  // ⚠️ 取消失败后**刷新一次活动** ——
+  // 「活动已开始」这类拒绝意味着页面上的入口已经过期了（本地时钟或数据滞后）。
+  void loadActivity();
+}
+
 /** 复制集合特征 —— 让搭子能直接转发给同伴。 */
 function onCopyMeetingFeature() {
   const feature = meetingFeatureText.value;
@@ -781,15 +898,22 @@ function toast(title: string) {
               ⚠️ 设计稿这一格是「**实名认证 · 信用担保**」——
               「实名认证」在**我们系统里不存在**（`users` 表没有这个字段，
               后端也没有核验流程；手机号 ≠ 实名）→ **不显示**。
-              这一格只给**有数据的那一半**：官方活动（`isOfficial`）显示「官方认证」。
+              这一格只给**有数据的那一半**：官方活动（`isOfficial`）显示「**官方活动**」。
+              ⚠️ **不写「官方认证」** —— `isOfficial` 表达的是
+              「**这条活动是平台官方发布的**」，不是「这个人被认证过」。
             -->
-            <view v-if="activity.isOfficial" class="trust-badge">
+            <view
+              v-if="activity.isOfficial"
+              class="trust-badge"
+              aria-label="官方活动"
+              title="官方活动"
+            >
               <image
                 class="ic trust-badge__icon"
-                :src="iconUrl('verifiedUser')"
+                :src="iconUrl('shieldTertiary')"
                 mode="aspectFit"
               />
-              <text class="trust-badge__text">官方认证</text>
+              <text class="trust-badge__text">官方活动</text>
             </view>
           </view>
           <view class="host">
@@ -805,10 +929,25 @@ function toast(title: string) {
                   hostInitialText
                 }}</text>
               </view>
-              <view class="host__shield">
+              <!--
+                头像**右下角的盾牌角标**（设计稿 C05：紫底 + 白盾牌）。
+                ⚠️ **只在「官方活动」时出现**（2026-12-29 用户要求核对真实性）：
+                一个盾牌压在头像上会被读成「**这个人被认证过**」——
+                而「实名认证」在我们系统里**不存在**
+                （`users` 表没这个字段、后端没有核验流程、手机号 ≠ 实名；
+                设计稿那格「实名认证 · 信用担保」早就按 `design.md` D2.1 判为「不显示」）。
+                ⇒ **没有真实字段就不显示** ⇒ 只在 `activity.isOfficial` 时出现
+                （官方活动**只能**由官方发布身份发布，后端强制校验 ⇒ 这个徽章有实义）。
+              -->
+              <view
+                v-if="activity.isOfficial"
+                class="host__shield"
+                aria-label="官方活动"
+                title="官方活动"
+              >
                 <image
                   class="ic host__shield-icon"
-                  :src="iconUrl('verifiedUser')"
+                  :src="iconUrl('shieldWhite')"
                   mode="aspectFit"
                 />
               </view>
@@ -1257,7 +1396,36 @@ function toast(title: string) {
             不能报名时，**原因直接写进按钮文案**（见 \`ctaText\`），
             不在按钮上方再挂一行红字。
           -->
+          <!--
+            **已报名 ⇒ 一组紧凑状态**（不是灰色按钮、不是占满宽度的条 —— 2026-12-29 反馈）：
+            ① 灰色的**满宽**圆角块 = **禁用按钮**的皮（用户以为坏了点不动）；
+            ② 满宽的条占掉底栏大半，**挤**。
+            ⇒ 改成右对齐的一组：**状态胶囊**（● 已报名 · 待确认）
+            + **旁边的小号红色「取消报名」**（水平排列、不满宽、不压主按钮）。
+            ⚠️ 「取消报名」与状态**同一组** —— 它是这条报名记录的**状态操作**，
+            孤零零放在页面中间（安全指引与底栏之间）会**和状态脱节**。
+            ⚠️ **只在「我已报名」这一态**：其余态（发起人 / 名额满 / 已截止）**仍是按钮**。
+          -->
+          <view v-if="enrolledState" class="actionbar__enrolled">
+            <view class="actionbar__status">
+              <view class="actionbar__status-dot" />
+              <text class="actionbar__status-text">{{
+                enrolledStatusText
+              }}</text>
+            </view>
+            <!--
+              ⚠️ **取消报名自己的显示条件**（`canCancel`：我已报名 + **活动开始前**，
+              与服务端判定同源）—— **开始后不显示**，
+              状态胶囊留着（用户仍然能看到「我报过名」）。
+            -->
+            <view v-if="canCancel" class="actionbar__cancel" @click="onCancel">
+              <text class="actionbar__cancel-text">{{
+                cancelling ? "取消中…" : "取消报名"
+              }}</text>
+            </view>
+          </view>
           <button
+            v-else
             class="actionbar__cta"
             :class="{ 'actionbar__cta--disabled': !canEnroll }"
             :disabled="!canEnroll"
@@ -1754,22 +1922,27 @@ function toast(title: string) {
   color: var(--cb-on-surface-variant);
 }
 
+/* 头像右下角的**盾牌角标**（设计稿 C05：`bg-primary-container` 圆底 + 白盾牌） */
 .host__shield {
   position: absolute;
-  right: -6rpx;
-  bottom: -4rpx;
+  right: -8rpx;
+  bottom: -8rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 36rpx;
-  height: 36rpx;
+  /* 设计稿 w-5 h-5 = 20px */
+  width: 40rpx;
+  height: 40rpx;
   border-radius: 999rpx;
   background: var(--cb-primary-container);
+  /* ⚠️ **带一点阴影** —— 让角标从头像上「浮」起来（设计稿有 shadow） */
+  box-shadow: 0 2rpx 8rpx rgba(15, 23, 42, 0.2);
 }
 
 .host__shield-icon {
-  width: 22rpx;
-  height: 22rpx;
+  /* 设计稿 12px */
+  width: 24rpx;
+  height: 24rpx;
 }
 
 .host__body {
@@ -2286,7 +2459,10 @@ function toast(title: string) {
   align-items: center;
   gap: var(--cb-space-md);
   padding: var(--cb-space-sm) var(--cb-space-lg)
-    calc(env(safe-area-inset-bottom, 0px) + var(--cb-space-sm));
+    /* ⚠️ **底部多留一点**（12px + 安全区）——
+       2026-12-29 用户反馈「贴在最底边」：底栏内容离屏幕底沿太近，
+       看着像被裁掉了（iPhone 上还有安全区横条）。 */
+    calc(env(safe-area-inset-bottom, 0px) + var(--cb-space-md));
   background: rgba(255, 255, 255, 0.95);
   backdrop-filter: blur(40rpx);
   -webkit-backdrop-filter: blur(40rpx);
@@ -2359,6 +2535,82 @@ function toast(title: string) {
 
 .actionbar__cta::after {
   border: none;
+}
+
+/* ---------------- 已报名状态组（0020） ---------------- */
+
+/**
+ * 已报名这一态的底栏右侧：**状态胶囊 + 取消报名**，**同一组、水平排列**。
+ *
+ * ⚠️ **为什么是「一组」**（2026-12-29 用户反馈）：
+ * 「取消报名」是**这条报名记录的状态操作** ⇒ 它必须和状态**挨在一起**；
+ * 孤零零放在页面中间（安全指引与底栏之间）会**和状态脱节**，
+ * 看着像一条无关的提示。
+ *
+ * ⇒ 不满宽（右对齐）、不压主按钮；「取消报名」是小号红字 + **≥32px 热区**。
+ */
+.actionbar__enrolled {
+  display: flex;
+  align-items: center;
+  /* 右对齐的一组，不占满宽度 */
+  justify-content: flex-end;
+  gap: var(--cb-space-md);
+}
+
+/**
+ * 「已报名 · 待确认」—— **紧凑的小胶囊**，不是满宽的按钮形状。
+ *
+ * ⚠️ **为什么不能是「满宽浅灰条」**（2026-12-29 用户反馈）：
+ * ① 灰色的**满宽**圆角块 = **禁用按钮**的皮 ⇒ 用户以为「坏了 / 点不动」；
+ * ② 满宽的条占掉底栏大半，**挤**。
+ */
+.actionbar__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+  padding: 10rpx 24rpx;
+  border-radius: 999rpx;
+  background: var(--cb-surface-container-highest);
+  /* ⚠️ **不拉伸**（父级是 flex 行）⇒ 胶囊只包住自己的文字 */
+  flex-shrink: 0;
+}
+
+/** 状态点 —— 「已报名」是**好状态** ⇒ 用绿色系（`--cb-tertiary`）。 */
+.actionbar__status-dot {
+  width: 14rpx;
+  height: 14rpx;
+  border-radius: 50%;
+  background: var(--cb-tertiary);
+  flex-shrink: 0;
+}
+
+.actionbar__status-text {
+  font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
+  /* ⚠️ **不加粗** —— 粗体 + 圆角块会被读成按钮 */
+  font-weight: 500;
+  color: var(--cb-on-surface-variant);
+}
+
+/**
+ * 「取消报名」—— **小号红色文字按钮**（无底色、无描边）。
+ *
+ * ⚠️ **点击热区 ≥32px**（小字本身只有 ~10px 高，手指按不准）
+ * ⇒ 上下靠 `min-height` 撑开、左右给 padding（竖着长的手指也按得中）。
+ */
+.actionbar__cancel {
+  display: inline-flex;
+  align-items: center;
+  min-height: 64rpx;
+  padding: 0 16rpx;
+  flex-shrink: 0;
+}
+
+.actionbar__cancel-text {
+  font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
+  /* 危险动作 ⇒ 用错误色（与「取消活动」同一个色，用户一眼认出是危险操作） */
+  color: var(--cb-error);
 }
 
 /* ---------------- 报名成功弹层 ---------------- */

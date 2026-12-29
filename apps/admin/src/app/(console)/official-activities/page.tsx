@@ -479,7 +479,7 @@ export default async function OfficialActivitiesPage() {
                           <div>
                             <div className="flex items-center justify-between gap-space-sm">
                               <span className="shrink-0 rounded-full bg-primary-fixed px-1.5 py-0.5 font-label-sm text-[10px] text-on-primary-fixed">
-                                官方认证
+                                官方活动
                               </span>
                               <span className="truncate font-body-sm text-body-sm text-on-surface-variant">
                                 {formatMinute(row.scheduledAt)}

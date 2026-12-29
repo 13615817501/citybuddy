@@ -668,6 +668,39 @@
         "summary": "报名活动（含免责协议与紧急联系人）",
         "tags": ["enrollments"]
       },
+      "delete": {
+        "description": "取消本人在该活动上的报名并释放名额（同一事务内原子完成）。活动开始后（含恰好开始时刻）不可取消 —— 422 ENROLLMENT_CANCEL_CLOSED；重复取消幂等 —— 409 ENROLLMENT_CANCELLED；未报名 —— 404 ENROLLMENT_NOT_FOUND。",
+        "operationId": "EnrollmentController_cancel",
+        "parameters": [
+          {
+            "name": "activityId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "已取消的报名记录",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnrollmentDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "取消报名（本人，活动开始前）",
+        "tags": ["enrollments"]
+      },
       "get": {
         "operationId": "EnrollmentController_listByActivity",
         "parameters": [

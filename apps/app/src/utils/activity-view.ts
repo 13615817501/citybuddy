@@ -166,7 +166,6 @@ export const ENROLLMENT_ERROR_MESSAGES: Record<string, string> = {
 
 /** 未知错误码的兜底话术 —— 也要说清楚、也要允许重试（不静默）。 */
 export const ENROLLMENT_ERROR_FALLBACK = "报名失败，请稍后重试";
-
 /** 按错误码取报名失败的话术。 */
 export function enrollmentErrorMessage(
   code: string | undefined | null,
@@ -485,4 +484,75 @@ export function publishFieldErrorText(field: unknown): string | null {
 export function publishErrorMessage(code: string | undefined | null): string {
   if (!code) return PUBLISH_ERROR_FALLBACK;
   return PUBLISH_ERROR_MESSAGES[code] ?? PUBLISH_ERROR_FALLBACK;
+}
+
+/* ---------------- 取消报名（0020） ---------------- */
+
+/**
+ * 取消报名失败时的**逐码话术**。
+ *
+ * ⚠️ **与报名的话术表分开**：报名失败与取消失败是**两件事**——
+ * 「活动已开始，不能取消报名」不能显示成「报名已截止」
+ * （那是报名侧的话，用户会以为是自己报名报错了）。
+ *
+ * ⚠️ 与 `packages/shared` 的 `ErrorCode` **一一对应**
+ * （同 `ENROLLMENT_ERROR_MESSAGES` 的理由：码的含义是跨端契约，话术是 C 端的事）。
+ */
+export const ENROLLMENT_CANCEL_ERROR_MESSAGES: Record<string, string> = {
+  /** 活动已开始（含恰好开始时刻）⇒ 取消的口子关了 */
+  ENROLLMENT_CANCEL_CLOSED: "活动已开始，不能取消报名",
+  /** 报名已经取消过了（幂等） */
+  ENROLLMENT_CANCELLED: "报名已经取消过了",
+  /** 并发下状态说不清 ⇒ 让用户重试 */
+  ENROLLMENT_CANCEL_CONFLICT: "取消失败，请稍后重试",
+  /** 本人并未报名这个活动 */
+  ENROLLMENT_NOT_FOUND: "你未报名该活动",
+  /** 活动已取消 */
+  ACTIVITY_CANCELLED: "活动已取消",
+  /** 活动已被强制下架 */
+  ACTIVITY_OFFLINE: "活动已被强制下架",
+  /** 活动不存在 */
+  ACTIVITY_NOT_FOUND: "活动不存在",
+  /** 登录状态失效 */
+  UNAUTHORIZED: "登录已过期，请重新登录",
+};
+
+/** 取消失败的兜底话术 —— 也要说清楚、也要允许重试（不静默）。 */
+export const ENROLLMENT_CANCEL_ERROR_FALLBACK = "取消失败，请稍后重试";
+
+/** 按错误码取取消失败的话术。 */
+export function enrollmentCancelErrorMessage(
+  code: string | undefined | null,
+): string {
+  if (!code) return ENROLLMENT_CANCEL_ERROR_FALLBACK;
+  return (
+    ENROLLMENT_CANCEL_ERROR_MESSAGES[code] ?? ENROLLMENT_CANCEL_ERROR_FALLBACK
+  );
+}
+
+/**
+ * 「取消报名」入口**该不该显示**（0020）。
+ *
+ * ⚠️ **与服务端判定同源**（`scheduledAt > now`）——
+ * 两边不一致 ⇒ 用户点得到按钮、点下去却被拒（「页面说能取消、后端说不行」）。
+ *
+ * ⚠️ **活动已取消 / 已下架 ⇒ 不显示** —— 那种情况下的「取消」注定失败，
+ * 与其给一个点了就报错的按钮，不如不给。
+ *
+ * ⚠️ **发起人不显示** —— 发起人本来就不能报名自己的活动。
+ *
+ * @param alreadyEnrolled 「我是不是在名单里」—— 名单**不含已取消的报名**，
+ *   所以取消过一次的人这里就是 `false` ⇒ 入口自动消失（幂等）。
+ */
+export function enrollmentCancelVisible(
+  activity: Pick<ActivityDto, "status" | "scheduledAt">,
+  alreadyEnrolled: boolean,
+  isHost: boolean,
+): boolean {
+  if (!alreadyEnrolled || isHost) return false;
+  if (activity.status === "cancelled" || activity.status === "offline") {
+    return false;
+  }
+  // 开始时刻已过（含恰好等于）⇒ 不可取消
+  return new Date(activity.scheduledAt).getTime() > Date.now();
 }

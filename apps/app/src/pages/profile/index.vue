@@ -23,6 +23,7 @@ import { userApi } from "@/api/user";
 import { ApiError, isUnauthorized } from "@/api/client";
 import { activityStatusLabel } from "@/constants/activity-status";
 import { toMyEnrollmentViewItems } from "@/utils/enrollment-view";
+import { enrollmentCancelErrorMessage } from "@/utils/activity-view";
 import { hostedActionOf, RECREATE_FROM_PARAM } from "@/utils/hosted-action";
 import { useUserStore } from "@/stores/user";
 import AppTabbar from "@/components/app-tabbar.vue";
@@ -163,6 +164,56 @@ async function exportEnrollments(activityId: string) {
  * （**三选一**且顺序要紧 ⇒ 有单测）。
  * 原来这两个函数各判各的，加第三个动作（重新发起）时就会**互相打架**。
  */
+
+/**
+ * 取消报名（0020）—— 「我参与的」列表项里的快捷入口。
+ *
+ * ⚠️ **文案与「取消活动」区分**（两个动作差一个字，意思完全不同）：
+ *  · 标题「取消报名」；
+ *  · 弹窗里明说「**只取消你在这个活动上的报名，不会取消整场活动**」——
+ *    不然用户会以为整场活动被取消了（那是团长才有的动作）。
+ *
+ * ⚠️ **成功后该项从列表消失** —— 这是 0015 的口径
+ * （「我参与的」只显示**未取消**的报名），所以本地把状态置为 `cancelled` 即可，
+ * 列表的过滤会把它去掉。
+ */
+async function cancelMyEnrollment(item: { activityId: string; title: string }) {
+  const confirmed = await new Promise<boolean>((resolve) => {
+    uni.showModal({
+      title: "取消报名",
+      content:
+        `只取消你在这个活动上的报名，不会取消整场活动。` +
+        `取消后名额会释放给其他搭子。确定取消「${item.title}」的报名吗？`,
+      confirmText: "确认取消",
+      cancelText: "再想想",
+      success: (res) => resolve(!!res.confirm),
+      fail: () => resolve(false),
+    });
+  });
+  if (!confirmed) return;
+
+  try {
+    await enrollmentApi.cancel(item.activityId);
+    // 0015 口径：置为已取消 ⇒ 这一项从「我参与的」列表消失
+    const row = myEnrollments.value.find(
+      (r) => r.activityId === item.activityId,
+    );
+    if (row) row.status = "cancelled";
+    uni.showToast({ title: "已取消报名", icon: "none", mask: false });
+  } catch (error) {
+    if (isUnauthorized(error)) {
+      store.clear();
+      uni.redirectTo({ url: "/pages/auth/index" });
+      return;
+    }
+    const code = error instanceof ApiError ? error.code : undefined;
+    uni.showToast({
+      title: enrollmentCancelErrorMessage(code),
+      icon: "none",
+      mask: false,
+    });
+  }
+}
 
 function goToActivityDetail(activityId: string) {
   uni.navigateTo({ url: `/pages/activity-detail/index?id=${activityId}` });
@@ -403,6 +454,22 @@ async function cancelActivity(activity: ActivityDto) {
                 <text v-else class="list-item__status">{{
                   item.statusText
                 }}</text>
+              </view>
+              <!--
+                「取消报名」入口（0020）——
+                ⚠️ **小号危险文字按钮**（`--text` 修饰符：无底色、红字），
+                与「我发起的」那栏的「取消活动」（**实心红块**）**刻意不同**：
+                那边取消的是**整场活动**（分量重），这边只取消**自己的那一次报名**。
+                ⚠️ **只对「未开始 + pending/confirmed」的报名显示**（`item.canCancel`，
+                规则与服务端同源）；已开始的**不显示**（点了必定被拒）。
+                ⚠️ **`@click.stop`** —— 按钮点击**不要冒泡**触发整行跳转（0015 的行为保持）。
+              -->
+              <view
+                v-if="item.canCancel"
+                class="list-item__action list-item__action--text"
+                @click.stop="cancelMyEnrollment(item)"
+              >
+                <text class="list-item__action-text">取消报名</text>
               </view>
             </view>
           </view>
@@ -711,6 +778,25 @@ async function cancelActivity(activity: ActivityDto) {
  */
 .list-item__action--danger {
   background: var(--cb-error);
+}
+
+/**
+ * 「取消报名」—— **小号危险文字按钮**（无底色）。
+ *
+ * ⚠️ 与「我发起的」那栏的「取消活动」**刻意不同**：
+ *  · 「取消活动」取消的是**整场活动**（别人的行程也被打乱）⇒ 实心红块，分量重；
+ *  · 「取消报名」取消的只是**自己的那一次报名** ⇒ 红色小字、无底色，视觉更轻。
+ *
+ * ⚠️ 两者**不在同一个 tab**（一个在「我参与的」、一个在「我发起的」）⇒ 不会同时出现。
+ */
+.list-item__action--text {
+  padding: 8rpx 16rpx;
+  background: transparent;
+}
+
+.list-item__action--text .list-item__action-text {
+  color: var(--cb-error);
+  font-weight: 500;
 }
 
 .list-item__action-text {

@@ -157,6 +157,33 @@ export class EnrollmentService {
   }
 
   /**
+   * 取消报名 —— **本人**对自己在某活动上的报名（0020）。
+   *
+   * ⚠️ **判定全在仓库层的事务里**：时间边界（活动开始前）、名额释放、
+   * 并发幂等都由 `cancelWithQuotaRelease` 的护栏语句负责，
+   * 这里**只负责把仓库抛出的原因码翻译成 HTTP 错误**。
+   *
+   * ⚠️ **返回报名记录（状态已是 `cancelled`）** —— 响应体复用 `EnrollmentDto`，
+   * 契约**不加字段**（`EnrollmentStatus` 早已含 `cancelled`）。
+   */
+  async cancel(activityId: string, userId: string): Promise<Enrollment> {
+    try {
+      const enrollment = await this.repository.cancelWithQuotaRelease(
+        activityId,
+        userId,
+      );
+      // 本人视角 ⇒ 紧急联系人姓名带出（电话仍是掩码）
+      return toEnrollment(enrollment, {
+        emergencyContactName: this.emergencyContact.decryptContactName(
+          enrollment.emergencyContactName,
+        ),
+      });
+    } catch (error) {
+      throw this.toHttpError(error);
+    }
+  }
+
+  /**
    * 紧急联系人的取值 —— 三种情形（design.md D4）。
    *
    * | 请求里带了什么   | 行为                                                       |
@@ -245,6 +272,30 @@ export class EnrollmentService {
         return new ConflictException({
           code: "ENROLLMENT_DUPLICATED",
           message: "你已报名过该活动",
+        });
+      // ---- 取消报名（0020）----
+      case "ENROLLMENT_NOT_FOUND":
+        return new NotFoundException({
+          code: "ENROLLMENT_NOT_FOUND",
+          message: "你未报名该活动",
+        });
+      case "ENROLLMENT_CANCELLED":
+        // 幂等：已取消过就还是「已取消」，**不重复释放名额**
+        return new ConflictException({
+          code: "ENROLLMENT_CANCELLED",
+          message: "报名已取消",
+        });
+      case "ENROLLMENT_CANCEL_CLOSED":
+        // 与报名截止 `ENROLLMENT_CLOSED` 同族：同一个时刻（活动开始时刻），
+        // 拒绝的是**取消**而不是报名 —— 422
+        return new UnprocessableEntityException({
+          code: "ENROLLMENT_CANCEL_CLOSED",
+          message: "活动已开始，不能取消报名",
+        });
+      case "ENROLLMENT_CANCEL_CONFLICT":
+        return new ConflictException({
+          code: "ENROLLMENT_CANCEL_CONFLICT",
+          message: "取消失败，请稍后重试",
         });
       default:
         return error;

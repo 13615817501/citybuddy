@@ -58,6 +58,9 @@
 | `HOST_CANNOT_ENROLL_SELF`     | 409  | **发起人报名自己的活动**（团长自己占名额会污染名单与成局统计） |
 | `ENROLLMENT_NOT_FOUND`        | 404  | 报名记录不存在                                                 |
 | `ENROLLMENT_CLOSED`           | 422  | 报名已截止（活动已开始）                                       |
+| `ENROLLMENT_CANCELLED`        | 409  | **报名已取消**（重复取消是幂等的 —— 不重复释放名额）           |
+| `ENROLLMENT_CANCEL_CLOSED`    | 422  | **活动已开始，不能取消报名**（含恰好开始时刻）                 |
+| `ENROLLMENT_CANCEL_CONFLICT`  | 409  | 取消时并发变化导致结果说不清（让用户重试，不谎报原因）         |
 | `AGREEMENT_REQUIRED`          | 422  | 未勾选《线下活动安全免责协议》                                 |
 | `EMERGENCY_CONTACT_REQUIRED`  | 422  | 缺紧急联系人姓名或电话（`details.missing` 指明缺哪项）         |
 | `MODERATION_REJECTED`         | 422  | 内容未通过合规检测                                             |
@@ -85,34 +88,35 @@
 
 ### C 端
 
-| 方法 | 路径                                       | 说明                                                                                                                                                    | 鉴权 |
-| ---- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
-| GET  | `/health`                                  | 健康检查                                                                                                                                                | 否   |
-| POST | `/api/v1/auth/login/sms`                   | 手机号验证码登录（C 端；陌生手机号**自动建号**）                                                                                                        | 否   |
-| POST | `/api/v1/auth/login/wechat`                | 微信授权登录（首次授权自动建号；**本次提交的偏好与常住区域总是生效** —— 建号时写入、回访时更新）                                                        | 否   |
-| POST | `/api/v1/auth/login/admin`                 | **B 端运营登录**（账号 + 密码；账号须具备 `operator`/`admin` 角色，**绝不建号**；「账号不存在」与「密码错」回同一个 401 `INVALID_CREDENTIALS`，防枚举） | 否   |
-| GET  | `/api/v1/geo/districts`                    | 可选的行政区划列表（选常住区用）—— **区划字典只有后端这一份**                                                                                           | 否   |
-| GET  | `/api/v1/activities`                       | 活动广场列表（**C 端找局页的「转为筛选」也用它** —— 不调 AI 的条件筛选）                                                                                | 是   |
-| GET  | `/api/v1/activities/{id}`                  | 活动详情（含团长的评价均分 / 条数与有效信用分）                                                                                                         | 是   |
-| POST | `/api/v1/activities`                       | 发起活动（封面图传 `coverKey`，不传 `coverUrl`；**活动区域与团长联系方式必填**，0013）                                                                  | 是   |
-| POST | `/api/v1/activities/copywriting`           | AI 帮写文案（失败时返回用户原本的输入）                                                                                                                 | 是   |
-| POST | `/api/v1/activities/cover-upload-url`      | 取封面图预签名上传地址（文件直传对象存储，不经后端）                                                                                                    | 是   |
-| GET  | `/api/v1/activities/{id}/host-contact`     | 该活动的团长联系方式（**仅该活动的未取消报名者可见**）                                                                                                  | 是   |
-| POST | `/api/v1/activities/{id}/cancel`           | 取消活动（仅发起人；活动开始后不可取消）                                                                                                                | 是   |
-| POST | `/api/v1/discovery`                        | AI 找局（自然语言）                                                                                                                                     | 是   |
-| POST | `/api/v1/enrollments/activities/{id}`      | 报名                                                                                                                                                    | 是   |
-| GET  | `/api/v1/enrollments/activities/{id}`      | 按活动列报名人（**不含**紧急联系人）                                                                                                                    | 是   |
-| GET  | `/api/v1/enrollments/mine`                 | 我参与的活动                                                                                                                                            | 是   |
-| PUT  | `/api/v1/activities/{id}/reviews/{userId}` | 团长评价参加者（重复提交以最新一次覆盖；活动结束后可用）                                                                                                | 是   |
-| GET  | `/api/v1/activities/{id}/reviews`          | 我作为团长给出的评价（某个活动）                                                                                                                        | 是   |
-| GET  | `/api/v1/users/me`                         | 个人中心：资料 + 有效信用分 + 评价与履约概况                                                                                                            | 是   |
-| GET  | `/api/v1/users/me/ratings`                 | 我收到的评价（含短评）                                                                                                                                  | 是   |
-| GET  | `/api/v1/users/me/credit-records`          | 我的信用分变动历史（倒序）                                                                                                                              | 是   |
-| PUT  | `/api/v1/users/me/preferences`             | 更新我的偏好标签与常住区域（仅本人；没提交的字段保持原值）                                                                                              | 是   |
-| GET  | `/api/v1/users/{id}`                       | 他人档案（**只有公开字段**：昵称 / 头像 / 信用分 / 评价汇总）                                                                                           | 是   |
-| GET  | `/api/v1/emergency-contacts/me`            | 我的紧急联系人（**仅本人可见**，返回明文）                                                                                                              | 是   |
-| PUT  | `/api/v1/emergency-contacts/me`            | 设置 / 更新我的紧急联系人（加密存储，仅本人可写）                                                                                                       | 是   |
-| POST | `/api/v1/reports`                          | 提交举报（被举报对象可以是**活动**或**用户**；原因必填）                                                                                                | 是   |
+| 方法   | 路径                                       | 说明                                                                                                                                                    | 鉴权 |
+| ------ | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
+| GET    | `/health`                                  | 健康检查                                                                                                                                                | 否   |
+| POST   | `/api/v1/auth/login/sms`                   | 手机号验证码登录（C 端；陌生手机号**自动建号**）                                                                                                        | 否   |
+| POST   | `/api/v1/auth/login/wechat`                | 微信授权登录（首次授权自动建号；**本次提交的偏好与常住区域总是生效** —— 建号时写入、回访时更新）                                                        | 否   |
+| POST   | `/api/v1/auth/login/admin`                 | **B 端运营登录**（账号 + 密码；账号须具备 `operator`/`admin` 角色，**绝不建号**；「账号不存在」与「密码错」回同一个 401 `INVALID_CREDENTIALS`，防枚举） | 否   |
+| GET    | `/api/v1/geo/districts`                    | 可选的行政区划列表（选常住区用）—— **区划字典只有后端这一份**                                                                                           | 否   |
+| GET    | `/api/v1/activities`                       | 活动广场列表（**C 端找局页的「转为筛选」也用它** —— 不调 AI 的条件筛选）                                                                                | 是   |
+| GET    | `/api/v1/activities/{id}`                  | 活动详情（含团长的评价均分 / 条数与有效信用分）                                                                                                         | 是   |
+| POST   | `/api/v1/activities`                       | 发起活动（封面图传 `coverKey`，不传 `coverUrl`；**活动区域与团长联系方式必填**，0013）                                                                  | 是   |
+| POST   | `/api/v1/activities/copywriting`           | AI 帮写文案（失败时返回用户原本的输入）                                                                                                                 | 是   |
+| POST   | `/api/v1/activities/cover-upload-url`      | 取封面图预签名上传地址（文件直传对象存储，不经后端）                                                                                                    | 是   |
+| GET    | `/api/v1/activities/{id}/host-contact`     | 该活动的团长联系方式（**仅该活动的未取消报名者可见**）                                                                                                  | 是   |
+| POST   | `/api/v1/activities/{id}/cancel`           | 取消活动（仅发起人；活动开始后不可取消）                                                                                                                | 是   |
+| POST   | `/api/v1/discovery`                        | AI 找局（自然语言）                                                                                                                                     | 是   |
+| POST   | `/api/v1/enrollments/activities/{id}`      | 报名                                                                                                                                                    | 是   |
+| GET    | `/api/v1/enrollments/activities/{id}`      | 按活动列报名人（**不含**紧急联系人）                                                                                                                    | 是   |
+| DELETE | `/api/v1/enrollments/activities/{id}`      | **取消报名**（本人；活动开始前才允许；释放名额）                                                                                                        | 是   |
+| GET    | `/api/v1/enrollments/mine`                 | 我参与的活动                                                                                                                                            | 是   |
+| PUT    | `/api/v1/activities/{id}/reviews/{userId}` | 团长评价参加者（重复提交以最新一次覆盖；活动结束后可用）                                                                                                | 是   |
+| GET    | `/api/v1/activities/{id}/reviews`          | 我作为团长给出的评价（某个活动）                                                                                                                        | 是   |
+| GET    | `/api/v1/users/me`                         | 个人中心：资料 + 有效信用分 + 评价与履约概况                                                                                                            | 是   |
+| GET    | `/api/v1/users/me/ratings`                 | 我收到的评价（含短评）                                                                                                                                  | 是   |
+| GET    | `/api/v1/users/me/credit-records`          | 我的信用分变动历史（倒序）                                                                                                                              | 是   |
+| PUT    | `/api/v1/users/me/preferences`             | 更新我的偏好标签与常住区域（仅本人；没提交的字段保持原值）                                                                                              | 是   |
+| GET    | `/api/v1/users/{id}`                       | 他人档案（**只有公开字段**：昵称 / 头像 / 信用分 / 评价汇总）                                                                                           | 是   |
+| GET    | `/api/v1/emergency-contacts/me`            | 我的紧急联系人（**仅本人可见**，返回明文）                                                                                                              | 是   |
+| PUT    | `/api/v1/emergency-contacts/me`            | 设置 / 更新我的紧急联系人（加密存储，仅本人可写）                                                                                                       | 是   |
+| POST   | `/api/v1/reports`                          | 提交举报（被举报对象可以是**活动**或**用户**；原因必填）                                                                                                | 是   |
 
 ### B 端（operator / admin）
 
@@ -521,6 +525,45 @@ C 端的「AI 智能寻局」页（设计稿 C03）只用到**两个已有端点
 - **不含**紧急联系人姓名 / 电话（紧急联系人只对本人与平台可见）；
 - **已取消的报名不在名单里**（名单是「当前参加的人」，不是报名历史）；
 - 活动不存在 → 404 `ACTIVITY_NOT_FOUND`（与「名单为空」区分开）。
+
+### 取消报名（0020）
+
+`DELETE /api/v1/enrollments/activities/{id}`（**本人**）→
+
+```json
+{
+  "id": "…",
+  "activityId": "…",
+  "userId": "…",
+  "userNickname": "搭子",
+  "status": "cancelled",
+  "emergencyContactName": "张三",
+  "emergencyContactPhone": "******",
+  "agreementAcceptedAt": "…",
+  "createdAt": "…"
+}
+```
+
+**什么时候能取消**：**活动的开始时刻**还没到（含**恰好等于开始时刻**就算不可取消）。
+判定与报名的截止**用同一个时刻**，两边不会口径打架。
+
+| 情形                 | 错误码                                    | 状态码 | 名额           |
+| -------------------- | ----------------------------------------- | ------ | -------------- |
+| 活动已开始           | `ENROLLMENT_CANCEL_CLOSED`                | 422    | 不变           |
+| **重复取消**（幂等） | `ENROLLMENT_CANCELLED`                    | 409    | **不重复释放** |
+| 本人未报名           | `ENROLLMENT_NOT_FOUND`                    | 404    | 不变           |
+| 活动已取消 / 已下架  | `ACTIVITY_CANCELLED` / `ACTIVITY_OFFLINE` | 409    | 不变           |
+| 活动不存在           | `ACTIVITY_NOT_FOUND`                      | 404    | 不变           |
+
+**名额释放是原子的**：取消报名、释放名额、满员回退（`FULL → OPEN`）
+在**同一个事务**里完成，所以「取消后名额没释放」这种状态**不存在**。
+
+> ⚠️ **并发重复取消不会双释放**：服务端先用一条带护栏的语句
+> **抢占取消权**（`UPDATE enrollment ... WHERE status <> 'CANCELLED'`），
+> **只有抢到的那个请求**才去减名额 —— 否则两个并发请求会各减一次。
+
+**取消之后**：本人不再出现在名单里；活动人数减一；满员活动回到可报名；
+「我参与的活动」里那一项**消失**（那一栏只显示未取消的报名，0015 的口径）。
 
 ### 我的报名列表（0015）
 

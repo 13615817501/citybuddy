@@ -61,7 +61,7 @@ export function PublishDraftButton({
       <ConfirmDialog
         open={open}
         title="确认把这条草稿发布上线？"
-        description={`「${title}」上线后会立刻出现在 C 端广场与检索结果里，并带官方认证标记。`}
+        description={`「${title}」上线后会立刻出现在 C 端广场与检索结果里，并带官方活动标记。`}
         confirmLabel="确认上线"
         busy={busy}
         error={error}

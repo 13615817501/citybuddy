@@ -71,6 +71,16 @@ export const ErrorCode = {
   ENROLLMENT_NOT_FOUND: "ENROLLMENT_NOT_FOUND",
   ENROLLMENT_DUPLICATED: "ENROLLMENT_DUPLICATED",
   ENROLLMENT_CLOSED: "ENROLLMENT_CLOSED",
+  /// 报名**已取消** —— 重复取消是幂等的（不重复释放名额）—— 409
+  ENROLLMENT_CANCELLED: "ENROLLMENT_CANCELLED",
+  /// **活动已开始**（含恰好等于开始时刻）⇒ 不能取消报名 —— 422
+  ///
+  /// ⚠️ **与 `ENROLLMENT_CLOSED` 同族但方向相反**：
+  /// 那是「报名截止了」，这是「报名开始了，取消的口子关了」——
+  /// 判定用的是**同一个时刻**（活动的开始时刻），但拒绝的是**取消**不是**报名**。
+  ENROLLMENT_CANCEL_CLOSED: "ENROLLMENT_CANCEL_CLOSED",
+  /// 取消报名时状态发生了**说不清**的并发变化 —— 409（让用户重试，不谎报原因）
+  ENROLLMENT_CANCEL_CONFLICT: "ENROLLMENT_CANCEL_CONFLICT",
   AGREEMENT_REQUIRED: "AGREEMENT_REQUIRED",
   /// 缺紧急联系人姓名或电话 —— 与 `AGREEMENT_REQUIRED` 同族（报名的两道硬门槛）—— 422
   EMERGENCY_CONTACT_REQUIRED: "EMERGENCY_CONTACT_REQUIRED",
