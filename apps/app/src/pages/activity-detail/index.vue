@@ -240,6 +240,16 @@ const canEnroll = computed(
 );
 
 /**
+ * 底栏现在显示的是**状态条**（不是按钮）吗？
+ *
+ * ⚠️ **只针对「我已报名」这一态**（2026-12-29 用户反馈：
+ * 灰色的「你已报名该活动」看着像**禁用按钮**）。
+ * 其余态（发起人 / 名额满 / 已截止 / 暂不可报名）**仍是按钮** ——
+ * 那些文案本身就是「为什么不能报名」，用按钮形态反而说得通。
+ */
+const enrolledState = computed(() => alreadyEnrolled.value && !isHost.value);
+
+/**
  * 报名按钮的文案。
  *
  * ⚠️ **不能报名时，原因直接写在按钮上** —— 之前是在按钮上方挂一行**红字**
@@ -1325,6 +1335,22 @@ function toast(title: string) {
             >
           </view>
         </view>
+
+        <!--
+          「取消报名」入口（0020）——
+          ⚠️ **在内容流末尾，不在固定底栏里**（2026-12-29 用户反馈）：
+          底栏是 `position: fixed`，贴在里面的东西会被**安全区**（iPhone 底部横条）
+          **裁掉**，而且底栏里塞「分享活动 + 主 CTA + 取消报名」**太挤**。
+          ⇒ 放到内容流末尾（安全与实名保护指引卡片**下方**、固定底栏**上方**），
+          上下各留 ≥12px 空白，**不会被裁**。
+          ⚠️ **显示条件与交互一律不变**：仍是 `canCancel`
+          （我已报名 + 活动开始前，与服务端判定同源）、仍带二次确认。
+        -->
+        <view v-if="canCancel" class="detail-cancel" @click="onCancel">
+          <text class="detail-cancel__text">{{
+            cancelling ? "取消中…" : "取消报名"
+          }}</text>
+        </view>
       </view>
 
       <!--
@@ -1348,7 +1374,19 @@ function toast(title: string) {
             不能报名时，**原因直接写进按钮文案**（见 \`ctaText\`），
             不在按钮上方再挂一行红字。
           -->
+          <!--
+            **已报名 ⇒ 状态条，不是灰色按钮**（2026-12-29 用户反馈：
+            灰色的「你已报名该活动」看着像**禁用按钮**）。
+            ⇒ 已报名这一态换成**浅灰状态条 + 普通字重文字**：
+            没有按钮的阴影、没有「按下去」的感觉，一眼看出这是**状态**不是操作。
+            ⚠️ **只改这一态**：其余态（发起人 / 名额满 / 已截止）仍是按钮，
+            它们的文案本身就是「为什么不能报名」。
+          -->
+          <view v-if="enrolledState" class="actionbar__status">
+            <text class="actionbar__status-text">{{ ctaText }}</text>
+          </view>
           <button
+            v-else
             class="actionbar__cta"
             :class="{ 'actionbar__cta--disabled': !canEnroll }"
             :disabled="!canEnroll"
@@ -1361,21 +1399,6 @@ function toast(title: string) {
               mode="aspectFit"
             />
           </button>
-          <!--
-            「取消报名」入口（0020）——
-            ⚠️ **小号危险文字按钮，放在主 CTA 的下方**（不是上方）：
-            主 CTA「你已报名该活动」必须**保持视觉主位** ——
-            取消是**低频、可撤销的辅助动作**，不能和主 CTA 同宽、压在它上面。
-            ⚠️ **只在「我已报名 + 活动开始前」显示**（`canCancel`），
-            判定与服务端**同源**（`scheduledAt > now`）：
-            活动已开始（含恰好开始时刻）/ 活动已取消下架 / 报名已取消 ⇒ 一律不显示，
-            避免给一个点了必定失败的按钮。
-          -->
-          <view v-if="canCancel" class="actionbar__cancel" @click="onCancel">
-            <text class="actionbar__cancel-text">{{
-              cancelling ? "取消中…" : "取消报名"
-            }}</text>
-          </view>
         </view>
       </view>
 
@@ -2467,24 +2490,58 @@ function toast(title: string) {
   border: none;
 }
 
-/* ---------------- 取消报名入口（0020） ---------------- */
+/* ---------------- 已报名状态条（0020） ---------------- */
 
 /**
- * 取消报名 —— **小号危险文字按钮**，在主 CTA **下方**。
+ * 「你已报名该活动」—— **状态条，不是按钮**。
  *
- * ⚠️ **视觉权重必须低于主 CTA**：已报名的人看到的是
- * 「你已报名该活动」+ 一个可撤销的小字入口，不是两个抢注意力的大按钮。
- * ⇒ 不描边、不填色、不与主 CTA 同宽（主 CTA 是整块填充的胶囊）。
+ * ⚠️ **为什么不用灰色按钮**（2026-12-29 用户反馈）：
+ * 灰色的圆角块 + 阴影 = **禁用按钮**的样子 ⇒ 用户以为「坏了/点不动」，
+ * 实际上它**本来就不该点**（已经报名了）⇒ 用**浅灰状态条 + 普通字重**表达
+ * 「这是一个状态」，而不是「一个按不动的按钮」。
+ *
+ * ⇒ 视觉差异：无阴影、文字非粗体、颜色更淡。
  */
-.actionbar__cancel {
+.actionbar__status {
   display: flex;
   align-items: center;
   justify-content: center;
-  /* 与主 CTA 之间留一点呼吸；不占整条 bar 的高度 */
-  padding: var(--cb-space-xs) 0 0;
+  /* 与 CTA 同高 ⇒ 底栏高度不跳 */
+  height: 88rpx;
+  border-radius: 999rpx;
+  background: var(--cb-surface-container-highest);
+  /* ⚠️ **没有阴影** —— 阴影是「按钮」的视觉信号 */
 }
 
-.actionbar__cancel-text {
+.actionbar__status-text {
+  font-size: var(--cb-font-label-lg);
+  line-height: var(--cb-lh-label-lg);
+  /* ⚠️ **不加粗** —— 粗体 + 圆角块会被读成按钮 */
+  font-weight: 500;
+  color: var(--cb-on-surface-variant);
+}
+
+/* ---------------- 取消报名入口（0020） ---------------- */
+
+/**
+ * 取消报名 —— **内容流末尾的小号危险文字按钮**。
+ *
+ * ⚠️ **为什么不在固定底栏里**（2026-12-29 用户反馈）：
+ * 底栏 `position: fixed` 贴在屏幕最底 ⇒ iPhone 的**安全区**（底部横条）
+ * 会把它**裁掉**；而且底栏里塞「分享活动 + 主 CTA + 取消报名」**太挤**。
+ * ⇒ 移到内容流末尾，**上下各留 ≥12px**（`--cb-space-lg` = 16px）。
+ *
+ * ⚠️ **视觉权重低于主 CTA**：红色小字、无底色、无描边。
+ */
+.detail-cancel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* 上下留白 ≥12px（16px）—— 免得贴着上面的卡片或底栏 */
+  padding: var(--cb-space-lg) 0;
+}
+
+.detail-cancel__text {
   font-size: var(--cb-font-label-sm);
   line-height: var(--cb-lh-label-sm);
   /* 危险动作 ⇒ 用错误色（与「取消活动」同一个色，用户一眼认出是危险操作） */

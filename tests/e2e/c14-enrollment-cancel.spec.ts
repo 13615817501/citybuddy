@@ -344,12 +344,14 @@ test.describe("C14 取消报名", () => {
     await page.goto(`/#/pages/activity-detail/index?id=${activityId}`);
     await page.waitForTimeout(4000);
 
-    // ① 已报名 ⇒ CTA 是「你已报名该活动」，且**有**取消入口
-    await expect(page.locator(".actionbar__cta-text")).toHaveText(
+    // ① 已报名 ⇒ 底栏是**状态条**「你已报名该活动」（不是灰色按钮），
+    //    且内容流末尾**有**取消入口
+    await expect(page.locator(".actionbar__status-text")).toHaveText(
       "你已报名该活动",
       { timeout: 20_000 },
     );
-    const cancelEntry = page.locator(".actionbar__cancel");
+    // ⚠️ 取消入口在**内容流末尾**（不在固定底栏里）⇒ 不在首屏
+    const cancelEntry = page.locator(".detail-cancel");
     await expect(cancelEntry).toBeVisible({ timeout: 20_000 });
 
     // ② 点它 ⇒ **二次确认**弹窗
@@ -357,14 +359,14 @@ test.describe("C14 取消报名", () => {
     const confirm = page.getByText("确认取消", { exact: true });
     await expect(confirm).toBeVisible({ timeout: 10_000 });
 
-    // ③ 确认 ⇒ 取消成功 ⇒ 回到「可报名」
+    // ③ 确认 ⇒ 取消成功 ⇒ 回到「可报名」（这时底栏才回到**按钮**形态）
     await confirm.click();
     await expect(page.locator(".actionbar__cta-text")).toHaveText(
       "立即确认报名 (免费预约)",
       { timeout: 20_000 },
     );
     // 取消入口随之消失（名单里已没有本人）
-    await expect(page.locator(".actionbar__cancel")).toHaveCount(0);
+    await expect(page.locator(".detail-cancel")).toHaveCount(0);
 
     // ④ 名额确实释放了
     expect(
@@ -389,6 +391,6 @@ test.describe("C14 取消报名", () => {
     await page.goto(`/#/pages/activity-detail/index?id=${activityId}`);
     await page.waitForTimeout(4000);
 
-    await expect(page.locator(".actionbar__cancel")).toHaveCount(0);
+    await expect(page.locator(".detail-cancel")).toHaveCount(0);
   });
 });
