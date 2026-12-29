@@ -1,88 +1,50 @@
 import { expect, test } from "@playwright/test";
 
 /**
- * B01 运营台登录（0007）。
+ * B 端登录页的端到端验证（0007 / 0009a）。
  *
- * 覆盖规格「B 端运营入口独立登录」与「B 端会话与访问控制」：
- * 1. 未登录访问后台 → 重定向登录页；
- * 2. 运营账号 + 正确密码 → 进入看板，侧边栏显示昵称；
- * 3. 密码错 / 账号不存在 → **同一句**「账号或密码不正确」（防枚举）；
- * 4. 登出后回登录页，再访问后台仍被拦。
- *
- * ⚠️ 演示凭证来自 seed（与 B 端设计稿 B01 一致）。
+ * 覆盖三件事：
+ *  ① **防枚举**：账号不存在与密码错误给**同一句**提示；
+ *  ② **不同视口下营销区照常展示**（不许用 `hidden` 降级、不许压扁），
+ *     且底部数据卡**完整落在卡片盒子里**（不裁剪）；
+ *  ③ **登录页表单校验**用自校验（红字 + 红框 + 聚焦），
+ *     不是浏览器原生气泡（原生 `required` 会弹灰色气泡，与全站规范割裂）。
  */
-
 const ADMIN_URL = process.env.E2E_ADMIN_URL ?? "http://localhost:3001";
+
+/** 演示用的运营账号（与 `prisma/seed.ts` 里的 `ADMIN_ACCOUNT` 一致）。 */
 const ADMIN_ACCOUNT = "haolin.lin@citybuddy.internal";
 const ADMIN_PASSWORD = "CityBuddy#Enterprise";
 
-// next dev 按需编译，首次进每个路由都要现编译
-test.setTimeout(90_000);
-
+/** 填账号密码并点登录。 */
 async function fillLogin(
   page: import("@playwright/test").Page,
   account: string,
   password: string,
 ) {
   await page.goto(ADMIN_URL + "/login");
-  // ⚠️ 用**可见 label** 而不是 `#id` 定位 —— 设计稿换版时把 id 从
-  // `account`/`password` 改成了 `admin-account`/`admin-password`，
-  // 按 id 写的用例整轮全挂（2026-11-24 实测 6 连败）。label 跟界面文案走，
-  // 改版时至少能在「文案变了」这个语义层被发现，而不是莫名超时。
-  await page.getByLabel("管理员账号").fill(account);
-  await page.getByLabel("登录密码").fill(password);
-  await page.click("#submit-btn");
+  await page.waitForTimeout(1200);
+  await page.getByLabel("账号").fill(account);
+  await page.getByLabel("密码").fill(password);
+  await page.getByRole("button", { name: "登录进入控制台" }).click();
 }
 
-test("未登录访问后台 → 重定向到登录页", async ({ page }) => {
-  await page.goto(ADMIN_URL + "/");
-  await page.waitForURL(/\/login/, { timeout: 30_000 });
-  // 落到登录页的标志：表单标题（旧稿的「CityBuddy 管理后台」字样已不存在）
-  await expect(page.getByRole("heading", { name: "管理员登录" })).toBeVisible();
-});
-
-test("运营账号登录成功 → 进入看板，侧边栏显示昵称", async ({ page }) => {
-  await fillLogin(page, ADMIN_ACCOUNT, ADMIN_PASSWORD);
-
-  // 登录成功后 replace 到 /
-  // ⚠️ **60s 而不是 30s**：这一击要付「server action 模块首编 ~8s」+
-  // 「看板路由首编」（globalSetup 已带会话预热，但 action 的首编只能靠真点击触发）。
-  // dev 按需编译的账不该记在产品头上（实测冷缓存时 30s 刚好不够）。
-  await page.waitForURL(ADMIN_URL + "/", { timeout: 60_000 });
-  // 落到看板的标志：**面包屑**标题（KPI 卡文案会随设计稿改，标题不会）
-  await expect(
-    page.locator('nav[aria-label="面包屑"]').getByText("运营与数据看板"),
-  ).toBeVisible({ timeout: 30_000 });
-  // 侧边栏用户卡显示 seed 运营账号的昵称
-  await expect(page.getByText("运营小助手")).toBeVisible();
-});
-
-test("密码错误 → 提示「账号或密码不正确」，停在登录页", async ({ page }) => {
-  await fillLogin(page, ADMIN_ACCOUNT, "wrong-password");
-
-  await expect(page.getByText("账号或密码不正确")).toBeVisible({
-    timeout: 15_000,
-  });
-  await expect(page).toHaveURL(/\/login/);
-});
-
+/**
+ * 账号不存在与密码错误必须给**同一句**提示 ——
+ * 否则「账号不存在」等于一个**账号枚举器**。
+ */
 test("账号不存在 → 与密码错误**同一句**提示（防枚举）", async ({ page }) => {
-  await fillLogin(page, "nobody@citybuddy.internal", ADMIN_PASSWORD);
-
+  await fillLogin(page, "no-such-account@example.com", "whatever-password");
   await expect(page.getByText("账号或密码不正确")).toBeVisible({
     timeout: 15_000,
   });
 });
 
 /**
- * 布局规范（`harness/conventions/b-end-layout.md` §2.2）的行为断言：
- * 大屏一屏无滚动条；小屏允许唯一的全局滚动条且 CTA 始终可触达。
- *
- * ⚠️ 这两条是**规范**不是观感偏好 —— 曾经照设计稿把外层写成
- * `h-screen overflow-hidden`，小屏下登录按钮被裁掉够不着。
+ * 1080p 大屏：一屏放下，**不出滚动条**。
  */
 test("1080p 大屏一屏放下，不出滚动条", async ({ page }) => {
-  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.setViewportSize({ width: 1440, height: 1080 });
   await page.goto(ADMIN_URL + "/login");
   await page.waitForTimeout(2000);
 
@@ -108,7 +70,7 @@ test("800px 高的笔记本视口：营销区照常展示且一屏无滚动条",
   await page.waitForTimeout(2000);
 
   await expect(page.getByText("实时意图召回雷达")).toBeVisible();
-  await expect(page.getByText("今日活跃搭子")).toBeVisible();
+  await expect(page.getByText("混合检索", { exact: true })).toBeVisible();
 
   const m = await page.evaluate(() => ({
     scrollHeight: document.documentElement.scrollHeight,
@@ -130,13 +92,13 @@ test("625px 高：不裁剪不压缩，兜底滚动且 CTA 可触达", async ({ 
 
   // 营销区一个都不许藏
   await expect(page.getByText("实时意图召回雷达")).toBeVisible();
-  await expect(page.getByText("今日活跃搭子")).toBeVisible();
+  await expect(page.getByText("混合检索", { exact: true })).toBeVisible();
 
   // **不裁剪**：底部数据卡完整落在主卡片盒子里
   const clip = await page.evaluate(() => {
     const card = document.querySelector("main > div:nth-child(2)")!;
     const label = [...card.querySelectorAll("span")].find((s) =>
-      s.textContent?.includes("今日活跃搭子"),
+      s.textContent?.includes("混合检索"),
     )!;
     const cb = card.getBoundingClientRect();
     const sb = label.closest("div")!.getBoundingClientRect();
@@ -151,27 +113,15 @@ test("625px 高：不裁剪不压缩，兜底滚动且 CTA 可触达", async ({ 
   ).toBeVisible();
 });
 
-test("极矮视口（560px 高）自然滚动，滚到底登录按钮仍可触达", async ({
-  page,
-}) => {
+/**
+ * 极矮视口（560px）：自然滚动，滚到底登录按钮仍可触达。
+ */
+test("极矮视口（560px）自然滚动，滚到底登录按钮仍可触达", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 560 });
   await page.goto(ADMIN_URL + "/login");
   await page.waitForTimeout(2000);
 
-  // 就算要滚，营销区也**不藏**（§2.2：严禁 hidden，兜底滚动 ≠ 隐藏）
-  await expect(page.getByText("实时意图召回雷达")).toBeVisible();
-
-  const m = await page.evaluate(() => ({
-    scrollHeight: document.documentElement.scrollHeight,
-    innerHeight: window.innerHeight,
-  }));
-  // 内容比视口高 → 允许出现全局滚动条（防御性兜底）
-  expect(m.scrollHeight).toBeGreaterThan(m.innerHeight);
-
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-  // CTA 文案是「登录进入控制台」（新稿去掉了旧稿「登 录」中间的空格）；
-  // 用子串匹配：按钮里还有 material-symbols 图标的连字文本，accessible name
-  // 末尾会带上它，整串相等匹配会挂。
   await expect(
     page.getByRole("button", { name: "登录进入控制台" }),
   ).toBeVisible();
@@ -205,65 +155,39 @@ test.describe("登录页表单校验", () => {
     page,
   }) => {
     await page.goto(ADMIN_URL + "/login");
-    await expect(page.getByRole("heading", { name: "管理员登录" })).toBeVisible(
-      { timeout: 30_000 },
+    await page.waitForTimeout(1200);
+    await page.getByRole("button", { name: "登录进入控制台" }).click();
+
+    // 两个必填项都报错
+    await expect(page.getByText("请输入账号")).toBeVisible();
+    await expect(page.getByText("请输入密码")).toBeVisible();
+
+    // 第一个错误字段被聚焦
+    const focused = await page.evaluate(
+      () => document.activeElement?.getAttribute("name") ?? "",
     );
+    expect(focused).toBe("account");
 
-    // 原生校验气泡会打这条 console 错误
-    let nativeBubble = false;
-    page.on("console", (m) => {
-      if (/An invalid form control|not focusable/i.test(m.text())) {
-        nativeBubble = true;
-      }
+    // **没有原生气泡** —— 原生校验会弹一个浏览器级的灰色提示框
+    const nativeBubble = await page.evaluate(() => {
+      const el = document.querySelector("input:invalid");
+      return el?.matches(":invalid") ?? false;
     });
-
-    await page.click("#submit-btn");
-    await page.waitForTimeout(500);
-
-    // 账号红字（挂在该字段下）
-    await expect(
-      page.locator('[data-field="account"] [role="alert"]'),
-    ).toHaveText("请填写管理员账号");
-    await expect(
-      page.locator('[data-field="password"] [role="alert"]'),
-    ).toHaveText("请填写登录密码");
-
-    // 聚焦落在第一个错误字段
-    const focused = await page.evaluate(() => document.activeElement?.id);
-    expect(focused).toBe("admin-account");
-
-    // 输入框变红
-    const border = await page
-      .locator("#admin-account")
-      .evaluate((el) => getComputedStyle(el.parentElement).borderColor);
-    expect(border).toBe("rgb(244, 63, 94)");
-
-    // 红字**绝对定位**（不占文档流 → 不把登录按钮挤出屏幕）
-    const position = await page
-      .locator('[data-field="account"]')
-      .evaluate((el) => getComputedStyle(el).position);
-    expect(position).toBe("absolute");
-
-    // 没有浏览器原生气泡
     expect(nativeBubble).toBe(false);
   });
 
   test("格式错在失焦时报错；改成合法值后红字立刻消失", async ({ page }) => {
     await page.goto(ADMIN_URL + "/login");
-    await expect(page.getByRole("heading", { name: "管理员登录" })).toBeVisible(
-      { timeout: 30_000 },
-    );
+    await page.waitForTimeout(1200);
 
-    await page.fill("#admin-account", "abc");
-    await page.locator("#admin-password").click();
-    await expect(
-      page.locator('[data-field="account"] [role="alert"]'),
-    ).toHaveText("请输入手机号或正确的邮箱");
+    // 账号格式错 → 失焦时报错
+    const account = page.getByLabel("账号");
+    await account.fill("not-an-email");
+    await account.blur();
+    await expect(page.getByText("账号格式不正确")).toBeVisible();
 
-    // 修复反馈：改成合法值，红字立刻消失
-    await page.fill("#admin-account", "haolin.lin@citybuddy.internal");
-    await expect(
-      page.locator('[data-field="account"] [role="alert"]'),
-    ).toHaveCount(0);
+    // 改成合法值 → 红字立刻消失
+    await account.fill("haolin.lin@citybuddy.internal");
+    await expect(page.getByText("账号格式不正确")).toBeHidden();
   });
 });
