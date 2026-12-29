@@ -96,16 +96,11 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U citybuddy"
           --health-interval 10s --health-timeout 5s --health-retries 5
-      minio:
-        # ⚠️ **种子封面（0014）需要一个真的对象存储** ——
-        #    否则 e2e 只能验到「封面落到占位图」，验不到「封面真的能取回」。
-        #    镜像与本地 compose 用的是同一个（tag 也一样 ⇒ Docker 层缓存可复用）。
-        image: pgsty/minio:RELEASE.2026-02-14T12-00-00Z
-        env:
-          MINIO_ROOT_USER: ci-testkey
-          MINIO_ROOT_PASSWORD: ci-testsecret
-        ports:
-          - 9000:9000
+    # ⚠️ **这里刻意不用 `services:` 起 MinIO** ——
+    #    GitHub Actions 的 service 容器**没法传启动命令**，而这个镜像的默认 CMD 是
+    #    `minio`（不带 `server /data`）⇒ 容器起来就打帮助然后退出，
+    #    症状是「MinIO 永远不ready」（实测踩过：e2e job 卡在等 MinIO 那一步）。
+    #    ⇒ 改成在 job 里**显式 `docker run`**（命令自己写全）。
     env:
       DATABASE_URL: postgresql://citybuddy:change-me@localhost:5432/citybuddy?schema=public
       DIRECT_URL: postgresql://citybuddy:change-me@localhost:5432/citybuddy?schema=public
@@ -162,6 +157,13 @@ jobs:
       # 装配脚本自己也有重试，但这里显式等一次 MinIO：
       # 否则「MinIO 还没起来」会伪装成「装配逻辑有问题」，排错方向直接跑偏。
       # ------------------------------------------------------------------
+      - name: 起 MinIO（后台容器，命令写全）
+        run: |
+          docker run -d --name cb-minio-ci -p 9000:9000 \
+            -e MINIO_ROOT_USER=ci-testkey \
+            -e MINIO_ROOT_PASSWORD=ci-testsecret \
+            pgsty/minio:RELEASE.2026-02-14T12-00-00Z \
+            server /data --console-address ":9001"
       - name: 等 MinIO 就绪
         run: |
           for i in $(seq 1 30); do
@@ -171,6 +173,7 @@ jobs:
             sleep 2
           done
           echo "MinIO 30 次重试后仍未就绪" >&2
+          docker logs cb-minio-ci >&2 || true
           exit 1
       - name: 装配种子封面（幂等）
         run: pnpm db:seed:covers

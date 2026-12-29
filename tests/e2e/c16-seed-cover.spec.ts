@@ -27,8 +27,10 @@ test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
 
 test("种子封面：详情页展示真实封面，且图片加载成功", async ({ page }) => {
   await ciLogin(page);
-  await page.goto(`/pages/activity-detail/index?id=${SEEDED_ACTIVITY_ID}`);
-  await page.waitForTimeout(2000);
+  // ⚠️ **H5 是 hash 路由** —— URL 必须是 `/#/pages/...`（少了 `#/` 会落到 SPA 的
+  //    兜底路由，页面根本不是详情页）。见 `tests/e2e/c07-host-contact.spec.ts` 同款写法。
+  await page.goto(`/#/pages/activity-detail/index?id=${SEEDED_ACTIVITY_ID}`);
+  await page.waitForTimeout(2500);
 
   const cover = await page.evaluate(() => {
     const host = document.querySelector(".hero__cover");
