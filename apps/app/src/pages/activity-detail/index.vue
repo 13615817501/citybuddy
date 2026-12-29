@@ -28,6 +28,7 @@ import { ApiError, isUnauthorized } from "@/api/client";
 import { useUserStore } from "@/stores/user";
 import { iconUrl } from "@/constants/icons";
 import { activityStatusLabel } from "@/constants/activity-status";
+import { enrollmentStatusLabel } from "@/constants/enrollment-status";
 import { ROUTE_PATH } from "@/utils/current-route";
 import { useRouteParamSync } from "@/composables/use-route-param-sync";
 import { formatActivityTime, hostInitial } from "@/utils/discovery-view";
@@ -248,6 +249,21 @@ const canEnroll = computed(
  * 那些文案本身就是「为什么不能报名」，用按钮形态反而说得通。
  */
 const enrolledState = computed(() => alreadyEnrolled.value && !isHost.value);
+
+/**
+ * 底栏状态胶囊的文案：「已报名 · 待确认」。
+ *
+ * ⚠️ **状态取自己的那一条报名** —— 名单里还有别人的报名，
+ * 别人的「已确认」不是我的状态（名单按报名时间排序，可能排在前面）。
+ * ⚠️ 找不到自己那条 ⇒ 只说「已报名」（**不编**状态）。
+ */
+const enrolledStatusText = computed(() => {
+  const myId = store.profile?.id;
+  const mine = participants.value.find((item) => item.userId === myId);
+  if (!mine) return "已报名";
+  const label = enrollmentStatusLabel(mine.status);
+  return label === "状态未知" ? "已报名" : `已报名 · ${label}`;
+});
 
 /**
  * 报名按钮的文案。
@@ -1335,22 +1351,6 @@ function toast(title: string) {
             >
           </view>
         </view>
-
-        <!--
-          「取消报名」入口（0020）——
-          ⚠️ **在内容流末尾，不在固定底栏里**（2026-12-29 用户反馈）：
-          底栏是 `position: fixed`，贴在里面的东西会被**安全区**（iPhone 底部横条）
-          **裁掉**，而且底栏里塞「分享活动 + 主 CTA + 取消报名」**太挤**。
-          ⇒ 放到内容流末尾（安全与实名保护指引卡片**下方**、固定底栏**上方**），
-          上下各留 ≥12px 空白，**不会被裁**。
-          ⚠️ **显示条件与交互一律不变**：仍是 `canCancel`
-          （我已报名 + 活动开始前，与服务端判定同源）、仍带二次确认。
-        -->
-        <view v-if="canCancel" class="detail-cancel" @click="onCancel">
-          <text class="detail-cancel__text">{{
-            cancelling ? "取消中…" : "取消报名"
-          }}</text>
-        </view>
       </view>
 
       <!--
@@ -1375,15 +1375,32 @@ function toast(title: string) {
             不在按钮上方再挂一行红字。
           -->
           <!--
-            **已报名 ⇒ 状态条，不是灰色按钮**（2026-12-29 用户反馈：
-            灰色的「你已报名该活动」看着像**禁用按钮**）。
-            ⇒ 已报名这一态换成**浅灰状态条 + 普通字重文字**：
-            没有按钮的阴影、没有「按下去」的感觉，一眼看出这是**状态**不是操作。
-            ⚠️ **只改这一态**：其余态（发起人 / 名额满 / 已截止）仍是按钮，
-            它们的文案本身就是「为什么不能报名」。
+            **已报名 ⇒ 一组紧凑状态**（不是灰色按钮、不是占满宽度的条 —— 2026-12-29 反馈）：
+            ① 灰色的**满宽**圆角块 = **禁用按钮**的皮（用户以为坏了点不动）；
+            ② 满宽的条占掉底栏大半，**挤**。
+            ⇒ 改成右对齐的一组：**状态胶囊**（● 已报名 · 待确认）
+            + **旁边的小号红色「取消报名」**（水平排列、不满宽、不压主按钮）。
+            ⚠️ 「取消报名」与状态**同一组** —— 它是这条报名记录的**状态操作**，
+            孤零零放在页面中间（安全指引与底栏之间）会**和状态脱节**。
+            ⚠️ **只在「我已报名」这一态**：其余态（发起人 / 名额满 / 已截止）**仍是按钮**。
           -->
-          <view v-if="enrolledState" class="actionbar__status">
-            <text class="actionbar__status-text">{{ ctaText }}</text>
+          <view v-if="enrolledState" class="actionbar__enrolled">
+            <view class="actionbar__status">
+              <view class="actionbar__status-dot" />
+              <text class="actionbar__status-text">{{
+                enrolledStatusText
+              }}</text>
+            </view>
+            <!--
+              ⚠️ **取消报名自己的显示条件**（`canCancel`：我已报名 + **活动开始前**，
+              与服务端判定同源）—— **开始后不显示**，
+              状态胶囊留着（用户仍然能看到「我报过名」）。
+            -->
+            <view v-if="canCancel" class="actionbar__cancel" @click="onCancel">
+              <text class="actionbar__cancel-text">{{
+                cancelling ? "取消中…" : "取消报名"
+              }}</text>
+            </view>
           </view>
           <button
             v-else
@@ -2415,7 +2432,10 @@ function toast(title: string) {
   align-items: center;
   gap: var(--cb-space-md);
   padding: var(--cb-space-sm) var(--cb-space-lg)
-    calc(env(safe-area-inset-bottom, 0px) + var(--cb-space-sm));
+    /* ⚠️ **底部多留一点**（12px + 安全区）——
+       2026-12-29 用户反馈「贴在最底边」：底栏内容离屏幕底沿太近，
+       看着像被裁掉了（iPhone 上还有安全区横条）。 */
+    calc(env(safe-area-inset-bottom, 0px) + var(--cb-space-md));
   background: rgba(255, 255, 255, 0.95);
   backdrop-filter: blur(40rpx);
   -webkit-backdrop-filter: blur(40rpx);
@@ -2490,58 +2510,76 @@ function toast(title: string) {
   border: none;
 }
 
-/* ---------------- 已报名状态条（0020） ---------------- */
+/* ---------------- 已报名状态组（0020） ---------------- */
 
 /**
- * 「你已报名该活动」—— **状态条，不是按钮**。
+ * 已报名这一态的底栏右侧：**状态胶囊 + 取消报名**，**同一组、水平排列**。
  *
- * ⚠️ **为什么不用灰色按钮**（2026-12-29 用户反馈）：
- * 灰色的圆角块 + 阴影 = **禁用按钮**的样子 ⇒ 用户以为「坏了/点不动」，
- * 实际上它**本来就不该点**（已经报名了）⇒ 用**浅灰状态条 + 普通字重**表达
- * 「这是一个状态」，而不是「一个按不动的按钮」。
+ * ⚠️ **为什么是「一组」**（2026-12-29 用户反馈）：
+ * 「取消报名」是**这条报名记录的状态操作** ⇒ 它必须和状态**挨在一起**；
+ * 孤零零放在页面中间（安全指引与底栏之间）会**和状态脱节**，
+ * 看着像一条无关的提示。
  *
- * ⇒ 视觉差异：无阴影、文字非粗体、颜色更淡。
+ * ⇒ 不满宽（右对齐）、不压主按钮；「取消报名」是小号红字 + **≥32px 热区**。
  */
-.actionbar__status {
+.actionbar__enrolled {
   display: flex;
   align-items: center;
-  justify-content: center;
-  /* 与 CTA 同高 ⇒ 底栏高度不跳 */
-  height: 88rpx;
+  /* 右对齐的一组，不占满宽度 */
+  justify-content: flex-end;
+  gap: var(--cb-space-md);
+}
+
+/**
+ * 「已报名 · 待确认」—— **紧凑的小胶囊**，不是满宽的按钮形状。
+ *
+ * ⚠️ **为什么不能是「满宽浅灰条」**（2026-12-29 用户反馈）：
+ * ① 灰色的**满宽**圆角块 = **禁用按钮**的皮 ⇒ 用户以为「坏了 / 点不动」；
+ * ② 满宽的条占掉底栏大半，**挤**。
+ */
+.actionbar__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+  padding: 10rpx 24rpx;
   border-radius: 999rpx;
   background: var(--cb-surface-container-highest);
-  /* ⚠️ **没有阴影** —— 阴影是「按钮」的视觉信号 */
+  /* ⚠️ **不拉伸**（父级是 flex 行）⇒ 胶囊只包住自己的文字 */
+  flex-shrink: 0;
+}
+
+/** 状态点 —— 「已报名」是**好状态** ⇒ 用绿色系（`--cb-tertiary`）。 */
+.actionbar__status-dot {
+  width: 14rpx;
+  height: 14rpx;
+  border-radius: 50%;
+  background: var(--cb-tertiary);
+  flex-shrink: 0;
 }
 
 .actionbar__status-text {
-  font-size: var(--cb-font-label-lg);
-  line-height: var(--cb-lh-label-lg);
+  font-size: var(--cb-font-label-sm);
+  line-height: var(--cb-lh-label-sm);
   /* ⚠️ **不加粗** —— 粗体 + 圆角块会被读成按钮 */
   font-weight: 500;
   color: var(--cb-on-surface-variant);
 }
 
-/* ---------------- 取消报名入口（0020） ---------------- */
-
 /**
- * 取消报名 —— **内容流末尾的小号危险文字按钮**。
+ * 「取消报名」—— **小号红色文字按钮**（无底色、无描边）。
  *
- * ⚠️ **为什么不在固定底栏里**（2026-12-29 用户反馈）：
- * 底栏 `position: fixed` 贴在屏幕最底 ⇒ iPhone 的**安全区**（底部横条）
- * 会把它**裁掉**；而且底栏里塞「分享活动 + 主 CTA + 取消报名」**太挤**。
- * ⇒ 移到内容流末尾，**上下各留 ≥12px**（`--cb-space-lg` = 16px）。
- *
- * ⚠️ **视觉权重低于主 CTA**：红色小字、无底色、无描边。
+ * ⚠️ **点击热区 ≥32px**（小字本身只有 ~10px 高，手指按不准）
+ * ⇒ 上下靠 `min-height` 撑开、左右给 padding（竖着长的手指也按得中）。
  */
-.detail-cancel {
-  display: flex;
+.actionbar__cancel {
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  /* 上下留白 ≥12px（16px）—— 免得贴着上面的卡片或底栏 */
-  padding: var(--cb-space-lg) 0;
+  min-height: 64rpx;
+  padding: 0 16rpx;
+  flex-shrink: 0;
 }
 
-.detail-cancel__text {
+.actionbar__cancel-text {
   font-size: var(--cb-font-label-sm);
   line-height: var(--cb-lh-label-sm);
   /* 危险动作 ⇒ 用错误色（与「取消活动」同一个色，用户一眼认出是危险操作） */
