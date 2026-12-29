@@ -922,10 +922,20 @@ function toast(title: string) {
                   hostInitialText
                 }}</text>
               </view>
-              <view class="host__shield">
+              <!--
+                头像**右下角的盾牌角标**（设计稿 C05：紫底 + 白盾牌）。
+                ⚠️ **只在「官方活动」时出现**（2026-12-29 用户要求核对真实性）：
+                一个盾牌压在头像上会被读成「**这个人被认证过**」——
+                而「实名认证」在我们系统里**不存在**
+                （`users` 表没这个字段、后端没有核验流程、手机号 ≠ 实名；
+                设计稿那格「实名认证 · 信用担保」早就按 `design.md` D2.1 判为「不显示」）。
+                ⇒ **没有真实字段就不显示** ⇒ 只在 `activity.isOfficial` 时出现
+                （官方活动**只能**由官方发布身份发布，后端强制校验 ⇒ 这个徽章有实义）。
+              -->
+              <view v-if="activity.isOfficial" class="host__shield">
                 <image
                   class="ic host__shield-icon"
-                  :src="iconUrl('verifiedUser')"
+                  :src="iconUrl('shieldWhite')"
                   mode="aspectFit"
                 />
               </view>
@@ -1900,22 +1910,27 @@ function toast(title: string) {
   color: var(--cb-on-surface-variant);
 }
 
+/* 头像右下角的**盾牌角标**（设计稿 C05：`bg-primary-container` 圆底 + 白盾牌） */
 .host__shield {
   position: absolute;
-  right: -6rpx;
-  bottom: -4rpx;
+  right: -8rpx;
+  bottom: -8rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 36rpx;
-  height: 36rpx;
+  /* 设计稿 w-5 h-5 = 20px */
+  width: 40rpx;
+  height: 40rpx;
   border-radius: 999rpx;
   background: var(--cb-primary-container);
+  /* ⚠️ **带一点阴影** —— 让角标从头像上「浮」起来（设计稿有 shadow） */
+  box-shadow: 0 2rpx 8rpx rgba(15, 23, 42, 0.2);
 }
 
 .host__shield-icon {
-  width: 22rpx;
-  height: 22rpx;
+  /* 设计稿 12px */
+  width: 24rpx;
+  height: 24rpx;
 }
 
 .host__body {

@@ -114,6 +114,15 @@ export const ICON_PATHS = {
   chevronRight: "/static/icons/chevron-right.svg",
   /** 广场页官方横幅圆底上的盾牌（**浅绿**，深绿底上要看得见） */
   shieldLight: "/static/icons/shield-light.svg",
+  /**
+   * **白色版**盾牌 —— 详情页「发起人」头像**右下角角标**（设计稿 C05）。
+   *
+   * ⚠️ 那个角标是 `bg-primary-container`（紫）圆底 + `text-on-primary`（白）盾牌 ⇒
+   * 白描边压在紫底上才看得清。
+   * ⚠️ 之前用的是深绿的 `verified-user`（带勾）—— 压在紫底上**又暗、又读成「已认证」**，
+   * 而「实名认证」在我们系统里**不存在**（见 `design.md` D2.1）。
+   */
+  shieldWhite: "/static/icons/shield-white.svg",
   /** 详情页「装备自备与提供清单」的图标 */
   equipmentList: "/static/icons/equipment-list.svg",
 
