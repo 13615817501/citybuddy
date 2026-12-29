@@ -6,18 +6,18 @@
 
 ## 索引
 
-> **当前状态**（2026-12-29）：**仓库已 Public**、默认分支 **`main`**、**main = `12280d0`**、
+> **当前状态**（2026-12-29）：**仓库已 Public**、默认分支 **`main`**、**`main = ccd12ba`**、
 > **LICENSE = MIT**（GitHub 已识别）、远端**只剩 1 个分支**（`main`）+ 3 个 `archive/*` tag、**CI 已恢复**。
-> 已合并：PR #26（0019 开源准备）· PR #27（三个小 fix）· PR #28（三个小 fix 的另一半）·
-> PR #29（**0020 proposal**）—— **PR #31 在飞**（0020 业务代码 + 详情页 UI 收口 + 官方标识文案）。
-> ✅ **0020 已归档**（2026-12-29 → `openspec/changes/archive/2026-12-29-0020-enrollment-cancel`；
+> ✅ **0020 已合并进 main**（PR #31，**普通 merge 不 squash**，merge commit `ccd12ba`）
+> **并已归档**（`openspec/changes/archive/2026-12-29-0020-enrollment-cancel`；
 > 3 条 Requirement 并入 `enrollment` / `c-end-activity-detail` / `c-end-profile`，
-> **主 specs 仍 15 份**、`openspec validate --all --strict` **15/15**）。
-> 新增 `DELETE /enrollments/activities/{id}`（本人取消报名、活动开始前才允许、释放名额、满员回退），
+> **主 specs 仍 15 份**、`openspec validate --all --strict` **15/15**、**在飞 change 0**）——
+> **没有在飞的 PR**。
+> 本轮交付：新增 `DELETE /enrollments/activities/{id}`（本人取消报名、活动开始前才允许、释放名额、满员回退），
 > C 端详情页「取消报名」与报名状态**同一组**（底栏右侧：状态胶囊 + 旁边的小号红字），
-> **「我参与的」列表项也有取消入口**（仅未开始 + 待确认/已确认，文案与「取消活动」区分）。
-> **等用户确认后合并 PR #31**（不自行合并）。
-> 📌 **建议顺序**：**合并 PR #31 → 拉 main** → 再开 **0021（封面补传）propose**（先只 propose，不写业务代码）。
+> **「我参与的」列表项也有取消入口**（仅未开始 + 待确认/已确认，文案与「取消活动」区分），
+> 官方标识文案统一为「**官方活动**」（不再暗示系统里没有的个人认证）。
+> 📌 **下一步**：开 **0021（封面补传）propose**（先只 propose，不写业务代码）。
 > 详见 [`2026-12-28-0020-enrollment-cancel-收尾交接.md`](2026-12-28-0020-enrollment-cancel-收尾交接.md)。
 >
 > 🟢 **已归档的上一批**：`0015-profile-enrollment-info`（个人中心「我参与的」显示活动标题并可跳进详情）
