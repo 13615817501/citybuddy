@@ -250,7 +250,7 @@ function onGoDiscovery() {
 }
 
 /**
- * 官方认证横幅。
+ * 官方活动横幅。
  *
  * ⚠️ 设计稿那行写的是「官方认证新手破冰局」—— 那是**一个具体的活动**，
  * 而契约里的 `isOfficial` 是**活动级标记**（哪个活动是官方的，由 B 端发）。
@@ -259,7 +259,7 @@ function onGoDiscovery() {
 function onOfficialBanner() {
   const official = officialActivity.value;
   if (!official) {
-    toast("这一页还没有官方认证活动，往下翻翻看");
+    toast("这一页还没有官方活动，往下翻翻看");
     return;
   }
   // ⚠️ 箭头 = 「可进入」→ **真的跳到那个活动的详情页**，不是只弹一句提示
@@ -440,7 +440,7 @@ function toast(title: string) {
       </scroll-view>
 
       <!--
-        ④ 官方认证横幅 —— **点进去就是那个官方活动的详情页**（箭头 = 可进入）。
+        ④ 官方活动横幅 —— **点进去就是那个官方活动的详情页**（箭头 = 可进入）。
         ⚠️ 标题取**列表里第一个官方活动的真实名字**（`isOfficial`）——
         设计稿写的是「官方认证新手破冰局」（那是它自己那条种子活动），
         我们照抄会跟实际跳到的活动对不上。
@@ -456,7 +456,7 @@ function toast(title: string) {
         <view class="banner__body">
           <view class="banner__title-row">
             <text class="banner__title">{{
-              officialActivity?.title ?? "官方认证活动"
+              officialActivity?.title ?? "官方活动"
             }}</text>
             <view class="banner__tag">
               <text class="banner__tag-text">安全保真</text>

@@ -898,15 +898,22 @@ function toast(title: string) {
               ⚠️ 设计稿这一格是「**实名认证 · 信用担保**」——
               「实名认证」在**我们系统里不存在**（`users` 表没有这个字段，
               后端也没有核验流程；手机号 ≠ 实名）→ **不显示**。
-              这一格只给**有数据的那一半**：官方活动（`isOfficial`）显示「官方认证」。
+              这一格只给**有数据的那一半**：官方活动（`isOfficial`）显示「**官方活动**」。
+              ⚠️ **不写「官方认证」** —— `isOfficial` 表达的是
+              「**这条活动是平台官方发布的**」，不是「这个人被认证过」。
             -->
-            <view v-if="activity.isOfficial" class="trust-badge">
+            <view
+              v-if="activity.isOfficial"
+              class="trust-badge"
+              aria-label="官方活动"
+              title="官方活动"
+            >
               <image
                 class="ic trust-badge__icon"
-                :src="iconUrl('verifiedUser')"
+                :src="iconUrl('shieldTertiary')"
                 mode="aspectFit"
               />
-              <text class="trust-badge__text">官方认证</text>
+              <text class="trust-badge__text">官方活动</text>
             </view>
           </view>
           <view class="host">
@@ -932,7 +939,12 @@ function toast(title: string) {
                 ⇒ **没有真实字段就不显示** ⇒ 只在 `activity.isOfficial` 时出现
                 （官方活动**只能**由官方发布身份发布，后端强制校验 ⇒ 这个徽章有实义）。
               -->
-              <view v-if="activity.isOfficial" class="host__shield">
+              <view
+                v-if="activity.isOfficial"
+                class="host__shield"
+                aria-label="官方活动"
+                title="官方活动"
+              >
                 <image
                   class="ic host__shield-icon"
                   :src="iconUrl('shieldWhite')"

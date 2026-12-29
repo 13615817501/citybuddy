@@ -912,7 +912,7 @@ export function OfficialActivityForm({
         <label className="flex items-center justify-between gap-space-sm px-1 font-label-md text-label-md text-on-surface">
           <span>官方发布身份 (Host Identity)</span>
           <span className="font-body-sm text-body-sm text-on-surface-variant">
-            在小程序前端显示带有【官方认证】徽标
+            在小程序前端显示带有【官方活动】徽标
           </span>
         </label>
 
@@ -1518,7 +1518,7 @@ export function OfficialActivityForm({
       <ConfirmDialog
         open={confirmOpen}
         title="确认发布这条官方局？"
-        description="发布后它会立刻出现在 C 端广场与检索结果里，并带官方认证标记。如需撤回，可以到「活动审核与风控」页强制下架。"
+        description="发布后它会立刻出现在 C 端广场与检索结果里，并带官方活动标记。如需撤回，可以到「活动审核与风控」页强制下架。"
         confirmLabel="确认发布"
         busy={submitting === "open"}
         error={submitError}

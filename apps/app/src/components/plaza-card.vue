@@ -62,13 +62,13 @@ const timeText = computed(() =>
   formatActivityTime(props.item.scheduledAt, props.item.durationMinutes),
 );
 const hostInitialText = computed(() => hostInitial(props.item.hostNickname));
-/** 「信用分 98 · 官方认证」—— `hostCreditScore` 与 `isOfficial` 都有。 */
+/** 「信用分 98 · 官方活动」—— `hostCreditScore` 与 `isOfficial` 都有。 */
 const hostTrustText = computed(() => {
   const score =
     typeof props.item.hostCreditScore === "number"
       ? `信用分 ${props.item.hostCreditScore}`
       : "信用分待定";
-  return props.item.isOfficial ? `${score} · 官方认证` : score;
+  return props.item.isOfficial ? `${score} · 官方活动` : score;
 });
 /** 席位：设计稿是「已报 3/4 人 …… 仅剩 1 席」+ 一条进度条。 */
 const seats = computed(() =>
