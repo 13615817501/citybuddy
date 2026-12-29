@@ -161,6 +161,10 @@ async function enrollAndExpectSuccess(page: Page): Promise<void> {
  */
 async function enrollIfPossible(page: Page): Promise<void> {
   const cta = page.locator(".actionbar__cta");
+  // ⚠️ **已报名时底栏显示的是「状态条」，`.actionbar__cta` 根本不存在**（0020 收口）——
+  //    旧写法直接 `isEnabled()` 会**一直等到超时**才抛错（元素找不到）。
+  // ⇒ 先问「在不在」，再问「能不能点」。
+  if ((await cta.count()) === 0) return;
   if (!(await cta.isEnabled())) return;
   await fillEmergencyContact(page);
   await cta.click();

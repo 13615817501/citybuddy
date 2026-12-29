@@ -205,7 +205,9 @@ test.describe("C10 发起人不能报名自己的活动", () => {
     await injectSession(page, guest);
     await page.goto(`/#/pages/activity-detail/index?id=${activityId}`);
     await page.waitForTimeout(4000);
-    await expect(page.locator(".actionbar__cta-text")).toHaveText(
+    // ⚠️ 已报名这一态底栏显示的是**状态条**（不是灰色按钮 —— 0020 收口），
+    //    所以断言落在 `.actionbar__status-text` 上；文案没变。
+    await expect(page.locator(".actionbar__status-text")).toHaveText(
       "你已报名该活动",
       { timeout: 20_000 },
     );
