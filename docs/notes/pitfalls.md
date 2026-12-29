@@ -3853,3 +3853,87 @@ github.com port 443`，但 `gh api`（走 `api.github.com`）**一切正常** �
 没有就**不显示**（设计稿是视觉稿，不是数据稿）。**
 
 ---
+
+### 2026-12-29 · MinIO 镜像里**没有 curl / wget / mc** —— 健康检查只能靠 bash 的 `/dev/tcp`
+
+**现象**：给 compose 的 MinIO 加健康检查时，照抄了常见写法
+`test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]`
+⇒ 容器**永远 unhealthy**，依赖它的 `db-init` **一直不启动**（症状与「MinIO 根本起不来」一模一样）。
+
+**原因**：`pgsty/minio:RELEASE.2026-02-14T12-00-00Z` 是 RHEL UBI micro 底，
+镜像里**只有 bash + coreutils**（`ls /usr/bin` 里没有 curl / wget / mc，连 grep 都没有）。
+`docker exec … sh -c 'command -v curl'` 一查就露馅。
+
+**如何定位**：`docker run --rm --entrypoint sh <image> -c 'ls /usr/bin'` 列了一遍镜像里的二进制；
+再用 `bash -c 'exec 3<>/dev/tcp/127.0.0.1/9000'` 试了一下 —— **bash 的 `/dev/tcp` 能用**，
+于是在容器里手打了一次 `GET /minio/health/live`，回 `HTTP/1.1 200 OK` ⇒ 证明这条路径可行。
+
+**如何修复**：健康检查改成 bash + `/dev/tcp`（无 curl 依赖）：
+
+```yaml
+test:
+  - CMD-SHELL
+  - >
+    exec 3<>/dev/tcp/127.0.0.1/9000 &&
+    printf 'GET /minio/health/live HTTP/1.1\r\nHost: localhost\r\n\r\n' >&3 &&
+    read -r -t 3 line <&3 && [[ "$line" == *"200"* ]]
+```
+
+⚠️ **写完必须实测**：把这段贴进容器跑一遍，确认 healthy 时**退出码 0**。
+
+**教训**：⚠️ **健康检查是「写给镜像的」** —— 宿主机有 curl，不代表镜像里有。
+容器里缺一个二进制 ⇒ 依赖它的服务**静默地一直不启动**，而报错指向「依赖没起来」，
+真正的错因（健康检查命令不存在）藏在更上游。
+
+---
+
+### 2026-12-29 · S3 SDK 把连接失败包成 `AggregateError`，`message` 是**空的**
+
+**现象**：种子封面装配脚本连不上对象存储时，日志只打出一句
+`seed-cover 失败：` —— **冒号后面什么都没有**；
+而且**一次都不重试**就退出了（重试判定靠匹配 `ECONNREFUSED` 之类的字样，消息里根本没有）。
+
+**原因**：AWS SDK v3 把「连不上」包成了 `AggregateError`
+（IPv4 / IPv6 两个尝试各失败一次），真正的原因在 `error.errors[]` 里；
+而 `AggregateError.message` 本身**是空的** ⇒ `error.message` 拿到的是空串。
+
+**如何定位**：把错误整个打出来（`console.error(error)`）才看到 `AggregateError`
+和它下面的 `errors` 数组；再对 `errors[0].message` 取值才看到 `connect ECONNREFUSED ::1:9999`。
+
+**如何修复**：写一个 `describeError()` —— **先拆 `AggregateError.errors`**，再拼 `Code / name + message`：
+
+```ts
+const aggregate = error as { errors?: unknown[] };
+if (Array.isArray(aggregate?.errors) && aggregate.errors.length > 0) {
+  return aggregate.errors.map((item) => describeError(item)).join(" / ");
+}
+```
+
+修完之后日志变成
+`seed-cover: 建桶 失败（第 1/5 次）：Error: connect ECONNREFUSED ::1:9999 / Error: connect ECONNREFUSED 127.0.0.1:9999 —— 重试`
+⇒ **重试也自动生效了**（判定读的是同一段文本）。
+
+**教训**：⚠️ **「错误信息是空的」本身就是要修的 bug** ——
+一行只有冒号的日志，比没有日志更坏：它让人以为「已经打印了原因」，
+于是不再往下查。**错误描述必须保证「看不懂根因」时也能指出方向**
+（这里就是：连不上、连了哪个地址）。
+
+---
+
+### 2026-12-29 · 「数据文件」也要能被机械校验 —— 加了图忘了登记 = 活动**莫名没封面**
+
+**现象**：`seed-assets/covers/` 里多了一张 PNG，但它没进 `manifest.json` ⇒
+它**不会被上传**，而某个活动**莫名其妙没有封面**（症状与「对象存储不可用」一模一样）。
+
+**原因**：清单是人读的 JSON，图是人放的文件 —— **两者之间没有任何强制关系**。
+文件名不编码绑定关系（改了名就悄悄改掉了绑定），清单不校验图是否真的存在。
+
+**如何修复**：`scripts/check-seed-assets.mjs`（挂在 `pnpm lint` 上）机械断言：
+清单每个条目都有对应文件、文件是**合法 PNG**（魔数 + IHDR 宽高）、宽高与体积在上限内、
+**目录里没有未登记的多余文件**、清单里的**活动 id 与标题真实存在于 `apps/api/prisma/seed.ts`**、
+以及**资产与生成脚本的产物逐字节一致**（改了脚本忘了重新生成 ⇒ 这里红）。
+
+**教训**：⚠️ **「加了文件忘了登记」是最容易被漏掉的一类漂移** ——
+它不报错，只是**少了一个东西**。而「少了一个东西」的症状往往指向**别处**
+（这里是「对象存储不可用」）。⇒ **凡是"清单 + 文件"这种配对，就要有守卫断言两者一致**，
+否则排错方向会被带偏半天。

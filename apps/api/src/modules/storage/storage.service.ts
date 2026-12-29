@@ -1,9 +1,5 @@
 import {
-  CreateBucketCommand,
-  GetBucketPolicyCommand,
   GetObjectCommand,
-  HeadBucketCommand,
-  PutBucketPolicyCommand,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
@@ -20,6 +16,7 @@ import {
   coverUrlOf,
   extensionOf,
 } from "../../common/constants/cover-keys";
+import { buildS3Client, ensureBucketWithPublicRead } from "./bucket";
 
 /** 签发一个封面图上传地址的结果。 */
 export interface CoverUploadUrl {
@@ -202,72 +199,28 @@ export class StorageService {
   /**
    * 确认桶存在、并且**有公开读策略**。
    *
-   * 为什么要有这一步：本地 MinIO 的桶不会自动创建、默认也是私有的，
-   * 而「先手动建桶 + 手动配策略」是新人第一次跑起来最容易卡住的地方。
-   *
-   * **已有策略就不动** —— 生产环境的桶可能配了 CDN OAC 或更严的策略，
-   * 由代码去覆盖它是越权。只有「桶没有策略」时我们才补一份。
-   *
-   * 策略只放开 `GetObject`：**读公开、写仍要凭据**（上传走预签名 URL）。
+   * ⚠️ **实现搬到了 `./bucket.ts`** —— 那份逻辑现在**两个地方**要用：
+   * 这里（发局直传）与 `prisma/seed-cover-assets.ts`（种子封面装配）。
+   * 抄一份就是两份事实源 ⇒ 改策略只改一处、另一个环境炸。
    */
   private async ensureBucket(): Promise<void> {
     if (this.bucketEnsured) return;
-    const bucket = this.bucket();
-    try {
-      await this.s3().send(new HeadBucketCommand({ Bucket: bucket }));
-    } catch {
-      try {
-        await this.s3().send(new CreateBucketCommand({ Bucket: bucket }));
-        this.logger.log(`storage.bucket-created bucket=${bucket}`);
-      } catch (error: unknown) {
-        // 桶已经属于我们时会报 BucketAlreadyOwnedByYou —— 那正是我们想要的状态
-        const code = (error as { name?: string }).name;
-        if (
-          code !== "BucketAlreadyOwnedByYou" &&
-          code !== "BucketAlreadyExists"
-        ) {
-          throw error;
-        }
-      }
-    }
-    await this.ensurePublicReadPolicy(bucket);
+    await ensureBucketWithPublicRead(this.s3(), this.bucket(), {
+      log: (message) => this.logger.log(message),
+      warn: (message) => this.logger.warn(message),
+    });
     this.bucketEnsured = true;
   }
 
-  /** 桶上没有策略时补一份「只放开 GetObject」的公开读策略。 */
-  private async ensurePublicReadPolicy(bucket: string): Promise<void> {
-    try {
-      await this.s3().send(new GetBucketPolicyCommand({ Bucket: bucket }));
-      // 已经有策略 —— 不碰（生产可能是 CDN OAC 或更严的策略）
-      return;
-    } catch (error: unknown) {
-      const code = (error as { name?: string }).name;
-      if (code !== "NoSuchBucketPolicy") {
-        // 取策略失败但原因不是「没有策略」—— 例如没权限读策略。
-        // 这时不该挡住上传（写权限可能还在），只记一条日志。
-        this.logger.warn(
-          `storage.bucket-policy-check-skipped bucket=${bucket} error=${code}`,
-        );
-        return;
-      }
-    }
-    await this.s3().send(
-      new PutBucketPolicyCommand({
-        Bucket: bucket,
-        Policy: JSON.stringify({
-          Version: "2012-10-17",
-          Statement: [
-            {
-              Effect: "Allow",
-              Principal: { AWS: ["*"] },
-              Action: ["s3:GetObject"],
-              Resource: [`arn:aws:s3:::${bucket}/*`],
-            },
-          ],
-        }),
-      }),
-    );
-    this.logger.log(`storage.bucket-policy-set bucket=${bucket}`);
+  /** 两个客户端只差 endpoint，其余（区域 / 寻址风格 / 凭据）必须一致，否则签名对不上。 */
+  private buildClient(endpoint: string | undefined): S3Client {
+    return buildS3Client({
+      endpoint,
+      region: this.config.get<string>("app.s3Region"),
+      forcePathStyle: this.config.get<boolean>("app.s3ForcePathStyle", true),
+      accessKeyId: this.config.get<string>("app.s3AccessKey", ""),
+      secretAccessKey: this.config.get<string>("app.s3SecretKey", ""),
+    });
   }
 
   private s3(): S3Client {
@@ -293,19 +246,6 @@ export class StorageService {
       this.presignClient = this.buildClient(presignEndpoint);
     }
     return this.presignClient;
-  }
-
-  /** 两个客户端只差 endpoint，其余（区域 / 寻址风格 / 凭据）必须一致，否则签名对不上。 */
-  private buildClient(endpoint: string | undefined): S3Client {
-    return new S3Client({
-      endpoint,
-      region: this.config.get<string>("app.s3Region"),
-      forcePathStyle: this.config.get<boolean>("app.s3ForcePathStyle", true),
-      credentials: {
-        accessKeyId: this.config.get<string>("app.s3AccessKey", ""),
-        secretAccessKey: this.config.get<string>("app.s3SecretKey", ""),
-      },
-    });
   }
 
   private bucket(): string {

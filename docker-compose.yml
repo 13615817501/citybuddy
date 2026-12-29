@@ -69,6 +69,23 @@ services:
       - "9001:9001"
     volumes:
       - miniodata:/data
+    # ⚠️ **健康检查用 bash 的 /dev/tcp** —— 这个镜像里**没有 curl / wget / mc**
+    #    （只有 bash + coreutils），所以常见的 `curl -f http://localhost:9000/...`
+    #    写法在这个镜像里必然失败（症状：容器永远 unhealthy，依赖它的服务一直不启动）。
+    #    这里直连 9000 端口并打一次 MinIO 自带的 /minio/health/live。
+    # ⚠️ **`$line` 必须写成 `$$line`** —— compose 会**插值** `$var`，
+    #    写成 `$line` 会被替换成空串 ⇒ 健康检查恒失败（症状同上：容器永远 unhealthy）。
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >
+          exec 3<>/dev/tcp/127.0.0.1/9000 &&
+          printf 'GET /minio/health/live HTTP/1.1\r\nHost: localhost\r\n\r\n' >&3 &&
+          read -r -t 3 line <&3 && [[ "$$line" == *"200"* ]]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
 
   mailhog:
     image: mailhog/mailhog:latest
@@ -104,11 +121,27 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      # ⚠️ **等 MinIO healthy 再跑封面装配** —— 装配脚本要往对象存储写对象，
+      #    MinIO 还没起来就跑 ⇒ 第一次必然失败（症状：明明 MinIO 好好的，
+      #    日志里却是一串连接被拒）。
+      minio:
+        condition: service_healthy
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-citybuddy}:${POSTGRES_PASSWORD:-change-me}@postgres:5432/${POSTGRES_DB:-citybuddy}?schema=public
       DIRECT_URL: postgresql://${POSTGRES_USER:-citybuddy}:${POSTGRES_PASSWORD:-change-me}@postgres:5432/${POSTGRES_DB:-citybuddy}?schema=public
       # seed 要加密手机号，缺这个密钥会当场失败（而不是塞进一堆明文）
       PHONE_ENCRYPTION_KEY: ${PHONE_ENCRYPTION_KEY:?PHONE_ENCRYPTION_KEY 未设置 —— 从 .env.example 复制 .env 并填入（生成命令见该文件注释）}
+      # ---- 种子封面装配用（**服务端**地址 —— 容器内是 compose 的服务名 minio）----
+      # ⚠️ 这里**只**给服务端要用的那几个：
+      #   · `S3_ENDPOINT` 是脚本连对象存储用的（服务端可达）；
+      #   · `S3_PUBLIC_BASE_URL`（浏览器 GET 封面的前缀）**不给 db-init** ——
+      #     公开地址是**读侧现算**的（库里只存 key），装配脚本不需要它。
+      S3_ENDPOINT: http://minio:9000
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-minioadmin}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-minioadmin}
+      S3_BUCKET: ${S3_BUCKET:-citybuddy}
+      S3_FORCE_PATH_STYLE: "true"
     # ⚠️ 走 `--filter … exec`，不是根脚本 `pnpm db:deploy` / `db:seed`：
     # 镜像里的 install 带了 `--filter @citybuddy/api...`，**根项目的 devDeps 没装**，
     # 根脚本会报 prisma / tsx not found。详见 apps/api/Dockerfile 里的同款注释。
@@ -119,6 +152,11 @@ services:
         set -e
         pnpm --filter @citybuddy/api exec prisma migrate deploy
         pnpm --filter @citybuddy/api exec tsx prisma/seed.ts
+        # ⚠️ **封面装配是**非致命**的一步**（0014）：
+        #    封面只是演示素材，不是功能依赖 —— 对象存储抖一下就把整套系统拖下水
+        #    是拿可用性换好看。失败只告警，页面上的封面会落到设计系统内的渐变占位图。
+        pnpm --filter @citybuddy/api exec tsx prisma/seed-cover-assets.ts \
+          || echo "seed-cover: 装配失败（对象存储不可用）—— 封面会落到渐变占位图，不影响启动"
 
   api:
     profiles: ["full"]

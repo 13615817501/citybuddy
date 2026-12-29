@@ -44,6 +44,13 @@ RUN pnpm install --frozen-lockfile --filter @citybuddy/api...
 
 COPY apps/api ./apps/api
 COPY packages ./packages
+# ⚠️ **种子封面资产（0014）**：容器里的 `db-init` 要跑
+#    `prisma/seed-cover-assets.ts`，而它读的是**仓库根的 `seed-assets/`**
+#    （图片 + manifest.json）。不拷进来 ⇒ 容器里装配脚本找不到图片，
+#    症状是「启动日志里一句 seed-cover 失败」。
+#    ⚠️ 只拷进 **builder** 阶段就够了 —— `db-init` 用的就是 builder 阶段
+#    （runner 阶段只拷 dist 与 prisma，跑不了这个脚本）。
+COPY seed-assets ./seed-assets
 
 # ⚠️ **这里不能写 `pnpm --filter @citybuddy/api prisma:generate`**（旧版就是这么写的，
 # 因此这个镜像**从来没构建成功过**）：`apps/api/package.json` 的 scripts 里根本没有

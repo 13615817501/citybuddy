@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "note": "种子封面资产清单 —— 由 scripts/generate-seed-covers.mjs 生成，勿手改",
+  "assets": [
+    {
+      "file": "covers/official-badminton.png",
+      "activityId": "00000000-0000-4000-8000-000000000001",
+      "title": "周六滨江羽毛球新手局",
+      "category": "SPORTS",
+      "contentType": "image/png"
+    },
+    {
+      "file": "covers/food-cocktail.png",
+      "activityId": "00000000-0000-4000-8000-000000000006",
+      "title": "新天地小酒馆探店",
+      "category": "FOOD",
+      "contentType": "image/png"
+    },
+    {
+      "file": "covers/outdoor-hiking.png",
+      "activityId": "00000000-0000-4000-8000-000000000010",
+      "title": "共青森林公园徒步",
+      "category": "OUTDOOR",
+      "contentType": "image/png"
+    },
+    {
+      "file": "covers/culture-exhibition.png",
+      "activityId": "00000000-0000-4000-8000-000000000013",
+      "title": "西岸美术馆看展",
+      "category": "CULTURE",
+      "contentType": "image/png"
+    },
+    {
+      "file": "covers/boardgame-night.png",
+      "activityId": "00000000-0000-4000-8000-000000000015",
+      "title": "徐家汇桌游夜",
+      "category": "BOARDGAME",
+      "contentType": "image/png"
+    }
+  ]
+}

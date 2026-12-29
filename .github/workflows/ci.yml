@@ -96,6 +96,16 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U citybuddy"
           --health-interval 10s --health-timeout 5s --health-retries 5
+      minio:
+        # ⚠️ **种子封面（0014）需要一个真的对象存储** ——
+        #    否则 e2e 只能验到「封面落到占位图」，验不到「封面真的能取回」。
+        #    镜像与本地 compose 用的是同一个（tag 也一样 ⇒ Docker 层缓存可复用）。
+        image: pgsty/minio:RELEASE.2026-02-14T12-00-00Z
+        env:
+          MINIO_ROOT_USER: ci-testkey
+          MINIO_ROOT_PASSWORD: ci-testsecret
+        ports:
+          - 9000:9000
     env:
       DATABASE_URL: postgresql://citybuddy:change-me@localhost:5432/citybuddy?schema=public
       DIRECT_URL: postgresql://citybuddy:change-me@localhost:5432/citybuddy?schema=public
@@ -146,6 +156,26 @@ jobs:
       # 广场/详情/报名的用例都要吃种子数据（19 个活动 + seed 团长），
       # ⚠️ 漏这一步不会报错，只会让所有列表变空 → 断言以「找不到活动」失败，很难一眼看出原因。
       - run: pnpm db:seed
+      # ------------------------------------------------------------------
+      # 种子封面（0014）：**顺序是硬要求** ——
+      #   MinIO 就绪 → 装配脚本跑完 → 校验（库里有 cover_key 且对象可取回）→ e2e
+      # 装配脚本自己也有重试，但这里显式等一次 MinIO：
+      # 否则「MinIO 还没起来」会伪装成「装配逻辑有问题」，排错方向直接跑偏。
+      # ------------------------------------------------------------------
+      - name: 等 MinIO 就绪
+        run: |
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:9000/minio/health/live > /dev/null; then
+              echo "MinIO 已就绪"; exit 0
+            fi
+            sleep 2
+          done
+          echo "MinIO 30 次重试后仍未就绪" >&2
+          exit 1
+      - name: 装配种子封面（幂等）
+        run: pnpm db:seed:covers
+      - name: 校验种子封面可读
+        run: pnpm --filter @citybuddy/api exec tsx scripts/verify-seed-covers.ts
       - run: pnpm exec playwright install --with-deps chromium
       # H5 的 Vite 用 `import.meta.env.VITE_*` 读配置 ——
       # uni-app 插件有自己的 env 处理逻辑，process.env 里的 VITE_ 不一定能透传进去。

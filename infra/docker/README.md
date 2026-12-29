@@ -105,6 +105,13 @@ MinIO 官方镜像仓库（`minio/minio`）目前**授权受限**：匿名拉取
 
 - **桶不用手工建**：API 第一次签发上传地址时会自动建桶；
   桶上没有策略时补一份「只放开 `GetObject`」的公开读策略（已有的策略不碰）。
+  ⚠️ **同一个建桶逻辑被两个地方用**：API 的上传路径（`StorageService`）
+  与**种子封面装配脚本**（`prisma/seed-cover-assets.ts`，0014）——
+  实现抽在 `apps/api/src/modules/storage/bucket.ts` 一处，两边共用（不复制第二份）。
+- ⚠️ **MinIO 的健康检查用 bash 的 `/dev/tcp`**（0014）：这个镜像里**没有 curl / wget / mc**
+  （只有 bash + coreutils）⇒ 常见的 `curl -f …` 健康检查在这个镜像里必然失败，
+  症状是「容器永远 unhealthy，依赖它的服务一直不启动」。
+  `db-init`（种子封面装配）因此依赖的是 `minio: service_healthy`，不是 `service_started`。
 - **封面图地址** = 公开前缀 + 对象 key。库里存的是 key，地址现算 ——
   换域名 / 接 CDN 时只改 `S3_PUBLIC_BASE_URL`，不用回填数据。
 - 直传流程见 [`docs/api/README.md`](../../docs/api/README.md) 的「封面图直传」一节。
