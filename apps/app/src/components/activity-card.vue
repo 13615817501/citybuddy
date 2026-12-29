@@ -320,9 +320,16 @@ const regionText = computed(() => activityRegionLabel(props.item));
 }
 
 .media-pill {
-  padding: 4rpx 16rpx;
+  /* ⚠️ **上下留白**：行高收到字号后行盒变矮，4rpx 显得太挤（Owner 2026-12-29）⇒ 8rpx */
+  padding: 8rpx 16rpx;
   border-radius: 999rpx;
   background: rgba(255, 255, 255, 0.9);
+  /* ⚠️ **上下居中**（与广场卡片的费用胶囊同一口径，Owner 2026-12-29）：
+     胶囊里是行内 `<text>`，行内盒按基线排版 ⇒ 文字偏下。
+     ⇒ flex 居中 + 文字行高收到字号。 */
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .media-pill--primary {
@@ -339,8 +346,10 @@ const regionText = computed(() => activityRegionLabel(props.item));
 }
 
 .media-pill__text {
+  display: block;
   font-size: var(--cb-font-label-sm);
-  line-height: var(--cb-lh-label-sm);
+  /* ⚠️ **行高收到字号**（原来 27rpx 行高 / 19rpx 字号 ⇒ 字被顶到下面） */
+  line-height: 1;
   font-weight: 600;
   color: var(--cb-on-surface);
 }

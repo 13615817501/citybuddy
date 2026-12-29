@@ -52,8 +52,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const ASSETS_DIR = join(ROOT, "seed-assets");
-const COVERS_DIR = join(ASSETS_DIR, "covers");
-const MANIFEST_PATH = join(ASSETS_DIR, "manifest.json");
+/** ⚠️ **兜底产物单独放一个目录**，不与图库静态图混在一起 ——
+ * 守卫的「未登记文件」规则只看 `seed-assets/covers/`，兜底目录不参与。 */
+const COVERS_DIR = join(ASSETS_DIR, "fallback", "covers");
+const MANIFEST_PATH = join(ASSETS_DIR, "fallback", "manifest.json");
 
 /** 封面尺寸：16:9 的 1200×630（列表卡片与详情页都是横向裁切）。 */
 const WIDTH = 1200;
@@ -675,13 +677,14 @@ function compose(asset) {
 function buildManifest() {
   return {
     version: 1,
-    note: "种子封面资产清单 —— 由 scripts/generate-seed-covers.mjs 生成，勿手改",
+    note: "离线兜底封面清单 —— 由 scripts/generate-seed-covers.mjs 生成，勿手改",
     assets: ASSETS.map((asset) => ({
       file: `covers/${asset.file}`,
       activityId: asset.activityId,
       title: asset.title,
       category: asset.category,
       contentType: "image/png",
+      generated: true,
     })),
   };
 }
@@ -738,13 +741,13 @@ function main() {
     const png = compose(asset);
     writeFileSync(join(COVERS_DIR, asset.file), png);
     console.log(
-      `生成 seed-assets/covers/${asset.file}  ${WIDTH}×${HEIGHT}  ${(
+      `生成 seed-assets/fallback/covers/${asset.file}  ${WIDTH}×${HEIGHT}  ${(
         png.length / 1024
       ).toFixed(1)} KB  → ${asset.category} ${asset.title}`,
     );
   }
   writeFileSync(MANIFEST_PATH, manifestText);
-  console.log(`生成 seed-assets/manifest.json（${ASSETS.length} 条）`);
+  console.log(`生成 seed-assets/fallback/manifest.json（${ASSETS.length} 条）`);
 }
 
 if (isDirectRun()) main();

@@ -60,5 +60,8 @@ apps/admin/next-env.d.ts
 # 临时脚本目录（截图 / 冒烟脚本）
 .tmp/
 
+# 种子封面资产的**离线兜底产物**（脚本生成，可随时重建，不入库）
+seed-assets/fallback/
+
 # 设计稿本地渲染预览（**不覆盖 stitch 原图**，仅查看用）
 .design-preview/

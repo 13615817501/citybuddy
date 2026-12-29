@@ -3956,3 +3956,56 @@ if (Array.isArray(aggregate?.errors) && aggregate.errors.length > 0) {
 **教训**：⚠️ **「加纹理」之前先问「这个纹理压不压得动」** ——
 随机噪点换来的「质感」，代价是仓库体积按数量级涨。
 **有序图案能替代随机噪点**（在平滑渐变上，肉眼几乎看不出区别）。
+
+### 2026-12-29 · 设计稿里的图**全是 Stitch 临时资源** —— 一张都不能直接用
+
+**现象**：想在 `docs/design/screens/**.html` 里找封面素材（广场 / 找局 / 发局 / 详情 / 个人中心），
+结果全库扫下来只有三种外链域名：
+
+```
+42  https://fonts.googleapis.com
+38  https://lh3.googleusercontent.com     ← 图片全在这儿
+12  https://cdn.tailwindcss.com
+```
+
+`lh3.googleusercontent.com/aida-public/…` 是 **Google Stitch 生成设计稿时的临时资源地址**：
+**许可不明**（不是 CC0 / Pexels / Unsplash 那种可商用许可）、**地址是临时的**、
+而且内容里有**文字招牌**（「GALLERY …」那种）⇒ **一张都不能入库**。
+
+**如何定位**：一条 `grep -rho -E "https?://[a-zA-Z0-9.\-]+" docs/design/screens/*/*.html | sort | uniq -c`
+把外链域名按出现次数排出来 —— 一眼就能看出「图片来自哪个域名」，而不用逐个 HTML 翻。
+
+**如何修复**：改用**免费可商用图库**（Pexels / Unsplash / Pixabay），
+并在 `seed-assets/manifest.json` 里**逐条记**来源 URL、许可、摄影者 ——
+守卫 `scripts/check-seed-assets.mjs` 会强制这些字段存在，缺一个就红。
+
+**教训**：⚠️ **「设计稿里有图」不等于「那张图能用」** ——
+设计稿是**视觉稿**，里面的图片是**做稿时的素材**，不是**交付物的素材**。
+入库前必须逐张确认**来源域名 + 许可 + 有无人脸/logo/二维码**。
+
+---
+
+### 2026-12-29 · Pexels 的**页面**爬不动，但 **CDN 能直连** —— 署名要靠搜索拿
+
+**现象**：想给封面图库素材取「摄影者」与规范 URL，遇到三道墙：
+
+1. `curl https://www.pexels.com/search/…` → **403**；
+2. `curl https://www.pexels.com/photo/<id>/` → **403 + 「Just a moment...」**（Cloudflare 挑战）；
+3. 下载下来的 JPEG **没有 EXIF / XMP**（Pexels 出站时剥掉了）⇒ 本地也读不到署名。
+
+**原因**：Pexels 站点对**爬虫**做了防护（挑战页），但**图片 CDN 是另一个域**
+（`images.pexels.com`）⇒ 它**不拦**直连。
+
+**如何修复**：分工各做各的：
+
+- **图**：`images.pexels.com/photos/<id>/pexels-photo-<id>.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1200&h=630`
+  —— 一次性拿到**裁好 + 压缩**的版本（连 `q=` 都不生效，只有 `w/h` 有效 ⇒ 体积只能靠改宽高调）；
+- **署名**：用**搜索**（搜索引擎的快照里有「by <摄影者>」），拿不到就**如实写「未确认」**，
+  **不要编造**。Pexels License 本来就**不要求署名**。
+
+**教训**：⚠️ **「拿不到署名」和「没有署名」要分开写** ——
+manifest 里写「未确认（照片页有反爬拦截，署名未能核实）」，
+比编一个作者名诚实得多，也比留空更容易让人回头补。
+
+⚠️ 顺带：CDN 的 `fit=crop&w=&h=` 是**居中裁切** ⇒ 主体贴边的原图会被切掉；
+挑图时要挑**主体居中**的，或者接受裁切结果（广场卡片与详情页本身也是 `aspectFill` 裁切）。

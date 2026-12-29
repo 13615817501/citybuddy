@@ -1,41 +1,65 @@
 {
-  "version": 1,
-  "note": "种子封面资产清单 —— 由 scripts/generate-seed-covers.mjs 生成，勿手改",
+  "version": 2,
+  "note": "种子封面资产清单 —— 图片来自免费可商用图库（Pexels License），非真实活动照片；manifest 与本文件由人工维护，scripts/check-seed-assets.mjs 会机械校验",
+  "defaults": {
+    "license": "Pexels License",
+    "note": "演示用类目示意图，非真实活动照片"
+  },
   "assets": [
     {
-      "file": "covers/official-badminton.png",
+      "file": "covers/official-badminton.jpg",
       "activityId": "00000000-0000-4000-8000-000000000001",
       "title": "周六滨江羽毛球新手局",
       "category": "SPORTS",
-      "contentType": "image/png"
+      "contentType": "image/jpeg",
+      "sourceUrl": "https://www.pexels.com/photo/shuttlecock-on-badminton-racket-8496267/",
+      "license": "Pexels License",
+      "photographer": "Amit Rai",
+      "note": "演示用类目示意图，非真实活动照片"
     },
     {
-      "file": "covers/food-cocktail.png",
+      "file": "covers/food-coffee.jpg",
       "activityId": "00000000-0000-4000-8000-000000000006",
       "title": "新天地小酒馆探店",
       "category": "FOOD",
-      "contentType": "image/png"
+      "contentType": "image/jpeg",
+      "sourceUrl": "https://www.pexels.com/photo/6166751/",
+      "license": "Pexels License",
+      "photographer": "Olha Ruskykh",
+      "note": "演示用类目示意图，非真实活动照片"
     },
     {
-      "file": "covers/outdoor-hiking.png",
+      "file": "covers/outdoor-hiking.jpg",
       "activityId": "00000000-0000-4000-8000-000000000010",
       "title": "共青森林公园徒步",
       "category": "OUTDOOR",
-      "contentType": "image/png"
+      "contentType": "image/jpeg",
+      "sourceUrl": "https://www.pexels.com/photo/sunlit-pathway-lined-with-trees-and-flowers-37428810/",
+      "license": "Pexels License",
+      "photographer": "Anderson Wei",
+      "note": "演示用类目示意图，非真实活动照片"
     },
     {
-      "file": "covers/culture-exhibition.png",
+      "file": "covers/culture-gallery.jpg",
       "activityId": "00000000-0000-4000-8000-000000000013",
       "title": "西岸美术馆看展",
       "category": "CULTURE",
-      "contentType": "image/png"
+      "contentType": "image/jpeg",
+      "sourceUrl": "https://www.pexels.com/photo/paintings-hanging-in-a-corner-19460384/",
+      "license": "Pexels License",
+      "photographer": "未确认（Pexels 照片页有反爬拦截，署名未能核实；Pexels License 不要求署名）",
+      "note": "演示用类目示意图，非真实活动照片"
     },
     {
-      "file": "covers/boardgame-night.png",
+      "file": "covers/boardgame.jpg",
       "activityId": "00000000-0000-4000-8000-000000000015",
       "title": "徐家汇桌游夜",
       "category": "BOARDGAME",
-      "contentType": "image/png"
+      "contentType": "image/jpeg",
+      "sourceUrl": "https://www.pexels.com/photo/brown-wooden-chess-piece-set-2323562/",
+      "license": "Pexels License",
+      "photographer": "Simon Arroyave",
+      "note": "演示用类目示意图，非真实活动照片"
     }
   ]
 }

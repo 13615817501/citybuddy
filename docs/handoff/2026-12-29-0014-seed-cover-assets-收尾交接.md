@@ -9,8 +9,9 @@
 
 ## 1. 执行顺序
 
-1. **资产**：`scripts/generate-seed-covers.mjs`（零依赖 PNG 生成器）→
-   `seed-assets/covers/*.png` + `manifest.json` + `README.md`
+1. **资产**：5 张封面图来自 **Pexels 免费可商用图库**（`seed-assets/covers/*.jpg`）→
+   `manifest.json`（逐条记来源 / 许可 / 摄影者）+ `README.md`（选图规矩与换图流程）；
+   `scripts/generate-seed-covers.mjs` 保留为**离线兜底**（产物写 `seed-assets/fallback/`，不入库）
 2. **守卫**：`scripts/check-seed-assets.mjs`（挂进 `pnpm lint`）
 3. **后端**：`apps/api/src/modules/storage/bucket.ts`（抽出建桶 + 公开读策略）
    → `apps/api/prisma/seed-cover-plan.ts`（纯逻辑）→ `apps/api/prisma/seed-cover-assets.ts`（装配）
@@ -24,11 +25,14 @@
 
 ## 2. 6 条别改回去
 
-1. **封面是「脚本生成」的，不是素材库里的** —— `seed-assets/` 里的 PNG **全部由
-   `scripts/generate-seed-covers.mjs` 生成**（`node:zlib` + 手写 CRC32 的 PNG 编码）。
-   ⚠️ **别改成下载 / 采购真实照片**：仓库是 Public 的，第三方授权无法自证；
-   而且 PRD 禁止引流内容 —— 抽象构图由**构造**保证合规（无真人、无二维码、无引流）。
-2. **对象 key 必须确定性** —— `activities/2026/01/{种子活动 id}.png`
+1. **封面是「免费可商用图库素材」，来源必须逐条可核查** —— `seed-assets/` 里的 5 张 JPG
+   来自 **Pexels**（Pexels License：可商用、不要求署名），manifest 里逐条记了
+   `sourceUrl` / `license` / `photographer` / `note`（
+   「演示用类目示意图，非真实活动照片」），守卫强制这些字段存在。
+   ⚠️ **选图三条硬规矩**：无人脸、无品牌 logo / 二维码 / 引流文字、无海报文字；
+   ⚠️ **设计稿里的图一张都不能用**（全是 Stitch 临时资源，许可不明）。
+   ⚠️ 例外：`official-badminton.jpg`（Owner 指定的球拍图）上**有厂牌印刷** —— 是**明确选定**的那张。
+2. **对象 key 必须确定性** —— `activities/2026/01/{种子活动 id}.{扩展名}`（现在是 `.jpg`）
    （活动 id 本身就是 uuid ⇒ **仍然满足 `isCoverKey()`**，不改公共 key 约定）。
    ⚠️ **别改成随机 uuid**（发局路径的做法）：那样每跑一次就生成**新对象** ⇒
    旧对象变孤儿、封面地址每次都变 ⇒ 「重跑结果一致」这条要求直接不成立。
