@@ -842,16 +842,28 @@ function toast(title: string) {
             }}</text>
           </view>
 
-          <!-- 底部：官方核验一行 + 标题 -->
+          <!-- 底部：官方一行 + 标题 -->
           <view v-if="activity.isOfficial" class="hero__official">
+            <!--
+              ⚠️ **图标不用 `verifiedUser`（带勾盾牌）** —— 那个字形会被读成
+              「这个人被认证过」，而我们系统里**没有个人认证流程**
+              （`icons.ts` 里已为此把详情页的官方标识换成**不带勾**的盾牌）。
+              这里压在封面图上 ⇒ 用**白色描边**版（`shieldWhite`）。
+            -->
             <image
               class="ic hero__official-icon"
-              :src="iconUrl('verifiedUser')"
+              :src="iconUrl('shieldWhite')"
               mode="aspectFit"
             />
-            <text class="hero__official-text"
-              >官方活动核验 · 工具预约/活动组队</text
-            >
+            <!--
+              ⚠️ **「官方活动核验」也改掉** —— 「核验」听着像平台审核过内容，
+              而我们真实做的是：① 发布人必须是**平台登记的官方身份**
+              （`users.is_official_host`，B 端只有登记身份能发官方局）；
+              ② 走**与 C 端发局同一条** `ActivityService.create`
+              （含文本与封面图合规检测）。
+              ⇒ 只说这两件真实的事。
+            -->
+            <text class="hero__official-text">官方发布 · 内容合规检测</text>
           </view>
           <text class="hero__title">{{ activity.title }}</text>
         </view>
@@ -1285,7 +1297,7 @@ function toast(title: string) {
           <text class="notice__text">举报已提交，我们会尽快核实处理。</text>
         </view>
 
-        <!-- ⑥ 安全与实名保护指引（含报名表单） -->
+        <!-- ⑥ 报名安全与紧急联系人指引（含报名表单） -->
         <!-- ⚠️ **团长看不到报名表单** —— 他是发起人，不能报名自己（2026-12-22 修） -->
         <view v-if="!isHost" class="panel">
           <view class="panel__head">
@@ -1294,7 +1306,14 @@ function toast(title: string) {
               :src="iconUrl('shield')"
               mode="aspectFit"
             />
-            <text class="panel__title">安全与实名保护指引</text>
+            <!--
+              ⚠️ **标题里不许出现「实名」** —— 我们系统里**没有实名认证流程**
+              （`users` 表只有 phone / phone_hash / credit_score / is_official_host；
+              手机号 ≠ 实名）。这一块真实提供的是：
+              **线下活动安全免责协议** + **紧急联系人（端到端加密，仅本人与平台可见）**
+              ⇒ 标题按**真实内容**写。
+            -->
+            <text class="panel__title">报名安全与紧急联系人指引</text>
           </view>
 
           <view class="field">

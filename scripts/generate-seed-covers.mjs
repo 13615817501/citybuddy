@@ -17,8 +17,28 @@
  * ## 画面语言（刻意与前端占位图不一样）
  *
  * 前端占位图是**浅紫渐变 + 一个品牌方块 + 柔光**（`apps/app/src/static/placeholders/activity-cover.svg`）。
- * 种子封面走的是**饱和色对角渐变 + 类目色块 + 几何构图** ——
+ * 种子封面走的是**饱和色多层渐变 + 类目几何主体 + 纹理 + 底部压暗** ——
  * 两者一眼能分辨：演示时看到饱和色块 = 真封面，看到浅紫柔光 = 占位图。
+ *
+ * ## 层次（为什么不是「渐变 + 几个圆」）
+ *
+ * 单层渐变 + 几何块看着像**占位图升级版** ⇒ 每一张都按**画海报**的方式叠：
+ *
+ * 1. **底色**：对角双色渐变（类目色）；
+ * 2. **光**：左上角一处**径向高光**（给平面加一层「光源」）；
+ * 3. **体积**：主体形状**画两遍** —— 先画一层**深色偏移**（影子），再画本体 ⇒ 有厚度；
+ * 4. **纹理**：极淡的**网格** + **斜向细纹** + **细噪点**（噪点同时消除渐变色带）；
+ * 5. **主体**：每个类目一套几何母题（球 / 杯 / 山 / 画框 / 骰子）；
+ * 6. **压暗**：**底部渐变压暗** —— 给标题留出可读的位置（C 端卡片与详情页都压了字）；
+ * 7. **水印**：角落一个小号类目标记（很淡，不抢主体）。
+ *
+ * ⚠️ **主体都在中间安全区**（x ∈ [15%, 85%]、y ∈ [15%, 75%]）——
+ * 广场卡片与详情页都按 `aspectFill` **裁切**，主体贴边会被切掉。
+ *
+ * ## 确定性
+ *
+ * 噪点用**固定种子的 LCG**，不用 `Math.random` ⇒
+ * **同输入逐字节一致**（`scripts/check-seed-assets.mjs` 靠这个比对产物与脚本）。
  *
  * 用法：
  *   node scripts/generate-seed-covers.mjs            # 生成 PNG + manifest.json
@@ -54,11 +74,11 @@ const ASSETS = [
     activityId: "00000000-0000-4000-8000-000000000001",
     title: "周六滨江羽毛球新手局",
     category: "SPORTS",
-    /** 官方局用品牌紫（与 C 端「官方」徽章同源），色块用薄荷绿 */
+    /** 官方局用品牌紫（与 C 端「官方」徽章同源），主体用薄荷绿 */
     from: [0x2f, 0x1b, 0xb8],
     to: [0x7c, 0x22, 0xce],
     accent: [0x10, 0xb9, 0x81],
-    composition: "arc",
+    motif: "ball",
   },
   {
     file: "food-cocktail.png",
@@ -68,7 +88,7 @@ const ASSETS = [
     from: [0xf9, 0x73, 0x16],
     to: [0xdc, 0x26, 0x26],
     accent: [0xfe, 0xe0, 0x8a],
-    composition: "bars",
+    motif: "cups",
   },
   {
     file: "outdoor-hiking.png",
@@ -78,7 +98,7 @@ const ASSETS = [
     from: [0x04, 0x78, 0x57],
     to: [0x16, 0xa3, 0x4a],
     accent: [0xfa, 0xcc, 0x15],
-    composition: "peaks",
+    motif: "peaks",
   },
   {
     file: "culture-exhibition.png",
@@ -88,7 +108,7 @@ const ASSETS = [
     from: [0x0f, 0x76, 0x6e],
     to: [0x43, 0x38, 0xca],
     accent: [0xa5, 0xf3, 0xfc],
-    composition: "grid",
+    motif: "frame",
   },
   {
     file: "boardgame-night.png",
@@ -98,7 +118,7 @@ const ASSETS = [
     from: [0x9a, 0x34, 0x12],
     to: [0xea, 0x58, 0x0c],
     accent: [0xfd, 0xe0, 0x8a],
-    composition: "rings",
+    motif: "die",
   },
 ];
 
@@ -171,14 +191,14 @@ function encodePng(pixels, width, height) {
 }
 
 // ---------------------------------------------------------------------------
-// 画布（一点简单的合成工具）
+// 画布（合成工具）
 // ---------------------------------------------------------------------------
 
 function createCanvas(width, height) {
   return { width, height, data: new Uint8ClampedArray(width * height * 3) };
 }
 
-/** 颜色混合（线性 RGB，够用）。 */
+/** 颜色混合（线性 RGB）。 */
 function mix(a, b, t) {
   return [
     Math.round(a[0] + (b[0] - a[0]) * t),
@@ -212,6 +232,23 @@ function fillGradient(canvas, from, to) {
   }
 }
 
+/** 径向高光（左上角一处「光源」）—— 给平面加一层纵深。 */
+function addRadialGlow(canvas, cx, cy, radius, color, strength) {
+  const minX = Math.max(0, Math.floor(cx - radius));
+  const maxX = Math.min(canvas.width - 1, Math.ceil(cx + radius));
+  const minY = Math.max(0, Math.floor(cy - radius));
+  const maxY = Math.min(canvas.height - 1, Math.ceil(cy + radius));
+  for (let y = minY; y <= maxY; y += 1) {
+    for (let x = minX; x <= maxX; x += 1) {
+      const d = Math.hypot(x - cx, y - cy) / radius;
+      if (d > 1) continue;
+      // 平方衰减：中心亮、边缘平滑收
+      const falloff = (1 - d) * (1 - d);
+      blend(canvas, x, y, color, strength * falloff);
+    }
+  }
+}
+
 /** 实心圆（硬边，不要柔光 —— 柔光会糊成「一团光斑」，不像实体物件）。 */
 function drawDisc(canvas, cx, cy, radius, color, alpha = 1) {
   const minX = Math.max(0, Math.floor(cx - radius));
@@ -226,23 +263,39 @@ function drawDisc(canvas, cx, cy, radius, color, alpha = 1) {
   }
 }
 
-/** 圆形色块（边缘用 smoothstep 做柔化，避免硬边显得廉价）。 */
-function drawCircle(canvas, cx, cy, radius, color, alpha) {
-  const minX = Math.max(0, Math.floor(cx - radius));
-  const maxX = Math.min(canvas.width - 1, Math.ceil(cx + radius));
-  const minY = Math.max(0, Math.floor(cy - radius));
-  const maxY = Math.min(canvas.height - 1, Math.ceil(cy + radius));
+/** 圆环（描边圆）。 */
+function drawRing(canvas, cx, cy, radius, thickness, color, alpha) {
+  const minX = Math.max(0, Math.floor(cx - radius - thickness));
+  const maxX = Math.min(canvas.width - 1, Math.ceil(cx + radius + thickness));
+  const minY = Math.max(0, Math.floor(cy - radius - thickness));
+  const maxY = Math.min(canvas.height - 1, Math.ceil(cy + radius + thickness));
   for (let y = minY; y <= maxY; y += 1) {
     for (let x = minX; x <= maxX; x += 1) {
-      const distance = Math.hypot(x - cx, y - cy);
-      if (distance > radius) continue;
-      const edge = (radius - distance) / (radius * 0.25);
-      blend(canvas, x, y, color, alpha * Math.min(1, edge));
+      const distance = Math.abs(Math.hypot(x - cx, y - cy) - radius);
+      if (distance > thickness) continue;
+      blend(canvas, x, y, color, alpha * (1 - distance / thickness));
     }
   }
 }
 
-/** 圆角矩形色块。 */
+/** 圆弧（一段圆环）—— 用角度区间画「运动轨迹」。 */
+function drawArc(canvas, cx, cy, radius, thickness, from, to, color, alpha) {
+  const minX = Math.max(0, Math.floor(cx - radius - thickness));
+  const maxX = Math.min(canvas.width - 1, Math.ceil(cx + radius + thickness));
+  const minY = Math.max(0, Math.floor(cy - radius - thickness));
+  const maxY = Math.min(canvas.height - 1, Math.ceil(cy + radius + thickness));
+  for (let y = minY; y <= maxY; y += 1) {
+    for (let x = minX; x <= maxX; x += 1) {
+      const angle = Math.atan2(y - cy, x - cx);
+      if (angle < from || angle > to) continue;
+      const distance = Math.abs(Math.hypot(x - cx, y - cy) - radius);
+      if (distance > thickness) continue;
+      blend(canvas, x, y, color, alpha * (1 - distance / thickness));
+    }
+  }
+}
+
+/** 圆角矩形。 */
 function drawRoundedRect(canvas, x0, y0, w, h, radius, color, alpha) {
   const maxX = Math.min(canvas.width - 1, Math.floor(x0 + w));
   const maxY = Math.min(canvas.height - 1, Math.floor(y0 + h));
@@ -254,18 +307,6 @@ function drawRoundedRect(canvas, x0, y0, w, h, radius, color, alpha) {
         if (Math.hypot(dx, dy) > radius) continue;
       }
       blend(canvas, x, y, color, alpha);
-    }
-  }
-}
-
-/** 斜向色带（贯穿画面的那条「斜线」）。 */
-function drawBand(canvas, offset, thickness, color, alpha) {
-  for (let y = 0; y < canvas.height; y += 1) {
-    for (let x = 0; x < canvas.width; x += 1) {
-      const d = Math.abs(x - y * 1.6 - offset);
-      if (d > thickness) continue;
-      const edge = (thickness - d) / (thickness * 0.35);
-      blend(canvas, x, y, color, alpha * Math.min(1, edge));
     }
   }
 }
@@ -324,152 +365,305 @@ function drawTriangle(canvas, ax, ay, bx, by, cx, cy, color, alpha) {
   }
 }
 
-/** 网格（文化那张用 —— 美术馆的展墙感）。 */
-function drawGrid(canvas, step, color, alpha) {
-  for (let x = 0; x < canvas.width; x += step) {
-    for (let y = 0; y < canvas.height; y += 1) {
-      blend(canvas, x, y, color, alpha);
-      blend(canvas, x + 1, y, color, alpha * 0.6);
-    }
-  }
-  for (let y = 0; y < canvas.height; y += step) {
+/** 细网格纹理（几乎看不见，但**能消掉大面积渐变的「塑料感」**）。 */
+function addGridTexture(canvas, step, color, alpha) {
+  for (let y = 0; y < canvas.height; y += 1) {
     for (let x = 0; x < canvas.width; x += 1) {
-      blend(canvas, x, y, color, alpha);
-      blend(canvas, x, y + 1, color, alpha * 0.6);
+      if (x % step === 0) blend(canvas, x, y, color, alpha);
+      if (y % step === 0) blend(canvas, x, y, color, alpha * 0.8);
     }
   }
 }
 
-/** 圆环（描边圆）。 */
-function drawCircleOutline(canvas, cx, cy, radius, thickness, color, alpha) {
-  const minX = Math.max(0, Math.floor(cx - radius - thickness));
-  const maxX = Math.min(canvas.width - 1, Math.ceil(cx + radius + thickness));
-  const minY = Math.max(0, Math.floor(cy - radius - thickness));
-  const maxY = Math.min(canvas.height - 1, Math.ceil(cy + radius + thickness));
-  for (let y = minY; y <= maxY; y += 1) {
-    for (let x = minX; x <= maxX; x += 1) {
-      const distance = Math.abs(Math.hypot(x - cx, y - cy) - radius);
-      if (distance > thickness) continue;
-      blend(canvas, x, y, color, alpha * (1 - distance / thickness));
+/** 斜向细纹（画面的「动势」）。 */
+function addStreaks(canvas, color, alpha) {
+  for (let y = 0; y < canvas.height; y += 1) {
+    for (let x = 0; x < canvas.width; x += 1) {
+      const d = Math.abs((x * 0.6 - y) % 260);
+      if (d > 3) continue;
+      blend(canvas, x, y, color, alpha * (1 - d / 3));
     }
   }
 }
 
-/** 按构图类型组装画面。 */
-function compose(asset) {
-  const canvas = createCanvas(WIDTH, HEIGHT);
-  fillGradient(canvas, asset.from, asset.to);
+/**
+ * **有序抖动**（Bayer 4×4）—— 给渐变加一点颗粒，同时**消除渐变色带**
+ * （8bit 渐变在暗部会看出「一格一格」的台阶）。
+ *
+ * ⚠️ **为什么不用随机噪点**：随机噪点**不可压缩** ⇒ 一张 1200×630 的 PNG
+ * 会从 ~150 KB 涨到 **1.7 MB**（实测），仓库里放 5 张就 8 MB。
+ * 有序抖动是**周期图案** ⇒ 压缩率高，且同样是确定性的。
+ *
+ * ⚠️ 确定性：矩阵固定 ⇒ 同输入逐字节一致。
+ */
+const BAYER4 = [
+  [0, 8, 2, 10],
+  [12, 4, 14, 6],
+  [3, 11, 1, 9],
+  [15, 7, 13, 5],
+];
 
-  const white = [255, 255, 255];
-  switch (asset.composition) {
-    // 运动（官方）：实心球 + 球场斜线 —— 「一颗球」是最好认的运动符号
-    case "arc":
-      drawDisc(canvas, WIDTH * 0.72, HEIGHT * 0.38, 165, asset.accent);
-      drawCircleOutline(canvas, WIDTH * 0.72, HEIGHT * 0.38, 165, 6, white, 0.55);
-      drawBand(canvas, 150, 46, white, 0.16);
-      drawBand(canvas, 330, 20, white, 0.12);
-      drawRoundedRect(canvas, WIDTH * 0.06, HEIGHT * 0.22, 200, 200, 30, white, 0.22);
+function addDither(canvas, amplitude) {
+  for (let y = 0; y < canvas.height; y += 1) {
+    const row = BAYER4[y & 3];
+    for (let x = 0; x < canvas.width; x += 1) {
+      const offset = (row[x & 3] / 16 - 0.5) * amplitude;
+      const index = (y * canvas.width + x) * 3;
+      canvas.data[index] += offset;
+      canvas.data[index + 1] += offset;
+      canvas.data[index + 2] += offset;
+    }
+  }
+}
+
+/** 底部压暗 —— 给标题留位置（C 端卡片与详情页都会在封面上压字）。 */
+function addBottomScrim(canvas, from, strength) {
+  const start = Math.floor(canvas.height * from);
+  for (let y = start; y < canvas.height; y += 1) {
+    const t = (y - start) / (canvas.height - start);
+    const alpha = strength * t * t;
+    for (let x = 0; x < canvas.width; x += 1) {
+      blend(canvas, x, y, [0, 0, 0], alpha);
+    }
+  }
+}
+
+/** 顶部轻微压暗（让卡片顶部的胶囊有对比度）。 */
+function addTopScrim(canvas, from, strength) {
+  const end = Math.floor(canvas.height * from);
+  for (let y = 0; y < end; y += 1) {
+    const t = 1 - y / end;
+    const alpha = strength * t * t;
+    for (let x = 0; x < canvas.width; x += 1) {
+      blend(canvas, x, y, [0, 0, 0], alpha);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 类目母题（主体都在中间安全区，防裁切）
+// ---------------------------------------------------------------------------
+
+/**
+ * 母题统一签名。
+ *
+ * `dx` / `dy` 是**影子偏移**（先画一层深色偏移，再画本体 ⇒ 有厚度）；
+ * `alpha` 是整层的强度。
+ */
+function drawMotif(canvas, motif, colors, dx, dy, alpha) {
+  const W = canvas.width;
+  const H = canvas.height;
+  const accent = colors.accent;
+  const white = colors.white;
+  const dark = colors.dark;
+
+  switch (motif) {
+    // 运动：一颗球 + 运动弧线
+    case "ball": {
+      const cx = W * 0.62 + dx;
+      const cy = H * 0.44 + dy;
+      drawDisc(canvas, cx, cy, 168, accent, alpha);
+      drawRing(canvas, cx, cy, 168, 7, white, alpha * 0.75);
+      drawRing(canvas, cx, cy, 112, 5, dark, alpha * 0.35);
+      drawArc(canvas, W * 0.3, H * 0.62, 210, 8, -1.1, 0.5, white, alpha * 0.4);
+      drawArc(canvas, W * 0.3, H * 0.62, 262, 5, -1.0, 0.4, white, alpha * 0.22);
       break;
-    // 美食：三根高低不一的「杯子」 + 一圈暖光
-    case "bars":
-      drawRoundedRect(canvas, WIDTH * 0.11, HEIGHT * 0.24, 132, 400, 40, asset.accent, 0.9);
-      drawRoundedRect(canvas, WIDTH * 0.3, HEIGHT * 0.44, 132, 280, 40, white, 0.42);
-      drawRoundedRect(canvas, WIDTH * 0.49, HEIGHT * 0.16, 132, 460, 40, asset.accent, 0.62);
-      drawCircle(canvas, WIDTH * 0.85, HEIGHT * 0.3, 150, asset.accent, 0.3);
-      drawCircleOutline(canvas, WIDTH * 0.85, HEIGHT * 0.3, 150, 11, white, 0.5);
-      break;
-    // 户外：两座山峰 + 一轮太阳
-    case "peaks":
-      drawTriangle(
-        canvas,
-        WIDTH * 0.02,
-        HEIGHT * 0.98,
-        WIDTH * 0.3,
-        HEIGHT * 0.24,
-        WIDTH * 0.58,
-        HEIGHT * 0.98,
-        asset.accent,
-        0.92,
-      );
-      drawTriangle(
-        canvas,
-        WIDTH * 0.42,
-        HEIGHT * 0.98,
-        WIDTH * 0.68,
-        HEIGHT * 0.4,
-        WIDTH * 0.96,
-        HEIGHT * 0.98,
-        white,
-        0.5,
-      );
-      drawDisc(canvas, WIDTH * 0.83, HEIGHT * 0.2, 78, white, 0.92);
-      break;
-    // 文化：画框 + 一块展墙色块
-    case "grid":
-      drawGrid(canvas, 96, white, 0.1);
+    }
+    // 美食：三只高矮不一的杯 + 一圈盘沿
+    case "cups": {
+      drawRing(canvas, W * 0.52, H * 0.62, 300, 10, white, alpha * 0.35);
       drawRoundedRect(
         canvas,
-        WIDTH * 0.58,
-        HEIGHT * 0.18,
-        330,
-        330,
-        26,
-        asset.accent,
-        0.85,
+        W * 0.16 + dx,
+        H * 0.2 + dy,
+        118,
+        H * 0.52,
+        38,
+        accent,
+        alpha * 0.92,
+      );
+      drawRoundedRect(
+        canvas,
+        W * 0.34 + dx,
+        H * 0.36 + dy,
+        118,
+        H * 0.36,
+        38,
+        white,
+        alpha * 0.45,
+      );
+      drawRoundedRect(
+        canvas,
+        W * 0.52 + dx,
+        H * 0.14 + dy,
+        118,
+        H * 0.58,
+        38,
+        accent,
+        alpha * 0.68,
+      );
+      drawRoundedRect(
+        canvas,
+        W * 0.7 + dx,
+        H * 0.44 + dy,
+        118,
+        H * 0.28,
+        38,
+        white,
+        alpha * 0.28,
+      );
+      break;
+    }
+    // 户外：两座山 + 一轮太阳
+    case "peaks": {
+      drawDisc(canvas, W * 0.78, H * 0.24, 76, white, alpha * 0.92);
+      drawTriangle(
+        canvas,
+        W * 0.04 + dx,
+        H * 0.94 + dy,
+        W * 0.3 + dx,
+        H * 0.22 + dy,
+        W * 0.58 + dx,
+        H * 0.94 + dy,
+        accent,
+        alpha * 0.95,
+      );
+      drawTriangle(
+        canvas,
+        W * 0.44 + dx,
+        H * 0.94 + dy,
+        W * 0.7 + dx,
+        H * 0.4 + dy,
+        W * 0.98 + dx,
+        H * 0.94 + dy,
+        white,
+        alpha * 0.55,
+      );
+      break;
+    }
+    // 文化：一只画框 + 一块展墙色块
+    case "frame": {
+      drawRoundedRect(
+        canvas,
+        W * 0.56 + dx,
+        H * 0.16 + dy,
+        300,
+        300,
+        22,
+        accent,
+        alpha * 0.9,
       );
       drawRectOutline(
         canvas,
-        WIDTH * 0.09,
-        HEIGHT * 0.16,
-        400,
-        340,
-        14,
+        W * 0.1 + dx,
+        H * 0.18 + dy,
+        360,
+        310,
+        13,
         white,
-        0.85,
+        alpha * 0.9,
+      );
+      drawRectOutline(
+        canvas,
+        W * 0.16 + dx,
+        H * 0.26 + dy,
+        240,
+        200,
+        6,
+        dark,
+        alpha * 0.3,
       );
       break;
-    // 桌游：同心圆 + 一颗五点骰子
-    case "rings": {
-      drawCircle(canvas, WIDTH * 0.74, HEIGHT * 0.5, 250, asset.accent, 0.34);
-      for (const radius of [110, 180, 250]) {
-        drawCircleOutline(canvas, WIDTH * 0.74, HEIGHT * 0.5, radius, 6, white, 0.42);
-      }
-      const pip = 46;
+    }
+    // 桌游：一颗骰子 + 同心圆
+    case "die": {
+      drawRing(canvas, W * 0.7, H * 0.46, 250, 7, white, alpha * 0.4);
+      drawRing(canvas, W * 0.7, H * 0.46, 186, 5, white, alpha * 0.28);
+      const dieX = W * 0.14 + dx;
+      const dieY = H * 0.2 + dy;
+      const dieSize = 210;
+      drawRoundedRect(
+        canvas,
+        dieX,
+        dieY,
+        dieSize,
+        dieSize,
+        46,
+        white,
+        alpha * 0.92,
+      );
+      // ⚠️ **点数的位置必须相对骰子本体**（用画布的绝对比例会把点甩到骰子外面去）
+      const pip = 34;
       const pips = [
-        [0.11, 0.18],
-        [0.11, 0.46],
-        [0.11, 0.74],
-        [0.26, 0.32],
-        [0.26, 0.6],
+        [0.2, 0.18],
+        [0.64, 0.18],
+        [0.42, 0.41],
+        [0.2, 0.64],
+        [0.64, 0.64],
       ];
       for (const [px, py] of pips) {
         drawRoundedRect(
           canvas,
-          WIDTH * px,
-          HEIGHT * py,
+          dieX + dieSize * px,
+          dieY + dieSize * py,
           pip,
           pip,
-          10,
-          white,
-          0.92,
+          9,
+          dark,
+          alpha * 0.55,
         );
       }
       break;
     }
     default:
-      throw new Error(`未知的构图类型：${asset.composition}`);
+      throw new Error(`未知的母题类型：${motif}`);
   }
+}
 
-  // 统一压一层顶部暗角 —— C 端卡片顶部会压「契合度」胶囊，需要对比度。
-  for (let y = 0; y < canvas.height; y += 1) {
-    for (let x = 0; x < canvas.width; x += 1) {
-      const v = 1 - 0.18 * (1 - y / canvas.height);
-      const index = (y * canvas.width + x) * 3;
-      canvas.data[index] *= v;
-      canvas.data[index + 1] *= v;
-      canvas.data[index + 2] *= v;
-    }
-  }
+/** 角落的小号类目水印（很淡，不抢主体）。 */
+function addWatermark(canvas, accent) {
+  const cx = WIDTH * 0.08;
+  const cy = HEIGHT * 0.14;
+  drawRing(canvas, cx, cy, 22, 4, accent, 0.3);
+  drawDisc(canvas, cx + 46, cy, 7, accent, 0.26);
+  drawDisc(canvas, cx + 66, cy, 7, accent, 0.2);
+}
+
+// ---------------------------------------------------------------------------
+// 组装
+// ---------------------------------------------------------------------------
+
+/** 按类目母题组装画面。 */
+function compose(asset) {
+  const canvas = createCanvas(WIDTH, HEIGHT);
+  const white = [255, 255, 255];
+  const shadow = [0, 0, 0];
+
+  // ① 底色：对角双色渐变
+  fillGradient(canvas, asset.from, asset.to);
+  // ② 光：左上角一处高光 + 右下角一处体量
+  addRadialGlow(canvas, WIDTH * 0.16, HEIGHT * 0.1, WIDTH * 0.55, white, 0.16);
+  addRadialGlow(
+    canvas,
+    WIDTH * 0.9,
+    HEIGHT * 0.86,
+    WIDTH * 0.45,
+    asset.accent,
+    0.16,
+  );
+  // ③ 纹理：网格 + 斜纹（几乎看不见，但消掉「塑料感」）
+  addGridTexture(canvas, 48, white, 0.022);
+  addStreaks(canvas, white, 0.05);
+  // ④ 主体：先画**影子**（深色偏移），再画本体 ⇒ 有厚度
+  drawMotif(canvas, asset.motif, { accent: asset.accent, white, dark: shadow }, 10, 14, 0.35);
+  drawMotif(canvas, asset.motif, { accent: asset.accent, white, dark: shadow }, 0, 0, 1);
+  // ⑤ 水印
+  addWatermark(canvas, asset.accent);
+  // ⑥ 压暗：顶部一点（胶囊对比度）+ 底部一条（标题位）
+  addTopScrim(canvas, 0.28, 0.22);
+  addBottomScrim(canvas, 0.58, 0.42);
+  // ⑦ 有序抖动（消渐变色带；**不用随机噪点** —— 那会把 PNG 撑到 1.7 MB/张）
+  addDither(canvas, 1);
 
   return encodePng(canvas.data, canvas.width, canvas.height);
 }
