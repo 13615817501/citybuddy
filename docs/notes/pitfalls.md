@@ -3853,3 +3853,159 @@ github.com port 443`，但 `gh api`（走 `api.github.com`）**一切正常** �
 没有就**不显示**（设计稿是视觉稿，不是数据稿）。**
 
 ---
+
+### 2026-12-29 · MinIO 镜像里**没有 curl / wget / mc** —— 健康检查只能靠 bash 的 `/dev/tcp`
+
+**现象**：给 compose 的 MinIO 加健康检查时，照抄了常见写法
+`test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]`
+⇒ 容器**永远 unhealthy**，依赖它的 `db-init` **一直不启动**（症状与「MinIO 根本起不来」一模一样）。
+
+**原因**：`pgsty/minio:RELEASE.2026-02-14T12-00-00Z` 是 RHEL UBI micro 底，
+镜像里**只有 bash + coreutils**（`ls /usr/bin` 里没有 curl / wget / mc，连 grep 都没有）。
+`docker exec … sh -c 'command -v curl'` 一查就露馅。
+
+**如何定位**：`docker run --rm --entrypoint sh <image> -c 'ls /usr/bin'` 列了一遍镜像里的二进制；
+再用 `bash -c 'exec 3<>/dev/tcp/127.0.0.1/9000'` 试了一下 —— **bash 的 `/dev/tcp` 能用**，
+于是在容器里手打了一次 `GET /minio/health/live`，回 `HTTP/1.1 200 OK` ⇒ 证明这条路径可行。
+
+**如何修复**：健康检查改成 bash + `/dev/tcp`（无 curl 依赖）：
+
+```yaml
+test:
+  - CMD-SHELL
+  - >
+    exec 3<>/dev/tcp/127.0.0.1/9000 &&
+    printf 'GET /minio/health/live HTTP/1.1\r\nHost: localhost\r\n\r\n' >&3 &&
+    read -r -t 3 line <&3 && [[ "$line" == *"200"* ]]
+```
+
+⚠️ **写完必须实测**：把这段贴进容器跑一遍，确认 healthy 时**退出码 0**。
+
+**教训**：⚠️ **健康检查是「写给镜像的」** —— 宿主机有 curl，不代表镜像里有。
+容器里缺一个二进制 ⇒ 依赖它的服务**静默地一直不启动**，而报错指向「依赖没起来」，
+真正的错因（健康检查命令不存在）藏在更上游。
+
+---
+
+### 2026-12-29 · S3 SDK 把连接失败包成 `AggregateError`，`message` 是**空的**
+
+**现象**：种子封面装配脚本连不上对象存储时，日志只打出一句
+`seed-cover 失败：` —— **冒号后面什么都没有**；
+而且**一次都不重试**就退出了（重试判定靠匹配 `ECONNREFUSED` 之类的字样，消息里根本没有）。
+
+**原因**：AWS SDK v3 把「连不上」包成了 `AggregateError`
+（IPv4 / IPv6 两个尝试各失败一次），真正的原因在 `error.errors[]` 里；
+而 `AggregateError.message` 本身**是空的** ⇒ `error.message` 拿到的是空串。
+
+**如何定位**：把错误整个打出来（`console.error(error)`）才看到 `AggregateError`
+和它下面的 `errors` 数组；再对 `errors[0].message` 取值才看到 `connect ECONNREFUSED ::1:9999`。
+
+**如何修复**：写一个 `describeError()` —— **先拆 `AggregateError.errors`**，再拼 `Code / name + message`：
+
+```ts
+const aggregate = error as { errors?: unknown[] };
+if (Array.isArray(aggregate?.errors) && aggregate.errors.length > 0) {
+  return aggregate.errors.map((item) => describeError(item)).join(" / ");
+}
+```
+
+修完之后日志变成
+`seed-cover: 建桶 失败（第 1/5 次）：Error: connect ECONNREFUSED ::1:9999 / Error: connect ECONNREFUSED 127.0.0.1:9999 —— 重试`
+⇒ **重试也自动生效了**（判定读的是同一段文本）。
+
+**教训**：⚠️ **「错误信息是空的」本身就是要修的 bug** ——
+一行只有冒号的日志，比没有日志更坏：它让人以为「已经打印了原因」，
+于是不再往下查。**错误描述必须保证「看不懂根因」时也能指出方向**
+（这里就是：连不上、连了哪个地址）。
+
+---
+
+### 2026-12-29 · 「数据文件」也要能被机械校验 —— 加了图忘了登记 = 活动**莫名没封面**
+
+**现象**：`seed-assets/covers/` 里多了一张 PNG，但它没进 `manifest.json` ⇒
+它**不会被上传**，而某个活动**莫名其妙没有封面**（症状与「对象存储不可用」一模一样）。
+
+**原因**：清单是人读的 JSON，图是人放的文件 —— **两者之间没有任何强制关系**。
+文件名不编码绑定关系（改了名就悄悄改掉了绑定），清单不校验图是否真的存在。
+
+**如何修复**：`scripts/check-seed-assets.mjs`（挂在 `pnpm lint` 上）机械断言：
+清单每个条目都有对应文件、文件是**合法 PNG**（魔数 + IHDR 宽高）、宽高与体积在上限内、
+**目录里没有未登记的多余文件**、清单里的**活动 id 与标题真实存在于 `apps/api/prisma/seed.ts`**、
+以及**资产与生成脚本的产物逐字节一致**（改了脚本忘了重新生成 ⇒ 这里红）。
+
+**教训**：⚠️ **「加了文件忘了登记」是最容易被漏掉的一类漂移** ——
+它不报错，只是**少了一个东西**。而「少了一个东西」的症状往往指向**别处**
+（这里是「对象存储不可用」）。⇒ **凡是"清单 + 文件"这种配对，就要有守卫断言两者一致**，
+否则排错方向会被带偏半天。
+
+### 2026-12-29 · PNG 里加**随机噪点** = 每张图从 250 KB 涨到 **1.7 MB**
+
+**现象**：给种子封面加「细噪点颗粒」之后，一张 1200×630 的 PNG 变成 **1.7 MB**
+（5 张 ≈ 8.4 MB）⇒ 机械守卫直接报「体积超过上限 400 KB」，生成脚本成了仓库的负担。
+
+**原因**：PNG 靠 **deflate 压缩** ⇒ **空间上重复**的图案压得动，**随机噪点**压不动
+（每个像素都是新信息）。噪点不是「像素多」，是**熵大**。
+
+**如何定位**：守卫先报体积超标 → 回头看 PNG 尺寸：宽高没变（1200×630）、
+只有体积涨了 10 倍 ⇒ 只可能是**内容不可压缩** ⇒ 指向噪点。
+
+**如何修复**：换成 **Bayer 4×4 有序抖动**（`scripts/generate-seed-covers.mjs` 的
+`addDither()`）—— 周期图案 ⇒ 压缩率高，而且同样是**确定性**的（逐字节一致）。
+抖动幅度 ±1 时体积 175–320 KB，**同样消掉了渐变色带**（暗部 8bit 渐变的台阶）。
+
+**教训**：⚠️ **「加纹理」之前先问「这个纹理压不压得动」** ——
+随机噪点换来的「质感」，代价是仓库体积按数量级涨。
+**有序图案能替代随机噪点**（在平滑渐变上，肉眼几乎看不出区别）。
+
+### 2026-12-29 · 设计稿里的图**全是 Stitch 临时资源** —— 一张都不能直接用
+
+**现象**：想在 `docs/design/screens/**.html` 里找封面素材（广场 / 找局 / 发局 / 详情 / 个人中心），
+结果全库扫下来只有三种外链域名：
+
+```
+42  https://fonts.googleapis.com
+38  https://lh3.googleusercontent.com     ← 图片全在这儿
+12  https://cdn.tailwindcss.com
+```
+
+`lh3.googleusercontent.com/aida-public/…` 是 **Google Stitch 生成设计稿时的临时资源地址**：
+**许可不明**（不是 CC0 / Pexels / Unsplash 那种可商用许可）、**地址是临时的**、
+而且内容里有**文字招牌**（「GALLERY …」那种）⇒ **一张都不能入库**。
+
+**如何定位**：一条 `grep -rho -E "https?://[a-zA-Z0-9.\-]+" docs/design/screens/*/*.html | sort | uniq -c`
+把外链域名按出现次数排出来 —— 一眼就能看出「图片来自哪个域名」，而不用逐个 HTML 翻。
+
+**如何修复**：改用**免费可商用图库**（Pexels / Unsplash / Pixabay），
+并在 `seed-assets/manifest.json` 里**逐条记**来源 URL、许可、摄影者 ——
+守卫 `scripts/check-seed-assets.mjs` 会强制这些字段存在，缺一个就红。
+
+**教训**：⚠️ **「设计稿里有图」不等于「那张图能用」** ——
+设计稿是**视觉稿**，里面的图片是**做稿时的素材**，不是**交付物的素材**。
+入库前必须逐张确认**来源域名 + 许可 + 有无人脸/logo/二维码**。
+
+---
+
+### 2026-12-29 · Pexels 的**页面**爬不动，但 **CDN 能直连** —— 署名要靠搜索拿
+
+**现象**：想给封面图库素材取「摄影者」与规范 URL，遇到三道墙：
+
+1. `curl https://www.pexels.com/search/…` → **403**；
+2. `curl https://www.pexels.com/photo/<id>/` → **403 + 「Just a moment...」**（Cloudflare 挑战）；
+3. 下载下来的 JPEG **没有 EXIF / XMP**（Pexels 出站时剥掉了）⇒ 本地也读不到署名。
+
+**原因**：Pexels 站点对**爬虫**做了防护（挑战页），但**图片 CDN 是另一个域**
+（`images.pexels.com`）⇒ 它**不拦**直连。
+
+**如何修复**：分工各做各的：
+
+- **图**：`images.pexels.com/photos/<id>/pexels-photo-<id>.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1200&h=630`
+  —— 一次性拿到**裁好 + 压缩**的版本（连 `q=` 都不生效，只有 `w/h` 有效 ⇒ 体积只能靠改宽高调）；
+- **署名**：用**搜索**（搜索引擎的快照里有「by <摄影者>」），拿不到就**如实写「未确认」**，
+  **不要编造**。Pexels License 本来就**不要求署名**。
+
+**教训**：⚠️ **「拿不到署名」和「没有署名」要分开写** ——
+manifest 里写「未确认（照片页有反爬拦截，署名未能核实）」，
+比编一个作者名诚实得多，也比留空更容易让人回头补。
+
+⚠️ 顺带：CDN 的 `fit=crop&w=&h=` 是**居中裁切** ⇒ 主体贴边的原图会被切掉；
+挑图时要挑**主体居中**的，或者接受裁切结果（广场卡片与详情页本身也是 `aspectFill` 裁切）。

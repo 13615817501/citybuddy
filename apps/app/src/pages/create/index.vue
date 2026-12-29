@@ -887,10 +887,22 @@ function onBack() {
             :src="iconUrl('verifiedUser')"
             mode="aspectFit"
           />
-          <text class="hero__badge-text">绿网守护 · 履约互助</text>
+          <!--
+            ⚠️ **文案要有真实机制支撑**：
+            「绿网守护 · 履约互助」是**没有字段支撑的营销话术**
+            （平台只做信息撮合，不提供线下履约保障）——
+            与之前「安全保真」「严格实名」是同一类问题。
+            ⇒ 这一块真实提供的是**发布前内容合规检测**
+            （文本合规检测 + 封面图合规检测，与官方活动走同一条）。
+          -->
+          <text class="hero__badge-text">发布前内容合规检测</text>
         </view>
         <text class="hero__title">发起新活动 · 召集同城搭子</text>
-        <text class="hero__sub">真实搭子面对面组队，零距离感受城市烟火气</text>
+        <!--
+          ⚠️ 「真实搭子」「零距离」也是**没有机制支撑的说法**
+          （平台不核验身份、也没有距离能力）⇒ 换成中性表述。
+        -->
+        <text class="hero__sub">同城搭子面对面组队，一起感受城市烟火气</text>
       </view>
 
       <!--

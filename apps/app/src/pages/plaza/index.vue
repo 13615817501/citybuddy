@@ -424,8 +424,16 @@ function toast(title: string) {
         </view>
       </scroll-view>
 
-      <!-- ④ 类目筛选（**契约的 7 个类目**） -->
-      <scroll-view class="filters" scroll-x :show-scrollbar="false">
+      <!--
+        ④ 类目筛选（**契约的 7 个类目**）
+        ⚠️ **这一行换行，不横向滚动**：
+        契约有 7 个类目，加上「全部」一共 8 个胶囊 —— 390 宽的屏**一行放不下**
+        （实测：横向滚动时「学习」「其他」落在首屏之外，
+        截图里只看得到前 6 个 ⇒ 看起来像「平台没有这两个类目」）。
+        ⇒ 改成**自动换行**（两行放完），**每个类目都看得见、也点得到**。
+        城市那一行仍是横向滚动（只有「全部城市 / 上海 / 杭州」三个，一行放得下）。
+      -->
+      <view class="filters filters--wrap">
         <view class="filters__row">
           <view
             v-for="filter in filters"
@@ -437,7 +445,7 @@ function toast(title: string) {
             <text>{{ filter.label }}</text>
           </view>
         </view>
-      </scroll-view>
+      </view>
 
       <!--
         ④ 官方活动横幅 —— **点进去就是那个官方活动的详情页**（箭头 = 可进入）。
@@ -459,11 +467,28 @@ function toast(title: string) {
               officialActivity?.title ?? "官方活动"
             }}</text>
             <view class="banner__tag">
-              <text class="banner__tag-text">安全保真</text>
+              <!--
+                ⚠️ **文案必须有真实机制支撑**（与之前「官方认证」是同一类问题）：
+                「安全保真」没有对应机制 —— 平台只做信息撮合，
+                **不提供线下履约保障**（没有担保、没有托管、没有赔付）。
+                ⇒ 这里只说**系统里真实存在**的东西：
+                `isOfficial`（这条活动是平台官方发布的）。
+              -->
+              <text class="banner__tag-text">官方发布</text>
             </view>
           </view>
+          <!--
+            ⚠️ **副文案逐句都要有字段支撑**：
+            · 「官方团长发布」⇒ `users.is_official_host`（B 端只有登记过的官方身份能发官方局）；
+            · 「高信用门槛」⇒ 官方身份统一信用分 96，冷启动排序「官方优先 → 其次信用分降序」；
+            · 「内容合规检测」⇒ 官方活动走**与 C 端发局同一条** `ActivityService.create`
+              （含文本合规检测与封面图合规检测）—— 不是另开的绿色通道。
+            ⚠️ **别写「严格实名」**（`users` 表只有 phone / phone_hash / credit_score /
+            is_official_host，**没有实名认证流程**，手机号 ≠ 实名），
+            也别写「履约保障」（平台只做撮合）。
+          -->
           <text class="banner__sub"
-            >严格实名与高信用门槛 · 无压力准时履约保障</text
+            >官方团长发布 · 高信用门槛 · 内容合规检测</text
           >
         </view>
         <image
@@ -739,6 +764,25 @@ function toast(title: string) {
   gap: var(--cb-space-sm);
   padding: 4rpx 0;
   width: max-content;
+}
+
+/*
+ * 类目那一行：**换行**（不是横向滚动）。
+ *
+ * ⚠️ **为什么改**：8 个胶囊（全部 + 契约的 7 个类目）在 390 宽的屏里
+ * 一行放不下 ⇒ 横向滚动时「学习」「其他」在首屏之外，
+ * 截图里只看得到前 6 个 ⇒ **看起来像平台没有这两个类目**。
+ * ⇒ 换行后两行放完，每个类目都**看得见、点得到**。
+ *
+ * ⚠️ 城市那一行**仍然是横向滚动**（只有 3 个，一行放得下，不改）。
+ */
+.filters--wrap {
+  white-space: normal;
+}
+
+.filters--wrap .filters__row {
+  flex-wrap: wrap;
+  width: 100%;
 }
 
 /* ---------------- ④ 官方横幅 ---------------- */

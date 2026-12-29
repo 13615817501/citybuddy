@@ -273,7 +273,10 @@ const tagText = computed(() => props.item.tags.join(" · "));
 
 .pcard__pill-text {
   font-size: var(--cb-font-label-sm);
-  line-height: var(--cb-lh-label-sm);
+  /* ⚠️ **行高收到字号**（原来用 `--cb-lh-label-sm` = 27rpx，字号只有 19rpx）：
+     多出来的 8rpx 行距在胶囊里把字**顶到下面**。
+     配合胶囊的 flex 居中，行高 = 字号 ⇒ 文字真正上下居中。 */
+  line-height: 1;
   font-weight: 700;
   color: var(--cb-primary);
 }
@@ -287,14 +290,23 @@ const tagText = computed(() => props.item.tags.join(" · "));
   position: absolute;
   right: var(--cb-space-sm);
   top: var(--cb-space-sm);
-  padding: 4rpx 16rpx;
+  /* ⚠️ **上下留白**：行高收到字号后行盒变矮，4rpx 的上下内边距显得太挤
+     （Owner 2026-12-29）⇒ 提到 8rpx，文字仍由 flex 居中。 */
+  padding: 8rpx 16rpx;
   border-radius: 999rpx;
   background: rgba(255, 255, 255, 0.92);
+  /* ⚠️ **上下居中**：胶囊里只有一个**行内** `<text>`，行内盒按基线排版 ⇒
+     文字整体偏下（Owner 2026-12-29 指出）。
+     ⇒ 胶囊改成 flex 居中 + 文字行高收到字号（见下）。 */
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .pcard__fee-text {
+  display: block;
   font-size: var(--cb-font-label-sm);
-  line-height: var(--cb-lh-label-sm);
+  line-height: 1;
   font-weight: 600;
   color: var(--cb-on-surface);
 }

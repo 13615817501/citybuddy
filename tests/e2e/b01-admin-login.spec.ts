@@ -108,7 +108,7 @@ test("800px 高的笔记本视口：营销区照常展示且一屏无滚动条",
   await page.waitForTimeout(2000);
 
   await expect(page.getByText("实时意图召回雷达")).toBeVisible();
-  await expect(page.getByText("今日活跃搭子")).toBeVisible();
+  await expect(page.getByText("混合检索", { exact: true })).toBeVisible();
 
   const m = await page.evaluate(() => ({
     scrollHeight: document.documentElement.scrollHeight,
@@ -130,13 +130,13 @@ test("625px 高：不裁剪不压缩，兜底滚动且 CTA 可触达", async ({ 
 
   // 营销区一个都不许藏
   await expect(page.getByText("实时意图召回雷达")).toBeVisible();
-  await expect(page.getByText("今日活跃搭子")).toBeVisible();
+  await expect(page.getByText("混合检索", { exact: true })).toBeVisible();
 
   // **不裁剪**：底部数据卡完整落在主卡片盒子里
   const clip = await page.evaluate(() => {
     const card = document.querySelector("main > div:nth-child(2)")!;
     const label = [...card.querySelectorAll("span")].find((s) =>
-      s.textContent?.includes("今日活跃搭子"),
+      s.textContent?.includes("混合检索"),
     )!;
     const cb = card.getBoundingClientRect();
     const sb = label.closest("div")!.getBoundingClientRect();

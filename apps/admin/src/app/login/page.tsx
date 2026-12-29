@@ -162,7 +162,7 @@ export default function LoginPage() {
                 </div>
                 <span className="flex items-center gap-1 rounded border border-emerald-500/20 bg-emerald-500/10 px-2 py-0.5 font-mono text-[11px] text-emerald-400">
                   <span className="h-1.5 w-1.5 animate-ping rounded-full bg-emerald-400" />
-                  99.8% 召回率
+                  稀疏 + 稠密双路召回
                 </span>
               </div>
               {/* 雷达态势简图：三环 + 三个热点（设计稿原样，**无十字准线** ——
@@ -191,49 +191,55 @@ export default function LoginPage() {
             </div>
           </div>
 
-          {/* 底部：三个指标贴（**设计稿静态品牌内容**，非运营数据）——
-              同属营销区：不隐藏、不压缩；卡片高度锁变矮时靠 justify-between 分留白。 */}
+          {/*
+            底部：三个指标贴 —— ⚠️ **原设计稿在这里放的是三个编造的运营数字**
+            （「今日活跃搭子 12,840」「AI 意图精准度 98.6%」「履约信誉保障 99.9% / 0 虚假局」）。
+            **平台里没有这些指标**（没有 DAU、没有「虚假局」计数、也不做履约担保），
+            而 `b-end-admin-console` 规格明写「SHALL NOT 以占位数字代替真实数据」。
+            ⇒ 改成**三句真实的机制陈述**（结构不变：标签 / 主词 / 说明），
+               视觉密度与原稿一致，但每句话都能在代码里指到出处。
+          */}
           <div className="relative z-10 grid grid-cols-3 gap-3 border-t border-white/10 pt-3">
             <div className="flex flex-col rounded-xl border border-white/5 bg-[#16172e]/60 p-2">
               <span className="text-[11px] font-medium text-slate-400">
-                今日活跃搭子
+                混合检索
               </span>
               <span className="mt-0.5 font-mono text-base font-bold tracking-tight text-white">
-                12,840
+                RRF
               </span>
-              <span className="mt-0.5 flex items-center text-[10px] text-emerald-400">
+              <span className="mt-0.5 flex items-center gap-1 text-[10px] text-emerald-400">
                 <span className="material-symbols-outlined text-[12px]">
-                  trending_up
+                  merge
                 </span>
-                +18.4%
+                BM25 + 向量融合
               </span>
             </div>
             <div className="flex flex-col rounded-xl border border-white/5 bg-[#16172e]/60 p-2">
               <span className="text-[11px] font-medium text-slate-400">
-                AI意图精准度
+                发布合规
               </span>
               <span className="mt-0.5 font-mono text-base font-bold tracking-tight text-white">
-                98.6%
+                双检测
               </span>
-              <span className="mt-0.5 flex items-center text-[10px] text-indigo-300">
+              <span className="mt-0.5 flex items-center gap-1 text-[10px] text-indigo-300">
                 <span className="material-symbols-outlined text-[12px]">
                   bolt
                 </span>
-                RRF 融合
+                文本 + 封面图
               </span>
             </div>
             <div className="flex flex-col rounded-xl border border-white/5 bg-[#16172e]/60 p-2">
               <span className="text-[11px] font-medium text-slate-400">
-                履约信誉保障
+                信用体系
               </span>
               <span className="mt-0.5 font-mono text-base font-bold tracking-tight text-white">
-                99.9%
+                评价回流
               </span>
-              <span className="mt-0.5 flex items-center text-[10px] text-purple-300">
+              <span className="mt-0.5 flex items-center gap-1 text-[10px] text-purple-300">
                 <span className="material-symbols-outlined text-[12px]">
-                  verified_user
+                  workspace_premium
                 </span>
-                0虚假局
+                报名后互评驱动排序
               </span>
             </div>
           </div>
@@ -246,14 +252,14 @@ export default function LoginPage() {
               <div className="flex items-center gap-2">
                 <span className="h-2 w-2 rounded-full bg-[#3525cd]" />
                 <span className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
-                  身份认证与安全审计
+                  运营账号登录
                 </span>
               </div>
               <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600">
                 <span className="material-symbols-outlined text-[14px] text-slate-500">
                   lock
                 </span>
-                TLS 1.3
+                仅运营账号
               </span>
             </div>
 

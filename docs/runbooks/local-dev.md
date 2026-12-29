@@ -250,6 +250,39 @@ PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/
 所以某座城市一条活动都没有时，该城的匹配**只按城市过滤、拿不到区粒度**。
 这是**正确**行为（库里没有该市的区，再细分也没意义），不是 bug。
 
+### 种子封面资产（0014）
+
+种子活动**有封面**，而且封面**随代码入库**（`seed-assets/`）——
+clone 之后不需要手工补图。
+
+```bash
+pnpm db:seed:covers                                   # 装配（幂等，可反复跑）
+pnpm db:verify:covers                                          # 校验：库里有 cover_key 且对象可读
+```
+
+- **容器路径**：`db-init` 在 `seed.ts` 之后自动跑一遍装配
+  （`docker compose --profile full up -d --build` 就够了，不用手动执行）。
+- **宿主机路径**：跑完 `pnpm db:seed` 后手动 `pnpm db:seed:covers`。
+
+⚠️ **三个 `S3_*` 地址的受众各不相同**，装配脚本用的是**服务端**那个
+（`S3_ENDPOINT`，容器内是 `http://minio:9000`、宿主机是 `http://localhost:9000`）；
+公开地址（`S3_PUBLIC_BASE_URL`）是**浏览器**用来 GET 封面的，
+**库里只存对象 key，地址是读时现算的** ⇒ 换域名 / 上 CDN 不用重跑 seed。
+⚠️ **不要改写 URL 里的 host 来"绕过"签名** —— SigV4 把 host 算进签名，改了就是 403
+（见 [`docs/notes/pitfalls.md`](../notes/pitfalls.md) 2026-12-13 那条）。
+
+⚠️ **装配是「非致命」的一步**：对象存储不可用时它会**告警并以非零退出**，
+但**不挡整套系统启动** —— 页面上缺失的封面会落到设计系统内的渐变占位图
+（不留白、不出现破图图标）。
+
+⚠️ **装配脚本只更新、不新建、不删行**：目标活动在库里不存在时**跳过并告警**；
+把某个种子条目从 `seed.ts` 里删掉再重跑，**库里的行仍然在**
+（与下面「seed 是 upsert」那条一致）。
+
+图片是**脚本生成的抽象几何构图**（`scripts/generate-seed-covers.mjs`，零依赖）——
+无真人、无二维码、无引流内容，也没有第三方版权。
+`scripts/check-seed-assets.mjs`（挂在 `pnpm lint` 上）会机械校验资产与清单是否自洽。
+
 ### ⚠️ 回滚 0012 时：删 seed 条目**不会**删库里的行
 
 seed 全程是 `upsert`（有则更新、无则插入），**只处理 seed 文件里列出的 id**。
